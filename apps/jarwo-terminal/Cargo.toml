@@ -1,0 +1,66 @@
+[package]
+name = "jarwo-terminal"
+version = "0.1.0"
+edition = "2021"
+# Resolver 3 picks dependency versions that support this compiler
+# (Tauri 2.11.x instead of 2.12, which needs 1.90). Raise both together.
+rust-version = "1.88"
+license = "UNLICENSED"
+description = "Jarwo Terminal: the agent CLIs already logged in on this PC, in tabs and splits, with canvas, spec and phone views"
+
+# A standalone desktop workspace: WebView2 on Windows, WebKitGTK on Linux.
+[workspace]
+resolver = "3"
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+# custom-protocol embeds ui/dist into the exe, so a plain `cargo build` gives a
+# runnable app without tauri-cli or a dev server.
+tauri = { version = "2", features = ["tray-icon", "custom-protocol"] }
+tauri-plugin-single-instance = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+base64 = "0.22"
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter", "fmt"] }
+sha2 = "0.10"
+rand = "0.8"
+# The hook pipe (agent_hooks/pipe.rs), the phone server (terminal/remote.rs). Same tokio Tauri runs on.
+tokio = { version = "1", features = ["net", "io-util", "sync", "time", "macros"] }
+# ConPTY sessions for the agent CLIs (terminal/pty.rs). From wezterm, MIT.
+portable-pty = "0.9.0"
+# The phone's WebSocket on loopback, reached through `tailscale serve` (terminal/remote.rs).
+tokio-tungstenite = "0.23"
+futures-util = "0.3"
+# Phone "Pemakaian token" (terminal/remote_tokens.rs): reads OpenCode's
+# opencode.db read-only. Bundled SQLite: no system library needed.
+rusqlite = { version = "0.32", features = ["bundled"] }
+
+# Design assets and the opt-in Claude usage reader: native TLS (Schannel on
+# Windows, OpenSSL on Linux).
+[dependencies.reqwest]
+version = "0.13"
+default-features = false
+features = ["blocking", "native-tls"]
+
+# The folder dialog (folder_picker.rs).
+[target.'cfg(windows)'.dependencies.windows]
+version = "0.61"
+features = ["Win32_Foundation", "Win32_System_Com", "Win32_UI_Shell", "Win32_UI_Shell_Common"]
+
+# The hook pipe's SID (agent_hooks/win.rs), JobObjects so a session's whole
+# process tree ends with it (terminal/pty.rs), the time zone (usage_live.rs).
+[target.'cfg(windows)'.dependencies.windows-sys]
+version = "0.59"
+features = ["Win32_Foundation", "Win32_Security", "Win32_Security_Authorization", "Win32_System_Threading", "Win32_System_JobObjects", "Win32_System_Time", "Win32_System_Pipes"]
+
+[dev-dependencies]
+tokio = { version = "1", features = ["rt", "time", "sync"] }
+
+[profile.release]
+codegen-units = 1
+lto = true
+opt-level = "s"
+strip = true

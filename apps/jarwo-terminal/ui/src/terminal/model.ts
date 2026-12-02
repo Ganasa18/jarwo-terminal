@@ -1,0 +1,278 @@
+// What the Jarwo Terminal window shows. The shapes match src/terminal/
+// (scan.rs Profile, sessions.rs SessionInfo, projects.rs); sample.ts fills
+// them when the page runs outside Buddy (a preview in a browser).
+
+/** A CLI found on this PC. "known" ones have an adapter (status, login,
+ *  resume, transcript); "generic" ones just run in a tab. */
+export interface AgentProfile {
+  id: string;
+  name: string;
+  /** Two-letter badge. */
+  short: string;
+  color: string;
+  kind: "known" | "generic";
+  /** Where it was found, as shown (env vars kept short). */
+  command: string;
+  version: string;
+  runtime: string;
+  /** The runtime comes from an nvm folder put on this session's PATH only. */
+  nvm: boolean;
+  login: { state: "ok" | "missing" | "unchecked"; label: string };
+  /** Its transcript can be read for a handoff (else: the screen). */
+  transcript: boolean;
+  enabled: boolean;
+  found: boolean;
+  shell?: boolean;
+}
+
+export type SessionState = "busy" | "ask" | "idle" | "done";
+
+export interface Session {
+  id: string;
+  title: string;
+  /** Profile id ("claude", "opencode@20.18.1", "pwsh"…). */
+  agent: string;
+  workspace: string;
+  cwd: string;
+  branch: string;
+  state: SessionState;
+  /** What it is doing, one line ("Edit backup.rs", "cargo test"). */
+  detail: string;
+  started_ms: number;
+  last_ms: number;
+  /** Agents this work went through, oldest first (π › CC). */
+  chain: string[];
+  turns: number;
+  /** The CLI process is running. */
+  alive: boolean;
+  /** Sample mode only: the terminal's content, ANSI. */
+  screen?: string;
+}
+
+export interface Workspace {
+  name: string;
+  path: string;
+  branch: string;
+}
+
+/** One column of panes: tabs on top, optionally a second session below. */
+export interface PaneGroup {
+  tabs: string[];
+  active: string;
+  below?: string;
+}
+
+export interface Usage {
+  agent: string;
+  /** Percent used of the 5-hour and the weekly limit (null: unknown). */
+  fiveHour: number | null;
+  week: number | null;
+}
+
+export interface TreeNode {
+  name: string;
+  path: string;
+  dir: boolean;
+  /** Loaded on first open. */
+  children?: TreeNode[];
+  open?: boolean;
+}
+
+export interface GitState {
+  branch: string;
+  root: string;
+  /** [path relative to root, code] */
+  changes: [string, string][];
+}
+
+export interface HandoffChoice {
+  summary: boolean;
+  turns: boolean;
+  files: boolean;
+  todo: boolean;
+  transcript: boolean;
+}
+
+export interface HandoffPreview {
+  base: string;
+  markdown: string;
+  transcript_bytes: number;
+  source: string;
+}
+
+export interface TerminalState {
+  /** Sample data: nothing below is a real process. */
+  sample: boolean;
+  scannedAt: string;
+  agents: AgentProfile[];
+  workspaces: Workspace[];
+  sessions: Session[];
+  groups: PaneGroup[];
+  usage: Usage[];
+  /** The session the explorer, handoff and new-session dialog refer to. */
+  focused: string;
+  /** Microsoft's ConPTY is beside Buddy (false: Windows' built-in one). */
+  conpty?: boolean;
+}
+
+/** One step of a conversation as the Chat view draws it
+ *  (remote_transcript.rs items): a tool's result is folded into its step. */
+export type ChatItem =
+  | { k: "user" | "agent"; text: string }
+  | { k: "tool"; name: string; text: string; result: string };
+
+export interface Transcript {
+  /** "jsonl": read from the CLI; "screen": none, read the terminal. */
+  source: string;
+  version: string;
+  items?: ChatItem[];
+  unchanged?: boolean;
+}
+
+/** A permission request from a CLI in one of our sessions (jarwo-terminal-hook). */
+export interface HookRequest {
+  request_id: string;
+  jarwo_terminal: string;
+  tool_name?: string;
+  tool_input?: Record<string, unknown>;
+}
+
+/** A machine on the tailnet (tailnet.rs). */
+export interface Machine {
+  name: string;
+  dns: string;
+  os: string;
+  ip: string;
+  online: boolean;
+  ssh: boolean;
+  this: boolean;
+  last_seen: string;
+}
+
+export interface Tailnet {
+  installed: boolean;
+  machines: Machine[];
+  error: string;
+}
+
+export interface LocalModel {
+  name: string;
+  url: string;
+  up: boolean;
+}
+
+/** A shape of a diagram (diagram.rs stores it as JSON; diagram-model.ts). */
+export interface DiagNode {
+  id: string;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  shape:
+    | "rect" | "rounded" | "ellipse" | "diamond" | "stadium" | "parallelogram" | "hexagon" | "cylinder"
+    | "document" | "cloud" | "triangle" | "process" | "trapezoid" | "text" | "table" | "group";
+  text: string;
+  fill?: string;
+  stroke?: string;
+  /** A note kept with the shape, sent to the agent with it. */
+  note?: string;
+  /** A table's columns. */
+  rows?: DiagRow[];
+}
+
+export interface DiagRow {
+  id: string;
+  name: string;
+  type?: string;
+  key?: "pk" | "fk" | "pk,fk";
+}
+
+export interface DiagEdge {
+  from: string;
+  to: string;
+  label?: string;
+  /** Lines between tables meet these columns. */
+  fromRow?: string;
+  toRow?: string;
+  route?: "straight" | "orthogonal" | "curved";
+  start?: "none" | "arrow" | "open" | "diamond" | "dot" | "one" | "many";
+  end?: "none" | "arrow" | "open" | "diamond" | "dot" | "one" | "many";
+  dashed?: boolean;
+  color?: string;
+}
+
+export interface Diagram {
+  nodes: DiagNode[];
+  edges: DiagEdge[];
+  /** An Urutan (sequence) diagram: its text, websequencediagrams syntax; no nodes then. */
+  sequence?: string;
+}
+
+/** Which file uses which (import_graph.rs). */
+export interface ImportGraph {
+  nodes: { id: string; lang: "rust" | "js" | "python"; lines: number }[];
+  /** [from, to]: `from` uses `to`. */
+  edges: [string, string][];
+  truncated: boolean;
+}
+
+/** Where the design tools are installed (mcp_install.rs). */
+export interface McpStatus {
+  relay: boolean;
+  relay_path: string;
+  targets: { agent: string; name: string; found: boolean; installed: boolean; config: string; add: string; remove: string }[];
+}
+
+/** The hook relay in Claude Code / Codex (agent_hooks): tab status and Izinkan / Tolak. */
+export interface HooksStatus {
+  relay: string;
+  relay_ready: boolean;
+  agents: { id: string; name: string; file: string; installed: boolean; error: string | null }[];
+}
+
+/** What Pasang / Lepas will write, shown before it is (agent_hooks/install.rs). */
+export interface HooksPlan {
+  agent: string;
+  preview: { path: string; added: number; removed: number; diff: string };
+  backup: string;
+  fingerprint: string;
+  install: boolean;
+}
+
+/** Spec (spec.rs): a blueprint in docs/spec/<name>/. */
+export interface SpecState {
+  name: string;
+  description: string;
+  /** analisis · interview · stack · menulis · selesai */
+  stage: string;
+  roles: string[];
+  features: string[];
+  complexity: string;
+  stack: string[];
+  docs: { file: string; note: string }[];
+  answers: { question: string; answer: string; at: number }[];
+  session: string;
+}
+
+/** A question the agent asked with tanya_pengguna, waiting for the owner. */
+export interface SpecQuestion {
+  id: number;
+  root: string;
+  blueprint: string;
+  name: string;
+  session: string;
+  question: string;
+  topic?: string;
+  options?: { teks: string; keterangan?: string; disarankan?: boolean }[];
+  number?: number;
+  total?: number;
+  at: number;
+}
+
+export interface SpecOpened {
+  state: SpecState;
+  files: { file: string; bytes: number; modified_ms: number }[];
+  /** docs/spec/<slug> */
+  dir: string;
+  question: SpecQuestion | null;
+}

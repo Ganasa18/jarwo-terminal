@@ -1,0 +1,11 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "default",
+  "description": "The Jarwo Terminal window listens to events; its calls go through terminal_call, which checks the caller.",
+  "windows": [
+    "terminal"
+  ],
+  "permissions": [
+    "core:default"
+  ]
+}

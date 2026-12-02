@@ -1,0 +1,148 @@
+/* Panel follows the Windows light/dark setting. The notch is always dark:
+   it imitates a hardware notch, which is black whatever the theme. */
+:root {
+  color-scheme: light dark;
+  --font: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+
+  --surface: #f7f7f9;
+  --surface-2: #ececf1;
+  --border: rgb(0 0 0 / 0.1);
+  --text: #18181d;
+  --text-muted: #5d5d68;
+  --accent: #5f7388;
+  --accent-text: #fff;
+  --ok-text: #4f705a;
+  --err-text: #934747;
+  --focus: #647d97;
+  --action-bg: color-mix(in srgb, var(--accent) 12%, var(--surface-2));
+  --action-border: color-mix(in srgb, var(--accent) 30%, var(--border));
+  --action-hover: color-mix(in srgb, var(--accent) 20%, var(--surface-2));
+  --scroll-thumb: rgb(0 0 0 / 0.22);
+
+  --notch: #09090c;
+  --notch-text: #e9e9ee;
+  --notch-muted: #8b8b96;
+  --notch-hover: rgb(255 255 255 / 0.1);
+
+  /* Face palette (face.ts Ink slots). The face is always light-on-black,
+     like the C6 panel, whatever the theme. */
+  --face-ink: #f4f4f7;
+  --face-bg: #09090c;
+  --face-tongue: #ff5c74;
+  --face-alert: #ff4b4b;
+  --face-spark: #ffd23f;
+  --face-spark2: #ff8a3d;
+  --face-tear: #6aa8ff;
+  --ok: #55775f;
+  /* Amber: getting close to a limit (usage bars). */
+  --warn: #896e43;
+  --err: #a85858;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --surface: #16161b;
+    --surface-2: #222229;
+    --border: rgb(255 255 255 / 0.1);
+    --text: #ededf2;
+    --text-muted: #9c9ca8;
+    --accent: #8799ab;
+    --accent-text: #171b20;
+    --focus: #98a8ba;
+    --scroll-thumb: rgb(255 255 255 / 0.22);
+    --ok: #7f9e88;
+    --warn: #b49d77;
+    --err: #b77e7e;
+    --ok-text: #9ab19f;
+    --err-text: #c49a97;
+  }
+}
+
+:root[data-theme="dark"] {
+  --surface: #16161b;
+  --surface-2: #222229;
+  --border: rgb(255 255 255 / 0.1);
+  --text: #ededf2;
+  --text-muted: #9c9ca8;
+  --accent: #8799ab;
+  --accent-text: #171b20;
+  --focus: #98a8ba;
+  --scroll-thumb: rgb(255 255 255 / 0.22);
+  --ok: #7f9e88;
+  --warn: #b49d77;
+  --err: #b77e7e;
+  --ok-text: #9ab19f;
+  --err-text: #c49a97;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  height: 100%;
+  /* Transparent window: anything not drawn on purpose is glass. */
+  background: transparent;
+  font-family: var(--font);
+  user-select: none;
+  -webkit-user-select: none;
+  overflow: hidden;
+}
+
+button {
+  font: inherit;
+  color: inherit;
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+
+button:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.icon {
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* Thin scrollbars that follow the theme (WebView2 otherwise draws the
+   light Windows default, which broke the dark panel). */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--scroll-thumb) transparent;
+}
+
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-track,
+::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  border: 2px solid transparent;
+  border-radius: 999px;
+  background: var(--scroll-thumb) padding-box;
+}
+
+::-webkit-scrollbar-button {
+  display: none;
+}
+
+/* Buddy stands alone without the Orange Pi: what only works through the Pi
+   is not shown at all (connection-policy.ts markPiLink sets data-pi). */
+:root[data-pi="off"] [data-needs-pi] { display: none !important; }
