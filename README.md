@@ -18,6 +18,20 @@ Windows first. It also builds on Linux (WebKitGTK).
 
 The UI text is in Indonesian.
 
+## Screenshots
+
+The Pipeline proof of concept as built, with the sample backend:
+
+| Pipeline · PRD review with AI votes | Kanban and Orchestrator |
+|---|---|
+| ![Pipeline: PRD review](design/poc-mockups/review-prd-hasil.png) | ![Kanban](design/poc-mockups/kanban-revisi-hasil.png) |
+| **UI review** | **Issue generator** |
+| ![UI review](design/poc-mockups/review-ui-hasil.png) | ![Issue generator](design/poc-mockups/issue-generator.png) |
+| **Pipeline agent roles** | **Sending a revision to the writer** |
+| ![Agent roles](design/poc-mockups/agents-revisi-hasil.png) | ![Pipeline revision](design/poc-mockups/pipeline-revisi-hasil.png) |
+
+The design variants these were chosen from (Kanban A/B/C, Pipeline A/B, Agents A/B) and the atomic design sheet are in [design/poc-mockups](design/poc-mockups/), with their HTML sources in `src/`.
+
 ## Layout
 
 | Path | What |
