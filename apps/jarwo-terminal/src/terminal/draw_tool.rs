@@ -69,22 +69,7 @@ async fn run(app: &AppHandle, p: &Value) -> Result<Answer, String> {
     if p["tool"] == "kanvas_referensi" && args.is_object() {
         args["folder"] = Value::Array(design_refs::folder(&root));
     }
-    let id = {
-        let mut n = NEXT.lock().unwrap();
-        *n += 1;
-        *n
-    };
-    let (tx, rx) = oneshot::channel();
-    PENDING.lock().unwrap().get_or_insert_with(HashMap::new).insert(id, tx);
-    let sent = app.emit_to(super::LABEL, "draw-request", json!({
-        "id": id, "root": project_files::plain_path(&root.display().to_string()), "session": session, "tool": p["tool"], "args": args,
-    }));
-    let got = if sent.is_ok() { tokio::time::timeout(BUDGET, rx).await.ok().and_then(Result::ok) } else { None };
-    PENDING.lock().unwrap().as_mut().map(|m| m.remove(&id));
-    let answer = got.ok_or("Jendela Jarwo Terminal tidak menjawab. Minta pemilik membuka Jarwo Terminal, lalu coba lagi.")?;
-    if let Some(error) = answer["error"].as_str() {
-        return Err(error.to_string());
-    }
+    let answer = ask(app, &root, &session, &p["tool"], args).await?;
     let text = answer["text"].as_str().unwrap_or_default().to_string();
     // Pictures the design already has (a reference board): as they are.
     if let Some(list) = answer["images"].as_array() {
@@ -104,6 +89,39 @@ async fn run(app: &AppHandle, p: &Value) -> Result<Answer, String> {
     let url = design_server::url(&root, &page)?;
     let shot = design_capture::screenshot(&url, width, answer["dark"] == true, 0).await?;
     Ok(Answer { text: format!("{text}\n\nPage, for tampilkan_desain: {page}"), image: shot.png, images: Vec::new() })
+}
+
+/// One request to the window (draw-agent.ts) and its answer.
+async fn ask(app: &AppHandle, root: &Path, session: &str, tool: &Value, args: Value) -> Result<Value, String> {
+    let id = {
+        let mut n = NEXT.lock().unwrap();
+        *n += 1;
+        *n
+    };
+    let (tx, rx) = oneshot::channel();
+    PENDING.lock().unwrap().get_or_insert_with(HashMap::new).insert(id, tx);
+    let sent = app.emit_to(super::LABEL, "draw-request", json!({
+        "id": id, "root": project_files::plain_path(&root.display().to_string()), "session": session, "tool": tool, "args": args,
+    }));
+    let got = if sent.is_ok() { tokio::time::timeout(BUDGET, rx).await.ok().and_then(Result::ok) } else { None };
+    PENDING.lock().unwrap().as_mut().map(|m| m.remove(&id));
+    let answer = got.ok_or("Jendela Jarwo Terminal tidak menjawab. Minta pemilik membuka Jarwo Terminal, lalu coba lagi.")?;
+    if let Some(error) = answer["error"].as_str() {
+        return Err(error.to_string());
+    }
+    Ok(answer)
+}
+
+/// A design's screen as a PNG (base64), drawn by the window as kanvas_lihat
+/// draws it for an agent: for the phone's Review UI gallery.
+pub async fn screen_png(app: &AppHandle, root: &Path, design: &str, screen: &str) -> Result<String, String> {
+    let answer = ask(app, root, "", &json!("kanvas_lihat"), json!({ "desain": design, "layar": screen })).await?;
+    let html = answer["html"].as_str().ok_or("layar tidak bisa digambar")?;
+    let width = answer["width"].as_u64().unwrap_or(390).clamp(240, 2560) as u32;
+    let shown = answer["screen"].as_str().unwrap_or(screen);
+    let (_, _, page) = project_docs::export_design(root, design, shown, answer["text"].as_str().unwrap_or_default(), html)?;
+    let url = design_server::url(root, &page)?;
+    Ok(design_capture::screenshot(&url, width, false, 0).await?.png)
 }
 
 /// The presentation page beside the design, its picture written to jarwo-export/.

@@ -9,10 +9,12 @@ import { pageOf, walk, type Component, type DrawNode } from "./draw-model";
 import { families, mergeComponents, screenGroups } from "./draw-side-groups";
 import { pictureOf } from "./draw-picture";
 import { el } from "./dom";
+import { t } from "./i18n";
 import { sideRow, sideSection } from "./view-kit";
 import { icon } from "./draw-menus";
 import { referenceNodes } from "./draw-refs";
 import { selectReferences, setReference } from "./draw-refs-ui";
+import { deletePage, duplicatePage, moveScreens, pageMenu, renamePage } from "./draw-pages";
 import { motionRows } from "./draw-side-motions";
 import type { MotionTimeline } from "./draw-timeline";
 
@@ -124,6 +126,105 @@ export class DrawSide {
   }
 
   private adding = false;
+  /** The page whose name is being typed, and the one whose delete waits for a yes. */
+  private renamingPage = "";
+  private confirmPage = "";
+
+  private pageActions(page: string, x: number, y: number): void {
+    const c = this.canvas;
+    pageMenu(c.doc, page, x, y, {
+      rename: () => {
+        this.renamingPage = page;
+        this.changed();
+      },
+      duplicate: () => {
+        c.remember();
+        const copy = duplicatePage(c.doc, page);
+        c.commit();
+        c.setPage(copy);
+        this.changed();
+      },
+      move: (to) => {
+        c.remember();
+        if (!moveScreens(c.doc, page, to)) return c.dropRemembered();
+        c.commit();
+        c.setPage(to);
+        this.changed();
+      },
+      remove: () => {
+        this.confirmPage = page;
+        this.changed();
+      },
+    });
+  }
+
+  private pageRename(page: string): HTMLElement {
+    const c = this.canvas;
+    const input = el("input", "vin dws-page-new");
+    input.value = page;
+    input.setAttribute("aria-label", `Nama baru untuk page ${page}`);
+    let done = false;
+    const finish = (save: boolean) => {
+      if (done) return;
+      done = true;
+      this.renamingPage = "";
+      const name = input.value.trim();
+      if (save && name && name !== page) {
+        c.remember();
+        if (renamePage(c.doc, page, name)) {
+          if (c.page === page) c.page = name;
+          c.commit();
+        } else c.dropRemembered();
+      }
+      this.changed();
+    };
+    input.addEventListener("keydown", (e) => {
+      e.stopPropagation();
+      if (e.key === "Enter") finish(true);
+      if (e.key === "Escape") finish(false);
+    });
+    input.addEventListener("blur", () => finish(true));
+    setTimeout(() => { input.focus(); input.select(); });
+    return input;
+  }
+
+  private pageConfirm(page: string, screens: number): HTMLElement {
+    const c = this.canvas;
+    const box = el("div", "dws-confirm");
+    box.setAttribute("role", "alertdialog");
+    const text = el("p", "", `Hapus page "${page}"?`);
+    text.append(el("small", "", `${screens ? `${screens} layar di page ini ikut dihapus.` : "Page ini kosong."} Bisa dibatalkan dengan Ctrl+Z.`));
+    const yes = el("button", "btn sm dmg-danger-solid", "Hapus page");
+    yes.type = "button";
+    yes.addEventListener("click", () => {
+      this.confirmPage = "";
+      c.remember();
+      deletePage(c.doc, page);
+      if ((c.doc.pages ?? []).includes(page)) {
+        // The last page stays: nothing was deleted.
+        c.dropRemembered();
+        return this.changed();
+      }
+      if (c.page === page) c.setPage(c.doc.pages?.[0] ?? "Page 1");
+      c.commit();
+      this.changed();
+    });
+    const no = el("button", "btn sm", "Batal");
+    no.type = "button";
+    no.addEventListener("click", () => {
+      this.confirmPage = "";
+      this.changed();
+    });
+    box.addEventListener("keydown", (e) => {
+      e.stopPropagation();
+      if (e.key === "Escape") no.click();
+    });
+    const acts = el("div", "dws-confirm-acts");
+    acts.append(yes, no);
+    box.append(text, acts);
+    setTimeout(() => yes.focus());
+    return box;
+  }
 
   /** Pages split a big product. */
   private pages(): HTMLElement[] {
@@ -145,11 +246,35 @@ export class DrawSide {
     row.append(this.fold("pages", "Pages", shut ? `${list.length} · ${c.page}` : String(list.length), shut), add);
     out.push(row);
     for (const p of shut ? [] : list) {
+      if (this.renamingPage === p) {
+        out.push(this.pageRename(p));
+        continue;
+      }
       const r = sideRow(p, String(count(p)), p === c.page, () => {
         c.setPage(p);
         this.changed();
       });
+      r.querySelector(".l")?.setAttribute("data-no-i18n", "");
+      r.title = "Klik kanan untuk ganti nama, duplikat, pindahkan layar atau hapus";
+      r.classList.toggle("ctx", this.confirmPage === p);
+      r.addEventListener("contextmenu", (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        this.pageActions(p, e.clientX, e.clientY);
+      });
+      r.addEventListener("keydown", (e) => {
+        if (e.key === "F2") this.renamingPage = p;
+        else if (e.key === "Delete" && list.length > 1) this.confirmPage = p;
+        else if (e.key === "ContextMenu" || (e.shiftKey && e.key === "F10")) {
+          const q = r.getBoundingClientRect();
+          this.pageActions(p, q.left + 24, q.bottom);
+        } else return;
+        e.preventDefault();
+        e.stopPropagation();
+        this.changed();
+      });
       out.push(r);
+      if (this.confirmPage === p) out.push(this.pageConfirm(p, count(p)));
     }
     if (this.adding) {
       const input = el("input", "vin dws-page-new");
@@ -240,6 +365,7 @@ export class DrawSide {
         c.select(s.id);
         c.focus(s.id);
       });
+      r.querySelector(".l")?.setAttribute("data-no-i18n", "");
       r.classList.add(copy ? "dws-in2" : "dws-in");
       if (s.ref) r.prepend(this.flag(s));
       shown++;
@@ -365,7 +491,7 @@ export class DrawSide {
         merge.type = "button";
         merge.addEventListener("click", () => {
           const drop = twins.slice(1).map((t) => t.c);
-          if (!window.confirm(`Merge ${drop.map((d) => `"${d.name}"`).join(", ")} into "${keep.name}"? Their uses become "${keep.name}" and they are removed (Ctrl+Z undoes it).`)) return;
+          if (!window.confirm(t(`Merge ${drop.map((d) => `"${d.name}"`).join(", ")} into "${keep.name}"? Their uses become "${keep.name}" and they are removed (Ctrl+Z undoes it).`))) return;
           c.remember();
           mergeComponents(c.doc, keep.id, drop.map((d) => d.id));
           c.commit();

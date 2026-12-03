@@ -9,6 +9,10 @@
 //! text frames (protocol in docs/buddy/JARWO_TERMINAL.md):
 //!   phone → PC  attach / detach / input / keys / upload / transcript / image / forget / resize / spawn / resume / stop / agents
 //!   PC → phone  sessions / session / snapshot / output / upload / transcript / image / forgot / agents / error
+//! Pipeline and Spec (`pipeline_*`, `spec_create`, `spec_answer`) are
+//! answered by remote_pipeline.rs; their changes reach every phone as
+//! `pipeline_changed` / `spec_question` / `spec_question_done`. An error
+//! always carries the `request_id` of the request it answers.
 
 use std::collections::HashSet;
 use std::net::SocketAddr;
@@ -33,7 +37,8 @@ use super::{projects, scan};
 enum Event {
     Output { id: String, seq: u64, data: String },
     Session(Box<SessionInfo>),
-    Permission(Value),
+    /// A frame sent as it is to every phone (permissions, activity, Pipeline).
+    Json(Value),
 }
 
 static EVENTS: Mutex<Option<broadcast::Sender<Event>>> = Mutex::new(None);
@@ -42,7 +47,15 @@ static STOP: Mutex<Option<tokio::sync::watch::Sender<bool>>> = Mutex::new(None);
 
 pub fn permission_event(value: Value) {
     if running() {
-        send(Event::Permission(value));
+        send(Event::Json(value));
+    }
+}
+
+/// A Pipeline or Spec change (`pipeline_changed`, `spec_question`,
+/// `spec_question_done`) to every phone: the phone refetches what it shows.
+pub fn pipeline_event(value: Value) {
+    if running() {
+        send(Event::Json(value));
     }
 }
 
@@ -187,21 +200,27 @@ async fn connection(stream: TcpStream, mut stop: tokio::sync::watch::Receiver<bo
     };
     let _ = tx.send(text(welcome(&device.name))).await;
     let mut attached: HashSet<String> = HashSet::new();
+    // Replies to slow requests (Pipeline), sent when they are ready so the
+    // session output and events keep flowing meanwhile.
+    let (late_tx, mut late_rx) = tokio::sync::mpsc::unbounded_channel::<Value>();
     loop {
         tokio::select! {
             incoming = rx.next() => {
                 let Some(Ok(msg)) = incoming else { break };
                 let Message::Text(body) = msg else { continue };
                 let request: Value = serde_json::from_str(&body).unwrap_or(Value::Null);
-                for reply in handle(&request, &mut attached).await {
+                for reply in handle(&request, &mut attached, &late_tx).await {
                     if tx.send(text(reply)).await.is_err() { return; }
                 }
+            }
+            Some(reply) = late_rx.recv() => {
+                if tx.send(text(reply)).await.is_err() { break; }
             }
             event = events.recv() => {
                 let reply = match event {
                     Ok(Event::Output { id, seq, data }) if attached.contains(&id) => json!({ "type": "output", "id": id, "seq": seq, "data": data }),
                     Ok(Event::Session(info)) => json!({ "type": "session", "session": *info }),
-                    Ok(Event::Permission(value)) => value,
+                    Ok(Event::Json(value)) => value,
                     Ok(_) => continue,
                     // Fell behind: the phone re-attaches for a fresh snapshot.
                     Err(broadcast::error::RecvError::Lagged(_)) => json!({ "type": "lagged" }),
@@ -218,6 +237,12 @@ fn text(v: Value) -> Message {
     Message::Text(v.to_string())
 }
 
+/// Every error answers its request: without `request_id` the phone only
+/// sees it as a general error and waits for the request until it times out.
+pub(super) fn error(request_id: &str, message: impl std::fmt::Display) -> Value {
+    json!({ "type": "error", "request_id": request_id, "message": message.to_string() })
+}
+
 fn welcome(device: &str) -> Value {
     json!({
         "type": "sessions",
@@ -225,12 +250,13 @@ fn welcome(device: &str) -> Value {
         "pc": std::env::var("COMPUTERNAME").unwrap_or_default(),
         "sessions": sessions::list(),
         "workspaces": projects::workspaces(),
-        "capabilities": ["keys", "upload", "transcript", "image", "forget", "folders", "usage", "tokens", "handoff", "permissions", "files", "file_diff", "summary", "designs"],
+        "capabilities": ["keys", "upload", "transcript", "image", "forget", "folders", "usage", "tokens", "handoff", "permissions", "files", "file_diff", "summary", "designs",
+            "pipeline_read_v1", "spec_v1", "pipeline_review_v1", "pipeline_control_v1"],
         "permissions": super::remote_permissions::snapshot(),
     })
 }
 
-async fn handle(r: &Value, attached: &mut HashSet<String>) -> Vec<Value> {
+async fn handle(r: &Value, attached: &mut HashSet<String>, late: &tokio::sync::mpsc::UnboundedSender<Value>) -> Vec<Value> {
     let id = r["id"].as_str().unwrap_or_default().to_string();
     let request_id = r["request_id"].as_str().unwrap_or_default().to_string();
     let size = || {
@@ -240,14 +266,26 @@ async fn handle(r: &Value, attached: &mut HashSet<String>) -> Vec<Value> {
         )
     };
     let r = r.clone();
-    let blocking = |f: Box<dyn FnOnce() -> Result<Value, String> + Send>| async move {
-        match tauri::async_runtime::spawn_blocking(f).await {
-            Ok(Ok(v)) => v,
-            Ok(Err(e)) => json!({ "type": "error", "message": e }),
-            Err(e) => json!({ "type": "error", "message": e.to_string() }),
+    let rid = request_id.clone();
+    let blocking = |f: Box<dyn FnOnce() -> Result<Value, String> + Send>| {
+        let rid = rid.clone();
+        async move {
+            match tauri::async_runtime::spawn_blocking(f).await {
+                Ok(Ok(v)) => v,
+                Ok(Err(e)) => error(&rid, e),
+                Err(e) => error(&rid, e),
+            }
         }
     };
-    match r["type"].as_str().unwrap_or_default() {
+    let kind = r["type"].as_str().unwrap_or_default();
+    if super::remote_pipeline::handles(kind) {
+        let late = late.clone();
+        tauri::async_runtime::spawn(async move {
+            let _ = late.send(super::remote_pipeline::handle(r).await);
+        });
+        return Vec::new();
+    }
+    match kind {
         "permissions" => vec![
             json!({"type":"permissions", "request_id":request_id, "permissions":super::remote_permissions::snapshot()}),
         ],
@@ -288,10 +326,10 @@ async fn handle(r: &Value, attached: &mut HashSet<String>) -> Vec<Value> {
                     .pty
                     .write(data.as_bytes())
                     .err()
-                    .map(|e| json!({ "type": "error", "message": e }))
+                    .map(|e| error(&request_id, e))
                     .into_iter()
                     .collect(),
-                _ => vec![json!({ "type": "error", "message": "sesi tidak berjalan" })],
+                _ => vec![error(&request_id, "sesi tidak berjalan")],
             }
         }
         "keys" => {
@@ -309,16 +347,16 @@ async fn handle(r: &Value, attached: &mut HashSet<String>) -> Vec<Value> {
                 || keys.len() > 64
                 || bytes > 64 * 1024
             {
-                vec![json!({ "type": "error", "message": "urutan tombol tidak valid" })]
+                vec![error(&request_id, "urutan tombol tidak valid")]
             } else if let Some(live) = sessions::live(&id) {
                 match tauri::async_runtime::spawn_blocking(move || live.pty.write_keys(&keys)).await
                 {
                     Ok(Ok(())) => Vec::new(),
-                    Ok(Err(message)) => vec![json!({ "type": "error", "message": message })],
-                    Err(error) => vec![json!({ "type": "error", "message": error.to_string() })],
+                    Ok(Err(message)) => vec![error(&request_id, message)],
+                    Err(e) => vec![error(&request_id, e)],
                 }
             } else {
-                vec![json!({ "type": "error", "message": "sesi tidak berjalan" })]
+                vec![error(&request_id, "sesi tidak berjalan")]
             }
         }
         "upload" => {
@@ -330,9 +368,7 @@ async fn handle(r: &Value, attached: &mut HashSet<String>) -> Vec<Value> {
                 blocking(Box::new(move || {
                     Ok(match save_upload(&id, &request_id, &name, &mime, &data) {
                         Ok(reply) => reply,
-                        Err(message) => {
-                            json!({ "type": "error", "request_id": reply_id, "message": message })
-                        }
+                        Err(message) => error(&reply_id, message),
                     })
                 }))
                 .await,
@@ -363,7 +399,7 @@ async fn handle(r: &Value, attached: &mut HashSet<String>) -> Vec<Value> {
                     if sessions::get(&id).is_none() || sessions::forget(&id) {
                         Ok(json!({ "type": "forgot", "request_id": request_id, "id": id }))
                     } else {
-                        Ok(json!({ "type": "error", "request_id": request_id, "message": "sesi masih berjalan, coba lagi" }))
+                        Ok(error(&request_id, "sesi masih berjalan, coba lagi"))
                     }
                 }))
                 .await,
@@ -454,7 +490,7 @@ async fn handle(r: &Value, attached: &mut HashSet<String>) -> Vec<Value> {
             // Only into a workspace the owner listed on the PC.
             // Resolved first, so `..` cannot lead out of it.
             if !super::remote_folders::inside(std::path::Path::new(&cwd)) {
-                return vec![json!({ "type": "error", "message": "folder bukan workspace di PC" })];
+                return vec![error(&request_id, "folder bukan workspace di PC")];
             }
             vec![
                 blocking(Box::new(move || {
@@ -483,7 +519,7 @@ async fn handle(r: &Value, attached: &mut HashSet<String>) -> Vec<Value> {
                 .await,
             ]
         }
-        other => vec![json!({ "type": "error", "message": format!("tidak dikenal: {other}") })],
+        other => vec![error(&request_id, format!("tidak dikenal: {other}"))],
     }
 }
 
@@ -540,4 +576,23 @@ fn save_upload(
         "request_id": request_id,
         "path": path.to_string_lossy(),
     }))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn errors_answer_their_request() {
+        let e = error("r-17", "sesi tidak berjalan");
+        assert_eq!((e["type"].as_str(), e["request_id"].as_str(), e["message"].as_str()), (Some("error"), Some("r-17"), Some("sesi tidak berjalan")));
+    }
+
+    #[test]
+    fn pipeline_capabilities_are_advertised() {
+        let caps = welcome("")["capabilities"].clone();
+        for cap in ["pipeline_read_v1", "spec_v1", "pipeline_review_v1", "pipeline_control_v1"] {
+            assert!(caps.as_array().unwrap().iter().any(|c| c == cap), "{cap}");
+        }
+    }
 }

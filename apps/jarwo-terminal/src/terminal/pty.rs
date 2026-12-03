@@ -11,6 +11,18 @@ use std::sync::Mutex;
 
 use portable_pty::{native_pty_system, ChildKiller, CommandBuilder, MasterPty, PtySize};
 
+fn deliver_prompt(writer: &mut dyn Write, text: &str, bracketed: bool, pause: impl FnOnce(std::time::Duration)) -> std::io::Result<()> {
+    // Frame text as a paste so a CLI can finish buffering it before Enter.
+    // Strip terminal control bytes supplied in a prompt, including CR/LF.
+    let text: String = text.chars().map(|c| if c.is_control() { ' ' } else { c }).collect();
+    let packet = if bracketed { format!("\x1b[200~{}\x1b[201~", text.trim()) } else { text.trim().to_string() };
+    writer.write_all(packet.as_bytes())?;
+    writer.flush()?;
+    pause(std::time::Duration::from_millis(400));
+    writer.write_all(b"\r")?;
+    writer.flush()
+}
+
 pub struct Spawn<'a> {
     pub program: &'a Path,
     pub args: &'a [String],
@@ -109,6 +121,22 @@ impl Pty {
         w.write_all(data)
             .and_then(|_| w.flush())
             .map_err(|e| e.to_string())
+    }
+
+    /// Paste plus one Enter, holding the writer across the settling delay.
+    pub fn submit(&self, text: &str) -> Result<(), String> {
+        self.submit_mode(text, true)
+    }
+
+    pub fn submit_plain(&self, text: &str) -> Result<(), String> {
+        self.submit_mode(text, false)
+    }
+
+    fn submit_mode(&self, text: &str, bracketed: bool) -> Result<(), String> {
+        if text.trim().is_empty() { return Err("Prompt kosong.".into()); }
+        if text.len() > 1024 * 1024 { return Err("Prompt terlalu besar.".into()); }
+        let mut writer = self.writer.lock().unwrap();
+        deliver_prompt(&mut **writer, text, bracketed, std::thread::sleep).map_err(|e| e.to_string())
     }
 
     /// Writes a short sequence as separate key events while holding the PTY
@@ -294,6 +322,37 @@ pub(super) mod job {
 #[cfg(test)]
 mod tests {
     use super::shim_script;
+
+    #[test]
+    fn prompt_paste_finishes_before_the_single_submit_key() {
+        struct Recorder(Vec<Vec<u8>>);
+        impl std::io::Write for Recorder {
+            fn write(&mut self, data: &[u8]) -> std::io::Result<usize> { self.0.push(data.to_vec()); Ok(data.len()) }
+            fn flush(&mut self) -> std::io::Result<()> { Ok(()) }
+        }
+        let mut writer = Recorder(Vec::new());
+        let mut waited = std::time::Duration::ZERO;
+        super::deliver_prompt(&mut writer, "buat blueprint", true, |delay| waited = delay).unwrap();
+        assert_eq!(writer.0, vec![b"\x1b[200~buat blueprint\x1b[201~".to_vec(), b"\r".to_vec()]);
+        assert!(waited >= std::time::Duration::from_millis(400));
+    }
+
+    #[test]
+    fn shell_prompt_uses_plain_text_and_controls_cannot_inject_extra_submits() {
+        let mut bytes = Vec::new();
+        super::deliver_prompt(&mut bytes, "echo satu\r\necho dua\x1b", false, |_| {}).unwrap();
+        assert_eq!(String::from_utf8(bytes).unwrap(), "echo satu  echo dua\r");
+    }
+
+    #[test]
+    fn failed_paste_does_not_send_enter_or_retry() {
+        struct Broken;
+        impl std::io::Write for Broken {
+            fn write(&mut self, _: &[u8]) -> std::io::Result<usize> { Err(std::io::ErrorKind::BrokenPipe.into()) }
+            fn flush(&mut self) -> std::io::Result<()> { panic!("Do not continue after a failed paste") }
+        }
+        assert!(super::deliver_prompt(&mut Broken, "test", true, |_| panic!("Do not schedule Enter after a failed paste")).is_err());
+    }
 
     #[test]
     fn an_npm_shim_names_its_script() {

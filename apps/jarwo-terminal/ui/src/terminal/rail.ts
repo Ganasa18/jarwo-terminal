@@ -29,6 +29,7 @@ const ITEMS: Item[] = [
   { key: "diagram", label: "Diagram", d: "M3 4h6v5H3z|M15 15h6v5h-6z|M6 9v6h9" },
   { key: "desain", label: "Desain", d: "M4 4h16v16H4z|M4 9h16|M9 9v11" },
   { key: "spec", label: "Spec", d: "M6 3h9l4 4v14H6z|M14 3v5h5|M9 12h7|M9 16h7" },
+  { key: "pipeline", label: "Pipeline", d: "M4 5h5v5H4z|M15 14h5v5h-5z|M6.5 10v6.5H15|M11 5h9|M17 2l3 3-3 3" },
   { key: "git", label: "Git", d: "M6 3v12|M6 15a3 3 0 1 0 0 6 3 3 0 0 0 0-6z|M18 9a3 3 0 1 0 0-6 3 3 0 0 0 0 6z|M18 9a9 9 0 0 1-9 9", later: "Tahap 2" },
   { key: "mcp", label: "MCP", d: "M8 2v5|M16 2v5|M5 7h14v4a7 7 0 0 1-14 0z|M12 18v4" },
   { key: "connector", label: "Connector", d: "M9 7H6a5 5 0 0 0 0 10h3|M15 7h3a5 5 0 0 1 0 10h-3|M8 12h8" },
@@ -152,7 +153,7 @@ export function initRail(root: HTMLElement, store: Store, requests: Requests, vi
   });
   const gear = el("button", "ri");
   gear.type = "button";
-  gear.title = "Agen di host";
+  gear.title = "Setelan";
   gear.setAttribute("aria-label", gear.title);
   gear.append(icon(GEAR));
   gear.addEventListener("click", actions.settings);

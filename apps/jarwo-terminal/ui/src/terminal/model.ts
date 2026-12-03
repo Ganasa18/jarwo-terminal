@@ -119,7 +119,7 @@ export interface TerminalState {
  *  (remote_transcript.rs items): a tool's result is folded into its step. */
 export type ChatItem =
   | { k: "user" | "agent"; text: string }
-  | { k: "tool"; name: string; text: string; result: string };
+  | { k: "tool"; name: string; text: string; result: string; design?: { title: string; note: string; kind: string; screens: { name: string; images: { path: string }[] }[] } };
 
 export interface Transcript {
   /** "jsonl": read from the CLI; "screen": none, read the terminal. */
@@ -242,6 +242,7 @@ export interface HooksPlan {
 /** Spec (spec.rs): a blueprint in docs/spec/<name>/. */
 export interface SpecState {
   name: string;
+    platform?: string;
   description: string;
   /** analisis · interview · stack · menulis · selesai */
   stage: string;
@@ -275,4 +276,81 @@ export interface SpecOpened {
   /** docs/spec/<slug> */
   dir: string;
   question: SpecQuestion | null;
+  /** spec_create only: the writer's first task (spec.rs `kickoff`). */
+  kickoff?: string;
+}
+
+export type ReviewVerdict = "setuju" | "revisi" | "tolak";
+export type ReviewStage = "prd" | "alur" | "ui";
+
+export interface ReviewVote {
+  reviewer: string;
+  agent: string;
+  verdict: ReviewVerdict;
+  notes: string;
+  findings: string[];
+}
+
+export interface FlowReview {
+    platform?: string;
+    revision_sent_to?: string;
+    revision_sent_at?: number;
+  status: string;
+  mode: string;
+  round: number;
+  reviewers: string[];
+  votes: ReviewVote[];
+  history: { round: number; mode: string; status: string; votes: ReviewVote[] }[];
+}
+
+export type CardStatus = "backlog" | "dikerjakan" | "review" | "terblokir" | "selesai";
+export type CardPriority = "P0" | "P1" | "P2" | "P3";
+
+export interface FlowCard {
+  id: string;
+  title: string;
+  body: string;
+  criteria: string[];
+  priority: CardPriority;
+  deps: string[];
+  labels: string[];
+  estimate: string;
+  status: CardStatus;
+  session: string;
+  notes: string[];
+}
+
+export interface NewFlowCard {
+  judul: string;
+  deskripsi: string;
+  kriteria: string[];
+  prioritas: CardPriority;
+  tergantung: string[];
+}
+
+export interface FlowSettings {
+  reviewers: Partial<Record<ReviewStage, string[]>>;
+  generator: string;
+  worker: string;
+  parallel: number;
+}
+
+export interface FlowOpened {
+    platform?: string;
+  pipeline: {
+    name: string;
+    cards: FlowCard[];
+    issue_session: string;
+    settings: FlowSettings;
+    orch: { running: boolean; agent: string; parallel: number; log: string[] };
+  } & Record<ReviewStage, FlowReview>;
+  gates: Record<ReviewStage | "issues", string | null>;
+  ready: string[];
+  issue_running: boolean;
+  diagrams: string[];
+  design: string;
+  designs: string[];
+  design_ready: boolean;
+  /** USER_FLOW.md's flows: what screens the design needs. */
+  flows?: { code: string; name: string; steps: number }[];
 }

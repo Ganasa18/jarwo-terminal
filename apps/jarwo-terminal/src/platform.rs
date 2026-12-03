@@ -96,7 +96,9 @@ fn replace(from: &Path, to: &Path) -> std::io::Result<()> {
 /// and this app's own state.
 pub fn refused(path: &Path) -> bool {
     let resolved = path.canonicalize().unwrap_or_else(|_| path.to_path_buf());
-    if resolved.starts_with(state_dir()) || resolved.starts_with(config_dir()) {
+    if [state_dir(), config_dir()].iter().any(|dir| {
+        path.starts_with(dir) || resolved.starts_with(dir.canonicalize().unwrap_or_else(|_| dir.clone()))
+    }) {
         return true;
     }
     let lower = path.to_string_lossy().replace('/', "\\").to_lowercase();

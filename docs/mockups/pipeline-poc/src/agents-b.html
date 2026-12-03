@@ -1,0 +1,56 @@
+<!doctype html><html lang="id"><head><meta charset="utf-8"><link rel="stylesheet" href="atomic.css">
+<style>
+.body { flex: 1; padding: 16px 20px; display: grid; gap: 16px; align-content: start; overflow: hidden; }
+table { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 12.5px; }
+th { text-align: left; font-size: 10.5px; letter-spacing: .06em; text-transform: uppercase; color: var(--dim); font-weight: 700; padding: 0 12px 8px; }
+td { padding: 12px; border-top: 1px solid var(--line); vertical-align: middle; }
+tr.sel td { background: var(--card); }
+tr.sel td:first-child { box-shadow: inset 2px 0 0 var(--text); }
+.stage { display: flex; align-items: center; gap: 10px; font-weight: 600; }
+.stage small { display: block; color: var(--dim); font-weight: 400; font-size: 11px; }
+.agents { display: flex; align-items: center; gap: 6px; }
+.agents .plus { width: 18px; height: 18px; border-radius: 5px; border: 1px dashed var(--line-2); color: var(--dim); display: grid; place-items: center; font-size: 12px; }
+.flowline { display: flex; align-items: center; gap: 0; padding: 14px 16px; border-radius: 10px; background: var(--surface); border: 1px solid var(--line); }
+.node { display: grid; gap: 6px; justify-items: center; min-width: 120px; font-size: 11.5px; color: var(--muted); }
+.node .box { display: flex; gap: 4px; padding: 8px 10px; border-radius: 8px; background: var(--card); border: 1px solid var(--line-2); }
+.node b { color: var(--text); font-size: 12px; }
+.arrow { flex: 1; height: 1px; background: var(--line-2); position: relative; }
+.arrow::after { content: ""; position: absolute; right: -1px; top: -3px; border: 3.5px solid transparent; border-left: 6px solid var(--line-2); }
+</style></head>
+<body data-active="agen" data-variant="Pengaturan agen · B — Tabel tahap + alur" data-tabs="Agen Pipeline,Kanban">
+<template id="side">
+  <div class="brand"><span data-i="M12 8V4H8|M4 8h16v12H4z|M9 13h.01|M15 13h.01"></span>Agen</div>
+  <div class="m-sidebtn">Agen di host <span class="r">6</span></div>
+  <div class="m-sidebtn on">Peran pipeline</div>
+  <div class="m-sidebtn">Hook &amp; MCP <span class="r">✓</span></div>
+  <div class="sec a-label">Preset</div>
+  <div class="m-sidebtn on"><span class="a-radio on"></span>Seimbang <span class="r">default</span></div>
+  <div class="m-sidebtn"><span class="a-radio"></span>Cepat · 1 reviewer manusia</div>
+  <div class="m-sidebtn"><span class="a-radio"></span>Ketat · 3 AI di tiap tahap</div>
+  <div class="m-sidebtn"><span class="a-radio"></span>Kustom</div>
+</template>
+<template id="page">
+  <div class="t-head"><h1>Peran pipeline</h1><small>OfficeHub · preset Seimbang</small><div class="sp"></div><span class="a-btn pri">Simpan</span></div>
+  <div class="body">
+    <div class="flowline">
+      <div class="node"><div class="box"><span class="a-agent me">KM</span></div><b>Spec</b>interview</div><div class="arrow"></div>
+      <div class="node"><div class="box"><span class="a-agent cc">CC</span><span class="a-agent cx">CX</span><span class="a-agent oc">OC</span></div><b>Review PRD</b>3 AI voting</div><div class="arrow"></div>
+      <div class="node"><div class="box"><span class="a-agent me">KM</span></div><b>Review alur</b>kamu</div><div class="arrow"></div>
+      <div class="node"><div class="box"><span class="a-agent cc">CC</span><span class="a-agent cx">CX</span></div><b>Review UI</b>2 AI voting</div><div class="arrow"></div>
+      <div class="node"><div class="box"><span class="a-agent cc">CC</span></div><b>Issue</b>generator</div><div class="arrow"></div>
+      <div class="node"><div class="box"><span class="a-agent cc">CC</span><span class="a-agent cx">CX</span><span style="color:var(--muted);font-size:11px">×3</span></div><b>Eksekusi</b>orchestrator</div>
+    </div>
+    <table>
+      <thead><tr><th style="width:24%">Tahap</th><th>Mode</th><th>Agen</th><th>Aturan lolos</th><th>Batas waktu</th><th></th></tr></thead>
+      <tbody>
+        <tr><td><div class="stage"><span class="a-dot ok"></span><div>Review PRD<small>PRD.md + DECISIONS.md</small></div></div></td><td><div class="a-seg"><span>Manusia</span><span class="on">AI</span></div></td><td><div class="agents"><span class="a-agent cc">CC</span><span class="a-agent cx">CX</span><span class="a-agent oc">OC</span><span class="plus">+</span></div></td><td>Mayoritas · seri → kamu</td><td>20 menit</td><td style="color:var(--dim)">›</td></tr>
+        <tr class="sel"><td><div class="stage"><span class="a-dot ok"></span><div>Review alur<small>USER_FLOW.md + diagram</small></div></div></td><td><div class="a-seg"><span class="on">Manusia</span><span>AI</span></div></td><td><div class="agents"><span class="a-agent me">KM</span><span style="color:var(--muted)">kamu · revisi manual di Diagram</span></div></td><td>Keputusanmu</td><td>—</td><td style="color:var(--dim)">›</td></tr>
+        <tr><td><div class="stage"><span class="a-dot ok"></span><div>Review UI<small>desain di kanvas</small></div></div></td><td><div class="a-seg"><span>Manusia</span><span class="on">AI</span></div></td><td><div class="agents"><span class="a-agent cc">CC</span><span class="a-agent cx">CX</span><span class="plus">+</span></div></td><td>Keduanya setuju</td><td>30 menit</td><td style="color:var(--dim)">›</td></tr>
+        <tr><td><div class="stage"><span class="a-dot"></span><div>Issue generator<small>→ Kanban</small></div></div></td><td><span class="a-pill">1 agen</span></td><td><div class="agents"><span class="a-agent cc">CC</span><span style="color:var(--muted)">Claude Code · sesi baru</span></div></td><td>Kamu setujui daftar</td><td>15 menit</td><td style="color:var(--dim)">›</td></tr>
+        <tr><td><div class="stage"><span class="a-dot"></span><div>Orchestrator<small>eksekusi per issue</small></div></div></td><td><span class="a-pill">3 paralel</span></td><td><div class="agents"><span class="a-agent cc">CC</span><span style="color:var(--muted)">backend</span><span class="a-agent cx" style="margin-left:6px">CX</span><span style="color:var(--muted)">frontend</span></div></td><td>Dependensi → prioritas</td><td>60 menit / issue</td><td style="color:var(--dim)">›</td></tr>
+      </tbody>
+    </table>
+  </div>
+</template>
+<script src="shell.js"></script>
+</body></html>

@@ -1,0 +1,65 @@
+<!doctype html><html lang="id"><head><meta charset="utf-8"><link rel="stylesheet" href="atomic.css">
+<style>
+.body { flex: 1; display: grid; grid-template-columns: 330px 1fr; min-height: 0; }
+.timeline { border-right: 1px solid var(--line); padding: 16px 18px; display: grid; align-content: start; gap: 0; }
+.ev { display: grid; grid-template-columns: 22px 1fr; gap: 12px; position: relative; padding-bottom: 18px; }
+.ev::before { content: ""; position: absolute; left: 10px; top: 22px; bottom: 0; width: 1.5px; background: var(--line-2); }
+.ev:last-child::before { display: none; }
+.ev .n { width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; font-size: 10.5px; font-weight: 700; border: 1.5px solid var(--line-2); color: var(--muted); background: var(--bg); position: relative; }
+.ev.done .n { background: var(--ok); border-color: transparent; color: #0e1410; }
+.ev.done::before { background: var(--ok); }
+.ev.now .n { border-color: var(--busy); color: var(--busy); box-shadow: 0 0 0 4px var(--busy-bg); }
+.ev b { font-size: 13px; display: block; }
+.ev small { color: var(--dim); font-size: 11.5px; display: block; margin-top: 2px; }
+.ev .chips { display: flex; gap: 4px; margin-top: 6px; align-items: center; }
+.ev.now .card { margin-top: 8px; padding: 8px 10px; border-radius: 8px; background: var(--card); border: 1px solid rgb(127 183 224 / .3); font-size: 12px; color: var(--muted); }
+.main { padding: 16px 20px; display: grid; grid-template-rows: auto 1fr auto; gap: 14px; min-height: 0; }
+.diag { border-radius: 10px; border: 1px solid var(--line); background: radial-gradient(circle at 1px 1px, rgb(255 255 255 / .06) 1px, transparent 0) 0 0 / 18px 18px, var(--surface); position: relative; overflow: hidden; }
+.nd { position: absolute; display: grid; place-items: center; height: 40px; padding: 0 14px; border-radius: 8px; background: var(--card-2); border: 1px solid var(--line-2); font-size: 12px; font-weight: 600; }
+.nd.st { border-radius: 99px; }
+.nd.ch { transform: rotate(45deg); width: 58px; height: 58px; padding: 0; border-radius: 6px; } .nd.ch span { transform: rotate(-45deg); font-size: 11px; text-align: center; }
+.nd.flag { border-color: var(--warn); box-shadow: 0 0 0 3px var(--warn-bg); }
+.pin { position: absolute; display: flex; gap: 6px; align-items: center; padding: 5px 9px; border-radius: 8px; background: #2a2416; border: 1px solid rgb(217 165 74 / .45); color: #ecd29e; font-size: 11px; max-width: 220px; }
+svg.edges { position: absolute; inset: 0; width: 100%; height: 100%; }
+.tools { position: absolute; top: 10px; left: 10px; display: flex; gap: 4px; padding: 4px; border-radius: 8px; background: var(--card); border: 1px solid var(--line); }
+.tools span { width: 26px; height: 26px; display: grid; place-items: center; border-radius: 5px; color: var(--muted); }
+.tools span.on { background: var(--card-2); color: var(--text); }
+.actions { display: flex; align-items: center; gap: 10px; padding: 12px 14px; border-radius: 10px; background: var(--surface); border: 1px solid var(--line); }
+</style></head>
+<body data-active="pipeline" data-variant="Pipeline · B — Timeline + review alur di kanvas" data-tabs="Pipeline,Kanban" data-noside="1">
+<template id="page">
+  <div class="t-head"><div class="a-input" style="width:150px;justify-content:space-between"><b>OfficeHub</b><span style="color:var(--dim)">▾</span></div><small>tahap 3 dari 6 · review alur sistem</small><div class="sp"></div><span class="a-pill ok">PRD lolos · 3/3 setuju</span></div>
+  <div class="body">
+    <div class="timeline">
+      <div class="ev done"><span class="n">✓</span><div><b>Spec · interview</b><small>7 pertanyaan · 6 dokumen</small></div></div>
+      <div class="ev done"><span class="n">✓</span><div><b>Review PRD</b><small>putaran 2 · AI voting</small><div class="chips"><span class="a-agent cc">CC</span><span class="a-agent cx">CX</span><span class="a-agent oc">OC</span><span style="color:var(--ok);font-size:11.5px;margin-left:4px">3 setuju</span></div></div></div>
+      <div class="ev now"><span class="n">3</span><div><b>Review alur</b><small>kamu · revisi manual aktif</small><div class="card">4 alur · 1 ditandai: “Reimburse” tidak punya jalan bila finance menolak.</div></div></div>
+      <div class="ev"><span class="n">4</span><div><b>Review UI</b><small>2 AI voting · desain “OfficeHub”</small></div></div>
+      <div class="ev"><span class="n">5</span><div><b>Issue generator</b><small>Claude Code → Kanban</small></div></div>
+      <div class="ev"><span class="n">6</span><div><b>Kanban &amp; eksekusi</b><small>orchestrator · 3 paralel</small></div></div>
+    </div>
+    <div class="main">
+      <div class="m-row"><div class="a-seg"><span>Alur 1 · Booking</span><span>Alur 2 · Cuti</span><span class="on">Alur 3 · Reimburse</span><span>Alur 4 · Import</span></div><div style="flex:1"></div><span class="a-btn sm">Buka di Diagram ↗</span></div>
+      <div class="diag">
+        <div class="tools"><span class="on" data-i="M4 4l7 16 2-7 7-2z"></span><span data-i="M4 6h16v12H4z"></span><span data-i="M12 3l9 9-9 9-9-9z"></span><span data-i="M5 12h14|M13 6l6 6-6 6"></span><span data-i="M4 20h4L19 9l-4-4L4 16z"></span></div>
+        <svg class="edges"><g stroke="rgb(255 255 255 / .3)" stroke-width="1.5" fill="none"><path d="M130 90 H200"/><path d="M322 90 H389"/><path d="M471 90 H540"/><path d="M430 131 V250 H540"/><path d="M662 90 H780"/><path d="M662 250 H760 Q815 250 815 112"/><path d="M600 270 V360" stroke="#d9a54a" stroke-dasharray="5 4"/></g>
+          <g fill="#9c9ca8" font-size="11" font-family="Segoe UI"><text x="482" y="82">tidak</text><text x="438" y="200">ya</text></g></svg>
+        <div class="nd st" style="left:60px;top:70px;width:70px">Mulai</div>
+        <div class="nd" style="left:200px;top:70px;width:122px">Isi form + bukti</div>
+        <div class="nd ch" style="left:401px;top:61px"><span>&gt; 5 jt?</span></div>
+        <div class="nd" style="left:540px;top:70px;width:122px">Manager setuju</div>
+        <div class="nd flag" style="left:540px;top:230px;width:122px">Finance setuju</div>
+        <div class="nd st" style="left:780px;top:70px;width:70px">Bayar</div>
+        <div class="nd" style="left:520px;top:360px;width:162px;border-style:dashed;color:var(--warn);background:transparent">+ Finance menolak → ?</div>
+        <div class="pin" style="left:150px;top:300px;display:block">💬 Tidak ada jalan bila finance menolak. Tambah status <b>rejected_finance</b>? <span style="color:#a89566">— Codex, review PRD</span></div>
+      </div>
+      <div class="actions">
+        <span style="color:var(--muted);font-size:12px">Ubah langsung di kanvas (revisi manual), atau kirim catatan ke agen penulis.</span>
+        <div style="flex:1"></div>
+        <span class="a-btn">Kirim catatan ke penulis</span><span class="a-btn ok">Setujui alur →</span>
+      </div>
+    </div>
+  </div>
+</template>
+<script src="shell.js"></script>
+</body></html>

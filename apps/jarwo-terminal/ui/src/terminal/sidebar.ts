@@ -2,6 +2,7 @@
 // project/branch, the chain of agents the work went through). Running
 // sessions first; ended ones stay listed for "Lanjutkan" until removed.
 import { ago, badge, el, icon, ICONS, kbd, stateText } from "./dom";
+import { t } from "./i18n";
 import type { Session, TerminalState } from "./model";
 import type { Store } from "./store";
 
@@ -86,7 +87,7 @@ function card(session: Session, state: TerminalState, store: Store, focusTermina
   title.append(el("span", `st ${session.state}`), el("span", "tt", session.title));
   const where = el("span", "m");
   where.append(el("span", "repo", session.workspace));
-  if (session.branch) where.append(el("span", "", session.branch));
+  if (session.branch) where.append(el("span", "no-i18n", session.branch));
   const what = el("span", "m");
   what.append(el("span", session.state, stateText(session.state, session.detail)), el("span", "ago", ago(session.last_ms)));
   const agents = el("span", "agents");
@@ -102,7 +103,7 @@ function card(session: Session, state: TerminalState, store: Store, focusTermina
   act.addEventListener("click", (e) => {
     e.stopPropagation();
     if (session.alive) {
-      if (window.confirm(`Hentikan "${session.title}"? Prosesnya diakhiri; bisa dilanjutkan lagi nanti.`)) void store.backend.stop(session.id);
+      if (window.confirm(t(`Hentikan "${session.title}"? Prosesnya diakhiri; bisa dilanjutkan lagi nanti.`))) void store.backend.stop(session.id);
     } else {
       void store.backend.forget(session.id).then(() => store.removed(session.id));
     }

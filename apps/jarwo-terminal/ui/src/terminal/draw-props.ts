@@ -326,7 +326,7 @@ export class DrawProps {
     for (const p of c.props ?? []) {
       const row = el("div", "dwp-prop");
       row.title = p.type === "variant" ? Object.keys(p.variants ?? {}).join(", ") : p.layer ?? "";
-      row.append(el("span", "", p.name), el("em", "", p.type === "variant" ? `${Object.keys(p.variants ?? {}).length} values` : p.type === "text" ? "text" : "visible"));
+      row.append(el("span", "no-i18n", p.name), el("em", "", p.type === "variant" ? `${Object.keys(p.variants ?? {}).length} values` : p.type === "text" ? "text" : "visible"));
       const x = el("button", "dwp-x", "−");
       x.type = "button";
       x.title = "Delete property";

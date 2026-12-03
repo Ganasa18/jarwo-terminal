@@ -70,7 +70,7 @@ export class ViewTabs {
       const t = el("div", "tab");
       t.title = `${s.title} · ${s.workspace} — kembali ke sesi ini`;
       if (s.alive && s.state === "busy") t.append(el("i", "tab-busy"));
-      t.append(badge(this.store.agent(s.agent), true), el("span", "l", s.title));
+      t.append(badge(this.store.agent(s.agent), true), el("span", "l no-i18n", s.title));
       t.addEventListener("click", () => {
         this.store.focus(s.id);
         this.show("sesi");

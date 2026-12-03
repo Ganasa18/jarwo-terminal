@@ -91,18 +91,31 @@ pub fn from_jsonl(text: &str, source: &str) -> Transcript {
         if matches!(v.get("type").and_then(Value::as_str), Some("event_msg" | "summary" | "file-history-snapshot" | "turn_context" | "session_meta")) {
             continue;
         }
-        // Only conversation lines: Claude also logs request copies
-        // (api-request-blob), queue operations and hooks with a message.
         let kind = v.get("type").and_then(Value::as_str);
-        if v.get("message").is_some() {
-            if !matches!(kind, None | Some("user" | "assistant" | "message")) {
+        let (m, role, content_field) = if kind == Some("attachment") {
+            // Claude records a human prompt delivered mid-turn as an
+            // attachment. Enqueue/remove and request copies are bookkeeping.
+            let Some(attachment) = v.get("attachment") else { continue };
+            if str_of(attachment, "type") != Some("queued_command")
+                || str_of(attachment, "commandMode") != Some("prompt")
+                || attachment["humanTurn"].as_bool() != Some(true)
+                || attachment["origin"]["kind"].as_str() != Some("human")
+            {
                 continue;
             }
-        } else if v.get("payload").is_none() && v.get("role").is_none() {
-            continue;
-        }
-        let m = v.get("message").or_else(|| v.get("payload")).unwrap_or(&v);
-        let role = m.get("role").and_then(Value::as_str).or_else(|| v.get("type").and_then(Value::as_str)).unwrap_or_default();
+            (attachment, "user", "prompt")
+        } else {
+            if v.get("message").is_some() {
+                if !matches!(kind, None | Some("user" | "assistant" | "message")) {
+                    continue;
+                }
+            } else if v.get("payload").is_none() && v.get("role").is_none() {
+                continue;
+            }
+            let m = v.get("message").or_else(|| v.get("payload")).unwrap_or(&v);
+            let role = str_of(m, "role").or(kind).unwrap_or_default();
+            (m, role, "content")
+        };
         match m.get("type").and_then(Value::as_str) {
             Some("function_call" | "custom_tool_call" | "local_shell_call") => {
                 let name = str_of(m, "name").unwrap_or("shell").to_string();
@@ -117,7 +130,7 @@ pub fn from_jsonl(text: &str, source: &str) -> Transcript {
             Some("reasoning") => continue,
             _ => {}
         }
-        match m.get("content") {
+        match m.get(content_field) {
             Some(Value::String(s)) => t.said(role, s),
             Some(Value::Array(items)) => {
                 for item in items {

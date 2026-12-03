@@ -1,6 +1,7 @@
 // The small controls of the Kanvas (mockup kanvas-rapi.png): the session as one
 // chip whose list opens on click, the design and workspace as one dropdown.
-import { badge, el } from "./dom";
+import { el } from "./dom";
+import { sessionLabel } from "./view-kit";
 import type { Store } from "./store";
 
 const SVG = "http://www.w3.org/2000/svg";
@@ -44,7 +45,7 @@ export function iconButton(d: string, label: string, run: () => void, on = false
 }
 
 /** A popup under `host` that closes on a click elsewhere. */
-function popup(host: HTMLElement, build: (close: () => void) => HTMLElement): void {
+export function popup(host: HTMLElement, build: (close: () => void) => HTMLElement): void {
   const was = host.querySelector(":scope > .dw-pop");
   document.querySelectorAll(".dw-pop").forEach((p) => p.remove());
   if (was) return;
@@ -70,8 +71,7 @@ export function sessionChip(store: Store, select: HTMLSelectElement): HTMLElemen
   const face = el("button", "dw-chip-face");
   face.type = "button";
   face.title = "Session";
-  if (shown) face.append(badge(store.agent(shown.agent), true));
-  face.append(el("span", "l", shown?.title ?? "No session"), icon(ICONS.caret));
+  face.append(shown ? sessionLabel(store, shown) : el("span", "l", "No session"), icon(ICONS.caret));
   face.addEventListener("click", () => popup(chip, (close) => {
     const list = el("div", "dw-menu-list dw-up");
     list.append(el("div", "dw-menu-h", "Sessions in this workspace"));
@@ -80,7 +80,7 @@ export function sessionChip(store: Store, select: HTMLSelectElement): HTMLElemen
       if (!s) continue;
       const row = el("button", o.value === select.value ? "on" : "");
       row.type = "button";
-      row.append(badge(store.agent(s.agent), true), el("span", "l", s.title), el("em", "", s.state === "busy" ? "busy" : "idle"));
+      row.append(sessionLabel(store, s), el("em", "", s.state === "busy" ? "busy" : "idle"));
       row.addEventListener("click", () => {
         select.value = o.value;
         select.dispatchEvent(new Event("change"));
@@ -101,69 +101,4 @@ export function sessionChip(store: Store, select: HTMLSelectElement): HTMLElemen
   }));
   chip.append(face, select);
   return chip;
-}
-
-export interface DesignMenu {
-  names: string[];
-  name: string;
-  workspace: HTMLElement;
-  open(name: string): void;
-  create(name: string): void;
-  /** Deletes a design (asked first). */
-  remove(name: string): void;
-}
-
-/** "design workspace ▾": the workspace, the designs, a new one. */
-export function designDropdown(label: string, workspaceName: string, menu: () => DesignMenu): HTMLElement {
-  const host = el("div", "dw-dd");
-  const face = el("button", "dw-dd-face");
-  face.type = "button";
-  face.title = "Design and workspace";
-  face.dataset.nodrag = "";
-  face.append(el("b", "", label), el("em", "", workspaceName), icon(ICONS.caret));
-  face.addEventListener("click", () => popup(host, (close) => {
-    const m = menu();
-    const list = el("div", "dw-menu-list");
-    list.append(el("div", "dw-menu-h", "Workspace"), m.workspace, el("div", "dw-menu-h", "Designs"));
-    for (const n of m.names) {
-      const row = el("button", n === m.name ? "on" : "");
-      row.type = "button";
-      row.append(el("span", "l", n));
-      row.addEventListener("click", () => {
-        m.open(n);
-        close();
-      });
-      // Right-click: delete, after a second click on the row's own confirm.
-      row.title = "Right-click to delete";
-      row.addEventListener("contextmenu", (e) => {
-        e.preventDefault();
-        const ask = el("div", "dw-menu-ask");
-        ask.append(el("span", "l", `Delete "${n}"? This cannot be undone.`));
-        const yes = el("button", "danger", "Delete");
-        yes.type = "button";
-        yes.addEventListener("click", () => {
-          m.remove(n);
-          close();
-        });
-        const no = el("button", "", "Cancel");
-        no.type = "button";
-        no.addEventListener("click", () => ask.replaceWith(row));
-        ask.append(yes, no);
-        row.replaceWith(ask);
-        yes.focus();
-      });
-      list.append(row);
-    }
-    const input = el("input", "vin");
-    input.placeholder = "New design: name, Enter";
-    input.addEventListener("keydown", (e) => {
-      if (e.key !== "Enter" || !input.value.trim()) return;
-      m.create(input.value);
-      close();
-    });
-    list.append(input);
-    return list;
-  }));
-  host.append(face);
-  return host;
 }

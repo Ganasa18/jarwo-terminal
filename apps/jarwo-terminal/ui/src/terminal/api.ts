@@ -7,7 +7,7 @@ import { listen } from "@tauri-apps/api/event";
 import type { DrawDoc } from "./draw-model";
 import type { LibraryItem, Tags } from "./draw-refs";
 import { InputQueue } from "./input-queue";
-import type { SpecOpened, SpecQuestion } from "./model";
+import type { CardStatus, FlowOpened, FlowSettings, NewFlowCard, ReviewStage, ReviewVerdict, SpecOpened, SpecQuestion } from "./model";
 import type { AgentProfile, Diagram, GitState, ImportGraph, HandoffChoice, HandoffPreview, HookRequest, HooksPlan, HooksStatus, LocalModel, McpStatus, Session, Tailnet, Transcript, TreeNode, Usage, Workspace } from "./model";
 
 /** An Openverse photo found for words (design_assets.rs). */
@@ -29,6 +29,26 @@ export interface JevStatus {
   /** "connected", "invalid_key", "rate_limited", "network_error", "provider_error", "untested". */
   status: string;
   base_url?: string;
+}
+
+/** A design in the list (Desain ▾): its screens, a colour of its own and who reviews it. */
+export interface DesignInfo {
+  name: string;
+  modified_ms: number;
+  screens: number;
+  /** Screens narrower than 600 px. */
+  phone: number;
+  pages: number;
+  accent: string | null;
+  /** Blueprints whose Review UI uses this design. */
+  used_by: string[];
+}
+
+/** A design put away (.jarwo/arsip/designs/), back with designRestore. */
+export interface ArchivedDesign {
+  id: string;
+  name: string;
+  archived_ms: number;
 }
 
 export type WindowAction = "drag" | "minimize" | "maximize" | "close";
@@ -72,6 +92,7 @@ export interface Backend {
   spawn(agent: string, cwd: string, cols: number, rows: number): Promise<Session>;
   resume(id: string, cols: number, rows: number): Promise<Session>;
   write(id: string, data: string): Promise<void>;
+  submit(id: string, text: string): Promise<void>;
   resize(id: string, cols: number, rows: number): Promise<void>;
   snapshot(id: string): Promise<Snapshot>;
   stop(id: string): Promise<void>;
@@ -112,7 +133,16 @@ export interface Backend {
   designs(root: string): Promise<{ name: string; modified_ms: number }[]>;
   designDocLoad(root: string, name: string): Promise<DrawDoc>;
   designDocSave(root: string, name: string, doc: DrawDoc): Promise<void>;
-  designDocRemove(root: string, name: string): Promise<void>;
+  /** Put away in .jarwo/arsip/designs/ (not deleted): the archive id. */
+  designDocRemove(root: string, name: string): Promise<string>;
+  designOverview(root: string): Promise<DesignInfo[]>;
+  designArchived(root: string): Promise<ArchivedDesign[]>;
+  /** Back under its old name: the name. */
+  designRestore(root: string, id: string): Promise<string>;
+  /** Blueprints reviewing it follow the new name. */
+  designRename(root: string, from: string, to: string): Promise<void>;
+  /** A copy beside it: the copy's name. */
+  designDuplicate(root: string, name: string): Promise<string>;
   /** Writes an export to <dest or jarwo-export>/<name>/. */
   designWriteExport(root: string, dest: string, name: string, files: ExportFile[]): Promise<{ dir: string; files: number }>;
   /** Screens in phone frames as a PNG in jarwo-export/: the file written. */
@@ -132,8 +162,16 @@ export interface Backend {
   assetPhotos(query: string): Promise<AssetPhoto[]>;
   /** One Openverse photo by id, as a data URL. */
   assetPhoto(id: string): Promise<string>;
-  /** Jev from Pengaturan → Provider (jev.rs): whether it can be called; never the key. */
+  /** Jev from Connector (jev.rs): whether it can be called; never the key. */
   jevStatus(): Promise<JevStatus>;
+  /** Setelan: the interface language and the agents' (ui_lang.rs), for prompts and the phone. */
+  uiLanguageSet(ui: string, agent: string): Promise<void>;
+  /** Stored encrypted for this Windows user; never read back to the page. */
+  jevSaveKey(key: string): Promise<JevStatus>;
+  jevRemove(): Promise<JevStatus>;
+  /** One small request: is the key accepted. */
+  jevTest(): Promise<JevStatus>;
+  jevSetCap(cap: number): Promise<JevStatus>;
   /** One Jev choice; null when Jev is off, out of budget or did not answer. */
   jevDecide(question: string, choices: Record<string, string>, context: string): Promise<{ choice: string; confidence: number } | null>;
   /** An agent's canvas tool (draw_tool.rs); the answer goes back with drawReply. */
@@ -157,6 +195,7 @@ export interface Backend {
   fileSearch(root: string, query: string): Promise<{ path: string; line: number; text: string }[]>;
   /** A capture the agent's design tool saved, base64 PNG. */
   shot(path: string): Promise<string>;
+  chatImage(id: string, path: string): Promise<string>;
   mcpStatus(): Promise<McpStatus>;
   mcpInstall(agent: string, on: boolean): Promise<McpStatus>;
   hooksStatus(): Promise<HooksStatus>;
@@ -166,10 +205,24 @@ export interface Backend {
   /** Spec (spec.rs): blueprints in docs/spec, the agent's questions. */
   specList(root: string): Promise<{ name: string; stage: string; docs: number }[]>;
   specOpen(root: string, name: string): Promise<SpecOpened>;
-  specCreate(root: string, name: string, description: string, session: string): Promise<SpecOpened>;
+  specCreate(root: string, name: string, description: string, session: string, platform?: string): Promise<SpecOpened>;
+  specDelete(root: string, name: string): Promise<{ archive: string }>;
   specDoc(root: string, name: string, file: string): Promise<string>;
   specAnswer(id: number, answer: string): Promise<void>;
   onSpec(changed: (e: { root: string; name: string }) => void, asked: (q: SpecQuestion) => void, done: (id: number) => void): void;
+  flowOpen(root: string, name: string): Promise<FlowOpened>;
+  flowReviewStart(root: string, name: string, stage: ReviewStage, agents: string[]): Promise<FlowOpened>;
+  flowReviewDecide(root: string, name: string, stage: ReviewStage, verdict: ReviewVerdict, notes: string): Promise<FlowOpened>;
+  flowReviewSkip(root: string, name: string): Promise<FlowOpened>;
+  flowLinkDesign(root: string, name: string, target: string): Promise<FlowOpened>;
+  flowDesignUi(root: string, name: string, session: string, target: string, platform?: string): Promise<FlowOpened>;
+  flowRevise(root: string, name: string, stage: ReviewStage, session: string, notes: string): Promise<FlowOpened>;
+  flowIssuesStart(root: string, name: string, agent: string): Promise<FlowOpened>;
+  flowCardAdd(root: string, name: string, issue: NewFlowCard): Promise<FlowOpened>;
+  flowCardMove(root: string, name: string, id: string, status: CardStatus): Promise<FlowOpened>;
+  flowOrchestrate(root: string, name: string, run: boolean, agent: string, parallel: number): Promise<FlowOpened>;
+  flowSettingsSave(root: string, name: string, settings: FlowSettings): Promise<FlowOpened>;
+  onFlow(changed: (e: { root: string; name: string }) => void): void;
   onOutput(f: (o: Output) => void): void;
   onSession(f: (s: Session) => void): void;
   onForgot(f: (id: string) => void): void;
@@ -179,7 +232,7 @@ const call = <T>(method: string, params: Record<string, unknown> = {}) => invoke
 
 export class TauriBackend implements Backend {
   readonly sample = false;
-  private input = new InputQueue((id, data) => call<void>("write", { id, data }));
+  private input = new InputQueue((id, data) => call<void>("write", { id, data }), (id, text) => call<void>("submit", { id, text }));
   window = (action: WindowAction) => call<void>("window", { action });
   state = () => call<{ sessions: Session[]; workspaces: Workspace[]; conpty?: boolean }>("state");
   agents = (rescan: boolean) => call<AgentProfile[]>("agents", { rescan });
@@ -188,6 +241,7 @@ export class TauriBackend implements Backend {
   spawn = (agent: string, cwd: string, cols: number, rows: number) => call<Session>("spawn", { agent, cwd, cols, rows });
   resume = (id: string, cols: number, rows: number) => call<Session>("resume", { id, cols, rows });
   write = (id: string, data: string) => this.input.write(id, data);
+  submit = (id: string, text: string) => this.input.submit(id, text);
   resize = (id: string, cols: number, rows: number) => call<void>("resize", { id, cols, rows });
   snapshot = (id: string) => call<Snapshot>("snapshot", { id });
   stop = (id: string) => {
@@ -223,7 +277,12 @@ export class TauriBackend implements Backend {
   designs = (root: string) => call<{ name: string; modified_ms: number }[]>("designs", { root });
   designDocLoad = (root: string, name: string) => call<DrawDoc>("design_doc_load", { root, name });
   designDocSave = (root: string, name: string, doc: DrawDoc) => call<void>("design_doc_save", { root, name, doc });
-  designDocRemove = (root: string, name: string) => call<void>("design_doc_remove", { root, name });
+  designDocRemove = (root: string, name: string) => call<string>("design_doc_remove", { root, name });
+  designOverview = (root: string) => call<DesignInfo[]>("design_overview", { root });
+  designArchived = (root: string) => call<ArchivedDesign[]>("design_archived", { root });
+  designRestore = (root: string, id: string) => call<string>("design_restore", { root, id });
+  designRename = (root: string, from: string, to: string) => call<void>("design_rename", { root, from, to });
+  designDuplicate = (root: string, name: string) => call<string>("design_duplicate", { root, name });
   designWriteExport = (root: string, dest: string, name: string, files: ExportFile[]) => call<{ dir: string; files: number }>("design_write_export", { root, dest, name, files });
   designPresent = (root: string, design: string, html: string, width: number, dark: boolean) => call<string>("design_present", { root, design, html, width, dark });
   designRefs = () => call<LibraryItem[]>("design_refs", {});
@@ -236,6 +295,11 @@ export class TauriBackend implements Backend {
   assetPhotos = (query: string) => call<AssetPhoto[]>("design_asset_photos", { query });
   assetPhoto = (id: string) => call<string>("design_asset_photo", { id });
   jevStatus = () => call<JevStatus>("jev_status", {});
+  uiLanguageSet = (ui: string, agent: string) => call<void>("ui_language_set", { ui, agent });
+  jevSaveKey = (key: string) => call<JevStatus>("jev_save_key", { key });
+  jevRemove = () => call<JevStatus>("jev_remove", {});
+  jevTest = () => call<JevStatus>("jev_test", {});
+  jevSetCap = (cap: number) => call<JevStatus>("jev_set_cap", { cap });
   jevDecide = (question: string, choices: Record<string, string>, context: string) => call<{ choice: string; confidence: number } | null>("jev_decide", { question, choices, context });
   onDrawRequest(f: (r: DrawRequest) => void): void {
     void listen<DrawRequest>("draw-request", (e) => f(e.payload));
@@ -252,6 +316,7 @@ export class TauriBackend implements Backend {
   fileList = (root: string) => call<string[]>("file_list", { root });
   fileSearch = (root: string, query: string) => call<{ path: string; line: number; text: string }[]>("file_search", { root, query });
   shot = (path: string) => call<{ data: string }>("shot", { path }).then((r) => r.data);
+  chatImage = (id: string, path: string) => call<{ mime: string; data: string }>("chat_image", { id, path }).then((r) => `data:${r.mime};base64,${r.data}`);
   mcpStatus = () => call<McpStatus>("mcp_status");
   mcpInstall = (agent: string, on: boolean) => call<McpStatus>("mcp_install", { agent, on });
   hooksStatus = () => call<HooksStatus>("hooks_status");
@@ -259,9 +324,25 @@ export class TauriBackend implements Backend {
   hooksApply = (agent: string, install: boolean, fingerprint: string) => call<string>("hooks_apply", { agent, install, fingerprint });
   specList = (root: string) => call<{ name: string; stage: string; docs: number }[]>("spec_list", { root });
   specOpen = (root: string, name: string) => call<SpecOpened>("spec_open", { root, name });
-  specCreate = (root: string, name: string, description: string, session: string) => call<SpecOpened>("spec_create", { root, name, description, session });
+  specCreate = (root: string, name: string, description: string, session: string, platform = "") => call<SpecOpened>("spec_create", { root, name, description, session, platform });
+  specDelete = (root: string, name: string) => call<{ archive: string }>("spec_delete", { root, name });
   specDoc = (root: string, name: string, file: string) => call<string>("spec_doc", { root, name, file });
   specAnswer = (id: number, answer: string) => call<void>("spec_answer", { id, answer });
+  flowOpen = (root: string, name: string) => call<FlowOpened>("flow_open", { root, name });
+  flowReviewStart = (root: string, name: string, stage: ReviewStage, agents: string[]) => call<FlowOpened>("flow_review_start", { root, name, stage, mode: "ai", agents });
+  flowReviewDecide = (root: string, name: string, stage: ReviewStage, verdict: ReviewVerdict, notes: string) => call<FlowOpened>("flow_review_decide", { root, name, stage, verdict, notes });
+  flowReviewSkip = (root: string, name: string) => call<FlowOpened>("flow_review_skip", { root, name, stage: "ui" });
+  flowLinkDesign = (root: string, name: string, target: string) => call<FlowOpened>("flow_ui_link", { root, name, target });
+  flowDesignUi = (root: string, name: string, session: string, target: string, platform = "") => call<FlowOpened>("flow_design_ui", { root, name, session, target, platform });
+  flowRevise = (root: string, name: string, stage: ReviewStage, session: string, notes: string) => call<FlowOpened>("flow_revise", { root, name, stage, session, notes });
+  flowIssuesStart = (root: string, name: string, agent: string) => call<FlowOpened>("flow_issues_start", { root, name, agent });
+  flowCardAdd = (root: string, name: string, issue: NewFlowCard) => call<FlowOpened>("flow_card_add", { root, name, issue });
+  flowCardMove = (root: string, name: string, id: string, status: CardStatus) => call<FlowOpened>("flow_card_move", { root, name, id, status });
+  flowOrchestrate = (root: string, name: string, run: boolean, agent: string, parallel: number) => call<FlowOpened>("flow_orchestrate", { root, name, run, agent, parallel });
+  flowSettingsSave = (root: string, name: string, settings: FlowSettings) => call<FlowOpened>("flow_settings_save", { root, name, settings });
+  onFlow(changed: (e: { root: string; name: string }) => void): void {
+    void listen<{ root: string; name: string }>("flow-changed", (e) => changed(e.payload));
+  }
   onSpec(changed: (e: { root: string; name: string }) => void, asked: (q: SpecQuestion) => void, done: (id: number) => void): void {
     void listen<{ root: string; name: string }>("spec-changed", (e) => changed(e.payload));
     void listen<SpecQuestion>("spec-question", (e) => asked(e.payload));

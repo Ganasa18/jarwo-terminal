@@ -264,10 +264,14 @@ mod server {
             return;
         };
         // The agent's design and spec tools (jarwo-terminal-hook mcp-design): a request, one reply line.
-        if event == "JarwoDesign" || event == "JarwoSpec" || event == "JarwoDraw" {
+        if event == "JarwoDesign" || event == "JarwoSpec" || event == "JarwoDraw" || event == "JarwoFlow" {
             let reply = match event.as_str() {
                 "JarwoSpec" => crate::terminal::spec_tool(&app, &payload).await,
                 "JarwoDraw" => crate::terminal::draw_tool::handle(&app, &payload).await,
+                "JarwoFlow" => {
+                    crate::terminal::ensure_started(&app);
+                    crate::terminal::pipeline::handle(&payload).await
+                }
                 _ => crate::terminal::design_tool::handle(&payload).await,
             };
             let _ = pipe.write_all(format!("{reply}\n").as_bytes()).await;

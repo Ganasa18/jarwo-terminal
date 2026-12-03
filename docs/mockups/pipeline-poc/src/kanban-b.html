@@ -1,0 +1,73 @@
+<!doctype html><html lang="id"><head><meta charset="utf-8"><link rel="stylesheet" href="atomic.css">
+<style>
+.orchbar { display: flex; align-items: center; gap: 14px; margin: 12px 16px 0; padding: 10px 14px; border-radius: 10px; background: var(--surface); border: 1px solid var(--line); }
+.orchbar .sp { flex: 1; }
+.orchbar .vr { width: 1px; height: 22px; background: var(--line-2); }
+.lanes { flex: 1; overflow: hidden; padding: 12px 16px; display: grid; gap: 10px; align-content: start; }
+.lane { display: grid; grid-template-columns: 150px 1fr; gap: 12px; align-items: stretch; }
+.lane .hd { padding: 10px 12px; border-radius: 10px; background: rgb(255 255 255 / .02); border: 1px solid var(--line); display: grid; align-content: center; gap: 4px; }
+.lane .hd b { font-size: 12.5px; } .lane .hd small { color: var(--dim); font-size: 11px; }
+.lane .cards { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; }
+.lane.now .hd { border-color: rgb(127 183 224 / .4); background: var(--busy-bg); }
+.lane.done .m-issue { opacity: .62; }
+.legend { display: flex; gap: 14px; color: var(--muted); font-size: 11.5px; }
+.legend span { display: inline-flex; gap: 6px; align-items: center; }
+</style></head>
+<body data-active="kanban" data-variant="Kanban · B — Gelombang dependensi" data-tabs="Kanban,Pipeline" data-noside="1">
+<template id="page">
+  <div class="t-head">
+    <div class="a-input" style="width:150px;justify-content:space-between"><b>OfficeHub</b><span style="color:var(--dim)">▾</span></div>
+    <small>14 issue · 4 gelombang · gelombang berikutnya jalan saat dependensinya selesai</small>
+    <div class="sp"></div>
+    <div class="a-seg"><span>Papan</span><span class="on">Gelombang</span><span>Daftar</span></div>
+  </div>
+  <div class="orchbar">
+    <span class="a-dot busy"></span><b>Orchestrator</b><span class="a-pill busy">berjalan · gelombang 2</span>
+    <div class="vr"></div>
+    <span class="m-agent">Eksekutor <span class="a-agent cc">CC</span><b>Claude Code</b></span>
+    <span class="m-agent">Paralel <b>3</b></span>
+    <div class="vr"></div>
+    <div style="width:180px" class="a-bar"><i style="width:36%"></i></div><span style="color:var(--muted);font-size:12px">5 / 14 selesai</span>
+    <div class="sp"></div>
+    <span class="a-btn sm">Pengaturan</span><span class="a-btn sm danger">■ Hentikan</span>
+  </div>
+  <div class="lanes">
+    <div class="legend"><span><i class="a-dot ok"></i>selesai</span><span><i class="a-dot busy"></i>dikerjakan</span><span><i class="a-dot violet"></i>review</span><span><i class="a-dot err"></i>terblokir</span><span><i class="a-dot"></i>menunggu dependensi</span></div>
+    <div class="lane done">
+      <div class="hd"><b>Gelombang 1</b><small>Fondasi · 3 / 3 ✓</small></div>
+      <div class="cards">
+        <div class="m-issue"><div class="top"><span class="a-prio p0">P0</span><span class="a-code">ISS-001</span><span style="margin-left:auto;color:var(--ok)">✓</span></div><div class="t">Setup proyek + CI</div></div>
+        <div class="m-issue"><div class="top"><span class="a-prio p0">P0</span><span class="a-code">ISS-002</span><span style="margin-left:auto;color:var(--ok)">✓</span></div><div class="t">Skema database &amp; migrasi</div></div>
+        <div class="m-issue"><div class="top"><span class="a-prio p0">P0</span><span class="a-code">ISS-003</span><span style="margin-left:auto;color:var(--ok)">✓</span></div><div class="t">Auth + peran (RBAC)</div></div>
+      </div>
+    </div>
+    <div class="lane now">
+      <div class="hd"><b>Gelombang 2</b><small>Sedang jalan · 2 / 5</small></div>
+      <div class="cards">
+        <div class="m-issue"><div class="top"><span class="a-prio p1">P1</span><span class="a-code">ISS-004</span><span style="margin-left:auto;color:var(--ok)">✓</span></div><div class="t">Layout &amp; komponen</div></div>
+        <div class="m-issue"><div class="top"><span class="a-prio p1">P1</span><span class="a-code">ISS-005</span><span style="margin-left:auto;color:var(--ok)">✓</span></div><div class="t">Upload file ke storage</div></div>
+        <div class="m-issue live"><div class="top"><span class="a-prio p0">P0</span><span class="a-code">ISS-007</span></div><div class="t">API cuti + validasi saldo</div><div class="run"><span class="a-agent cc">CC</span><b>Edit</b> service.ts</div></div>
+        <div class="m-issue live"><div class="top"><span class="a-prio p1">P1</span><span class="a-code">ISS-008</span></div><div class="t">Form reimburse</div><div class="run"><span class="a-agent cx">CX</span><b>Bash</b> npm test</div></div>
+        <div class="m-issue" style="border-color:rgb(169 155 224 / .45)"><div class="top"><span class="a-prio p1">P1</span><span class="a-code">ISS-006</span><span class="a-pill violet" style="margin-left:auto">review</span></div><div class="t">Import Excel</div></div>
+      </div>
+    </div>
+    <div class="lane">
+      <div class="hd"><b>Gelombang 3</b><small>2 siap · 1 terblokir</small></div>
+      <div class="cards">
+        <div class="m-issue"><div class="top"><span class="a-prio p1">P1</span><span class="a-code">ISS-009</span><span class="a-pill ok" style="margin-left:auto">berikutnya</span></div><div class="t">Inbox approval manager</div><div class="meta"><span class="dep">⤷ ISS-004 ✓</span></div></div>
+        <div class="m-issue"><div class="top"><span class="a-prio p2">P2</span><span class="a-code">ISS-010</span><span class="a-pill ok" style="margin-left:auto">siap</span></div><div class="t">Notifikasi email</div><div class="meta"><span class="dep">⤷ ISS-003 ✓</span></div></div>
+        <div class="m-issue ghost"><div class="top"><span class="a-prio p1">P1</span><span class="a-code">ISS-011</span></div><div class="t">Approval finance &gt; 5 jt</div><div class="meta"><span class="dep">⤷ ISS-008 ⋯</span></div></div>
+        <div class="m-issue blocked"><div class="top"><span class="a-prio p2">P2</span><span class="a-code">ISS-013</span><span class="a-pill err" style="margin-left:auto">terblokir</span></div><div class="t">Sinkron kalender</div><div class="meta" style="color:var(--err)">sesi berakhir tanpa laporan</div></div>
+      </div>
+    </div>
+    <div class="lane">
+      <div class="hd"><b>Gelombang 4</b><small>Menunggu</small></div>
+      <div class="cards">
+        <div class="m-issue ghost"><div class="top"><span class="a-prio p2">P2</span><span class="a-code">ISS-012</span></div><div class="t">Laporan payout bulanan</div><div class="meta"><span class="dep">⤷ ISS-011</span></div></div>
+        <div class="m-issue ghost"><div class="top"><span class="a-prio p3">P3</span><span class="a-code">ISS-014</span></div><div class="t">Mode gelap dashboard</div><div class="meta"><span class="dep">⤷ ISS-009</span></div></div>
+      </div>
+    </div>
+  </div>
+</template>
+<script src="shell.js"></script>
+</body></html>

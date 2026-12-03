@@ -1,0 +1,100 @@
+<!doctype html><html lang="id"><head><meta charset="utf-8"><link rel="stylesheet" href="atomic.css">
+<style>
+.board { flex: 1; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)) 270px; gap: 12px; padding: 14px 16px; min-height: 0; }
+.col { background: rgb(255 255 255 / .018); border: 1px solid var(--line); border-radius: 10px; padding: 10px 8px; display: flex; flex-direction: column; gap: 8px; overflow: hidden; }
+.orch { display: flex; flex-direction: column; gap: 12px; }
+.stats { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 10px; }
+</style></head>
+<body data-active="kanban" data-variant="Kanban · A — Kolom + panel orchestrator" data-tabs="Kanban,Pipeline" data-noside="1">
+<template id="side">
+  <div class="brand"><span data-i="M4 4h4v16H4z|M10 4h4v10h-4z|M16 4h4v7h-4z"></span>Kanban</div>
+  <div class="a-input" style="justify-content:space-between">my-app <span style="color:var(--dim)">▾</span></div>
+  <div class="sec a-label">Blueprint</div>
+  <div class="m-sidebtn on">OfficeHub <span class="r">6/14</span></div>
+  <div class="m-sidebtn">Rustman API <span class="r">belum</span></div>
+  <div class="sec a-label">Filter</div>
+  <div class="m-sidebtn"><span class="a-check on">✓</span>Semua label</div>
+  <div class="m-sidebtn"><span class="a-check"></span>backend <span class="r">7</span></div>
+  <div class="m-sidebtn"><span class="a-check"></span>frontend <span class="r">5</span></div>
+  <div class="m-sidebtn"><span class="a-check"></span>db <span class="r">2</span></div>
+  <div class="sec a-label">Sesi issue</div>
+  <div class="m-sidebtn"><span class="a-dot busy"></span>ISS-007 · API cuti <span class="r">CC</span></div>
+  <div class="m-sidebtn"><span class="a-dot busy"></span>ISS-008 · Form reimb… <span class="r">CX</span></div>
+  <div class="m-sidebtn"><span class="a-dot warn"></span>ISS-006 · Import Ex… <span class="r">izin</span></div>
+</template>
+<template id="page">
+  <div class="t-head">
+    <div class="a-input" style="width:150px;justify-content:space-between"><b>OfficeHub</b><span style="color:var(--dim)">▾</span></div><small>14 issue · dari review PRD ✓ · alur ✓ · UI ✓</small>
+    <div class="sp"></div>
+    <div class="a-seg"><span class="on">Papan</span><span>Daftar</span><span>Graf</span></div>
+    <span class="a-btn"><span data-i="M12 5v14|M5 12h14"></span>Issue</span>
+  </div>
+  <div class="board">
+    <section class="col">
+      <div class="m-colhead"><span class="a-dot"></span>Backlog <span class="c">5</span><span class="sp"></span><span class="a-pill ok">2 siap</span></div>
+      <div class="m-issue"><div class="top"><span class="a-prio p1">P1</span><span class="a-code">ISS-009</span><span class="a-pill ok" style="margin-left:auto">siap</span></div><div class="t">Inbox approval manager</div><div class="meta"><span class="a-tag">frontend</span><span class="dep">⤷ ISS-004 ✓</span><span>4 jam</span></div></div>
+      <div class="m-issue"><div class="top"><span class="a-prio p2">P2</span><span class="a-code">ISS-010</span><span class="a-pill ok" style="margin-left:auto">siap</span></div><div class="t">Notifikasi email status pengajuan</div><div class="meta"><span class="a-tag">backend</span><span class="dep">⤷ ISS-003 ✓</span><span>3 jam</span></div></div>
+      <div class="m-issue ghost"><div class="top"><span class="a-prio p1">P1</span><span class="a-code">ISS-011</span></div><div class="t">Approval finance &gt; Rp 5 jt</div><div class="meta"><span class="a-tag">backend</span><span class="dep">⤷ ISS-008 …</span></div></div>
+      <div class="m-issue ghost"><div class="top"><span class="a-prio p2">P2</span><span class="a-code">ISS-012</span></div><div class="t">Laporan payout bulanan</div><div class="meta"><span class="a-tag">backend</span><span class="dep">⤷ ISS-011 …</span></div></div>
+      <div class="m-issue ghost"><div class="top"><span class="a-prio p3">P3</span><span class="a-code">ISS-014</span></div><div class="t">Mode gelap dashboard</div><div class="meta"><span class="a-tag">frontend</span></div></div>
+    </section>
+    <section class="col">
+      <div class="m-colhead"><span class="a-dot busy"></span>Dikerjakan <span class="c">2 / 3</span></div>
+      <div class="m-issue live"><div class="top"><span class="a-prio p0">P0</span><span class="a-code">ISS-007</span></div><div class="t">API pengajuan cuti + validasi saldo</div>
+        <div class="run"><span class="a-agent cc">CC</span><b>Edit</b> src/leave/service.ts<span style="margin-left:auto">12m</span></div>
+        <div class="meta"><span class="a-tag">backend</span><span class="dep">⤷ ISS-002 ✓ ISS-003 ✓</span></div></div>
+      <div class="m-issue live"><div class="top"><span class="a-prio p1">P1</span><span class="a-code">ISS-008</span></div><div class="t">Form reimburse + unggah bukti</div>
+        <div class="run"><span class="a-agent cx">CX</span><b>Bash</b> npm test reimburse<span style="margin-left:auto">5m</span></div>
+        <div class="meta"><span class="a-tag">frontend</span><span class="dep">⤷ ISS-005 ✓</span></div></div>
+    </section>
+    <section class="col">
+      <div class="m-colhead"><span class="a-dot violet"></span>Review <span class="c">1</span></div>
+      <div class="m-issue"><div class="top"><span class="a-prio p1">P1</span><span class="a-code">ISS-006</span><span class="a-pill warn" style="margin-left:auto">minta izin</span></div><div class="t">Import karyawan dari Excel</div>
+        <div class="meta" style="color:var(--muted)">“Bentrok NIK ditampilkan, HR memilih. Perlu cek data contoh.”</div>
+        <div class="m-row"><span class="a-btn sm ok">Setujui</span><span class="a-btn sm">Buka sesi</span></div></div>
+    </section>
+    <section class="col">
+      <div class="m-colhead"><span class="a-dot ok"></span>Selesai <span class="c">5</span></div>
+      <div class="m-issue"><div class="top"><span class="a-prio p0">P0</span><span class="a-code">ISS-001</span><span style="margin-left:auto;color:var(--ok)">✓</span></div><div class="t">Setup proyek + CI</div><div class="meta"><span class="a-agent cc">CC</span><span>28m</span></div></div>
+      <div class="m-issue"><div class="top"><span class="a-prio p0">P0</span><span class="a-code">ISS-002</span><span style="margin-left:auto;color:var(--ok)">✓</span></div><div class="t">Skema database &amp; migrasi</div><div class="meta"><span class="a-agent cc">CC</span><span>41m</span></div></div>
+      <div class="m-issue"><div class="top"><span class="a-prio p0">P0</span><span class="a-code">ISS-003</span><span style="margin-left:auto;color:var(--ok)">✓</span></div><div class="t">Auth + peran (RBAC)</div><div class="meta"><span class="a-agent cx">CX</span><span>36m</span></div></div>
+      <div class="m-issue"><div class="top"><span class="a-prio p1">P1</span><span class="a-code">ISS-004</span><span style="margin-left:auto;color:var(--ok)">✓</span></div><div class="t">Layout &amp; komponen dari kanvas</div><div class="meta"><span class="a-agent cc">CC</span><span>22m</span></div></div>
+    </section>
+    <section class="col">
+      <div class="m-colhead"><span class="a-dot err"></span>Terblokir <span class="c">1</span></div>
+      <div class="m-issue blocked"><div class="top"><span class="a-prio p2">P2</span><span class="a-code">ISS-013</span></div><div class="t">Booking ruang — sinkron kalender</div>
+        <div class="meta" style="color:var(--err)">Sesi berakhir tanpa laporan</div>
+        <div class="m-row"><span class="a-btn sm">↺ Ke backlog</span><span class="a-btn sm ghost">Log</span></div></div>
+    </section>
+    <aside class="orch">
+      <div class="o-panel">
+        <div class="h"><span class="a-dot busy"></span>Orchestrator<span class="sp"></span><span class="a-pill busy">berjalan</span></div>
+        <div class="b" style="display:grid;gap:12px">
+          <div class="stats">
+            <div class="m-stat"><span class="a-num">5</span><small>selesai</small></div>
+            <div class="m-stat"><span class="a-num" style="color:var(--busy)">2</span><small>jalan</small></div>
+            <div class="m-stat"><span class="a-num" style="color:var(--ok)">2</span><small>siap</small></div>
+          </div>
+          <div class="a-bar"><i style="width:36%"></i></div>
+          <div class="m-field"><span>Agen eksekutor</span><div class="m-row"><span class="m-agentpick on" style="flex:1"><span class="a-agent cc">CC</span>Claude Code</span><span class="m-agentpick" style="flex:1"><span class="a-agent cx">CX</span>Codex</span></div></div>
+          <div class="m-field"><span>Paralel</span><div class="a-seg"><span>1</span><span>2</span><span class="on">3</span><span>4</span></div></div>
+          <div class="m-row"><span class="a-btn danger" style="flex:1">■ Hentikan</span><span class="a-btn" style="flex:1">Lewati issue</span></div>
+        </div>
+      </div>
+      <div class="o-panel" style="flex:1;overflow:hidden">
+        <div class="h">Log<span class="sp"></span><span style="color:var(--dim);font-weight:500;font-size:11px">urut dependensi → prioritas</span></div>
+        <div class="b m-log">
+          <div><i>12:41</i><b>ISS-008</b> dijalankan (P1)</div>
+          <div><i>12:38</i>ISS-006 → review</div>
+          <div><i>12:29</i><b>ISS-007</b> dijalankan (P0)</div>
+          <div><i>12:29</i>ISS-004 → selesai</div>
+          <div><i>12:11</i style="color:var(--err)">ISS-013 terblokir</div>
+          <div><i>11:52</i>ISS-003 → selesai</div>
+          <div><i>11:20</i>Orchestrator mulai · 3 paralel</div>
+        </div>
+      </div>
+    </aside>
+  </div>
+</template>
+<script src="shell.js"></script>
+</body></html>

@@ -74,6 +74,21 @@ fn the_session_file_is_the_newest_one_about_the_folder() {
 }
 
 #[test]
+fn claude_delivered_human_queue_entries_become_owner_messages() {
+    let jsonl = [
+        r#"{"type":"queue-operation","operation":"enqueue","content":"cek lagi"}"#,
+        r#"{"type":"queue-operation","operation":"remove","content":"cek lagi"}"#,
+        r#"{"type":"attachment","attachment":{"type":"queued_command","prompt":"cek lagi","commandMode":"prompt","origin":{"kind":"human"},"humanTurn":true,"delivery_id":"first"}}"#,
+        r#"{"type":"api-request-blob","message":{"role":"user","content":"cek lagi"}}"#,
+        r#"{"type":"attachment","attachment":{"type":"queued_command","prompt":[{"type":"text","text":"cek lagi"}],"commandMode":"prompt","origin":{"kind":"human"},"humanTurn":true,"delivery_id":"second"}}"#,
+        r#"{"type":"attachment","attachment":{"type":"queued_command","prompt":"background task","commandMode":"task-notification","origin":{"kind":"task-notification"},"delivery_id":"third"}}"#,
+        r#"{"type":"queue-operation","operation":"enqueue","content":"masih antre"}"#,
+    ].join("\n");
+    let t = from_jsonl(&jsonl, "");
+    assert_eq!(t.turns, [Turn::Owner("cek lagi".into()), Turn::Owner("cek lagi".into())]);
+}
+
+#[test]
 fn claude_bookkeeping_lines_are_not_turns() {
     let jsonl = [
         r#"{"type":"user","message":{"role":"user","content":"halo"}}"#,

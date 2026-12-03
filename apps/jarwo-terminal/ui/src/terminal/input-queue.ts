@@ -8,9 +8,18 @@ interface Pending { tail: Promise<void>; length: number; requests: number; cance
 export class InputQueue {
   private sessions = new Map<string, Pending>();
 
-  constructor(private send: (id: string, data: string) => Promise<void>) {}
+  constructor(private send: (id: string, data: string) => Promise<void>, private sendPrompt?: (id: string, text: string) => Promise<void>) {}
 
   write(id: string, data: string): Promise<void> {
+    return this.enqueue(id, data, false);
+  }
+
+  submit(id: string, text: string): Promise<void> {
+    if (!this.sendPrompt) return Promise.reject(new Error("Pengiriman prompt tidak tersedia."));
+    return this.enqueue(id, text, true);
+  }
+
+  private enqueue(id: string, data: string, prompt: boolean): Promise<void> {
     let pending = this.sessions.get(id);
     if ((pending?.length ?? 0) + data.length > MAX_PENDING || (pending?.requests ?? 0) >= MAX_REQUESTS) {
       return Promise.reject(new Error("Antrean input penuh; tunggu terminal merespons."));
@@ -23,6 +32,8 @@ export class InputQueue {
     state.length += data.length;
     state.requests++;
     const operation = state.tail.then(async () => {
+      if (state.cancelled) throw new Error("Pengiriman input dibatalkan.");
+      if (prompt) return this.sendPrompt!(id, data);
       for (let at = 0; at < data.length;) {
         if (state.cancelled) throw new Error("Pengiriman input dibatalkan.");
         let end = Math.min(data.length, at + CHUNK);

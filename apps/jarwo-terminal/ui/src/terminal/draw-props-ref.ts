@@ -26,6 +26,7 @@ const GROUP_NAMES: Record<TagGroup, string> = { product: "Product", platform: "P
 /** The library as last read, by id; read again after each change. */
 let library: Map<string, LibraryItem> | null = null;
 let reading = false;
+let libraryRevision = 0;
 let jev: JevStatus | null = null;
 let jevAt = 0;
 /** Settings may have changed the key: read again after this long. */
@@ -34,12 +35,21 @@ const JEV_FRESH = 5000;
 export function readLibrary(backend: Backend): void {
   if (reading) return;
   reading = true;
+  const revision = libraryRevision;
   void backend.designRefs().then((list) => {
+    if (revision !== libraryRevision) return;
     library = new Map(list.map((x) => [x.id, x]));
-  }, () => (library = new Map())).finally(() => {
+  }, () => { if (revision === libraryRevision) library = new Map(); }).finally(() => {
     reading = false;
     redrawInspector();
   });
+}
+
+/** A separate library dialog changed storage while the Inspector was open. */
+export function invalidateLibrary(): void {
+  libraryRevision++;
+  library = null;
+  redrawInspector();
 }
 
 function checkbox(label: string, on: boolean, set: (v: boolean) => void, disabled = false): HTMLElement {
@@ -184,7 +194,7 @@ export function designSection(h: RefHost): HTMLElement {
     if (v) doc.useJev = true;
     else delete doc.useJev;
   }), !hasKey && !doc.useJev));
-  rows.push(el("span", "dwp-note", hasKey ? "The agent may call jev_putuskan when it cannot decide. Off by default." : "Add Jev in Settings → Provider to use it here."));
+  rows.push(el("span", "dwp-note", hasKey ? "The agent may call jev_putuskan when it cannot decide. Off by default." : "Add the Jev API key in Connector to use it here."));
   return section("Design", rows, undefined, doc.useJev ? "Jev on" : "");
 }
 

@@ -25,6 +25,7 @@ mod adapters;
 pub mod commands;
 mod design_capture;
 mod spec;
+pub mod pipeline;
 mod design_review;
 mod design_server;
 pub mod design_tool;
@@ -35,6 +36,7 @@ mod design_refs;
 mod handoff;
 mod ide_files;
 mod import_graph;
+mod jev;
 mod launch;
 mod mcp_install;
 mod project_docs;
@@ -48,6 +50,7 @@ mod remote_config;
 mod remote_folders;
 mod remote_handoff;
 mod remote_opencode;
+mod remote_pipeline;
 mod remote_tokens;
 mod remote_transcript;
 mod remote_usage;
@@ -55,6 +58,7 @@ mod scan;
 mod sessions;
 mod tailnet;
 mod transcript;
+mod ui_language;
 
 use std::sync::Once;
 
@@ -69,6 +73,7 @@ static STARTED: Once = Once::new();
 /// or a hook event) — nothing runs while Jarwo Terminal was never used.
 pub fn ensure_started(app: &AppHandle) {
     STARTED.call_once(|| sessions::start(app.clone()));
+    pipeline::init(app);
 }
 
 /// At app start: the phone link comes back if the owner left it on.

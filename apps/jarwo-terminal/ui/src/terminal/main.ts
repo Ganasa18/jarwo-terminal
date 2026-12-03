@@ -8,14 +8,20 @@ import "./dialogs.css";
 import "./chat.css";
 import "./views.css";
 import "./spec.css";
+import "./pipeline.css";
+import "./pipeline-ui.css";
+import "./draw-manager.css";
+import "./connector.css";
 import "./draw.css";
 import "./draw-refs.css";
+import "./draw-library.css";
 import { openAgents } from "./agents-dialog";
 import { agentsView } from "./agents-view";
 import { connectorView } from "./connector-view";
 import { specView } from "./spec-view";
+import { pipelineView } from "./pipeline-view";
 import { diagramView, openDiagramNext } from "./diagram-view";
-import { drawView } from "./draw-view";
+import { drawView, openDesignNext } from "./draw-view";
 import { graphView } from "./graph-view";
 import { ideView } from "./ide-view";
 import { mcpView } from "./mcp-view";
@@ -36,8 +42,15 @@ import { initSidebar } from "./sidebar";
 import { initStatusbar } from "./statusbar";
 import { Store, type Split } from "./store";
 import { usageView } from "./usage-view";
+import { missing, startTranslating } from "./i18n";
+import { openSettings, syncLanguage } from "./settings-dialog";
+import "./settings.css";
 
 const $ = (id: string) => document.getElementById(id)!;
+// The chosen interface language, from the first paint on (i18n.ts).
+startTranslating();
+// In the browser preview: the words on screen that have no translation yet.
+(window as unknown as { jarwoMissing: () => string[] }).jarwoMissing = missing;
 
 async function backendAndState(): Promise<{ backend: Backend; store: Store }> {
   if ("__TAURI_INTERNALS__" in window) {
@@ -71,6 +84,7 @@ function toast(text: string): void {
 }
 
 const { backend, store } = await backendAndState();
+await syncLanguage(store).catch((error: unknown) => console.warn("Unable to sync the language preference", error));
 const modal = new Modal(document.querySelector<HTMLElement>(".win")!, () => panes.focusTerminal());
 const size = () => panes.size();
 const handoff = () => openHandoff(modal, store, size);
@@ -110,6 +124,13 @@ const showView = initRail($("rail"), store, requests, {
   spec: specView(store, toast, (name) => {
     openDiagramNext(name);
     showView("diagram");
+  }, openInSesi),
+  pipeline: pipelineView(store, () => showView("spec"), () => showView("mcp"), openInSesi, (name) => {
+    openDiagramNext(name);
+    showView("diagram");
+  }, (name) => {
+    openDesignNext(name);
+    showView("desain");
   }),
   graph: graphView(store, toast),
   mcp: mcpView(store, toast),
@@ -133,7 +154,7 @@ const showView = initRail($("rail"), store, requests, {
     const waiting = store.state.sessions.find((s) => s.alive && (s.state === "ask" || requests.of(s.id)));
     if (waiting) openInSesi(waiting.id);
   },
-  settings: () => openAgents(modal, store),
+  settings: () => openSettings(modal, store),
 });
 viewTabs.show = showView;
 

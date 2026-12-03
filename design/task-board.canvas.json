@@ -1,0 +1,2101 @@
+{
+  "version": 2,
+  "screens": [
+    {
+      "id": "dmx5pbubfc0vj",
+      "type": "frame",
+      "name": "Tugas — Board",
+      "x": 0,
+      "y": 0,
+      "w": 1440,
+      "h": 800,
+      "fill": "$bg",
+      "children": [
+        {
+          "id": "dmx5pbubdgcyp",
+          "type": "frame",
+          "name": "Frame",
+          "x": 0,
+          "y": 0,
+          "w": 100,
+          "h": 60,
+          "fill": "$lane",
+          "children": [
+            {
+              "id": "dmx5pbubdk33j",
+              "type": "text",
+              "name": "Jarwo Terminal",
+              "x": 0,
+              "y": 0,
+              "w": 100,
+              "h": 100,
+              "text": "Jarwo Terminal",
+              "fontSize": 15,
+              "fontWeight": 700,
+              "color": "$text",
+              "sizeW": "hug",
+              "sizeH": "hug"
+            },
+            {
+              "id": "dmx5pbubdsswn",
+              "type": "text",
+              "name": "Portal HR",
+              "x": 0,
+              "y": 0,
+              "w": 100,
+              "h": 100,
+              "text": "Portal HR",
+              "fontSize": 13,
+              "fontWeight": 400,
+              "color": "$muted",
+              "sizeW": "hug",
+              "sizeH": "hug"
+            },
+            {
+              "id": "dmx5pbubdgkdt",
+              "type": "text",
+              "name": "Pipeline",
+              "x": 0,
+              "y": 0,
+              "w": 100,
+              "h": 100,
+              "text": "Pipeline",
+              "fontSize": 13,
+              "fontWeight": 400,
+              "color": "$muted",
+              "sizeW": "hug",
+              "sizeH": "hug"
+            },
+            {
+              "id": "dmx5pbubdikrz",
+              "type": "text",
+              "name": "Tugas",
+              "x": 0,
+              "y": 0,
+              "w": 100,
+              "h": 100,
+              "text": "Tugas",
+              "fontSize": 13,
+              "fontWeight": 700,
+              "color": "$accent",
+              "sizeW": "hug",
+              "sizeH": "hug"
+            },
+            {
+              "id": "dmx5pbubd7pgx",
+              "type": "text",
+              "name": "Pengaturan agen",
+              "x": 0,
+              "y": 0,
+              "w": 100,
+              "h": 100,
+              "text": "Pengaturan agen",
+              "fontSize": 13,
+              "fontWeight": 400,
+              "color": "$muted",
+              "sizeW": "hug",
+              "sizeH": "hug"
+            }
+          ],
+          "layout": {
+            "dir": "row",
+            "gap": 22,
+            "pad": [
+              0,
+              32,
+              0,
+              32
+            ],
+            "align": "center",
+            "justify": "start"
+          },
+          "sizeW": "fill",
+          "sizeH": "fixed"
+        },
+        {
+          "id": "dmx5pbubf7g8c",
+          "type": "frame",
+          "name": "Frame",
+          "x": 0,
+          "y": 0,
+          "w": 100,
+          "h": 100,
+          "children": [
+            {
+              "id": "dmx5pbubenr6s",
+              "type": "frame",
+              "name": "Frame",
+              "x": 0,
+              "y": 0,
+              "w": 100,
+              "h": 100,
+              "children": [
+                {
+                  "id": "dmx5pbubef8rc",
+                  "type": "frame",
+                  "name": "Frame",
+                  "x": 0,
+                  "y": 0,
+                  "w": 100,
+                  "h": 100,
+                  "children": [
+                    {
+                      "id": "dmx5pbube3767",
+                      "type": "text",
+                      "name": "Tugas",
+                      "x": 0,
+                      "y": 0,
+                      "w": 100,
+                      "h": 100,
+                      "text": "Tugas",
+                      "fontSize": 28,
+                      "fontWeight": 700,
+                      "color": "$text",
+                      "sizeW": "hug",
+                      "sizeH": "hug"
+                    },
+                    {
+                      "id": "dmx5pbube7jze",
+                      "type": "text",
+                      "name": "10 tugas · 3 selesai",
+                      "x": 0,
+                      "y": 0,
+                      "w": 100,
+                      "h": 100,
+                      "text": "10 tugas · 3 selesai",
+                      "fontSize": 13,
+                      "fontWeight": 400,
+                      "color": "$muted",
+                      "sizeW": "hug",
+                      "sizeH": "hug"
+                    }
+                  ],
+                  "layout": {
+                    "dir": "column",
+                    "gap": 6,
+                    "pad": [
+                      0,
+                      0,
+                      0,
+                      0
+                    ],
+                    "align": "start",
+                    "justify": "start"
+                  },
+                  "sizeW": "hug",
+                  "sizeH": "hug"
+                },
+                {
+                  "id": "dmx5pbubel9pv",
+                  "type": "frame",
+                  "name": "Button + Tugas baru",
+                  "x": 0,
+                  "y": 0,
+                  "w": 100,
+                  "h": 48,
+                  "fill": "#1d1f27",
+                  "children": [
+                    {
+                      "id": "dmx5pbube7n07",
+                      "type": "text",
+                      "name": "+ Tugas baru",
+                      "x": 0,
+                      "y": 0,
+                      "w": 100,
+                      "h": 100,
+                      "text": "+ Tugas baru",
+                      "fontSize": 16,
+                      "fontWeight": 600,
+                      "color": "#ffffff",
+                      "sizeW": "hug",
+                      "sizeH": "hug"
+                    }
+                  ],
+                  "layout": {
+                    "dir": "row",
+                    "gap": 8,
+                    "pad": [
+                      0,
+                      20,
+                      0,
+                      20
+                    ],
+                    "align": "center",
+                    "justify": "center"
+                  },
+                  "sizeH": "fixed",
+                  "radius": 14,
+                  "role": "primary",
+                  "hover": "darken",
+                  "press": "shrink",
+                  "sizeW": "hug"
+                }
+              ],
+              "layout": {
+                "dir": "row",
+                "gap": 0,
+                "pad": [
+                  0,
+                  0,
+                  0,
+                  0
+                ],
+                "align": "center",
+                "justify": "space-between"
+              },
+              "sizeW": "fill",
+              "sizeH": "hug"
+            },
+            {
+              "id": "dmx5pbuben1kz",
+              "type": "frame",
+              "name": "Frame",
+              "x": 0,
+              "y": 0,
+              "w": 100,
+              "h": 100,
+              "children": [
+                {
+                  "id": "dmx5pbubee09b",
+                  "type": "frame",
+                  "name": "Frame",
+                  "x": 0,
+                  "y": 0,
+                  "w": 100,
+                  "h": 100,
+                  "children": [
+                    {
+                      "id": "dmx5pbubejtpl",
+                      "type": "frame",
+                      "name": "Button Cari tugas",
+                      "x": 0,
+                      "y": 0,
+                      "w": 100,
+                      "h": 48,
+                      "fill": "#1d1f27",
+                      "children": [
+                        {
+                          "id": "dmx5pbubesezs",
+                          "type": "text",
+                          "name": "Cari tugas",
+                          "x": 0,
+                          "y": 0,
+                          "w": 100,
+                          "h": 100,
+                          "text": "Cari tugas",
+                          "fontSize": 16,
+                          "fontWeight": 600,
+                          "color": "#ffffff",
+                          "sizeW": "hug",
+                          "sizeH": "hug"
+                        }
+                      ],
+                      "layout": {
+                        "dir": "row",
+                        "gap": 8,
+                        "pad": [
+                          0,
+                          20,
+                          0,
+                          20
+                        ],
+                        "align": "center",
+                        "justify": "center"
+                      },
+                      "sizeH": "fixed",
+                      "radius": 14,
+                      "role": "primary",
+                      "hover": "darken",
+                      "press": "shrink",
+                      "sizeW": "hug"
+                    },
+                    {
+                      "id": "dmx5pbube3eo4",
+                      "type": "frame",
+                      "name": "Button Penanggung jawab",
+                      "x": 0,
+                      "y": 0,
+                      "w": 100,
+                      "h": 48,
+                      "fill": "#1d1f27",
+                      "children": [
+                        {
+                          "id": "dmx5pbubeiwxw",
+                          "type": "text",
+                          "name": "Penanggung jawab",
+                          "x": 0,
+                          "y": 0,
+                          "w": 100,
+                          "h": 100,
+                          "text": "Penanggung jawab",
+                          "fontSize": 16,
+                          "fontWeight": 600,
+                          "color": "#ffffff",
+                          "sizeW": "hug",
+                          "sizeH": "hug"
+                        }
+                      ],
+                      "layout": {
+                        "dir": "row",
+                        "gap": 8,
+                        "pad": [
+                          0,
+                          20,
+                          0,
+                          20
+                        ],
+                        "align": "center",
+                        "justify": "center"
+                      },
+                      "sizeH": "fixed",
+                      "radius": 14,
+                      "role": "primary",
+                      "hover": "darken",
+                      "press": "shrink",
+                      "sizeW": "hug"
+                    },
+                    {
+                      "id": "dmx5pbubefib5",
+                      "type": "frame",
+                      "name": "Button Prioritas",
+                      "x": 0,
+                      "y": 0,
+                      "w": 100,
+                      "h": 48,
+                      "fill": "#1d1f27",
+                      "children": [
+                        {
+                          "id": "dmx5pbubes7pn",
+                          "type": "text",
+                          "name": "Prioritas",
+                          "x": 0,
+                          "y": 0,
+                          "w": 100,
+                          "h": 100,
+                          "text": "Prioritas",
+                          "fontSize": 16,
+                          "fontWeight": 600,
+                          "color": "#ffffff",
+                          "sizeW": "hug",
+                          "sizeH": "hug"
+                        }
+                      ],
+                      "layout": {
+                        "dir": "row",
+                        "gap": 8,
+                        "pad": [
+                          0,
+                          20,
+                          0,
+                          20
+                        ],
+                        "align": "center",
+                        "justify": "center"
+                      },
+                      "sizeH": "fixed",
+                      "radius": 14,
+                      "role": "primary",
+                      "hover": "darken",
+                      "press": "shrink",
+                      "sizeW": "hug"
+                    }
+                  ],
+                  "layout": {
+                    "dir": "row",
+                    "gap": 8,
+                    "pad": [
+                      0,
+                      0,
+                      0,
+                      0
+                    ],
+                    "align": "start",
+                    "justify": "start"
+                  },
+                  "sizeW": "hug",
+                  "sizeH": "hug"
+                },
+                {
+                  "id": "dmx5pbube7rm9",
+                  "type": "text",
+                  "name": "Orkestrator berjalan · 2 dari 3 ",
+                  "x": 0,
+                  "y": 0,
+                  "w": 100,
+                  "h": 100,
+                  "text": "Orkestrator berjalan · 2 dari 3 slot",
+                  "fontSize": 13,
+                  "fontWeight": 400,
+                  "color": "$muted",
+                  "sizeW": "hug",
+                  "sizeH": "hug"
+                }
+              ],
+              "layout": {
+                "dir": "row",
+                "gap": 0,
+                "pad": [
+                  0,
+                  0,
+                  0,
+                  0
+                ],
+                "align": "center",
+                "justify": "space-between"
+              },
+              "sizeW": "fill",
+              "sizeH": "hug"
+            },
+            {
+              "id": "dmx5pbubf3ls5",
+              "type": "frame",
+              "name": "Frame",
+              "x": 0,
+              "y": 0,
+              "w": 100,
+              "h": 100,
+              "children": [
+                {
+                  "id": "dmx5pbubf30td",
+                  "type": "frame",
+                  "name": "Frame",
+                  "x": 0,
+                  "y": 0,
+                  "w": 100,
+                  "h": 100,
+                  "fill": "$lane",
+                  "children": [
+                    {
+                      "id": "dmx5pbubejkjs",
+                      "type": "frame",
+                      "name": "Frame",
+                      "x": 0,
+                      "y": 0,
+                      "w": 100,
+                      "h": 100,
+                      "children": [
+                        {
+                          "id": "dmx5pbube104v",
+                          "type": "text",
+                          "name": "Backlog",
+                          "x": 0,
+                          "y": 0,
+                          "w": 100,
+                          "h": 100,
+                          "text": "Backlog",
+                          "fontSize": 14,
+                          "fontWeight": 600,
+                          "color": "$text",
+                          "sizeW": "hug",
+                          "sizeH": "hug"
+                        },
+                        {
+                          "id": "dmx5pbube0j82",
+                          "type": "text",
+                          "name": "3",
+                          "x": 0,
+                          "y": 0,
+                          "w": 100,
+                          "h": 100,
+                          "text": "3",
+                          "fontSize": 12,
+                          "fontWeight": 400,
+                          "color": "$muted",
+                          "sizeW": "hug",
+                          "sizeH": "hug"
+                        }
+                      ],
+                      "layout": {
+                        "dir": "row",
+                        "gap": 0,
+                        "pad": [
+                          4,
+                          4,
+                          6,
+                          4
+                        ],
+                        "align": "start",
+                        "justify": "space-between"
+                      },
+                      "sizeW": "fill",
+                      "sizeH": "hug"
+                    },
+                    {
+                      "id": "dmx5pbube5904",
+                      "type": "frame",
+                      "name": "Frame",
+                      "x": 0,
+                      "y": 0,
+                      "w": 100,
+                      "h": 100,
+                      "fill": "$card",
+                      "children": [
+                        {
+                          "id": "dmx5pbube55b3",
+                          "type": "frame",
+                          "name": "Frame",
+                          "x": 0,
+                          "y": 0,
+                          "w": 100,
+                          "h": 100,
+                          "children": [
+                            {
+                              "id": "dmx5pbubekuut",
+                              "type": "text",
+                              "name": "ISS-009",
+                              "x": 0,
+                              "y": 0,
+                              "w": 100,
+                              "h": 100,
+                              "text": "ISS-009",
+                              "fontSize": 11,
+                              "fontWeight": 400,
+                              "color": "$muted",
+                              "sizeW": "hug",
+                              "sizeH": "hug"
+                            },
+                            {
+                              "id": "dmx5pbuben3nv",
+                              "type": "text",
+                              "name": "P1",
+                              "x": 0,
+                              "y": 0,
+                              "w": 100,
+                              "h": 100,
+                              "text": "P1",
+                              "fontSize": 11,
+                              "fontWeight": 600,
+                              "color": "$muted",
+                              "sizeW": "hug",
+                              "sizeH": "hug"
+                            }
+                          ],
+                          "layout": {
+                            "dir": "row",
+                            "gap": 0,
+                            "pad": [
+                              0,
+                              0,
+                              0,
+                              0
+                            ],
+                            "align": "start",
+                            "justify": "space-between"
+                          },
+                          "sizeW": "fill",
+                          "sizeH": "hug"
+                        },
+                        {
+                          "id": "dmx5pbubeai9k",
+                          "type": "text",
+                          "name": "Ekspor laporan cuti",
+                          "x": 0,
+                          "y": 0,
+                          "w": 100,
+                          "h": 100,
+                          "text": "Ekspor laporan cuti",
+                          "fontSize": 14,
+                          "fontWeight": 600,
+                          "color": "$text",
+                          "sizeW": "hug",
+                          "sizeH": "hug"
+                        },
+                        {
+                          "id": "dmx5pbubeohqx",
+                          "type": "text",
+                          "name": "Belum ditugaskan",
+                          "x": 0,
+                          "y": 0,
+                          "w": 100,
+                          "h": 100,
+                          "text": "Belum ditugaskan",
+                          "fontSize": 12,
+                          "fontWeight": 400,
+                          "color": "$muted",
+                          "sizeW": "hug",
+                          "sizeH": "hug"
+                        }
+                      ],
+                      "layout": {
+                        "dir": "column",
+                        "gap": 9,
+                        "pad": [
+                          14,
+                          14,
+                          14,
+                          14
+                        ],
+                        "align": "start",
+                        "justify": "start"
+                      },
+                      "sizeW": "fill",
+                      "stroke": "$line",
+                      "radius": 8,
+                      "sizeH": "hug"
+                    },
+                    {
+                      "id": "dmx5pbubfjbg6",
+                      "type": "frame",
+                      "name": "Frame",
+                      "x": 0,
+                      "y": 0,
+                      "w": 100,
+                      "h": 100,
+                      "fill": "$card",
+                      "children": [
+                        {
+                          "id": "dmx5pbubf3unr",
+                          "type": "frame",
+                          "name": "Frame",
+                          "x": 0,
+                          "y": 0,
+                          "w": 100,
+                          "h": 100,
+                          "children": [
+                            {
+                              "id": "dmx5pbubf0m0i",
+                              "type": "text",
+                              "name": "ISS-010",
+                              "x": 0,
+                              "y": 0,
+                              "w": 100,
+                              "h": 100,
+                              "text": "ISS-010",
+                              "fontSize": 11,
+                              "fontWeight": 400,
+                              "color": "$muted",
+                              "sizeW": "hug",
+                              "sizeH": "hug"
+                            },
+                            {
+                              "id": "dmx5pbubfn1us",
+                              "type": "text",
+                              "name": "P2",
+                              "x": 0,
+                              "y": 0,
+                              "w": 100,
+                              "h": 100,
+                              "text": "P2",
+                              "fontSize": 11,
+                              "fontWeight": 600,
+                              "color": "$muted",
+                              "sizeW": "hug",
+                              "sizeH": "hug"
+                            }
+                          ],
+                          "layout": {
+                            "dir": "row",
+                            "gap": 0,
+                            "pad": [
+                              0,
+                              0,
+                              0,
+                              0
+                            ],
+                            "align": "start",
+                            "justify": "space-between"
+                          },
+                          "sizeW": "fill",
+                          "sizeH": "hug"
+                        },
+                        {
+                          "id": "dmx5pbubfly4a",
+                          "type": "text",
+                          "name": "Notifikasi persetujuan",
+                          "x": 0,
+                          "y": 0,
+                          "w": 100,
+                          "h": 100,
+                          "text": "Notifikasi persetujuan",
+                          "fontSize": 14,
+                          "fontWeight": 600,
+                          "color": "$text",
+                          "sizeW": "hug",
+                          "sizeH": "hug"
+                        },
+                        {
+                          "id": "dmx5pbubflcbr",
+                          "type": "text",
+                          "name": "Belum ditugaskan",
+                          "x": 0,
+                          "y": 0,
+                          "w": 100,
+                          "h": 100,
+                          "text": "Belum ditugaskan",
+                          "fontSize": 12,
+                          "fontWeight": 400,
+                          "color": "$muted",
+                          "sizeW": "hug",
+                          "sizeH": "hug"
+                        }
+                      ],
+                      "layout": {
+                        "dir": "column",
+                        "gap": 9,
+                        "pad": [
+                          14,
+                          14,
+                          14,
+                          14
+                        ],
+                        "align": "start",
+                        "justify": "start"
+                      },
+                      "sizeW": "fill",
+                      "stroke": "$line",
+                      "radius": 8,
+                      "sizeH": "hug"
+                    },
+                    {
+                      "id": "dmx5pbubfgwrk",
+                      "type": "frame",
+                      "name": "Frame",
+                      "x": 0,
+                      "y": 0,
+                      "w": 100,
+                      "h": 100,
+                      "fill": "$card",
+                      "children": [
+                        {
+                          "id": "dmx5pbubfvl4p",
+                          "type": "frame",
+                          "name": "Frame",
+                          "x": 0,
+                          "y": 0,
+                          "w": 100,
+                          "h": 100,
+                          "children": [
+                            {
+                              "id": "dmx5pbubf04o3",
+                              "type": "text",
+                              "name": "ISS-014",
+                              "x": 0,
+                              "y": 0,
+                              "w": 100,
+                              "h": 100,
+                              "text": "ISS-014",
+                              "fontSize": 11,
+                              "fontWeight": 400,
+                              "color": "$muted",
+                              "sizeW": "hug",
+                              "sizeH": "hug"
+                            },
+                            {
+                              "id": "dmx5pbubffzif",
+                              "type": "text",
+                              "name": "P3",
+                              "x": 0,
+                              "y": 0,
+                              "w": 100,
+                              "h": 100,
+                              "text": "P3",
+                              "fontSize": 11,
+                              "fontWeight": 600,
+                              "color": "$muted",
+                              "sizeW": "hug",
+                              "sizeH": "hug"
+                            }
+                          ],
+                          "layout": {
+                            "dir": "row",
+                            "gap": 0,
+                            "pad": [
+                              0,
+                              0,
+                              0,
+                              0
+                            ],
+                            "align": "start",
+                            "justify": "space-between"
+                          },
+                          "sizeW": "fill",
+                          "sizeH": "hug"
+                        },
+                        {
+                          "id": "dmx5pbubfq5b0",
+                          "type": "text",
+                          "name": "Mode gelap dashboard",
+                          "x": 0,
+                          "y": 0,
+                          "w": 100,
+                          "h": 100,
+                          "text": "Mode gelap dashboard",
+                          "fontSize": 14,
+                          "fontWeight": 600,
+                          "color": "$text",
+                          "sizeW": "hug",
+                          "sizeH": "hug"
+                        },
+                        {
+                          "id": "dmx5pbubfcwwp",
+                          "type": "text",
+                          "name": "Belum ditugaskan",
+                          "x": 0,
+                          "y": 0,
+                          "w": 100,
+                          "h": 100,
+                          "text": "Belum ditugaskan",
+                          "fontSize": 12,
+                          "fontWeight": 400,
+                          "color": "$muted",
+                          "sizeW": "hug",
+                          "sizeH": "hug"
+                        }
+                      ],
+                      "layout": {
+                        "dir": "column",
+                        "gap": 9,
+                        "pad": [
+                          14,
+                          14,
+                          14,
+                          14
+                        ],
+                        "align": "start",
+                        "justify": "start"
+                      },
+                      "sizeW": "fill",
+                      "stroke": "$line",
+                      "radius": 8,
+                      "sizeH": "hug"
+                    }
+                  ],
+                  "layout": {
+                    "dir": "column",
+                    "gap": 10,
+                    "pad": [
+                      10,
+                      10,
+                      10,
+                      10
+                    ],
+                    "align": "start",
+                    "justify": "start"
+                  },
+                  "sizeW": "fill",
+                  "radius": 10,
+                  "sizeH": "hug"
+                },
+                {
+                  "id": "dmx5pbubfuf7e",
+                  "type": "frame",
+                  "name": "Frame",
+                  "x": 0,
+                  "y": 0,
+                  "w": 100,
+                  "h": 100,
+                  "fill": "$lane",
+                  "children": [
+                    {
+                      "id": "dmx5pbubf14z5",
+                      "type": "frame",
+                      "name": "Frame",
+                      "x": 0,
+                      "y": 0,
+                      "w": 100,
+                      "h": 100,
+                      "children": [
+                        {
+                          "id": "dmx5pbubfxd4l",
+                          "type": "text",
+                          "name": "Dikerjakan",
+                          "x": 0,
+                          "y": 0,
+                          "w": 100,
+                          "h": 100,
+                          "text": "Dikerjakan",
+                          "fontSize": 14,
+                          "fontWeight": 600,
+                          "color": "$text",
+                          "sizeW": "hug",
+                          "sizeH": "hug"
+                        },
+                        {
+                          "id": "dmx5pbubfsjq7",
+                          "type": "text",
+                          "name": "2",
+                          "x": 0,
+                          "y": 0,
+                          "w": 100,
+                          "h": 100,
+                          "text": "2",
+                          "fontSize": 12,
+                          "fontWeight": 400,
+                          "color": "$muted",
+                          "sizeW": "hug",
+                          "sizeH": "hug"
+                        }
+                      ],
+                      "layout": {
+                        "dir": "row",
+                        "gap": 0,
+                        "pad": [
+                          4,
+                          4,
+                          6,
+                          4
+                        ],
+                        "align": "start",
+                        "justify": "space-between"
+                      },
+                      "sizeW": "fill",
+                      "sizeH": "hug"
+                    },
+                    {
+                      "id": "dmx5pbubfgdt9",
+                      "type": "frame",
+                      "name": "Frame",
+                      "x": 0,
+                      "y": 0,
+                      "w": 100,
+                      "h": 100,
+                      "fill": "$card",
+                      "children": [
+                        {
+                          "id": "dmx5pbubf5w6m",
+                          "type": "frame",
+                          "name": "Frame",
+                          "x": 0,
+                          "y": 0,
+                          "w": 100,
+                          "h": 100,
+                          "children": [
+                            {
+                              "id": "dmx5pbubfir5m",
+                              "type": "text",
+                              "name": "ISS-007",
+                              "x": 0,
+                              "y": 0,
+                              "w": 100,
+                              "h": 100,
+                              "text": "ISS-007",
+                              "fontSize": 11,
+                              "fontWeight": 400,
+                              "color": "$muted",
+                              "sizeW": "hug",
+                              "sizeH": "hug"
+                            },
+                            {
+                              "id": "dmx5pbubf5gvt",
+                              "type": "text",
+                              "name": "P0",
+                              "x": 0,
+                              "y": 0,
+                              "w": 100,
+                              "h": 100,
+                              "text": "P0",
+                              "fontSize": 11,
+                              "fontWeight": 600,
+                              "color": "$warn",
+                              "sizeW": "hug",
+                              "sizeH": "hug"
+                            }
+                          ],
+                          "layout": {
+                            "dir": "row",
+                            "gap": 0,
+                            "pad": [
+                              0,
+                              0,
+                              0,
+                              0
+                            ],
+                            "align": "start",
+                            "justify": "space-between"
+                          },
+                          "sizeW": "fill",
+                          "sizeH": "hug"
+                        },
+                        {
+                          "id": "dmx5pbubf77w8",
+                          "type": "text",
+                          "name": "Validasi saldo cuti",
+                          "x": 0,
+                          "y": 0,
+                          "w": 100,
+                          "h": 100,
+                          "text": "Validasi saldo cuti",
+                          "fontSize": 14,
+                          "fontWeight": 600,
+                          "color": "$text",
+                          "sizeW": "hug",
+                          "sizeH": "hug"
+                        },
+                        {
+                          "id": "dmx5pbubfqv4s",
+                          "type": "text",
+                          "name": "Claude Code · 12 mnt",
+                          "x": 0,
+                          "y": 0,
+                          "w": 100,
+                          "h": 100,
+                          "text": "Claude Code · 12 mnt",
+                          "fontSize": 12,
+                          "fontWeight": 400,
+                          "color": "$muted",
+                          "sizeW": "hug",
+                          "sizeH": "hug"
+                        }
+                      ],
+                      "layout": {
+                        "dir": "column",
+                        "gap": 9,
+                        "pad": [
+                          14,
+                          14,
+                          14,
+                          14
+                        ],
+                        "align": "start",
+                        "justify": "start"
+                      },
+                      "sizeW": "fill",
+                      "stroke": "$line",
+                      "radius": 8,
+                      "sizeH": "hug"
+                    },
+                    {
+                      "id": "dmx5pbubfwx98",
+                      "type": "frame",
+                      "name": "Frame",
+                      "x": 0,
+                      "y": 0,
+                      "w": 100,
+                      "h": 100,
+                      "fill": "$card",
+                      "children": [
+                        {
+                          "id": "dmx5pbubf6cvp",
+                          "type": "frame",
+                          "name": "Frame",
+                          "x": 0,
+                          "y": 0,
+                          "w": 100,
+                          "h": 100,
+                          "children": [
+                            {
+                              "id": "dmx5pbubfez2e",
+                              "type": "text",
+                              "name": "ISS-008",
+                              "x": 0,
+                              "y": 0,
+                              "w": 100,
+                              "h": 100,
+                              "text": "ISS-008",
+                              "fontSize": 11,
+                              "fontWeight": 400,
+                              "color": "$muted",
+                              "sizeW": "hug",
+                              "sizeH": "hug"
+                            },
+                            {
+                              "id": "dmx5pbubfzjd9",
+                              "type": "text",
+                              "name": "P1",
+                              "x": 0,
+                              "y": 0,
+                              "w": 100,
+                              "h": 100,
+                              "text": "P1",
+                              "fontSize": 11,
+                              "fontWeight": 600,
+                              "color": "$muted",
+                              "sizeW": "hug",
+                              "sizeH": "hug"
+                            }
+                          ],
+                          "layout": {
+                            "dir": "row",
+                            "gap": 0,
+                            "pad": [
+                              0,
+                              0,
+                              0,
+                              0
+                            ],
+                            "align": "start",
+                            "justify": "space-between"
+                          },
+                          "sizeW": "fill",
+                          "sizeH": "hug"
+                        },
+                        {
+                          "id": "dmx5pbubfe5af",
+                          "type": "text",
+                          "name": "Form reimburse dan bukti",
+                          "x": 0,
+                          "y": 0,
+                          "w": 100,
+                          "h": 100,
+                          "text": "Form reimburse dan bukti",
+                          "fontSize": 14,
+                          "fontWeight": 600,
+                          "color": "$text",
+                          "sizeW": "hug",
+                          "sizeH": "hug"
+                        },
+                        {
+                          "id": "dmx5pbubfegqe",
+                          "type": "text",
+                          "name": "Codex · 5 mnt",
+                          "x": 0,
+                          "y": 0,
+                          "w": 100,
+                          "h": 100,
+                          "text": "Codex · 5 mnt",
+                          "fontSize": 12,
+                          "fontWeight": 400,
+                          "color": "$muted",
+                          "sizeW": "hug",
+                          "sizeH": "hug"
+                        }
+                      ],
+                      "layout": {
+                        "dir": "column",
+                        "gap": 9,
+                        "pad": [
+                          14,
+                          14,
+                          14,
+                          14
+                        ],
+                        "align": "start",
+                        "justify": "start"
+                      },
+                      "sizeW": "fill",
+                      "stroke": "$line",
+                      "radius": 8,
+                      "sizeH": "hug"
+                    }
+                  ],
+                  "layout": {
+                    "dir": "column",
+                    "gap": 10,
+                    "pad": [
+                      10,
+                      10,
+                      10,
+                      10
+                    ],
+                    "align": "start",
+                    "justify": "start"
+                  },
+                  "sizeW": "fill",
+                  "radius": 10,
+                  "sizeH": "hug"
+                },
+                {
+                  "id": "dmx5pbubf1muc",
+                  "type": "frame",
+                  "name": "Frame",
+                  "x": 0,
+                  "y": 0,
+                  "w": 100,
+                  "h": 100,
+                  "fill": "$lane",
+                  "children": [
+                    {
+                      "id": "dmx5pbubf0903",
+                      "type": "frame",
+                      "name": "Frame",
+                      "x": 0,
+                      "y": 0,
+                      "w": 100,
+                      "h": 100,
+                      "children": [
+                        {
+                          "id": "dmx5pbubfmfdo",
+                          "type": "text",
+                          "name": "Review",
+                          "x": 0,
+                          "y": 0,
+                          "w": 100,
+                          "h": 100,
+                          "text": "Review",
+                          "fontSize": 14,
+                          "fontWeight": 600,
+                          "color": "$text",
+                          "sizeW": "hug",
+                          "sizeH": "hug"
+                        },
+                        {
+                          "id": "dmx5pbubfy7mv",
+                          "type": "text",
+                          "name": "1",
+                          "x": 0,
+                          "y": 0,
+                          "w": 100,
+                          "h": 100,
+                          "text": "1",
+                          "fontSize": 12,
+                          "fontWeight": 400,
+                          "color": "$muted",
+                          "sizeW": "hug",
+                          "sizeH": "hug"
+                        }
+                      ],
+                      "layout": {
+                        "dir": "row",
+                        "gap": 0,
+                        "pad": [
+                          4,
+                          4,
+                          6,
+                          4
+                        ],
+                        "align": "start",
+                        "justify": "space-between"
+                      },
+                      "sizeW": "fill",
+                      "sizeH": "hug"
+                    },
+                    {
+                      "id": "dmx5pbubffqhp",
+                      "type": "frame",
+                      "name": "Frame",
+                      "x": 0,
+                      "y": 0,
+                      "w": 100,
+                      "h": 100,
+                      "fill": "$card",
+                      "children": [
+                        {
+                          "id": "dmx5pbubf8ekg",
+                          "type": "frame",
+                          "name": "Frame",
+                          "x": 0,
+                          "y": 0,
+                          "w": 100,
+                          "h": 100,
+                          "children": [
+                            {
+                              "id": "dmx5pbubfbew2",
+                              "type": "text",
+                              "name": "ISS-006",
+                              "x": 0,
+                              "y": 0,
+                              "w": 100,
+                              "h": 100,
+                              "text": "ISS-006",
+                              "fontSize": 11,
+                              "fontWeight": 400,
+                              "color": "$muted",
+                              "sizeW": "hug",
+                              "sizeH": "hug"
+                            },
+                            {
+                              "id": "dmx5pbubfhgqy",
+                              "type": "text",
+                              "name": "P1",
+                              "x": 0,
+                              "y": 0,
+                              "w": 100,
+                              "h": 100,
+                              "text": "P1",
+                              "fontSize": 11,
+                              "fontWeight": 600,
+                              "color": "$muted",
+                              "sizeW": "hug",
+                              "sizeH": "hug"
+                            }
+                          ],
+                          "layout": {
+                            "dir": "row",
+                            "gap": 0,
+                            "pad": [
+                              0,
+                              0,
+                              0,
+                              0
+                            ],
+                            "align": "start",
+                            "justify": "space-between"
+                          },
+                          "sizeW": "fill",
+                          "sizeH": "hug"
+                        },
+                        {
+                          "id": "dmx5pbubfbkuc",
+                          "type": "text",
+                          "name": "Impor karyawan dari Excel",
+                          "x": 0,
+                          "y": 0,
+                          "w": 100,
+                          "h": 100,
+                          "text": "Impor karyawan dari Excel",
+                          "fontSize": 14,
+                          "fontWeight": 600,
+                          "color": "$text",
+                          "sizeW": "hug",
+                          "sizeH": "hug"
+                        },
+                        {
+                          "id": "dmx5pbubfejt8",
+                          "type": "text",
+                          "name": "Menunggu persetujuan HR",
+                          "x": 0,
+                          "y": 0,
+                          "w": 100,
+                          "h": 100,
+                          "text": "Menunggu persetujuan HR",
+                          "fontSize": 12,
+                          "fontWeight": 400,
+                          "color": "$muted",
+                          "sizeW": "hug",
+                          "sizeH": "hug"
+                        }
+                      ],
+                      "layout": {
+                        "dir": "column",
+                        "gap": 9,
+                        "pad": [
+                          14,
+                          14,
+                          14,
+                          14
+                        ],
+                        "align": "start",
+                        "justify": "start"
+                      },
+                      "sizeW": "fill",
+                      "stroke": "$line",
+                      "radius": 8,
+                      "sizeH": "hug"
+                    }
+                  ],
+                  "layout": {
+                    "dir": "column",
+                    "gap": 10,
+                    "pad": [
+                      10,
+                      10,
+                      10,
+                      10
+                    ],
+                    "align": "start",
+                    "justify": "start"
+                  },
+                  "sizeW": "fill",
+                  "radius": 10,
+                  "sizeH": "hug"
+                },
+                {
+                  "id": "dmx5pbubf58h7",
+                  "type": "frame",
+                  "name": "Frame",
+                  "x": 0,
+                  "y": 0,
+                  "w": 100,
+                  "h": 100,
+                  "fill": "$lane",
+                  "children": [
+                    {
+                      "id": "dmx5pbubf5dh5",
+                      "type": "frame",
+                      "name": "Frame",
+                      "x": 0,
+                      "y": 0,
+                      "w": 100,
+                      "h": 100,
+                      "children": [
+                        {
+                          "id": "dmx5pbubfs14s",
+                          "type": "text",
+                          "name": "Terblokir",
+                          "x": 0,
+                          "y": 0,
+                          "w": 100,
+                          "h": 100,
+                          "text": "Terblokir",
+                          "fontSize": 14,
+                          "fontWeight": 600,
+                          "color": "$text",
+                          "sizeW": "hug",
+                          "sizeH": "hug"
+                        },
+                        {
+                          "id": "dmx5pbubfknjb",
+                          "type": "text",
+                          "name": "1",
+                          "x": 0,
+                          "y": 0,
+                          "w": 100,
+                          "h": 100,
+                          "text": "1",
+                          "fontSize": 12,
+                          "fontWeight": 400,
+                          "color": "$muted",
+                          "sizeW": "hug",
+                          "sizeH": "hug"
+                        }
+                      ],
+                      "layout": {
+                        "dir": "row",
+                        "gap": 0,
+                        "pad": [
+                          4,
+                          4,
+                          6,
+                          4
+                        ],
+                        "align": "start",
+                        "justify": "space-between"
+                      },
+                      "sizeW": "fill",
+                      "sizeH": "hug"
+                    },
+                    {
+                      "id": "dmx5pbubfnzgd",
+                      "type": "frame",
+                      "name": "Frame",
+                      "x": 0,
+                      "y": 0,
+                      "w": 100,
+                      "h": 100,
+                      "fill": "$card",
+                      "children": [
+                        {
+                          "id": "dmx5pbubfqugt",
+                          "type": "frame",
+                          "name": "Frame",
+                          "x": 0,
+                          "y": 0,
+                          "w": 100,
+                          "h": 100,
+                          "children": [
+                            {
+                              "id": "dmx5pbubfgxqv",
+                              "type": "text",
+                              "name": "ISS-013",
+                              "x": 0,
+                              "y": 0,
+                              "w": 100,
+                              "h": 100,
+                              "text": "ISS-013",
+                              "fontSize": 11,
+                              "fontWeight": 400,
+                              "color": "$muted",
+                              "sizeW": "hug",
+                              "sizeH": "hug"
+                            },
+                            {
+                              "id": "dmx5pbubfijuv",
+                              "type": "text",
+                              "name": "P2",
+                              "x": 0,
+                              "y": 0,
+                              "w": 100,
+                              "h": 100,
+                              "text": "P2",
+                              "fontSize": 11,
+                              "fontWeight": 600,
+                              "color": "$muted",
+                              "sizeW": "hug",
+                              "sizeH": "hug"
+                            }
+                          ],
+                          "layout": {
+                            "dir": "row",
+                            "gap": 0,
+                            "pad": [
+                              0,
+                              0,
+                              0,
+                              0
+                            ],
+                            "align": "start",
+                            "justify": "space-between"
+                          },
+                          "sizeW": "fill",
+                          "sizeH": "hug"
+                        },
+                        {
+                          "id": "dmx5pbubfkrm0",
+                          "type": "text",
+                          "name": "Sinkronisasi kalender ruang",
+                          "x": 0,
+                          "y": 0,
+                          "w": 100,
+                          "h": 100,
+                          "text": "Sinkronisasi kalender ruang",
+                          "fontSize": 14,
+                          "fontWeight": 600,
+                          "color": "$text",
+                          "sizeW": "hug",
+                          "sizeH": "hug"
+                        },
+                        {
+                          "id": "dmx5pbubf79yd",
+                          "type": "text",
+                          "name": "Sesi berakhir tanpa laporan",
+                          "x": 0,
+                          "y": 0,
+                          "w": 100,
+                          "h": 100,
+                          "text": "Sesi berakhir tanpa laporan",
+                          "fontSize": 12,
+                          "fontWeight": 400,
+                          "color": "$warn",
+                          "sizeW": "hug",
+                          "sizeH": "hug"
+                        }
+                      ],
+                      "layout": {
+                        "dir": "column",
+                        "gap": 9,
+                        "pad": [
+                          14,
+                          14,
+                          14,
+                          14
+                        ],
+                        "align": "start",
+                        "justify": "start"
+                      },
+                      "sizeW": "fill",
+                      "stroke": "$line",
+                      "radius": 8,
+                      "sizeH": "hug"
+                    }
+                  ],
+                  "layout": {
+                    "dir": "column",
+                    "gap": 10,
+                    "pad": [
+                      10,
+                      10,
+                      10,
+                      10
+                    ],
+                    "align": "start",
+                    "justify": "start"
+                  },
+                  "sizeW": "fill",
+                  "radius": 10,
+                  "sizeH": "hug"
+                },
+                {
+                  "id": "dmx5pbubfpfkl",
+                  "type": "frame",
+                  "name": "Frame",
+                  "x": 0,
+                  "y": 0,
+                  "w": 100,
+                  "h": 100,
+                  "fill": "$lane",
+                  "children": [
+                    {
+                      "id": "dmx5pbubf2txm",
+                      "type": "frame",
+                      "name": "Frame",
+                      "x": 0,
+                      "y": 0,
+                      "w": 100,
+                      "h": 100,
+                      "children": [
+                        {
+                          "id": "dmx5pbubfxktz",
+                          "type": "text",
+                          "name": "Selesai",
+                          "x": 0,
+                          "y": 0,
+                          "w": 100,
+                          "h": 100,
+                          "text": "Selesai",
+                          "fontSize": 14,
+                          "fontWeight": 600,
+                          "color": "$text",
+                          "sizeW": "hug",
+                          "sizeH": "hug"
+                        },
+                        {
+                          "id": "dmx5pbubfzxq2",
+                          "type": "text",
+                          "name": "3",
+                          "x": 0,
+                          "y": 0,
+                          "w": 100,
+                          "h": 100,
+                          "text": "3",
+                          "fontSize": 12,
+                          "fontWeight": 400,
+                          "color": "$muted",
+                          "sizeW": "hug",
+                          "sizeH": "hug"
+                        }
+                      ],
+                      "layout": {
+                        "dir": "row",
+                        "gap": 0,
+                        "pad": [
+                          4,
+                          4,
+                          6,
+                          4
+                        ],
+                        "align": "start",
+                        "justify": "space-between"
+                      },
+                      "sizeW": "fill",
+                      "sizeH": "hug"
+                    },
+                    {
+                      "id": "dmx5pbubfodri",
+                      "type": "frame",
+                      "name": "Frame",
+                      "x": 0,
+                      "y": 0,
+                      "w": 100,
+                      "h": 100,
+                      "fill": "$card",
+                      "children": [
+                        {
+                          "id": "dmx5pbubf0n9s",
+                          "type": "frame",
+                          "name": "Frame",
+                          "x": 0,
+                          "y": 0,
+                          "w": 100,
+                          "h": 100,
+                          "children": [
+                            {
+                              "id": "dmx5pbubfndu6",
+                              "type": "text",
+                              "name": "ISS-004",
+                              "x": 0,
+                              "y": 0,
+                              "w": 100,
+                              "h": 100,
+                              "text": "ISS-004",
+                              "fontSize": 11,
+                              "fontWeight": 400,
+                              "color": "$muted",
+                              "sizeW": "hug",
+                              "sizeH": "hug"
+                            },
+                            {
+                              "id": "dmx5pbubfyblg",
+                              "type": "text",
+                              "name": "P1",
+                              "x": 0,
+                              "y": 0,
+                              "w": 100,
+                              "h": 100,
+                              "text": "P1",
+                              "fontSize": 11,
+                              "fontWeight": 600,
+                              "color": "$muted",
+                              "sizeW": "hug",
+                              "sizeH": "hug"
+                            }
+                          ],
+                          "layout": {
+                            "dir": "row",
+                            "gap": 0,
+                            "pad": [
+                              0,
+                              0,
+                              0,
+                              0
+                            ],
+                            "align": "start",
+                            "justify": "space-between"
+                          },
+                          "sizeW": "fill",
+                          "sizeH": "hug"
+                        },
+                        {
+                          "id": "dmx5pbubfywn9",
+                          "type": "text",
+                          "name": "Layout dari kanvas",
+                          "x": 0,
+                          "y": 0,
+                          "w": 100,
+                          "h": 100,
+                          "text": "Layout dari kanvas",
+                          "fontSize": 14,
+                          "fontWeight": 600,
+                          "color": "$text",
+                          "sizeW": "hug",
+                          "sizeH": "hug"
+                        },
+                        {
+                          "id": "dmx5pbubf8hil",
+                          "type": "text",
+                          "name": "Claude Code",
+                          "x": 0,
+                          "y": 0,
+                          "w": 100,
+                          "h": 100,
+                          "text": "Claude Code",
+                          "fontSize": 12,
+                          "fontWeight": 400,
+                          "color": "$muted",
+                          "sizeW": "hug",
+                          "sizeH": "hug"
+                        }
+                      ],
+                      "layout": {
+                        "dir": "column",
+                        "gap": 9,
+                        "pad": [
+                          14,
+                          14,
+                          14,
+                          14
+                        ],
+                        "align": "start",
+                        "justify": "start"
+                      },
+                      "sizeW": "fill",
+                      "stroke": "$line",
+                      "radius": 8,
+                      "sizeH": "hug"
+                    },
+                    {
+                      "id": "dmx5pbubfpr8d",
+                      "type": "frame",
+                      "name": "Frame",
+                      "x": 0,
+                      "y": 0,
+                      "w": 100,
+                      "h": 100,
+                      "fill": "$card",
+                      "children": [
+                        {
+                          "id": "dmx5pbubfdg0u",
+                          "type": "frame",
+                          "name": "Frame",
+                          "x": 0,
+                          "y": 0,
+                          "w": 100,
+                          "h": 100,
+                          "children": [
+                            {
+                              "id": "dmx5pbubfmh9w",
+                              "type": "text",
+                              "name": "ISS-003",
+                              "x": 0,
+                              "y": 0,
+                              "w": 100,
+                              "h": 100,
+                              "text": "ISS-003",
+                              "fontSize": 11,
+                              "fontWeight": 400,
+                              "color": "$muted",
+                              "sizeW": "hug",
+                              "sizeH": "hug"
+                            },
+                            {
+                              "id": "dmx5pbubf5ydl",
+                              "type": "text",
+                              "name": "P0",
+                              "x": 0,
+                              "y": 0,
+                              "w": 100,
+                              "h": 100,
+                              "text": "P0",
+                              "fontSize": 11,
+                              "fontWeight": 600,
+                              "color": "$warn",
+                              "sizeW": "hug",
+                              "sizeH": "hug"
+                            }
+                          ],
+                          "layout": {
+                            "dir": "row",
+                            "gap": 0,
+                            "pad": [
+                              0,
+                              0,
+                              0,
+                              0
+                            ],
+                            "align": "start",
+                            "justify": "space-between"
+                          },
+                          "sizeW": "fill",
+                          "sizeH": "hug"
+                        },
+                        {
+                          "id": "dmx5pbubffwwp",
+                          "type": "text",
+                          "name": "Autentikasi dan peran",
+                          "x": 0,
+                          "y": 0,
+                          "w": 100,
+                          "h": 100,
+                          "text": "Autentikasi dan peran",
+                          "fontSize": 14,
+                          "fontWeight": 600,
+                          "color": "$text",
+                          "sizeW": "hug",
+                          "sizeH": "hug"
+                        },
+                        {
+                          "id": "dmx5pbubff54k",
+                          "type": "text",
+                          "name": "Codex",
+                          "x": 0,
+                          "y": 0,
+                          "w": 100,
+                          "h": 100,
+                          "text": "Codex",
+                          "fontSize": 12,
+                          "fontWeight": 400,
+                          "color": "$muted",
+                          "sizeW": "hug",
+                          "sizeH": "hug"
+                        }
+                      ],
+                      "layout": {
+                        "dir": "column",
+                        "gap": 9,
+                        "pad": [
+                          14,
+                          14,
+                          14,
+                          14
+                        ],
+                        "align": "start",
+                        "justify": "start"
+                      },
+                      "sizeW": "fill",
+                      "stroke": "$line",
+                      "radius": 8,
+                      "sizeH": "hug"
+                    },
+                    {
+                      "id": "dmx5pbubf6z6d",
+                      "type": "frame",
+                      "name": "Frame",
+                      "x": 0,
+                      "y": 0,
+                      "w": 100,
+                      "h": 100,
+                      "fill": "$card",
+                      "children": [
+                        {
+                          "id": "dmx5pbubffn0g",
+                          "type": "frame",
+                          "name": "Frame",
+                          "x": 0,
+                          "y": 0,
+                          "w": 100,
+                          "h": 100,
+                          "children": [
+                            {
+                              "id": "dmx5pbubfpcwv",
+                              "type": "text",
+                              "name": "ISS-002",
+                              "x": 0,
+                              "y": 0,
+                              "w": 100,
+                              "h": 100,
+                              "text": "ISS-002",
+                              "fontSize": 11,
+                              "fontWeight": 400,
+                              "color": "$muted",
+                              "sizeW": "hug",
+                              "sizeH": "hug"
+                            },
+                            {
+                              "id": "dmx5pbubfv6u5",
+                              "type": "text",
+                              "name": "P0",
+                              "x": 0,
+                              "y": 0,
+                              "w": 100,
+                              "h": 100,
+                              "text": "P0",
+                              "fontSize": 11,
+                              "fontWeight": 600,
+                              "color": "$warn",
+                              "sizeW": "hug",
+                              "sizeH": "hug"
+                            }
+                          ],
+                          "layout": {
+                            "dir": "row",
+                            "gap": 0,
+                            "pad": [
+                              0,
+                              0,
+                              0,
+                              0
+                            ],
+                            "align": "start",
+                            "justify": "space-between"
+                          },
+                          "sizeW": "fill",
+                          "sizeH": "hug"
+                        },
+                        {
+                          "id": "dmx5pbubft7a1",
+                          "type": "text",
+                          "name": "Migrasi database",
+                          "x": 0,
+                          "y": 0,
+                          "w": 100,
+                          "h": 100,
+                          "text": "Migrasi database",
+                          "fontSize": 14,
+                          "fontWeight": 600,
+                          "color": "$text",
+                          "sizeW": "hug",
+                          "sizeH": "hug"
+                        },
+                        {
+                          "id": "dmx5pbubfhylb",
+                          "type": "text",
+                          "name": "Claude Code",
+                          "x": 0,
+                          "y": 0,
+                          "w": 100,
+                          "h": 100,
+                          "text": "Claude Code",
+                          "fontSize": 12,
+                          "fontWeight": 400,
+                          "color": "$muted",
+                          "sizeW": "hug",
+                          "sizeH": "hug"
+                        }
+                      ],
+                      "layout": {
+                        "dir": "column",
+                        "gap": 9,
+                        "pad": [
+                          14,
+                          14,
+                          14,
+                          14
+                        ],
+                        "align": "start",
+                        "justify": "start"
+                      },
+                      "sizeW": "fill",
+                      "stroke": "$line",
+                      "radius": 8,
+                      "sizeH": "hug"
+                    }
+                  ],
+                  "layout": {
+                    "dir": "column",
+                    "gap": 10,
+                    "pad": [
+                      10,
+                      10,
+                      10,
+                      10
+                    ],
+                    "align": "start",
+                    "justify": "start"
+                  },
+                  "sizeW": "fill",
+                  "radius": 10,
+                  "sizeH": "hug"
+                }
+              ],
+              "layout": {
+                "dir": "row",
+                "gap": 12,
+                "pad": [
+                  0,
+                  0,
+                  0,
+                  0
+                ],
+                "align": "start",
+                "justify": "start"
+              },
+              "sizeW": "fill",
+              "sizeH": "hug"
+            }
+          ],
+          "layout": {
+            "dir": "column",
+            "gap": 20,
+            "pad": [
+              32,
+              32,
+              32,
+              32
+            ],
+            "align": "start",
+            "justify": "start"
+          },
+          "sizeW": "fill",
+          "sizeH": "hug"
+        }
+      ],
+      "layout": {
+        "dir": "column",
+        "gap": 0,
+        "pad": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "align": "start",
+        "justify": "start"
+      },
+      "page": "Page 1",
+      "clip": true,
+      "intent": {
+        "type": "dashboard",
+        "user": "Pengelola proyek",
+        "goal": "Lihat progres pekerjaan dan tugas yang perlu ditindaklanjuti",
+        "primary": "+ Tugas baru",
+        "priority": [
+          "Status kolom",
+          "Judul tugas",
+          "Penanggung jawab dan hambatan"
+        ]
+      }
+    }
+  ],
+  "components": [],
+  "tokens": {
+    "bg": {
+      "light": "#111215",
+      "dark": "#111215"
+    },
+    "lane": {
+      "light": "#17191d",
+      "dark": "#17191d"
+    },
+    "card": {
+      "light": "#1e2025",
+      "dark": "#1e2025"
+    },
+    "line": {
+      "light": "#303239",
+      "dark": "#303239"
+    },
+    "text": {
+      "light": "#f0f1f4",
+      "dark": "#f0f1f4"
+    },
+    "muted": {
+      "light": "#a8acb6",
+      "dark": "#a8acb6"
+    },
+    "accent": {
+      "light": "#a6c5e0",
+      "dark": "#a6c5e0"
+    },
+    "warn": {
+      "light": "#e0b574",
+      "dark": "#e0b574"
+    }
+  },
+  "numbers": {},
+  "styles": {},
+  "modes": [],
+  "comments": [],
+  "pages": [
+    "Page 1"
+  ],
+  "sections": []
+}

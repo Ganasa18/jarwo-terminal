@@ -42,6 +42,8 @@ pub struct Answer {
 pub struct State {
     pub name: String,
     #[serde(default)]
+    pub platform: String,
+    #[serde(default)]
     pub description: String,
     /// analisis · interview · stack · menulis · selesai
     #[serde(default)]
@@ -70,25 +72,32 @@ struct Pending {
 
 static PENDING: Mutex<Option<HashMap<u64, Pending>>> = Mutex::new(None);
 static NEXT: Mutex<u64> = Mutex::new(1);
+static STATE_LOCK: Mutex<()> = Mutex::new(());
+
+fn removal_marker(root: &Path, name: &str) -> PathBuf {
+    root.join(DIR).join(".removed").join(slug(name))
+}
 
 /// "Rustman API" → "rustman-api": the folder under docs/spec.
 pub fn slug(name: &str) -> String {
     name.trim().to_lowercase().split_whitespace().collect::<Vec<_>>().join("-")
 }
 
-fn folder(root: &Path, name: &str) -> Result<PathBuf, String> {
+pub(super) fn folder(root: &Path, name: &str) -> Result<PathBuf, String> {
     if !project_docs::valid_name(name) {
         return Err("nama blueprint hanya huruf, angka, spasi, - dan _".into());
     }
     Ok(root.join(DIR).join(slug(name)))
 }
 
-fn load_state(root: &Path, name: &str) -> Result<State, String> {
+pub(super) fn load_state(root: &Path, name: &str) -> Result<State, String> {
     let text = std::fs::read_to_string(folder(root, name)?.join(STATE)).map_err(|_| format!("blueprint \"{name}\" belum ada"))?;
     serde_json::from_str(&text).map_err(|e| format!("spec.json rusak: {e}"))
 }
 
 fn save_state(root: &Path, s: &State) -> Result<(), String> {
+    let _guard = STATE_LOCK.lock().unwrap();
+    if removal_marker(root, &s.name).exists() { return Err("Blueprint sudah dihapus oleh pemilik. Hentikan pekerjaan blueprint ini.".into()); }
     let dir = folder(root, &s.name)?;
     std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
     let text = serde_json::to_string_pretty(s).map_err(|e| e.to_string())?;
@@ -102,11 +111,23 @@ pub fn list(root: &Path) -> Vec<Value> {
         .flatten()
         .filter_map(|e| {
             let s: State = serde_json::from_str(&std::fs::read_to_string(e.path().join(STATE)).ok()?).ok()?;
-            Some(json!({ "name": s.name, "stage": s.stage, "docs": written(&e.path()).len() }))
+            Some(json!({ "name": s.name, "stage": s.stage, "platform": s.platform, "docs": written(&e.path()).len(), "updated_ms": updated_ms(&e.path()) }))
         })
         .collect();
     out.sort_by(|a, b| a["name"].as_str().cmp(&b["name"].as_str()));
     out
+}
+
+/// When anything in a blueprint's folder last changed (documents, spec.json, pipeline.json).
+fn updated_ms(dir: &Path) -> u64 {
+    std::fs::read_dir(dir)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter_map(|e| e.metadata().ok()?.modified().ok()?.duration_since(std::time::UNIX_EPOCH).ok())
+        .map(|d| d.as_millis() as u64)
+        .max()
+        .unwrap_or(0)
 }
 
 /// The Markdown files in a blueprint's folder, with size and time.
@@ -133,13 +154,110 @@ pub fn open(root: &Path, name: &str) -> Result<Value, String> {
     Ok(json!({ "state": state, "files": written(&dir), "dir": format!("{DIR}/{}", slug(name)), "question": waiting }))
 }
 
+/// The owner's words for a target platform (spec-platform.ts).
+pub fn platform_label(platform: &str) -> &'static str {
+    match platform {
+        "web-responsive" => "Web responsif (desktop + HP)",
+        "web-desktop" => "Web desktop",
+        "desktop" => "Aplikasi desktop",
+        "mobile" => "Mobile / HP",
+        _ => "Belum dipilih",
+    }
+}
+
+/// The task a new blueprint's writer gets, on one line (a line break would
+/// be Enter in its CLI). The same text from the desktop and the phone.
+pub fn kickoff(name: &str, description: &str, dir: &str, platform: &str) -> String {
+    // As the desktop did it: line breaks (and the spaces around them) become one space.
+    let description = description.trim().split('\n').map(str::trim).filter(|l| !l.is_empty()).collect::<Vec<_>>().join(" ");
+    [
+        format!("Buat blueprint proyek \"{name}\" dengan alat jarwo-terminal rencana_spec dan tanya_pengguna (blueprint \"{name}\")."),
+        format!("Deskripsi dari pemilik: {description}."),
+        format!("Target platform yang dipilih pemilik: {}. Cantumkan target ini di PRD.md dan USER_FLOW.md, sesuaikan navigasi dan kebutuhan layar. Tanyakan sistem operasi atau browser bila belum jelas.", platform_label(platform)),
+        "1) Analisis peran, fitur, dan kerumitan, lalu panggil rencana_spec (tahap analisis) dengan peran, fitur, kerumitan, dan daftar dokumen yang akan ditulis — jumlahnya mengikuti kerumitan, selalu termasuk PRD.md, USER_FLOW.md, dan DECISIONS.md.".into(),
+        "2) Interview: tanya pemilik satu per satu lewat tanya_pengguna (2-4 pilihan, satu disarankan, isi nomor dan total, paling banyak 9 pertanyaan); jangan bertanya di chat. Panggil rencana_spec lagi bila jawaban menambah dokumen.".into(),
+        "3) Sarankan stack lewat tanya_pengguna, lalu rencana_spec (tahap stack, isi stack).".into(),
+        format!("4) rencana_spec tahap menulis, lalu tulis tiap dokumen Markdown ke {dir}/. Di USER_FLOW.md tiap alur di bawah judul \"## Alur n · Nama\" berisi tabel langkah dan satu blok mermaid flowchart TD. Di DECISIONS.md tiap jawaban menjadi DEC-nnn."),
+        "5) rencana_spec tahap selesai.".into(),
+    ]
+    .join(" ")
+}
+
+/// The checks the desktop's form makes before a blueprint is created.
+pub fn check_new(name: &str, description: &str, platform: &str) -> Result<(), String> {
+    let n = name.trim();
+    if n.is_empty() || n.chars().count() > 80 || !n.chars().all(|c| c.is_alphanumeric() || matches!(c, ' ' | '_' | '-')) {
+        return Err("Nama hanya huruf, angka, spasi, - dan _ (1–80 karakter).".into());
+    }
+    if description.trim().chars().count() < 20 {
+        return Err("Deskripsinya terlalu pendek untuk dianalisis.".into());
+    }
+    platform_brief(platform).map(|_| ())
+}
+
+#[cfg(test)]
 pub fn create(root: &Path, name: &str, description: &str, session: &str) -> Result<Value, String> {
+    create_for_platform(root, name, description, session, "")
+}
+
+pub fn platform_brief(platform: &str) -> Result<&'static str, String> {
+    match platform {
+        "web-responsive" => Ok("Web responsif untuk desktop dan HP; rancang layar desktop 1440x900 dan mobile 390x844 serta perilaku responsifnya"),
+        "web-desktop" => Ok("Web desktop; rancang layar utama 1440x900"),
+        "desktop" => Ok("Aplikasi desktop; rancang jendela utama 1440x900 dan tanyakan sistem operasi serta framework"),
+        "mobile" => Ok("Aplikasi mobile/HP; rancang layar utama 390x844 dan tanyakan Android, iOS atau web mobile"),
+        _ => Err("Pilih target platform blueprint terlebih dahulu.".into()),
+    }
+}
+
+pub fn create_for_platform(root: &Path, name: &str, description: &str, session: &str, platform: &str) -> Result<Value, String> {
+    if !platform.is_empty() { platform_brief(platform)?; }
     if folder(root, name)?.join(STATE).exists() {
         return Err(format!("blueprint \"{}\" sudah ada", name.trim()));
     }
-    let state = State { name: name.trim().to_string(), description: description.trim().to_string(), stage: "analisis".into(), session: session.into(), ..Default::default() };
+    let marker = removal_marker(root, name);
+    if marker.exists() { std::fs::remove_file(marker).map_err(|e| e.to_string())?; }
+    let state = State { name: name.trim().to_string(), platform: platform.into(), description: description.trim().to_string(), stage: "analisis".into(), session: session.into(), ..Default::default() };
     save_state(root, &state)?;
     open(root, name)
+}
+
+/// Remove from the active list, keeping all documents in a workspace archive.
+pub fn archive(root: &Path, name: &str) -> Result<Value, String> {
+    let _guard = STATE_LOCK.lock().unwrap();
+    let source = folder(root, name)?;
+    load_state(root, name)?;
+    let base = root.canonicalize().map_err(|e| e.to_string())?;
+    let source = source.canonicalize().map_err(|e| e.to_string())?;
+    if !source.starts_with(&base) { return Err("Folder blueprint harus berada di workspace.".into()); }
+    let pipeline = source.join("pipeline.json");
+    if pipeline.exists() {
+        let p: Value = serde_json::from_str(&std::fs::read_to_string(pipeline).map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
+        let active = p["orch"]["running"] == true
+            || ["prd", "alur", "ui"].iter().any(|stage| p[*stage]["status"] == "berjalan")
+            || p["cards"].as_array().is_some_and(|cards| cards.iter().any(|c| c["status"] == "dikerjakan"))
+            || p["issue_session"].as_str().is_some_and(|id| !id.is_empty() && sessions::live(id).is_some() && p["cards"].as_array().is_none_or(|cards| cards.is_empty()));
+        if active { return Err("Selesaikan review dan tugas Pipeline yang masih berjalan sebelum menghapus blueprint.".into()); }
+    }
+    let archive_dir = root.join(DIR).join(".archive");
+    let marker_dir = root.join(DIR).join(".removed");
+    for dir in [&archive_dir, &marker_dir] {
+        std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+        if !dir.canonicalize().map_err(|e| e.to_string())?.starts_with(&base) { return Err("Arsip harus berada di workspace.".into()); }
+    }
+    let archive_name = format!("{}-{}", slug(name), sessions::now_ms());
+    let destination = archive_dir.join(&archive_name);
+    let marker = removal_marker(root, name);
+    std::fs::write(&marker, &archive_name).map_err(|e| e.to_string())?;
+    if let Err(error) = std::fs::rename(&source, &destination) {
+        let _ = std::fs::remove_file(&marker);
+        return Err(format!("Blueprint belum dihapus: {error}"));
+    }
+    let root_text = root.display().to_string();
+    if let Some(pending) = PENDING.lock().unwrap().as_mut() {
+        pending.retain(|_, p| !(p.question["root"] == root_text && p.question["blueprint"] == slug(name)));
+    }
+    Ok(json!({"archive": format!("{DIR}/.archive/{archive_name}")}))
 }
 
 /// One document of a blueprint, as text.
@@ -152,6 +270,19 @@ pub fn doc(root: &Path, name: &str, file: &str) -> Result<String, String> {
         return Err("dokumen terlalu besar".into());
     }
     std::fs::read_to_string(path).map_err(|_| format!("{file} belum ditulis"))
+}
+
+/// The questions agents wait on in this workspace, as the window got them.
+pub fn pending_in(root: &Path) -> Vec<Value> {
+    let root = root.display().to_string();
+    let mut out: Vec<Value> = PENDING.lock().unwrap().as_ref().map(|m| m.values().filter(|p| p.question["root"] == root.as_str()).map(|p| p.question.clone()).collect()).unwrap_or_default();
+    out.sort_by_key(|q| q["id"].as_u64());
+    out
+}
+
+/// Whether question `id` waits for blueprint `name` of this workspace.
+pub fn waits_for(id: u64, root: &Path, name: &str) -> bool {
+    PENDING.lock().unwrap().as_ref().and_then(|m| m.get(&id)).is_some_and(|p| p.question["root"] == root.display().to_string().as_str() && p.question["blueprint"] == slug(name).as_str())
 }
 
 /// The owner's answer from the Spec view.
@@ -183,14 +314,17 @@ async fn run(app: &AppHandle, p: &Value) -> Result<String, String> {
     let (session, root) = design_tool::session_root(p)?;
     let args = &p["arguments"];
     let name = args["blueprint"].as_str().unwrap_or_default().trim().to_string();
+    if removal_marker(&root, &name).exists() { return Err("Blueprint sudah dihapus oleh pemilik. Hentikan pekerjaan blueprint ini.".into()); }
     let mut state = match load_state(&root, &name) {
         Ok(s) => s,
         // An agent started on its own: the blueprint begins here.
         Err(_) if project_docs::valid_name(&name) => State { name: name.clone(), stage: "analisis".into(), session: session.clone(), ..Default::default() },
         Err(e) => return Err(e),
     };
+    let root_text = root.display().to_string();
     let changed = |state: &State| {
-        let _ = app.emit_to(super::LABEL, "spec-changed", json!({ "root": root.display().to_string(), "name": state.name }));
+        let _ = app.emit_to(super::LABEL, "spec-changed", json!({ "root": root_text, "name": state.name }));
+        super::remote::pipeline_event(json!({ "type": "pipeline_changed", "root": root_text, "name": state.name }));
     };
     match p["tool"].as_str().unwrap_or_default() {
         "rencana_spec" => {
@@ -221,11 +355,15 @@ async fn run(app: &AppHandle, p: &Value) -> Result<String, String> {
             let (tx, rx) = tokio::sync::oneshot::channel();
             PENDING.lock().unwrap().get_or_insert_with(HashMap::new).insert(id, Pending { question: event.clone(), reply: tx });
             let _ = app.emit_to(super::LABEL, "spec-question", event);
+            super::remote::pipeline_event(json!({ "type": "spec_question", "root": root_text, "name": state.name, "id": id }));
             let got = tokio::time::timeout(ASK_BUDGET, rx).await;
             PENDING.lock().unwrap().as_mut().map(|m| m.remove(&id));
+            // Answered on the desktop or a phone, timed out, or the blueprint removed.
             let _ = app.emit_to(super::LABEL, "spec-question-done", json!({ "id": id }));
+            super::remote::pipeline_event(json!({ "type": "spec_question_done", "root": root_text, "name": state.name, "id": id }));
             let text = match got {
                 Ok(Ok(text)) => text,
+                _ if removal_marker(&root, &state.name).exists() => return Err("Blueprint sudah dihapus oleh pemilik. Hentikan interview ini.".into()),
                 _ => return Err("Pemilik belum menjawab dalam 30 menit. Tanyakan lagi nanti, atau lanjut dengan pilihan yang disarankan dan catat sebagai asumsi.".into()),
             };
             let mut state = load_state(&root, &state.name).unwrap_or(state);
@@ -284,7 +422,102 @@ mod tests {
     }
 
     #[test]
+    fn deleting_a_blueprint_archives_documents_and_prevents_late_updates() {
+        let root = std::env::temp_dir().join(format!("jt-spec-delete-{}-{}", std::process::id(), sessions::now_ms()));
+        create(&root, "My Task", "Todo app", "author").unwrap();
+        create(&root, "Keep", "Keep this", "").unwrap();
+        let state = load_state(&root, "My Task").unwrap();
+        std::fs::write(folder(&root, "My Task").unwrap().join("PRD.md"), "# Preserve me").unwrap();
+        let result = archive(&root, "My Task").unwrap();
+        assert_eq!(list(&root).len(), 1);
+        assert_eq!(list(&root)[0]["name"], "Keep");
+        assert_eq!(std::fs::read_to_string(root.join(result["archive"].as_str().unwrap()).join("PRD.md")).unwrap(), "# Preserve me");
+        assert!(save_state(&root, &state).is_err());
+        assert!(archive(&root, "../escape").is_err());
+        create(&root, "My Task", "New attempt", "new-author").unwrap();
+        assert_eq!(load_state(&root, "My Task").unwrap().session, "new-author");
+        assert!(root.starts_with(std::env::temp_dir()));
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn chosen_platform_is_saved_and_invalid_platform_does_not_create_a_blueprint() {
+        let root = std::env::temp_dir().join(format!("jt-spec-platform-{}-{}", std::process::id(), sessions::now_ms()));
+        assert!(create_for_platform(&root, "Invalid", "Test", "author", "unknown").is_err());
+        assert!(list(&root).is_empty());
+        for platform in ["web-responsive", "web-desktop", "desktop", "mobile"] {
+            create_for_platform(&root, platform, "Platform test", "author", platform).unwrap();
+            assert_eq!(load_state(&root, platform).unwrap().platform, platform);
+            assert!(!platform_brief(platform).unwrap().is_empty());
+        }
+        assert!(platform_brief("").is_err());
+        assert!(root.starts_with(std::env::temp_dir()));
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn active_pipeline_work_cannot_be_archived() {
+        let root = std::env::temp_dir().join(format!("jt-spec-active-{}-{}", std::process::id(), sessions::now_ms()));
+        create(&root, "Active", "Test", "author").unwrap();
+        std::fs::write(folder(&root, "Active").unwrap().join("pipeline.json"), r#"{"cards":[{"status":"dikerjakan"}]}"#).unwrap();
+        assert!(archive(&root, "Active").unwrap_err().contains("Pipeline"));
+        assert!(load_state(&root, "Active").is_ok());
+        assert!(!removal_marker(&root, "Active").exists());
+        assert!(root.starts_with(std::env::temp_dir()));
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
     fn folder_names() {
         assert_eq!(slug("  Rustman  API "), "rustman-api");
+    }
+
+    #[test]
+    fn a_question_belongs_to_its_workspace_and_blueprint() {
+        let (a, b) = (std::env::temp_dir().join("jt-owner-a"), std::env::temp_dir().join("jt-owner-b"));
+        let id = 900_000 + u64::from(std::process::id() % 1000);
+        let (tx, _rx) = tokio::sync::oneshot::channel();
+        let question = json!({ "id": id, "root": a.display().to_string(), "blueprint": "my-task", "name": "My Task", "options": [] });
+        PENDING.lock().unwrap().get_or_insert_with(HashMap::new).insert(id, Pending { question, reply: tx });
+        assert!(waits_for(id, &a, "My Task"));
+        assert!(!waits_for(id, &b, "My Task"), "another workspace's question");
+        assert!(!waits_for(id, &a, "Other"), "another blueprint's question");
+        assert_eq!(pending_in(&a).len(), 1);
+        assert!(pending_in(&b).is_empty());
+        PENDING.lock().unwrap().as_mut().unwrap().remove(&id);
+        assert!(!waits_for(id, &a, "My Task"));
+    }
+
+    #[test]
+    fn kickoff_is_one_line_with_what_the_writer_needs() {
+        let k = kickoff("OfficeHub", "Kantor kecil.\n\n  Cuti dan absen.", "docs/spec/officehub", "mobile");
+        assert!(!k.contains('\n'));
+        assert!(k.contains("Deskripsi dari pemilik: Kantor kecil. Cuti dan absen."));
+        assert!(k.contains("Mobile / HP") && k.contains("docs/spec/officehub/") && k.contains("blueprint \"OfficeHub\""));
+    }
+
+    #[test]
+    fn a_new_blueprint_is_checked_like_the_desktop_form() {
+        assert!(check_new("Billing v2", "Tagihan bulanan untuk pelanggan kecil", "web-desktop").is_ok());
+        assert!(check_new("", "Tagihan bulanan untuk pelanggan kecil", "web-desktop").is_err());
+        assert!(check_new("../x", "Tagihan bulanan untuk pelanggan kecil", "web-desktop").is_err());
+        assert!(check_new(&"a".repeat(81), "Tagihan bulanan untuk pelanggan kecil", "web-desktop").is_err());
+        assert!(check_new("Billing", "pendek", "web-desktop").is_err());
+        assert!(check_new("Billing", "Tagihan bulanan untuk pelanggan kecil", "").is_err());
+    }
+
+    #[test]
+    fn documents_stay_in_the_blueprint_folder() {
+        let root = std::env::temp_dir().join(format!("jt-spec-doc-{}-{}", std::process::id(), sessions::now_ms()));
+        create(&root, "Docs", "Test", "").unwrap();
+        std::fs::write(folder(&root, "Docs").unwrap().join("PRD.md"), "# PRD").unwrap();
+        assert_eq!(doc(&root, "Docs", "PRD.md").unwrap(), "# PRD");
+        for outside in ["../../secret.md", r"..\spec.md", "/etc/passwd.md", r"C:\x.md", "spec.json", "a/PRD.md"] {
+            assert!(doc(&root, "Docs", outside).is_err(), "{outside}");
+        }
+        let row = &list(&root)[0];
+        assert!(row["updated_ms"].as_u64().unwrap() > 0);
+        assert_eq!(row["platform"], "");
+        std::fs::remove_dir_all(root).unwrap();
     }
 }

@@ -4,8 +4,8 @@
 import { OBJECTS_COMMIT } from "./draw-objects";
 import type { DrawAnswer, DrawRequest } from "./draw-agent";
 import type { ExportFile } from "./draw-export";
-import type { AssetPhoto, Backend, HandoffStart, JevStatus, OpenedFile, Output, RemoteStatus, Snapshot, WindowAction } from "./api";
-import type { AgentProfile, Diagram, GitState, McpStatus, HandoffChoice, HandoffPreview, HookRequest, HooksPlan, HooksStatus, Session, Tailnet, Transcript, TreeNode, Usage, Workspace } from "./model";
+import type { AssetPhoto, Backend, DesignInfo, HandoffStart, JevStatus, OpenedFile, Output, RemoteStatus, Snapshot, WindowAction } from "./api";
+import type { AgentProfile, Diagram, GitState, McpStatus, HandoffChoice, HandoffPreview, HookRequest, HooksPlan, HooksStatus, ReviewStage, Session, Tailnet, Transcript, TreeNode, Usage, Workspace } from "./model";
 import type { DrawDoc } from "./draw-model";
 import type { LibraryItem, Tags } from "./draw-refs";
 import { SampleSpec } from "./sample-spec";
@@ -30,10 +30,32 @@ export class SampleBackend implements Backend {
   private spec = new SampleSpec(this.data.workspaces[0]?.path ?? "");
   specList = (root: string) => this.spec.list(root);
   specOpen = (root: string, name: string) => this.spec.open(root, name);
-  specCreate = (root: string, name: string, description: string, session: string) => this.spec.create(root, name, description, session);
+  specCreate = (root: string, name: string, description: string, session: string, platform = "") => this.spec.create(root, name, description, session, platform);
+  specDelete = (root: string, name: string) => this.spec.remove(root, name);
   specDoc = (root: string, name: string, file: string) => this.spec.doc(root, name, file);
   specAnswer = (id: number, answer: string) => this.spec.answer(id, answer);
   onSpec = (...a: Parameters<SampleSpec["on"]>) => this.spec.on(...a);
+  private flowAssets = async (_root: string, name: string, opened: Awaited<ReturnType<SampleSpec["flowOpen"]>>) => ({
+    ...opened, designs: (await this.designs()).map((doc) => doc.name),
+    diagrams: [...this.diagramStore.keys()].filter((key) => key.startsWith(`spec ${name} - `)),
+    flows: userFlows(await this.spec.doc(_root, name, "USER_FLOW.md").catch(() => "")),
+  });
+  flowOpen = async (root: string, name: string) => this.flowAssets(root, name, await this.spec.flowOpen(root, name));
+  flowReviewStart = async (...a: Parameters<SampleSpec["flowReviewStart"]>) => this.flowAssets(a[0], a[1], await this.spec.flowReviewStart(...a));
+  flowReviewDecide = async (...a: Parameters<SampleSpec["flowReviewDecide"]>) => this.flowAssets(a[0], a[1], await this.spec.flowReviewDecide(...a));
+  flowReviewSkip = async (root: string, name: string) => this.flowAssets(root, name, await this.spec.flowReviewSkip(root, name));
+  flowLinkDesign = async (root: string, name: string, target: string) => this.flowAssets(root, name, await this.spec.flowLinkDesign(root, name, target));
+  flowDesignUi = async (root: string, name: string, _session: string, target: string, platform = "") => {
+    const opened = await this.flowLinkDesign(root, name, target);
+    return { ...opened, platform };
+  };
+  flowRevise = async (root: string, name: string, stage: ReviewStage, session: string, notes: string) => this.flowAssets(root, name, await this.spec.flowRevise(root, name, stage, session, notes));
+  flowIssuesStart = (...a: Parameters<SampleSpec["flowIssuesStart"]>) => this.spec.flowIssuesStart(...a);
+  flowCardAdd = (...a: Parameters<SampleSpec["flowCardAdd"]>) => this.spec.flowCardAdd(...a);
+  flowCardMove = (...a: Parameters<SampleSpec["flowCardMove"]>) => this.spec.flowCardMove(...a);
+  flowOrchestrate = (...a: Parameters<SampleSpec["flowOrchestrate"]>) => this.spec.flowOrchestrate(...a);
+  flowSettingsSave = (...a: Parameters<SampleSpec["flowSettingsSave"]>) => this.spec.flowSettingsSave(...a);
+  onFlow = (changed: SampleSpec["flowChanged"]) => { this.spec.flowChanged = changed; };
   private sessionListeners: ((s: Session) => void)[] = [];
   private counter = 0;
 
@@ -60,6 +82,7 @@ export class SampleBackend implements Backend {
     return s;
   };
   write = async () => undefined;
+  submit = async (_id: string, _text: string) => undefined;
   resize = async () => undefined;
   snapshot = async (id: string): Promise<Snapshot> => ({ seq: 1, data: this.data.sessions.find((s) => s.id === id)?.screen ?? "" });
   stop = async (id: string) => {
@@ -141,7 +164,61 @@ export class SampleBackend implements Backend {
   designs = async () => [...this.drawStore.keys()].map((name) => ({ name, modified_ms: Date.now() }));
   designDocLoad = async (_root: string, name: string) => structuredClone(this.drawStore.get(name) ?? { version: 1 as const, screens: [] });
   designDocSave = async (_root: string, name: string, doc: DrawDoc) => void this.drawStore.set(name, structuredClone(doc));
-  designDocRemove = async (_root: string, name: string) => void this.drawStore.delete(name);
+  /** Put away designs, as design_archive keeps them. */
+  drawArchive: { id: string; name: string; archived_ms: number; doc: DrawDoc }[] = [];
+  drawTimes = new Map<string, number>();
+  designDocRemove = async (_root: string, name: string) => {
+    const doc = this.drawStore.get(name);
+    if (!doc) throw new Error(`desain "${name}" tidak ditemukan`);
+    const archived_ms = Date.now();
+    const id = `${name}~${archived_ms}`;
+    this.drawArchive.unshift({ id, name, archived_ms, doc });
+    this.drawStore.delete(name);
+    return id;
+  };
+  designOverview = async (root: string): Promise<DesignInfo[]> => {
+    const blueprints = await this.spec.list(root);
+    return [...this.drawStore.entries()].map(([name, doc]) => {
+      const tokens = Object.entries(doc.tokens ?? {});
+      const accent = (tokens.find(([k]) => ["accent", "primary", "brand", "aksen"].includes(k)) ?? tokens[0])?.[1]?.light ?? null;
+      return {
+        name,
+        modified_ms: this.drawTimes.get(name) ?? Date.now(),
+        screens: doc.screens.length,
+        phone: doc.screens.filter((s) => s.w < 600).length,
+        pages: Math.max(1, doc.pages?.length ?? 1),
+        accent,
+        used_by: blueprints.filter((b) => (this.spec.linkedDesigns.get(b.name) ?? b.name).toLowerCase() === name.toLowerCase()).map((b) => b.name),
+      };
+    });
+  };
+  designArchived = async () => this.drawArchive.map(({ id, name, archived_ms }) => ({ id, name, archived_ms }));
+  designRestore = async (_root: string, id: string) => {
+    const hit = this.drawArchive.find((a) => a.id === id);
+    if (!hit) throw new Error("arsip tidak ditemukan");
+    if (this.drawStore.has(hit.name)) throw new Error(`Sudah ada desain bernama "${hit.name}". Ganti nama yang itu dulu.`);
+    this.drawStore.set(hit.name, hit.doc);
+    this.drawArchive = this.drawArchive.filter((a) => a !== hit);
+    return hit.name;
+  };
+  designRename = async (_root: string, from: string, to: string) => {
+    const doc = this.drawStore.get(from);
+    if (!doc) throw new Error(`desain "${from}" tidak ditemukan`);
+    if (from === to) return;
+    if (this.drawStore.has(to)) throw new Error(`Sudah ada desain bernama "${to}".`);
+    this.drawStore.delete(from);
+    this.drawStore.set(to, doc);
+    for (const [blueprint, design] of this.spec.linkedDesigns) if (design === from) this.spec.linkedDesigns.set(blueprint, to);
+  };
+  designDuplicate = async (_root: string, name: string) => {
+    const doc = this.drawStore.get(name);
+    if (!doc) throw new Error(`desain "${name}" tidak ditemukan`);
+    let n = 1;
+    const copy = () => (n === 1 ? `${name} salinan` : `${name} salinan ${n}`);
+    while (this.drawStore.has(copy())) n++;
+    this.drawStore.set(copy(), structuredClone(doc));
+    return copy();
+  };
   written: { dest: string; name: string; files: ExportFile[] }[] = [];
   designWriteExport = async (root: string, dest: string, name: string, files: ExportFile[]) => {
     this.written.push({ dest, name, files });
@@ -197,7 +274,32 @@ export class SampleBackend implements Backend {
   /** Set by a test: what Jev answers, or null for no key. */
   jev: { choice: string; confidence: number } | null = null;
   jevAsked: { question: string; choices: Record<string, string>; context: string }[] = [];
-  jevStatus = async (): Promise<JevStatus> => ({ has_key: !!this.jev, cap_tokens: 20000, used_today: 0, status: this.jev ? "connected" : "untested" });
+  /** Connector's Jev card: a key set there (never shown again). */
+  uiLanguage = { ui: "id", agent: "follow" };
+  uiLanguageSet = async (ui: string, agent: string) => { this.uiLanguage = { ui, agent }; };
+  jevKey = "";
+  jevCap = 20000;
+  jevState = "untested";
+  jevStatus = async (): Promise<JevStatus> => ({ has_key: !!this.jev || !!this.jevKey, cap_tokens: this.jevCap, used_today: this.jevKey ? 1240 : 0, status: this.jev ? "connected" : this.jevState, base_url: "https://api.typesafe.ai/v1/systemone" });
+  jevSaveKey = async (key: string) => {
+    if (key.trim().length < 8 || /\s/.test(key.trim())) throw new Error("API key tidak valid");
+    this.jevKey = key.trim();
+    this.jevState = "untested";
+    return this.jevStatus();
+  };
+  jevRemove = async () => {
+    this.jevKey = "";
+    this.jevState = "untested";
+    return this.jevStatus();
+  };
+  jevTest = async () => {
+    this.jevState = this.jevKey ? "connected" : "untested";
+    return this.jevStatus();
+  };
+  jevSetCap = async (cap: number) => {
+    this.jevCap = Math.max(0, Math.min(10_000_000, Math.round(cap)));
+    return this.jevStatus();
+  };
   jevDecide = async (question: string, choices: Record<string, string>, context: string) => {
     this.jevAsked.push({ question, choices, context });
     return this.jev;
@@ -231,6 +333,7 @@ export class SampleBackend implements Backend {
     });
     return url.slice(url.indexOf(",") + 1);
   };
+  chatImage = async (_id: string, _path: string) => `data:image/png;base64,${await this.shot("sample:good")}`;
   private mcp: McpStatus = {
     relay: true,
     relay_path: "C:\\Users\\owner\\AppData\\Local\\JarwoTerminal\\jarwo-terminal-hook.exe",
@@ -292,4 +395,21 @@ export class SampleBackend implements Backend {
     this.emit(s);
     return s;
   }
+}
+
+/** USER_FLOW.md's `## Alur n · Nama` sections and their table rows, as pipeline.rs reads them. */
+export function userFlows(text: string): { code: string; name: string; steps: number }[] {
+  const out: { code: string; name: string; steps: number }[] = [];
+  let counting = false;
+  for (const raw of text.split("\n")) {
+    const line = raw.trim();
+    if (line.startsWith("## ")) {
+      const m = /^##\s+Alur\s*([^·:\-.]*)[·:\-.]?\s*(.*)$/.exec(line);
+      counting = !!m;
+      if (m) out.push({ code: `A${m[1].trim() || out.length + 1}`, name: (m[2] || m[1]).trim(), steps: -1 });
+    } else if (counting && line.startsWith("|") && line.replace(/[|\-: ]/g, "")) {
+      out[out.length - 1].steps++;
+    }
+  }
+  return out.map((f) => ({ ...f, steps: Math.max(0, f.steps) }));
 }

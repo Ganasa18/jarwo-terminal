@@ -25,22 +25,37 @@ $hookTarget = if ($TargetDir) { $TargetDir } else { Join-Path $hook "target" }
 
 Info "Building UI..."
 Push-Location (Join-Path $app "ui")
-npm ci --no-audit --no-fund
+# npm ci deletes node_modules first. On Windows a dev server can hold the
+# native Rolldown binding open, leaving an incomplete tree when ci fails.
+# install reuses the lockfile and repairs missing packages without that purge.
+npm install --no-audit --no-fund
 if ($LASTEXITCODE -eq 0) { npm run build }
 $uiOk = $LASTEXITCODE -eq 0
 Pop-Location
 if (-not $uiOk) { Write-Host "==> UI build FAILED" -ForegroundColor Red; exit 1 }
 
-Info "Stopping a running jarwo-terminal (its exe is about to be replaced)..."
-Get-Process "jarwo-terminal" -ErrorAction SilentlyContinue | Stop-Process -Force
+$exe = Join-Path $appTarget "release\jarwo-terminal.exe"
+$appOld = $null
+if ((Test-Path -LiteralPath $exe) -and (Get-Process "jarwo-terminal" -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $exe })) {
+    # A loaded exe can be renamed. Existing sessions keep running on the old
+    # image; a later app start uses the newly built executable.
+    $appOld = "$exe.old-$(Get-Date -Format yyyyMMddHHmmssfff)"
+    Info "Keeping active sessions running; saving the previous executable..."
+    Rename-Item -LiteralPath $exe -NewName (Split-Path -Leaf $appOld) -ErrorAction Stop
+}
 
 Info "Building jarwo-terminal (release)..."
 Push-Location $app
 cargo build --release
 $code = $LASTEXITCODE
 Pop-Location
-if ($code -ne 0) { Write-Host "==> Build FAILED" -ForegroundColor Red; exit $code }
-$exe = Join-Path $appTarget "release\jarwo-terminal.exe"
+if ($code -ne 0) {
+    if ($appOld -and -not (Test-Path -LiteralPath $exe)) {
+        Rename-Item -LiteralPath $appOld -NewName (Split-Path -Leaf $exe) -ErrorAction SilentlyContinue
+    }
+    Write-Host "==> Build FAILED" -ForegroundColor Red
+    exit $code
+}
 Write-Host "==> Build OK: $exe" -ForegroundColor Green
 
 # The built-in ConPTY left Claude Code blank; never blocks the build.
