@@ -1,0 +1,90 @@
+<!doctype html><html lang="id"><head><meta charset="utf-8"><link rel="stylesheet" href="atomic.css">
+<style>
+.grid { flex: 1; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-auto-rows: min-content; gap: 14px; padding: 16px 20px; overflow: hidden; }
+.role .h .n { width: 22px; height: 22px; border-radius: 6px; display: grid; place-items: center; background: var(--card-2); color: var(--muted); font-size: 11px; }
+.role .b { display: grid; gap: 12px; }
+.role p { margin: 0; color: var(--dim); font-size: 11.5px; }
+.slots { display: grid; gap: 6px; }
+.rule { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--muted); padding: 8px 10px; border-radius: 6px; background: var(--card); }
+.rule b { color: var(--text); }
+.wide { grid-column: span 2; }
+.add { border: 1px dashed var(--line-2); color: var(--dim); justify-content: center; }
+</style></head>
+<body data-active="agen" data-variant="Pengaturan agen · A — Kartu per peran" data-tabs="Agen Pipeline,Kanban">
+<template id="side">
+  <div class="brand"><span data-i="M12 8V4H8|M4 8h16v12H4z|M9 13h.01|M15 13h.01"></span>Agen</div>
+  <div class="m-sidebtn">Agen di host <span class="r">6</span></div>
+  <div class="m-sidebtn on">Peran pipeline</div>
+  <div class="m-sidebtn">Hook &amp; MCP <span class="r">✓</span></div>
+  <div class="sec a-label">Terpasang</div>
+  <div class="m-sidebtn"><span class="a-agent cc">CC</span>Claude Code <span class="r">2.4.12</span></div>
+  <div class="m-sidebtn"><span class="a-agent cx">CX</span>Codex <span class="r">0.71</span></div>
+  <div class="m-sidebtn"><span class="a-agent oc">OC</span>OpenCode <span class="r">1.2</span></div>
+  <div class="m-sidebtn"><span class="a-agent pi">PI</span>Pi <span class="r">0.9</span></div>
+  <div class="sec a-label">Berlaku untuk</div>
+  <div class="a-input" style="justify-content:space-between">OfficeHub <span style="color:var(--dim)">▾</span></div>
+  <div class="m-row" style="padding:8px 4px;font-size:12px;color:var(--muted)"><span class="a-switch on"></span>Jadikan default workspace</div>
+</template>
+<template id="page">
+  <div class="t-head"><h1>Peran agen di pipeline</h1><small>siapa yang mereview, memecah issue, dan mengerjakan</small><div class="sp"></div><span class="a-btn ghost">Kembalikan default</span><span class="a-btn pri">Simpan</span></div>
+  <div class="grid">
+    <section class="o-panel role">
+      <div class="h"><span class="n">1</span>Review PRD<span class="sp"></span><div class="a-seg"><span>Manusia</span><span class="on">AI voting</span></div></div>
+      <div class="b">
+        <div class="slots">
+          <div class="m-agentpick on"><span class="a-agent cc">CC</span>Claude Code<small>reviewer 1</small></div>
+          <div class="m-agentpick on"><span class="a-agent cx">CX</span>Codex<small>reviewer 2</small></div>
+          <div class="m-agentpick on"><span class="a-agent oc">OC</span>OpenCode<small>reviewer 3</small></div>
+          <div class="m-agentpick add">+ Reviewer</div>
+        </div>
+        <div class="rule">Lolos bila <b>mayoritas setuju</b> · seri → kamu</div>
+      </div>
+    </section>
+    <section class="o-panel role">
+      <div class="h"><span class="n">2</span>Review alur<span class="sp"></span><div class="a-seg"><span class="on">Manusia</span><span>AI voting</span></div></div>
+      <div class="b">
+        <p>Kamu memeriksa diagram di menu Diagram. Bisa revisi manual langsung di kanvas diagram, atau kirim catatan ke agen penulis.</p>
+        <div class="m-field"><span>Revisi dikirim ke</span><div class="m-agentpick on"><span class="a-agent cc">CC</span>Penulis blueprint<small>sesi Spec</small></div></div>
+        <div class="rule"><span class="a-switch on"></span>Diagram yang kamu edit menang atas USER_FLOW.md</div>
+      </div>
+    </section>
+    <section class="o-panel role">
+      <div class="h"><span class="n">3</span>Review UI<span class="sp"></span><div class="a-seg"><span>Manusia</span><span class="on">AI voting</span></div></div>
+      <div class="b">
+        <div class="slots">
+          <div class="m-agentpick on"><span class="a-agent cc">CC</span>Claude Code<small>kanvas_nilai</small></div>
+          <div class="m-agentpick on"><span class="a-agent cx">CX</span>Codex<small>kanvas_lihat</small></div>
+          <div class="m-agentpick add">+ Reviewer</div>
+        </div>
+        <div class="rule"><span class="a-switch"></span>Boleh dilewati (proyek tanpa UI)</div>
+      </div>
+    </section>
+    <section class="o-panel role">
+      <div class="h"><span class="n">4</span>Issue generator</div>
+      <div class="b">
+        <div class="m-agentpick on"><span class="a-agent cc">CC</span>Claude Code<small>sesi baru</small></div>
+        <div class="m-field"><span>Ukuran issue</span><div class="a-seg"><span>Kecil · 2 jam</span><span class="on">Sedang · ½ hari</span><span>Besar</span></div></div>
+        <div class="rule"><span class="a-switch on"></span>Tampilkan dulu, aku setujui sebelum masuk Kanban</div>
+      </div>
+    </section>
+    <section class="o-panel role wide">
+      <div class="h"><span class="n">5</span>Orchestrator · eksekusi issue<span class="sp"></span><span class="a-pill ok">siap</span></div>
+      <div class="b" style="grid-template-columns:1fr 1fr;gap:14px 20px">
+        <div class="m-field"><span>Agen eksekutor per label</span>
+          <div class="slots">
+            <div class="m-agentpick on"><span class="a-tag">backend</span><span class="a-agent cc">CC</span>Claude Code<small>▾</small></div>
+            <div class="m-agentpick on"><span class="a-tag">frontend</span><span class="a-agent cx">CX</span>Codex<small>▾</small></div>
+            <div class="m-agentpick"><span class="a-tag">lainnya</span><span class="a-agent cc">CC</span>Claude Code<small>▾</small></div>
+          </div></div>
+        <div style="display:grid;gap:12px;align-content:start">
+          <div class="m-field"><span>Paralel maksimal</span><div class="a-seg"><span>1</span><span>2</span><span class="on">3</span><span>4</span></div></div>
+          <div class="m-field"><span>Urutan</span><div style="font-size:12px;color:var(--muted)">Dependensi selesai → <b style="color:var(--text)">prioritas P0–P3</b> → urutan generator</div></div>
+          <div class="rule"><span class="a-switch on"></span>Tiap issue di git worktree sendiri</div>
+          <div class="rule"><span class="a-switch"></span>Issue selesai langsung lanjut (tanpa review kamu)</div>
+        </div>
+      </div>
+    </section>
+  </div>
+</template>
+<script src="shell.js"></script>
+</body></html>

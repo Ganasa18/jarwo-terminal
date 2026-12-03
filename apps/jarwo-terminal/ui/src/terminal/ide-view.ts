@@ -12,7 +12,7 @@ import { IdeSide } from "./ide-side";
 import type { View } from "./rail";
 import type { Requests } from "./requests";
 import type { Store } from "./store";
-import { currentWorkspace, viewMain } from "./view-kit";
+import { currentWorkspace, sessionText, viewMain } from "./view-kit";
 import type * as Monaco from "monaco-editor";
 
 interface TabItem { path: string; kind: "file" | "diff" }
@@ -363,7 +363,7 @@ export function ideView(store: Store, requests: Requests, toast: (t: string) => 
     if (!live.some((s) => s.id === chatId)) chatId = live[0]?.id ?? "";
     const pick = el("select", "vsel ide-chat-pick");
     for (const s of live) {
-      const o = el("option", "", `${store.agent(s.agent)?.short ?? "?"} · ${s.title}`);
+      const o = el("option", "", `${store.agent(s.agent)?.short ?? "?"} · ${sessionText(store, s)}`);
       o.value = s.id;
       o.selected = s.id === chatId;
       pick.append(o);

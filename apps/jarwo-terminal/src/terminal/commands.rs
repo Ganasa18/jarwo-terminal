@@ -10,7 +10,7 @@ use tauri::{AppHandle, WebviewWindow};
 
 use super::handoff::{self, Choice};
 use super::launch::{self, Start};
-use super::{spec, design_assets, design_refs, design_tool, draw_tool, ide_files, mcp_install, import_graph, project_docs::{self, DESIGN, DIAGRAM}, project_files, projects, pty, remote, remote_config, remote_transcript, scan, sessions, tailnet, LABEL};
+use super::{spec, pipeline, jev, design_assets, design_refs, design_tool, draw_tool, ide_files, mcp_install, import_graph, project_docs::{self, DESIGN, DIAGRAM}, project_files, projects, pty, remote, remote_config, remote_transcript, scan, sessions, tailnet, LABEL};
 
 fn arg<'a, T: Deserialize<'a>>(params: &'a Value, key: &str) -> Result<T, String> {
     T::deserialize(params.get(key).unwrap_or(&Value::Null)).map_err(|e| format!("{key}: {e}"))
@@ -61,6 +61,10 @@ pub async fn terminal_call(app: AppHandle, window: WebviewWindow, method: String
 
 fn call(method: &str, p: &Value) -> Result<Value, String> {
     match method {
+        "ui_language_set" => {
+            super::ui_language::save(arg(p, "ui")?, arg(p, "agent")?)?;
+            Ok(Value::Null)
+        }
         "state" => to_value(json!({
             "sessions": sessions::list(),
             "workspaces": projects::workspaces(),
@@ -113,6 +117,16 @@ fn call(method: &str, p: &Value) -> Result<Value, String> {
         "write" => {
             let live = sessions::live(arg::<&str>(p, "id")?).ok_or("sesi tidak berjalan")?;
             live.pty.write(arg::<&str>(p, "data")?.as_bytes())?;
+            Ok(Value::Null)
+        }
+        "submit" => {
+            let id = arg::<&str>(p, "id")?;
+            let info = sessions::get(id).ok_or("sesi tidak ditemukan")?;
+            if info.state == "ask" { return Err("Jawab permintaan izin atau pertanyaan agen terlebih dahulu.".into()); }
+            let live = sessions::live(id).ok_or("sesi tidak berjalan")?;
+            let text = arg::<&str>(p, "text")?;
+            if scan::cached(&info.agent).is_some_and(|profile| profile.shell) { live.pty.submit_plain(text)?; }
+            else { live.pty.submit(text)?; }
             Ok(Value::Null)
         }
         "resize" => {
@@ -187,7 +201,14 @@ fn call(method: &str, p: &Value) -> Result<Value, String> {
         "design_export_reveal" => draw_tool::reveal_folder(Path::new(&arg::<String>(p, "dir")?)).map(|_| Value::Null),
         "spec_list" => to_value(spec::list(&project_files::workspace_root(&arg::<String>(p, "root")?)?)),
         "spec_open" => spec::open(&project_files::workspace_root(&arg::<String>(p, "root")?)?, &arg::<String>(p, "name")?),
-        "spec_create" => spec::create(&project_files::workspace_root(&arg::<String>(p, "root")?)?, &arg::<String>(p, "name")?, &arg::<String>(p, "description")?, &arg::<String>(p, "session").unwrap_or_default()),
+        "spec_create" => {
+            let (name, description, platform) = (arg::<String>(p, "name")?, arg::<String>(p, "description")?, arg::<String>(p, "platform").unwrap_or_default());
+            let mut opened = spec::create_for_platform(&project_files::workspace_root(&arg::<String>(p, "root")?)?, &name, &description, &arg::<String>(p, "session").unwrap_or_default(), &platform)?;
+            // The writer's task: the same text a blueprint started from the phone gets.
+            opened["kickoff"] = Value::String(spec::kickoff(name.trim(), description.trim(), opened["dir"].as_str().unwrap_or_default(), &platform));
+            Ok(opened)
+        }
+        "spec_delete" => spec::archive(&project_files::workspace_root(&arg::<String>(p, "root")?)?, &arg::<String>(p, "name")?),
         "spec_doc" => to_value(spec::doc(&project_files::workspace_root(&arg::<String>(p, "root")?)?, &arg::<String>(p, "name")?, &arg::<String>(p, "file")?)?),
         "design_refs" => to_value(design_refs::list()?),
         "design_ref_image" => to_value(design_refs::image(&arg::<String>(p, "id")?)?),
@@ -198,15 +219,32 @@ fn call(method: &str, p: &Value) -> Result<Value, String> {
         "design_ref_update" => to_value(design_refs::update(&arg::<String>(p, "id")?, &arg::<Value>(p, "patch")?)?),
         "design_ref_open" => design_refs::open_link(&arg::<String>(p, "url")?).map(|_| Value::Null),
         "design_ref_remove" => to_value(design_refs::remove(&arg::<String>(p, "id")?)?),
-        // Jev (a second model that settles a vague design choice) lives in Jarwo Buddy's providers;
-        // here it is never set up, so the canvas agent does not offer it.
-        "jev_status" => Ok(serde_json::json!({ "has_key": false, "cap_tokens": 0, "used_today": 0, "status": "untested" })),
-        "jev_decide" => Ok(Value::Null),
+        // Jev (a second model that settles a vague design choice): its key is set in Connector.
+        "jev_status" => to_value(jev::status()),
+        "jev_save_key" => to_value(jev::save_key(&arg::<String>(p, "key")?)?),
+        "jev_remove" => to_value(jev::remove()?),
+        "jev_test" => to_value(jev::test()),
+        "jev_set_cap" => to_value(jev::set_cap(arg::<u64>(p, "cap")?)?),
+        "jev_set_url" => to_value(jev::set_url(&arg::<String>(p, "url")?)?),
+        "jev_decide" => Ok(jev::decide(&arg::<String>(p, "question")?, &arg::<serde_json::Map<String, Value>>(p, "choices")?, &arg::<String>(p, "context").unwrap_or_default()).unwrap_or(Value::Null)),
         "draw_reply" => draw_tool::reply(arg::<u64>(p, "id")?, arg::<Value>(p, "answer")?).map(|_| Value::Null),
         "design_write_export" => {
             let root = project_files::workspace_root(&arg::<String>(p, "root")?)?;
             draw_tool::write_export(&root, &arg::<String>(p, "dest").unwrap_or_default(), &arg::<String>(p, "name")?, &arg::<Vec<draw_tool::ExportFile>>(p, "files")?)
         }
+        "flow_open" => pipeline::open(&project_files::workspace_root(&arg::<String>(p, "root")?)?, &arg::<String>(p, "name")?),
+        "flow_review_start" => pipeline::review_start(&project_files::workspace_root(&arg::<String>(p, "root")?)?, &arg::<String>(p, "name")?, &arg::<String>(p, "stage")?, &arg::<String>(p, "mode")?, &arg::<Vec<String>>(p, "agents").unwrap_or_default(), &arg::<String>(p, "target").unwrap_or_default()),
+        "flow_review_decide" => pipeline::review_decide(&project_files::workspace_root(&arg::<String>(p, "root")?)?, &arg::<String>(p, "name")?, &arg::<String>(p, "stage")?, &arg::<String>(p, "verdict")?, &arg::<String>(p, "notes").unwrap_or_default()),
+        "flow_review_skip" => pipeline::review_skip(&project_files::workspace_root(&arg::<String>(p, "root")?)?, &arg::<String>(p, "name")?, &arg::<String>(p, "stage")?),
+        "flow_revise" => pipeline::revise(&project_files::workspace_root(&arg::<String>(p, "root")?)?, &arg::<String>(p, "name")?, &arg::<String>(p, "stage")?, &arg::<String>(p, "session")?, &arg::<String>(p, "notes").unwrap_or_default()),
+        "flow_design_ui" => pipeline::design_ui(&project_files::workspace_root(&arg::<String>(p, "root")?)?, &arg::<String>(p, "name")?, &arg::<String>(p, "session")?, &arg::<String>(p, "target").unwrap_or_default(), &arg::<String>(p, "platform").unwrap_or_default()),
+        "flow_ui_link" => pipeline::link_design(&project_files::workspace_root(&arg::<String>(p, "root")?)?, &arg::<String>(p, "name")?, &arg::<String>(p, "target")?),
+        "flow_issues_start" => pipeline::issues_start(&project_files::workspace_root(&arg::<String>(p, "root")?)?, &arg::<String>(p, "name")?, &arg::<String>(p, "agent")?),
+        "flow_settings_save" => pipeline::settings_save(&project_files::workspace_root(&arg::<String>(p, "root")?)?, &arg::<String>(p, "name")?, arg(p, "settings")?),
+        "flow_card_add" => pipeline::card_add(&project_files::workspace_root(&arg::<String>(p, "root")?)?, &arg::<String>(p, "name")?, &arg::<Value>(p, "issue")?),
+        "flow_card_move" => pipeline::card_move(&project_files::workspace_root(&arg::<String>(p, "root")?)?, &arg::<String>(p, "name")?, &arg::<String>(p, "id")?, &arg::<String>(p, "status")?),
+        "flow_cards_clear" => pipeline::cards_clear(&project_files::workspace_root(&arg::<String>(p, "root")?)?, &arg::<String>(p, "name")?),
+        "flow_orchestrate" => pipeline::orchestrate(&project_files::workspace_root(&arg::<String>(p, "root")?)?, &arg::<String>(p, "name")?, arg::<bool>(p, "run")?, &arg::<String>(p, "agent").unwrap_or_default(), arg::<u32>(p, "parallel").unwrap_or(1)),
         "spec_answer" => spec::answer(arg::<u64>(p, "id")?, &arg::<String>(p, "answer")?).map(|_| Value::Null),
         "diagrams" => to_value(project_docs::list(&project_files::workspace_root(&arg::<String>(p, "root")?)?, &DIAGRAM)),
         "diagram_load" => project_docs::load(&project_files::workspace_root(&arg::<String>(p, "root")?)?, &DIAGRAM, &arg::<String>(p, "name")?),
@@ -249,11 +287,18 @@ fn call(method: &str, p: &Value) -> Result<Value, String> {
             project_docs::save(&project_files::workspace_root(&arg::<String>(p, "root")?)?, &DESIGN, &arg::<String>(p, "name")?, &arg::<Value>(p, "doc")?)?;
             Ok(Value::Null)
         }
-        "design_doc_remove" => {
-            project_docs::remove(&project_files::workspace_root(&arg::<String>(p, "root")?)?, &DESIGN, &arg::<String>(p, "name")?)?;
+        // Put away, not deleted: back with design_restore.
+        "design_doc_remove" => to_value(project_docs::archive(&project_files::workspace_root(&arg::<String>(p, "root")?)?, &DESIGN, &arg::<String>(p, "name")?)?),
+        "design_overview" => to_value(pipeline::designs(&project_files::workspace_root(&arg::<String>(p, "root")?)?)),
+        "design_archived" => to_value(project_docs::archived(&project_files::workspace_root(&arg::<String>(p, "root")?)?, &DESIGN)),
+        "design_restore" => to_value(project_docs::restore(&project_files::workspace_root(&arg::<String>(p, "root")?)?, &DESIGN, &arg::<String>(p, "id")?)?),
+        "design_rename" => {
+            pipeline::rename_design(&project_files::workspace_root(&arg::<String>(p, "root")?)?, &arg::<String>(p, "from")?, &arg::<String>(p, "to")?)?;
             Ok(Value::Null)
         }
+        "design_duplicate" => to_value(project_docs::duplicate(&project_files::workspace_root(&arg::<String>(p, "root")?)?, &DESIGN, &arg::<String>(p, "name")?)?),
         "shot" => to_value(json!({ "data": design_tool::shot(&arg::<String>(p, "path")?)? })),
+        "chat_image" => remote_transcript::desktop_image(arg(p, "id")?, arg(p, "path")?),
         "mcp_status" => to_value(mcp_install::status()),
         "mcp_install" => to_value(mcp_install::set(&arg::<String>(p, "agent")?, arg(p, "on")?)?),
         "hooks_status" => to_value(crate::agent_hooks::status()?),
@@ -371,6 +416,14 @@ fn window_action(window: &WebviewWindow, action: &str) -> Result<(), String> {
 #[cfg(test)]
 mod arg_tests {
     use super::*;
+
+    #[test]
+    fn language_command_validates_both_language_choices() {
+        for params in [json!({"ui": "fr", "agent": "follow"}), json!({"ui": "en", "agent": "fr"})] {
+            let error = call("ui_language_set", &params).unwrap_err();
+            assert!(error.starts_with(if params["ui"] == "fr" { "ui:" } else { "agent:" }), "{error}");
+        }
+    }
 
     #[test]
     fn input_arguments_can_borrow_the_original_json_storage() {

@@ -10,6 +10,7 @@
 //! edited, and never brings back one the owner deleted.
 
 use std::path::{Path, PathBuf};
+use std::sync::Mutex;
 
 use base64::Engine;
 use serde::{Deserialize, Serialize};
@@ -28,6 +29,9 @@ const MAX_FOLDER: usize = 8;
 const FOLDERS: [&str; 3] = ["references", "refs", "referensi"];
 /// Next to `design-refs/`, filled by scripts/sync-windows.ps1.
 const SYNC_DIR: &str = "design-bank-sync";
+/// All index read-modify-write operations share this lock, including background sync.
+/// `load` and `store` do not lock: their callers hold it for the entire operation.
+static LIBRARY: Mutex<()> = Mutex::new(());
 
 #[derive(Clone, Serialize, Deserialize)]
 struct Item {
@@ -78,9 +82,8 @@ fn load(dir: &Path) -> Index {
 
 fn store(dir: &Path, index: &Index) -> Result<(), String> {
     std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
-    let tmp = dir.join("index.json.tmp");
-    std::fs::write(&tmp, serde_json::to_string_pretty(index).map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
-    std::fs::rename(tmp, dir.join(INDEX)).map_err(|e| e.to_string())
+    let bytes = serde_json::to_vec_pretty(index).map_err(|e| e.to_string())?;
+    crate::platform::atomic_write(&dir.join(INDEX), &bytes, "design-refs")
 }
 
 fn view(i: &Item) -> Value {
@@ -128,6 +131,7 @@ pub fn list() -> Result<Vec<Value>, String> {
     if let Some(buddy) = dir.parent() {
         import_synced(&dir, &buddy.join(SYNC_DIR));
     }
+    let _guard = LIBRARY.lock().unwrap_or_else(|e| e.into_inner());
     Ok(load(&dir).items.iter().map(view).collect())
 }
 
@@ -217,7 +221,10 @@ fn synced_item(folder: &Path, entry: &Value) -> Option<(Item, Vec<u8>)> {
 /// A broken entry is skipped; the rest still come in. Returns how many were added or updated.
 fn import_synced(dir: &Path, sync: &Path) -> usize {
     let Ok(folders) = std::fs::read_dir(sync) else { return 0 };
+    let _guard = LIBRARY.lock().unwrap_or_else(|e| e.into_inner());
     let mut index = load(dir);
+    let mut pictures = PendingPictures::default();
+    let mut obsolete = Vec::new();
     let mut changed = 0;
     for folder in folders.filter_map(Result::ok).map(|f| f.path()).filter(|p| p.is_dir()) {
         let Some(entries) = std::fs::read_to_string(folder.join("bank.json")).ok().and_then(|t| serde_json::from_str::<Vec<Value>>(&t).ok()) else { continue };
@@ -236,18 +243,18 @@ fn import_synced(dir: &Path, sync: &Path) -> usize {
                 if now != old.synced || old.synced == item.synced {
                     continue;
                 }
-                if std::fs::write(dir.join(format!("{}.{}", item.id, item.ext)), &bytes).is_err() {
+                if pictures.write(dir.join(format!("{}.{}", item.id, item.ext)), &bytes).is_err() {
                     continue;
                 }
                 if old.ext != item.ext {
-                    let _ = std::fs::remove_file(&path);
+                    obsolete.push(path);
                 }
                 let suggested = std::mem::take(&mut old.suggested);
                 *old = Item { suggested, ..item };
                 changed += 1;
                 continue;
             }
-            if index.items.len() >= MAX_ITEMS || std::fs::create_dir_all(dir).is_err() || std::fs::write(dir.join(format!("{}.{}", item.id, item.ext)), &bytes).is_err() {
+            if index.items.len() >= MAX_ITEMS || std::fs::create_dir_all(dir).is_err() || pictures.write(dir.join(format!("{}.{}", item.id, item.ext)), &bytes).is_err() {
                 continue;
             }
             index.items.push(item);
@@ -255,14 +262,102 @@ fn import_synced(dir: &Path, sync: &Path) -> usize {
         }
     }
     if changed > 0 && store(dir, &index).is_err() {
+        if let Err(error) = pictures.rollback() {
+            tracing::error!(%error, "could not roll back reference pictures; original backups retained where restoration failed");
+        }
         return 0;
     }
+    if let Err(error) = pictures.commit() {
+        tracing::warn!(%error, "could not clean up committed reference picture backups");
+    }
+    for path in obsolete {
+        if !index.items.iter().any(|item| dir.join(format!("{}.{}", item.id, item.ext)) == path) {
+            let _ = std::fs::remove_file(path);
+        }
+    }
     changed
+}
+
+/// Keep prior pictures on disk until the matching index is committed. Restoring
+/// a backup only renames it, so it does not need space for another picture copy.
+#[derive(Default)]
+struct PendingPictures(Vec<(PathBuf, Option<PathBuf>)>);
+
+impl PendingPictures {
+    fn write(&mut self, path: PathBuf, bytes: &[u8]) -> Result<(), String> {
+        let already_staged = self.0.iter().any(|(saved, _)| saved == &path);
+        let previous = if already_staged { None } else { Self::backup(&path)? };
+        if let Err(error) = crate::platform::atomic_write(&path, bytes, "design-refs") {
+            if let Some(backup) = previous {
+                if let Err(cleanup) = std::fs::remove_file(&backup) {
+                    return Err(format!("{error}; could not remove unused backup {}: {cleanup}", backup.display()));
+                }
+            }
+            return Err(error);
+        }
+        if !already_staged {
+            self.0.push((path, previous));
+        }
+        Ok(())
+    }
+
+    fn backup(path: &Path) -> Result<Option<PathBuf>, String> {
+        let mut source = match std::fs::File::open(path) {
+            Ok(file) => file,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+            Err(e) => return Err(e.to_string()),
+        };
+        let backup = path.with_extension(format!("{}.jarwo-backup", new_id()));
+        let mut target = std::fs::OpenOptions::new().write(true).create_new(true).open(&backup).map_err(|e| e.to_string())?;
+        let copied = (|| -> std::io::Result<()> {
+            std::io::copy(&mut source, &mut target)?;
+            target.sync_all()
+        })();
+        drop(target);
+        if let Err(error) = copied {
+            if let Err(cleanup) = std::fs::remove_file(&backup) {
+                if cleanup.kind() != std::io::ErrorKind::NotFound {
+                    tracing::warn!(path = %backup.display(), %cleanup, "could not remove incomplete reference picture backup");
+                }
+            }
+            return Err(error.to_string());
+        }
+        Ok(Some(backup))
+    }
+
+    fn rollback(self) -> Result<(), String> {
+        let mut errors = Vec::new();
+        for (path, previous) in self.0 {
+            if let Some(backup) = previous {
+                if let Err(error) = std::fs::rename(&backup, &path) {
+                    errors.push(format!("original picture retained at {}: {error}", backup.display()));
+                }
+            } else if let Err(error) = std::fs::remove_file(&path) {
+                if error.kind() != std::io::ErrorKind::NotFound {
+                    errors.push(format!("could not remove new picture {}: {error}", path.display()));
+                }
+            }
+        }
+        if errors.is_empty() { Ok(()) } else { Err(errors.join("; ")) }
+    }
+
+    fn commit(self) -> Result<(), String> {
+        let mut errors = Vec::new();
+        for (_, backup) in self.0 {
+            if let Some(backup) = backup {
+                if let Err(error) = std::fs::remove_file(&backup) {
+                    errors.push(format!("could not remove backup {}: {error}", backup.display()));
+                }
+            }
+        }
+        if errors.is_empty() { Ok(()) } else { Err(errors.join("; ")) }
+    }
 }
 
 pub fn image(id: &str) -> Result<String, String> {
     let dir = dir()?;
     let id = safe_id(id)?;
+    let _guard = LIBRARY.lock().unwrap_or_else(|e| e.into_inner());
     let item = load(&dir).items.into_iter().find(|i| i.id == id).ok_or("no such reference in the library")?;
     let bytes = std::fs::read(dir.join(format!("{}.{}", item.id, item.ext))).map_err(|e| e.to_string())?;
     let mime = match item.ext.as_str() { "jpg" | "jpeg" => "image/jpeg", "webp" => "image/webp", "gif" => "image/gif", _ => "image/png" };
@@ -275,6 +370,7 @@ pub fn save(s: SaveItem) -> Result<Value, String> {
 
 fn save_in(dir: &Path, s: SaveItem) -> Result<Value, String> {
     let (ext, bytes) = decode(&s.image)?;
+    let _guard = LIBRARY.lock().unwrap_or_else(|e| e.into_inner());
     let mut index = load(dir);
     if index.items.len() >= MAX_ITEMS {
         return Err(format!("the library holds {MAX_ITEMS} pictures; delete some first"));
@@ -282,10 +378,14 @@ fn save_in(dir: &Path, s: SaveItem) -> Result<Value, String> {
     let item = Item { id: new_id(), name: s.name.trim().chars().take(120).collect(), tags: obj(&s.tags), suggested: obj(&s.suggested), note: s.note.unwrap_or_default(), ext: ext.into(), synced: String::new() };
     words_ok(&item)?;
     std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
-    std::fs::write(dir.join(format!("{}.{ext}", item.id)), bytes).map_err(|e| e.to_string())?;
+    let path = dir.join(format!("{}.{ext}", item.id));
+    crate::platform::atomic_write(&path, &bytes, "design-refs")?;
     let shown = view(&item);
     index.items.push(item);
-    store(dir, &index)?;
+    if let Err(error) = store(dir, &index) {
+        let _ = std::fs::remove_file(path);
+        return Err(error);
+    }
     Ok(shown)
 }
 
@@ -295,6 +395,7 @@ pub fn update(id: &str, patch: &Value) -> Result<Vec<Value>, String> {
 
 fn update_in(dir: &Path, id: &str, patch: &Value) -> Result<Vec<Value>, String> {
     let id = safe_id(id)?;
+    let _guard = LIBRARY.lock().unwrap_or_else(|e| e.into_inner());
     let mut index = load(dir);
     let item = index.items.iter_mut().find(|i| i.id == id).ok_or("no such reference in the library")?;
     if let Some(n) = patch["name"].as_str().filter(|n| !n.trim().is_empty()) {
@@ -320,15 +421,17 @@ pub fn remove(id: &str) -> Result<Vec<Value>, String> {
 
 fn remove_in(dir: &Path, id: &str) -> Result<Vec<Value>, String> {
     let id = safe_id(id)?;
+    let _guard = LIBRARY.lock().unwrap_or_else(|e| e.into_inner());
     let mut index = load(dir);
-    if let Some(item) = index.items.iter().find(|i| i.id == id) {
-        let _ = std::fs::remove_file(dir.join(format!("{}.{}", item.id, item.ext)));
-    }
+    let path = index.items.iter().find(|i| i.id == id).map(|item| dir.join(format!("{}.{}", item.id, item.ext)));
     index.items.retain(|i| i.id != id);
     if id.starts_with("bank-") && !index.removed.iter().any(|r| r == id) {
         index.removed.push(id.to_string());
     }
     store(dir, &index)?;
+    if let Some(path) = path {
+        let _ = std::fs::remove_file(path);
+    }
     Ok(index.items.iter().map(view).collect())
 }
 
@@ -368,6 +471,122 @@ pub fn open_link(url: &str) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn temporary_library(name: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!("jarwo-refs-{name}-{}-{}", std::process::id(), new_id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    fn picture(name: &str) -> SaveItem {
+        SaveItem { name: name.into(), tags: Value::Null, suggested: Value::Null, note: None, image: "data:image/png;base64,iVBORw0KGgo=".into() }
+    }
+
+    #[test]
+    fn concurrent_saves_keep_every_picture() {
+        let dir = temporary_library("concurrent");
+        let barrier = std::sync::Arc::new(std::sync::Barrier::new(24));
+        let workers: Vec<_> = (0..24).map(|n| {
+            let (dir, barrier) = (dir.clone(), barrier.clone());
+            std::thread::spawn(move || {
+                barrier.wait();
+                save_in(&dir, picture(&format!("Picture {n}"))).unwrap()
+            })
+        }).collect();
+        let saved: Vec<_> = workers.into_iter().map(|worker| worker.join().unwrap()).collect();
+        let index = load(&dir);
+        assert_eq!(index.items.len(), saved.len());
+        for item in saved {
+            let id = item["id"].as_str().unwrap();
+            assert!(index.items.iter().any(|item| item.id == id));
+            assert!(dir.join(format!("{id}.png")).is_file());
+        }
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn a_failed_index_write_does_not_leave_a_new_picture() {
+        let dir = temporary_library("save-failure");
+        std::fs::create_dir(dir.join(INDEX)).unwrap();
+        assert!(save_in(&dir, picture("Uncommitted")).is_err());
+        assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 1, "only the blocked index remains");
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn failed_updates_and_removals_keep_the_saved_entry_and_picture() {
+        let dir = temporary_library("mutation-failure");
+        let saved = save_in(&dir, picture("Saved")).unwrap();
+        let id = saved["id"].as_str().unwrap();
+        let original = std::fs::read(dir.join(INDEX)).unwrap();
+        // An occupied temporary path forces persistence to fail while leaving the index readable.
+        std::fs::create_dir(dir.join(".index.json.design-refs.jarwo-tmp")).unwrap();
+        assert!(update_in(&dir, id, &json!({ "name": "Uncommitted" })).is_err());
+        assert!(remove_in(&dir, id).is_err());
+        assert_eq!(std::fs::read(dir.join(INDEX)).unwrap(), original);
+        assert!(dir.join(format!("{id}.png")).is_file());
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn failed_sync_keeps_existing_picture_and_cleans_up_new_pictures() {
+        let root = temporary_library("sync-failure");
+        let (dir, sync) = (root.join("library"), root.join("sync"));
+        std::fs::create_dir_all(sync.join("bank")).unwrap();
+        std::fs::write(sync.join("bank/old.png"), b"old picture").unwrap();
+        std::fs::write(sync.join("bank/bank.json"), json!([
+            { "file": "old.png", "name": "Original", "url": "https://dribbble.com/shots/1" },
+        ]).to_string()).unwrap();
+        assert_eq!(import_synced(&dir, &sync), 1);
+        let original = std::fs::read(dir.join(INDEX)).unwrap();
+        let old = load(&dir).items.remove(0);
+        std::fs::write(sync.join("bank/new.jpg"), b"changed picture").unwrap();
+        std::fs::write(sync.join("bank/bank.json"), json!([
+            { "file": "new.jpg", "name": "Changed", "url": "https://dribbble.com/shots/1" },
+            { "file": "old.png", "name": "New", "url": "https://dribbble.com/shots/2" },
+        ]).to_string()).unwrap();
+        std::fs::create_dir(dir.join(".index.json.design-refs.jarwo-tmp")).unwrap();
+        assert_eq!(import_synced(&dir, &sync), 0);
+        assert_eq!(std::fs::read(dir.join(INDEX)).unwrap(), original);
+        assert_eq!(std::fs::read(dir.join(format!("{}.png", old.id))).unwrap(), b"old picture");
+        assert!(!dir.join(format!("{}.jpg", old.id)).exists());
+        assert!(!dir.join(format!("{}.png", synced_id("https://dribbble.com/shots/2"))).exists());
+        // A changed image with the same extension must restore its prior bytes too.
+        std::fs::write(sync.join("bank/old.png"), b"replacement picture").unwrap();
+        std::fs::write(sync.join("bank/bank.json"), json!([
+            { "file": "old.png", "name": "Changed again", "url": "https://dribbble.com/shots/1" },
+        ]).to_string()).unwrap();
+        assert_eq!(import_synced(&dir, &sync), 0);
+        assert_eq!(std::fs::read(dir.join(INDEX)).unwrap(), original);
+        assert_eq!(std::fs::read(dir.join(format!("{}.png", old.id))).unwrap(), b"old picture");
+        assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 3, "the index, original image and blocked temporary path remain; no staged files");
+        // A later successful import also cleans up its staged backup.
+        std::fs::remove_dir(dir.join(".index.json.design-refs.jarwo-tmp")).unwrap();
+        assert_eq!(import_synced(&dir, &sync), 1);
+        assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 2, "the committed index and image remain");
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn an_obstructed_picture_restore_retains_the_original_on_disk() {
+        let dir = temporary_library("restore-failure");
+        let path = dir.join("picture.png");
+        std::fs::write(&path, b"original picture").unwrap();
+        let mut pictures = PendingPictures::default();
+        pictures.write(path.clone(), b"replacement picture").unwrap();
+        let backups: Vec<_> = std::fs::read_dir(&dir).unwrap().map(|entry| entry.unwrap().path()).filter(|path| path.extension().is_some_and(|ext| ext == "jarwo-backup")).collect();
+        assert_eq!(backups.len(), 1, "the original is staged on disk before replacing it");
+        assert_eq!(std::fs::read(&backups[0]).unwrap(), b"original picture");
+        std::fs::remove_file(&path).unwrap();
+        std::fs::create_dir(&path).unwrap();
+        let error = pictures.rollback().unwrap_err();
+        assert!(error.contains(&backups[0].display().to_string()), "the failure identifies the retained original");
+        assert_eq!(std::fs::read(&backups[0]).unwrap(), b"original picture", "an unsuccessful restore must retain recoverable bytes");
+        std::fs::remove_dir(&path).unwrap();
+        std::fs::rename(&backups[0], &path).unwrap();
+        assert_eq!(std::fs::read(&path).unwrap(), b"original picture");
+        std::fs::remove_dir_all(dir).unwrap();
+    }
 
     #[test]
     fn the_library_keeps_pictures_and_their_tags() {

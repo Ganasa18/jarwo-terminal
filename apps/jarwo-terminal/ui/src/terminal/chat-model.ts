@@ -68,6 +68,8 @@ export function step(item: ToolItem): Step {
     return { verb: look, target: [pick("file"), pick("selector")].filter(Boolean).join("  ") + width || "page", kind: "look" };
   }
   if (SHELL.has(name)) return { verb: "bash", target: command(input?.command ?? input?.cmd) || item.text, kind: "shell" };
+  if (name === "exec") return { verb: "Jalankan alat", target: pick("description", "code") || item.text, kind: "other" };
+  if (name === "wait") return { verb: "Tunggu hasil", target: pick("cell_id"), kind: "other" };
   if (AGENT.has(name)) return { verb: "agent", target: pick("description", "subagent_type", "prompt") || item.text, kind: "agent" };
   if (name === "apply_patch" || name === "patch") return { verb: "edit", target: patchFiles(item.text).join(", ") || "patch", kind: "file" };
   if (FILE_READ.has(name) || FILE_WRITE.has(name)) {

@@ -7,7 +7,7 @@ import { el } from "./dom";
 import type { ImportGraph } from "./model";
 import type { View } from "./rail";
 import type { Store } from "./store";
-import { currentWorkspace, sendToSession, sessionPicker, sideHead, sideSection, viewMain, workspacePicker } from "./view-kit";
+import { currentWorkspace, sendToSession, sessionField, sessionPicker, sideHead, sideSection, viewMain, workspacePicker } from "./view-kit";
 
 const SVG = "http://www.w3.org/2000/svg";
 const COL = 230;
@@ -175,7 +175,7 @@ export function graphView(store: Store, toast: (text: string) => void): View {
       void sendToSession(store, target.value, text).then(() => toast("Dikirim ke agen."), (e) => toast(String(e))).finally(() => (send.disabled = false));
     });
     const acts = el("div", "vacts");
-    acts.append(target, send);
+    acts.append(sessionField(store, target), send);
     detail.append(head, el("div", "gd-cols"), acts);
     detail.querySelector(".gd-cols")!.append(list("Memakai", uses(picked)), list("Dipakai oleh", usedBy(picked)));
   };

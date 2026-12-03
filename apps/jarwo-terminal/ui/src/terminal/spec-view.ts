@@ -4,20 +4,22 @@
 // agent; the agent analyses it, asks one multiple-choice question at a time
 // (tanya_pengguna, answered here), and writes Markdown to docs/spec/<name>/
 // (spec.rs). The flows in USER_FLOW.md open in the existing Diagram view.
-import { el } from "./dom";
+import { ago, el } from "./dom";
+import { t } from "./i18n";
 import { markdown } from "./md-view";
 import type { SpecOpened, SpecQuestion } from "./model";
 import type { View } from "./rail";
-import { diagramName, flows } from "./spec-flow";
+import { prepareFlowDiagrams } from "./spec-flow";
+import { platformLabel, platformSelect } from "./spec-platform";
 import type { Store } from "./store";
-import { currentWorkspace, sendToSession, sessionPicker, sideHead, sideRow, sideSection, viewMain, workspacePicker } from "./view-kit";
+import { currentWorkspace, sendToSession, sessionField, sessionLabel, sessionPicker, sideHead, sideRow, sideSection, viewMain, workspacePicker } from "./view-kit";
 
 const STEPS: [string, string][] = [["analisis", "Analisis"], ["interview", "Interview"], ["stack", "Stack"], ["menulis", "Tulis dokumen"], ["selesai", "Selesai"]];
 const STAGE_LABEL: Record<string, string> = { analisis: "analisis", interview: "interview", stack: "stack", menulis: "menulis", selesai: "siap" };
 
 type Mode = "new" | "progress" | "docs";
 
-export function specView(store: Store, toast: (text: string) => void, openDiagram: (name: string) => void): View {
+export function specView(store: Store, toast: (text: string) => void, openDiagram: (name: string) => void, openSession?: (id: string) => void): View {
   const side = el("div");
   const { root, body } = viewMain("Spec", "Blueprint proyek dari interview — docs/spec");
   const bar = el("div", "sp-bar");
@@ -37,20 +39,31 @@ export function specView(store: Store, toast: (text: string) => void, openDiagra
   let docText = "";
   let raw = false;
   let active = false;
+  let starting = false;
+  let removing = false;
+  let updateActivity: (() => void) | null = null;
   /** Questions that came while their blueprint was not open. */
   const waiting = new Map<string, SpecQuestion>();
   let choice = -1;
   let other = "";
+  const draft = { title: "", description: "", platform: "" };
 
   const load = async () => {
-    list = workspace ? await store.backend.specList(workspace).catch(() => []) : [];
-    if (!name && list.length) name = list[0].name;
+    const path = workspace;
+    const entries = path ? await store.backend.specList(path).catch(() => []) : [];
+    if (path !== workspace) return;
+    list = entries;
+    if (!list.some((entry) => entry.name === name)) name = list[0]?.name ?? "";
     if (!list.length) mode = "new";
     await openSpec();
   };
 
   const openSpec = async () => {
-    spec = name ? await store.backend.specOpen(workspace, name).catch(() => null) : null;
+    const selected = name;
+    const path = workspace;
+    const opened = selected ? await store.backend.specOpen(path, selected).catch(() => null) : null;
+    if (selected !== name || path !== workspace) return;
+    spec = opened;
     if (spec?.question) waiting.set(spec.question.blueprint, spec.question);
     if (spec && mode !== "new" && mode !== "docs") mode = "progress";
     draw();
@@ -59,6 +72,7 @@ export function specView(store: Store, toast: (text: string) => void, openDiagra
   const question = () => (spec ? waiting.get(spec.dir.split("/").pop() ?? "") ?? null : null);
 
   const draw = () => {
+    updateActivity = null;
     drawSide();
     drawBar();
     center.replaceChildren();
@@ -77,7 +91,18 @@ export function specView(store: Store, toast: (text: string) => void, openDiagra
       void load();
     });
     side.replaceChildren(sideHead("Spec", { label: "+", title: "Blueprint baru", run: () => ((mode = "new"), draw()) }), ws, sideSection("Blueprint"));
-    for (const b of list) side.append(sideRow(b.name, STAGE_LABEL[b.stage] ?? b.stage, b.name === name && mode !== "new", () => ((name = b.name), (mode = "progress"), void openSpec())));
+    for (const b of list) {
+      const row = el("div", "sp-blueprint-row");
+      const select = sideRow(b.name, STAGE_LABEL[b.stage] ?? b.stage, b.name === name && mode !== "new", () => ((name = b.name), (mode = "progress"), void openSpec()));
+      select.querySelector(".l")?.setAttribute("data-no-i18n", "");
+      const remove = button("×", false, () => void removeBlueprint(b.name));
+      remove.classList.add("sp-blueprint-remove");
+      remove.title = `Hapus blueprint ${b.name}`;
+      remove.setAttribute("aria-label", remove.title);
+      remove.disabled = removing || starting;
+      row.append(select, remove);
+      side.append(row);
+    }
     if (!list.length) side.append(el("p", "none", "Belum ada blueprint. Tekan + untuk membuat."));
     if (!spec || mode === "new") return;
     if (spec.files.length) {
@@ -87,7 +112,9 @@ export function specView(store: Store, toast: (text: string) => void, openDiagra
     const s = store.session(spec.state.session);
     if (s) {
       side.append(sideSection("Agen"));
-      side.append(sideRow(`${store.agent(s.agent)?.short ?? "?"} · ${s.title}`, s.alive ? s.state === "busy" ? "bekerja" : "siap" : "selesai"));
+      const row = sideRow("", s.alive ? s.state === "busy" ? "bekerja" : "siap" : "selesai");
+      row.querySelector(".l")?.replaceWith(sessionLabel(store, s));
+      side.append(row);
     }
   };
 
@@ -112,23 +139,29 @@ export function specView(store: Store, toast: (text: string) => void, openDiagra
       const text = now && (q?.number || spec!.state.answers.length) ? `${label} ${q?.number ?? spec!.state.answers.length}${q?.total ? ` / ${q.total}` : ""}` : label;
       steps.append(el("span", i < at ? "done" : i === at ? "now" : "", text));
     });
-    bar.replaceChildren(steps, el("span", "sp-sp"), el("span", "sp-dim", spec.state.name));
+    bar.replaceChildren(steps, el("span", "sp-sp"), el("span", "sp-dim no-i18n", spec.state.name));
   };
 
   const drawNew = () => {
     const box = el("div", "sp-new");
     const title = el("input", "vin sp-name");
+    title.value = draft.title;
+    title.addEventListener("input", () => { draft.title = title.value; });
     title.placeholder = "Nama, mis. OfficeHub";
     const desc = el("textarea", "vin sp-desc");
+    desc.value = draft.description;
+    desc.addEventListener("input", () => { draft.description = desc.value; });
     desc.rows = 7;
     desc.placeholder = "Ceritakan aplikasinya: siapa penggunanya, apa yang mereka lakukan, aturan penting. Semakin jelas, semakin sedikit pertanyaan.";
     const agent = sessionPicker(store, workspace);
-    const start = button("Mulai interview", true, () => void begin(title.value, desc.value, agent.value));
-    start.disabled = agent.disabled;
+    const platform = platformSelect(draft.platform);
+    const start = button("Mulai interview", true, () => void begin(title.value, desc.value, agent.value, platform.value));
+    start.disabled = agent.disabled || starting || !platform.value;
+    platform.addEventListener("change", () => { draft.platform = platform.value; start.disabled = agent.disabled || starting || !platform.value; });
     box.append(
       el("h2", "", "Blueprint baru"),
       el("p", "sp-dim", "Agen menganalisis deskripsimu, menanyakan hal yang belum jelas satu per satu di sini, lalu menulis dokumennya ke docs/spec."),
-      label("Nama", title), label("Deskripsi", desc), label("Agen yang menulis", agent),
+      label("Nama", title), label("Target platform", platform), label("Deskripsi", desc), label("Agen yang menulis", sessionField(store, agent)),
       el("p", "sp-dim sp-small", "Agen memakai alat jarwo-terminal (rencana_spec, tanya_pengguna); pasang lewat menu MCP bila belum."),
     );
     const acts = el("div", "sp-acts");
@@ -139,20 +172,45 @@ export function specView(store: Store, toast: (text: string) => void, openDiagra
     window.setTimeout(() => title.focus());
   };
 
-  const begin = async (title: string, desc: string, session: string) => {
+  const begin = async (title: string, desc: string, session: string, platform: string) => {
+    if (starting) return;
     const n = title.trim();
     if (!/^[\p{L}\p{N} _-]{1,80}$/u.test(n)) return toast("Nama hanya huruf, angka, spasi, - dan _.");
     if (desc.trim().length < 20) return toast("Deskripsinya terlalu pendek untuk dianalisis.");
+    if (!platform) return toast("Pilih target platform terlebih dahulu.");
+    starting = true;
+    center.querySelectorAll<HTMLButtonElement>("button").forEach((button) => { button.disabled = true; });
     try {
-      const opened = await store.backend.specCreate(workspace, n, desc, session);
-      await sendToSession(store, session, kickoff(n, desc.trim(), opened.dir));
+      const opened = await store.backend.specCreate(workspace, n, desc, session, platform);
       name = n;
       mode = "progress";
       await load();
+      if (!opened.kickoff) throw new Error("Jarwo Terminal tidak memberi tugas untuk agen.");
+      await sendToSession(store, session, opened.kickoff);
+      draft.title = ""; draft.description = ""; draft.platform = "";
       toast("Dikirim ke agen. Pertanyaannya muncul di sini.");
     } catch (e) {
       toast(String(e));
+    } finally {
+      starting = false;
+      draw();
     }
+  };
+
+  const removeBlueprint = async (target: string) => {
+    if (removing || starting || !window.confirm(t(`Hapus blueprint "${target}" dari daftar? Dokumen tetap disimpan di docs/spec/.archive. Interview yang menunggu akan dibatalkan.`))) return;
+    const path = workspace;
+    removing = true;
+    drawSide();
+    try {
+      const result = await store.backend.specDelete(path, target);
+      if (path !== workspace) return;
+      waiting.delete(target.trim().toLowerCase().split(/\s+/).join("-"));
+      if (name === target) { name = ""; doc = ""; mode = "progress"; }
+      await load();
+      toast(`Blueprint dihapus dari daftar. Arsip: ${result.archive}`);
+    } catch (error) { toast(String(error)); }
+    finally { removing = false; drawSide(); }
   };
 
   const drawProgress = () => {
@@ -174,8 +232,21 @@ export function specView(store: Store, toast: (text: string) => void, openDiagra
     if (q) pane.append(questionCard(q));
     else {
       const wait = el("div", "sp-block");
-      const who = store.session(s.session);
-      wait.append(el("div", "sp-t", "Menunggu agen"), el("p", "sp-wait", who?.detail ? `${store.agent(who.agent)?.name ?? "Agen"}: ${who.detail}` : s.stage === "menulis" ? "Agen sedang menulis dokumen." : "Agen sedang menganalisis; pertanyaan berikutnya muncul di sini."));
+      const heading = el("div", "sp-t");
+      const message = el("p", "sp-wait");
+      const activity = el("p", "sp-dim sp-small");
+      updateActivity = () => {
+        const who = store.session(s.session);
+        const running = Boolean(who?.alive);
+        wait.classList.toggle("sp-agent-active", running);
+        heading.textContent = running ? "Sesi agen aktif" : "Sesi agen tidak berjalan";
+        message.textContent = running ? (s.stage === "menulis" ? "Agen sedang menulis dokumen blueprint." : `Menunggu pembaruan ${STAGE_LABEL[s.stage] ?? s.stage} dari agen. Pertanyaan berikutnya akan muncul di sini.`) : "Buka sesi agen untuk memeriksa atau melanjutkan pekerjaan blueprint.";
+        const detail = who?.detail && !["ada output", "menunggu input", "no output", "tidak ada output"].includes(who.detail) ? ` · ${who.detail}` : "";
+        activity.textContent = who ? `Aktivitas terminal terakhir ${ago(who.last_ms)}${detail}` : "Sesi penulis belum tersedia.";
+      };
+      updateActivity();
+      wait.append(heading, message, activity);
+      if (openSession && s.session) wait.append(button("Buka sesi agen", false, () => openSession(s.session)));
       pane.append(wait);
     }
     if (s.answers.length) {
@@ -183,7 +254,7 @@ export function specView(store: Store, toast: (text: string) => void, openDiagra
       done.append(el("div", "sp-t", `Sudah dijawab · ${s.answers.length}`));
       for (const a of s.answers.slice(-4).reverse()) {
         const row = el("div", "sp-answer");
-        row.append(el("span", "q", a.question), el("span", "a", a.answer));
+        row.append(el("span", "q no-i18n", a.question), el("span", "a no-i18n", a.answer));
         done.append(row);
       }
       pane.append(done);
@@ -204,8 +275,8 @@ export function specView(store: Store, toast: (text: string) => void, openDiagra
     all.forEach((o, i) => {
       const b = el("button", `sp-opt${i === choice ? " on" : ""}`);
       b.type = "button";
-      b.append(el("span", "rd"), el("span", "t", o.teks));
-      if (o.keterangan) b.append(el("span", "d", o.keterangan));
+      b.append(el("span", "rd"), el("span", i < all.length - 1 ? "t no-i18n" : "t", o.teks));
+      if (o.keterangan) b.append(el("span", "d no-i18n", o.keterangan));
       if (o.disarankan) b.append(el("span", "tag", "disarankan"));
       b.addEventListener("click", () => {
         choice = i;
@@ -263,15 +334,8 @@ export function specView(store: Store, toast: (text: string) => void, openDiagra
   const toDiagram = async () => {
     try {
       const file = spec!.files.find((f) => f.file.toUpperCase() === "USER_FLOW.MD")!.file;
-      const found = flows(await store.backend.specDoc(workspace, name, file));
-      if (!found.length) return toast("USER_FLOW.md belum berisi blok mermaid flowchart.");
-      const names: string[] = [];
-      for (const f of found) {
-        const n = diagramName(spec!.state.name, f.title);
-        await store.backend.diagramSave(workspace, n, f.diagram);
-        names.push(n);
-      }
-      toast(`${names.length} alur disimpan sebagai diagram.`);
+      const names = await prepareFlowDiagrams(store.backend, workspace, name, await store.backend.specDoc(workspace, name, file));
+      if (!names.length) return toast("USER_FLOW.md belum berisi blok mermaid flowchart.");
       openDiagram(names[0]);
     } catch (e) {
       toast(String(e));
@@ -281,6 +345,7 @@ export function specView(store: Store, toast: (text: string) => void, openDiagra
   const drawPlan = () => {
     const s = spec!.state;
     const written = new Set(spec!.files.map((f) => f.file));
+    if (s.platform) right.append(el("div", "sp-t", `Target · ${platformLabel(s.platform)}`));
     right.append(el("h3", "", s.docs.length ? `${s.docs.length} dokumen ${s.stage === "selesai" ? "" : "akan "}ditulis` : "Rencana dokumen"));
     right.append(el("p", "sp-dim", s.docs.length ? "Bertambah atau berkurang mengikuti jawaban." : "Muncul setelah agen selesai menganalisis."));
     for (const d of s.docs) {
@@ -335,6 +400,7 @@ export function specView(store: Store, toast: (text: string) => void, openDiagra
       if (active) draw();
     },
   );
+  store.subscribe(() => { if (active) updateActivity?.(); });
 
   return {
     side,
@@ -361,17 +427,4 @@ function label(text: string, field: HTMLElement): HTMLElement {
   const l = el("label", "sp-field");
   l.append(el("span", "", text), field);
   return l;
-}
-
-/** The task for the agent, on one line (a line break would be Enter in its CLI). */
-function kickoff(name: string, description: string, dir: string): string {
-  return [
-    `Buat blueprint proyek "${name}" dengan alat jarwo-terminal rencana_spec dan tanya_pengguna (blueprint "${name}").`,
-    `Deskripsi dari pemilik: ${description.replace(/\s*\n\s*/g, " ")}.`,
-    "1) Analisis peran, fitur, dan kerumitan, lalu panggil rencana_spec (tahap analisis) dengan peran, fitur, kerumitan, dan daftar dokumen yang akan ditulis — jumlahnya mengikuti kerumitan, selalu termasuk PRD.md, USER_FLOW.md, dan DECISIONS.md.",
-    "2) Interview: tanya pemilik satu per satu lewat tanya_pengguna (2-4 pilihan, satu disarankan, isi nomor dan total, paling banyak 9 pertanyaan); jangan bertanya di chat. Panggil rencana_spec lagi bila jawaban menambah dokumen.",
-    "3) Sarankan stack lewat tanya_pengguna, lalu rencana_spec (tahap stack, isi stack).",
-    `4) rencana_spec tahap menulis, lalu tulis tiap dokumen Markdown ke ${dir}/. Di USER_FLOW.md tiap alur di bawah judul "## Alur n · Nama" berisi tabel langkah dan satu blok mermaid flowchart TD. Di DECISIONS.md tiap jawaban menjadi DEC-nnn.`,
-    "5) rencana_spec tahap selesai.",
-  ].join(" ");
 }

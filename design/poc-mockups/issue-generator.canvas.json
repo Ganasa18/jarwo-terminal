@@ -1,0 +1,2044 @@
+{
+  "version": 2,
+  "screens": [
+    {
+      "id": "dmx5q0k9dftve",
+      "type": "frame",
+      "name": "Pipeline — Issue Generator",
+      "x": 0,
+      "y": 0,
+      "w": 1440,
+      "h": 760,
+      "fill": "$bg",
+      "children": [
+        {
+          "id": "dmx5q0k9br26c",
+          "type": "frame",
+          "name": "Frame",
+          "x": 0,
+          "y": 0,
+          "w": 100,
+          "h": 54,
+          "fill": "$card",
+          "children": [
+            {
+              "id": "dmx5q0k9b9ozd",
+              "type": "vector",
+              "name": "Icon terminal",
+              "x": 0,
+              "y": 0,
+              "w": 19,
+              "h": 19,
+              "sizeW": "fixed",
+              "sizeH": "fixed",
+              "vb": [
+                24,
+                24
+              ],
+              "path": "M4 17L10 11L4 5M12 19L20 19",
+              "stroke": "$accent",
+              "strokeW": 1.58
+            },
+            {
+              "id": "dmx5q0k9b7o9c",
+              "type": "text",
+              "name": "Jarwo Terminal",
+              "x": 0,
+              "y": 0,
+              "w": 100,
+              "h": 100,
+              "text": "Jarwo Terminal",
+              "fontSize": 15,
+              "fontWeight": 700,
+              "color": "$text",
+              "sizeW": "hug",
+              "sizeH": "hug"
+            },
+            {
+              "id": "dmx5q0k9bxgrd",
+              "type": "text",
+              "name": "Sesi",
+              "x": 0,
+              "y": 0,
+              "w": 100,
+              "h": 100,
+              "text": "Sesi",
+              "fontSize": 13,
+              "fontWeight": 400,
+              "color": "$muted",
+              "sizeW": "hug",
+              "sizeH": "hug"
+            },
+            {
+              "id": "dmx5q0k9bzywq",
+              "type": "text",
+              "name": "Pipeline",
+              "x": 0,
+              "y": 0,
+              "w": 100,
+              "h": 100,
+              "text": "Pipeline",
+              "fontSize": 13,
+              "fontWeight": 700,
+              "color": "$accent",
+              "sizeW": "hug",
+              "sizeH": "hug"
+            },
+            {
+              "id": "dmx5q0k9bjhou",
+              "type": "text",
+              "name": "Tugas",
+              "x": 0,
+              "y": 0,
+              "w": 100,
+              "h": 100,
+              "text": "Tugas",
+              "fontSize": 13,
+              "fontWeight": 400,
+              "color": "$muted",
+              "sizeW": "hug",
+              "sizeH": "hug"
+            },
+            {
+              "id": "dmx5q0k9b3wte",
+              "type": "text",
+              "name": "Pengaturan agen",
+              "x": 0,
+              "y": 0,
+              "w": 100,
+              "h": 100,
+              "text": "Pengaturan agen",
+              "fontSize": 13,
+              "fontWeight": 400,
+              "color": "$muted",
+              "sizeW": "hug",
+              "sizeH": "hug"
+            }
+          ],
+          "layout": {
+            "dir": "row",
+            "gap": 24,
+            "pad": [
+              0,
+              20,
+              0,
+              20
+            ],
+            "align": "center",
+            "justify": "start"
+          },
+          "sizeW": "fill",
+          "sizeH": "fixed"
+        },
+        {
+          "id": "dmx5q0k9d0s9f",
+          "type": "frame",
+          "name": "Frame",
+          "x": 0,
+          "y": 0,
+          "w": 100,
+          "h": 100,
+          "children": [
+            {
+              "id": "dmx5q0k9clo4h",
+              "type": "frame",
+              "name": "Frame",
+              "x": 0,
+              "y": 0,
+              "w": 232,
+              "h": 100,
+              "fill": "$side",
+              "children": [
+                {
+                  "id": "dmx5q0k9bktb9",
+                  "type": "text",
+                  "name": "Blueprint",
+                  "x": 0,
+                  "y": 0,
+                  "w": 100,
+                  "h": 100,
+                  "text": "Blueprint",
+                  "fontSize": 12,
+                  "fontWeight": 600,
+                  "color": "$muted",
+                  "sizeW": "hug",
+                  "sizeH": "hug"
+                },
+                {
+                  "id": "dmx5q0k9bktzw",
+                  "type": "frame",
+                  "name": "Frame",
+                  "x": 0,
+                  "y": 0,
+                  "w": 100,
+                  "h": 100,
+                  "fill": "$raised",
+                  "children": [
+                    {
+                      "id": "dmx5q0k9b6yty",
+                      "type": "text",
+                      "name": "OfficeHub",
+                      "x": 0,
+                      "y": 0,
+                      "w": 100,
+                      "h": 100,
+                      "text": "OfficeHub",
+                      "fontSize": 14,
+                      "fontWeight": 700,
+                      "color": "$text",
+                      "sizeW": "hug",
+                      "sizeH": "hug"
+                    },
+                    {
+                      "id": "dmx5q0k9br4lc",
+                      "type": "text",
+                      "name": "⌄",
+                      "x": 0,
+                      "y": 0,
+                      "w": 100,
+                      "h": 100,
+                      "text": "⌄",
+                      "fontSize": 15,
+                      "fontWeight": 400,
+                      "color": "$muted",
+                      "sizeW": "hug",
+                      "sizeH": "hug"
+                    }
+                  ],
+                  "layout": {
+                    "dir": "row",
+                    "gap": 0,
+                    "pad": [
+                      10,
+                      12,
+                      10,
+                      12
+                    ],
+                    "align": "center",
+                    "justify": "space-between"
+                  },
+                  "sizeW": "fill",
+                  "radius": 6,
+                  "stroke": "$line",
+                  "strokeW": 1,
+                  "sizeH": "hug"
+                },
+                {
+                  "id": "dmx5q0k9bz3as",
+                  "type": "rect",
+                  "name": "Rectangle",
+                  "x": 0,
+                  "y": 0,
+                  "w": 1,
+                  "h": 14,
+                  "fill": "$side",
+                  "radius": 0,
+                  "sizeW": "fixed",
+                  "sizeH": "fixed"
+                },
+                {
+                  "id": "dmx5q0k9cshge",
+                  "type": "frame",
+                  "name": "Frame",
+                  "x": 0,
+                  "y": 0,
+                  "w": 100,
+                  "h": 100,
+                  "fill": "$side",
+                  "children": [
+                    {
+                      "id": "dmx5q0k9cw8e8",
+                      "type": "frame",
+                      "name": "Frame",
+                      "x": 0,
+                      "y": 0,
+                      "w": 26,
+                      "h": 26,
+                      "fill": "$card",
+                      "children": [
+                        {
+                          "id": "dmx5q0k9buv4d",
+                          "type": "text",
+                          "name": "1",
+                          "x": 0,
+                          "y": 0,
+                          "w": 100,
+                          "h": 100,
+                          "text": "1",
+                          "fontSize": 12,
+                          "fontWeight": 700,
+                          "color": "$ok",
+                          "sizeW": "hug",
+                          "sizeH": "hug"
+                        }
+                      ],
+                      "layout": {
+                        "dir": "row",
+                        "gap": 0,
+                        "pad": [
+                          0,
+                          0,
+                          0,
+                          0
+                        ],
+                        "align": "center",
+                        "justify": "center"
+                      },
+                      "sizeW": "fixed",
+                      "sizeH": "fixed",
+                      "radius": 6
+                    },
+                    {
+                      "id": "dmx5q0k9ccw9c",
+                      "type": "frame",
+                      "name": "Frame",
+                      "x": 0,
+                      "y": 0,
+                      "w": 100,
+                      "h": 100,
+                      "children": [
+                        {
+                          "id": "dmx5q0k9cbqim",
+                          "type": "text",
+                          "name": "Review PRD",
+                          "x": 0,
+                          "y": 0,
+                          "w": 100,
+                          "h": 100,
+                          "text": "Review PRD",
+                          "fontSize": 13,
+                          "fontWeight": 600,
+                          "color": "$muted",
+                          "sizeW": "hug",
+                          "sizeH": "hug"
+                        },
+                        {
+                          "id": "dmx5q0k9cb4jr",
+                          "type": "text",
+                          "name": "Disetujui",
+                          "x": 0,
+                          "y": 0,
+                          "w": 100,
+                          "h": 100,
+                          "text": "Disetujui",
+                          "fontSize": 11,
+                          "fontWeight": 400,
+                          "color": "$muted",
+                          "sizeW": "hug",
+                          "sizeH": "hug"
+                        }
+                      ],
+                      "layout": {
+                        "dir": "column",
+                        "gap": 2,
+                        "pad": [
+                          0,
+                          0,
+                          0,
+                          0
+                        ],
+                        "align": "start",
+                        "justify": "start"
+                      },
+                      "sizeW": "hug",
+                      "sizeH": "hug"
+                    }
+                  ],
+                  "layout": {
+                    "dir": "row",
+                    "gap": 10,
+                    "pad": [
+                      10,
+                      12,
+                      10,
+                      12
+                    ],
+                    "align": "center",
+                    "justify": "start"
+                  },
+                  "sizeW": "fill",
+                  "radius": 6,
+                  "sizeH": "hug"
+                },
+                {
+                  "id": "dmx5q0k9cyke5",
+                  "type": "frame",
+                  "name": "Frame",
+                  "x": 0,
+                  "y": 0,
+                  "w": 100,
+                  "h": 100,
+                  "fill": "$side",
+                  "children": [
+                    {
+                      "id": "dmx5q0k9cbycs",
+                      "type": "frame",
+                      "name": "Frame",
+                      "x": 0,
+                      "y": 0,
+                      "w": 26,
+                      "h": 26,
+                      "fill": "$card",
+                      "children": [
+                        {
+                          "id": "dmx5q0k9ceb07",
+                          "type": "text",
+                          "name": "2",
+                          "x": 0,
+                          "y": 0,
+                          "w": 100,
+                          "h": 100,
+                          "text": "2",
+                          "fontSize": 12,
+                          "fontWeight": 700,
+                          "color": "$ok",
+                          "sizeW": "hug",
+                          "sizeH": "hug"
+                        }
+                      ],
+                      "layout": {
+                        "dir": "row",
+                        "gap": 0,
+                        "pad": [
+                          0,
+                          0,
+                          0,
+                          0
+                        ],
+                        "align": "center",
+                        "justify": "center"
+                      },
+                      "sizeW": "fixed",
+                      "sizeH": "fixed",
+                      "radius": 6
+                    },
+                    {
+                      "id": "dmx5q0k9ctkkq",
+                      "type": "frame",
+                      "name": "Frame",
+                      "x": 0,
+                      "y": 0,
+                      "w": 100,
+                      "h": 100,
+                      "children": [
+                        {
+                          "id": "dmx5q0k9cdwl4",
+                          "type": "text",
+                          "name": "Review alur",
+                          "x": 0,
+                          "y": 0,
+                          "w": 100,
+                          "h": 100,
+                          "text": "Review alur",
+                          "fontSize": 13,
+                          "fontWeight": 600,
+                          "color": "$muted",
+                          "sizeW": "hug",
+                          "sizeH": "hug"
+                        },
+                        {
+                          "id": "dmx5q0k9cbem1",
+                          "type": "text",
+                          "name": "Disetujui",
+                          "x": 0,
+                          "y": 0,
+                          "w": 100,
+                          "h": 100,
+                          "text": "Disetujui",
+                          "fontSize": 11,
+                          "fontWeight": 400,
+                          "color": "$muted",
+                          "sizeW": "hug",
+                          "sizeH": "hug"
+                        }
+                      ],
+                      "layout": {
+                        "dir": "column",
+                        "gap": 2,
+                        "pad": [
+                          0,
+                          0,
+                          0,
+                          0
+                        ],
+                        "align": "start",
+                        "justify": "start"
+                      },
+                      "sizeW": "hug",
+                      "sizeH": "hug"
+                    }
+                  ],
+                  "layout": {
+                    "dir": "row",
+                    "gap": 10,
+                    "pad": [
+                      10,
+                      12,
+                      10,
+                      12
+                    ],
+                    "align": "center",
+                    "justify": "start"
+                  },
+                  "sizeW": "fill",
+                  "radius": 6,
+                  "sizeH": "hug"
+                },
+                {
+                  "id": "dmx5q0k9cz0mb",
+                  "type": "frame",
+                  "name": "Frame",
+                  "x": 0,
+                  "y": 0,
+                  "w": 100,
+                  "h": 100,
+                  "fill": "$side",
+                  "children": [
+                    {
+                      "id": "dmx5q0k9cf26m",
+                      "type": "frame",
+                      "name": "Frame",
+                      "x": 0,
+                      "y": 0,
+                      "w": 26,
+                      "h": 26,
+                      "fill": "$card",
+                      "children": [
+                        {
+                          "id": "dmx5q0k9cu959",
+                          "type": "text",
+                          "name": "3",
+                          "x": 0,
+                          "y": 0,
+                          "w": 100,
+                          "h": 100,
+                          "text": "3",
+                          "fontSize": 12,
+                          "fontWeight": 700,
+                          "color": "$ok",
+                          "sizeW": "hug",
+                          "sizeH": "hug"
+                        }
+                      ],
+                      "layout": {
+                        "dir": "row",
+                        "gap": 0,
+                        "pad": [
+                          0,
+                          0,
+                          0,
+                          0
+                        ],
+                        "align": "center",
+                        "justify": "center"
+                      },
+                      "sizeW": "fixed",
+                      "sizeH": "fixed",
+                      "radius": 6
+                    },
+                    {
+                      "id": "dmx5q0k9c2r5e",
+                      "type": "frame",
+                      "name": "Frame",
+                      "x": 0,
+                      "y": 0,
+                      "w": 100,
+                      "h": 100,
+                      "children": [
+                        {
+                          "id": "dmx5q0k9c80iq",
+                          "type": "text",
+                          "name": "Review UI",
+                          "x": 0,
+                          "y": 0,
+                          "w": 100,
+                          "h": 100,
+                          "text": "Review UI",
+                          "fontSize": 13,
+                          "fontWeight": 600,
+                          "color": "$muted",
+                          "sizeW": "hug",
+                          "sizeH": "hug"
+                        },
+                        {
+                          "id": "dmx5q0k9c5mbg",
+                          "type": "text",
+                          "name": "Disetujui",
+                          "x": 0,
+                          "y": 0,
+                          "w": 100,
+                          "h": 100,
+                          "text": "Disetujui",
+                          "fontSize": 11,
+                          "fontWeight": 400,
+                          "color": "$muted",
+                          "sizeW": "hug",
+                          "sizeH": "hug"
+                        }
+                      ],
+                      "layout": {
+                        "dir": "column",
+                        "gap": 2,
+                        "pad": [
+                          0,
+                          0,
+                          0,
+                          0
+                        ],
+                        "align": "start",
+                        "justify": "start"
+                      },
+                      "sizeW": "hug",
+                      "sizeH": "hug"
+                    }
+                  ],
+                  "layout": {
+                    "dir": "row",
+                    "gap": 10,
+                    "pad": [
+                      10,
+                      12,
+                      10,
+                      12
+                    ],
+                    "align": "center",
+                    "justify": "start"
+                  },
+                  "sizeW": "fill",
+                  "radius": 6,
+                  "sizeH": "hug"
+                },
+                {
+                  "id": "dmx5q0k9cji70",
+                  "type": "frame",
+                  "name": "Frame",
+                  "x": 0,
+                  "y": 0,
+                  "w": 100,
+                  "h": 100,
+                  "fill": "$selected",
+                  "children": [
+                    {
+                      "id": "dmx5q0k9c8ysz",
+                      "type": "frame",
+                      "name": "Frame",
+                      "x": 0,
+                      "y": 0,
+                      "w": 26,
+                      "h": 26,
+                      "fill": "$accent",
+                      "children": [
+                        {
+                          "id": "dmx5q0k9cu0zq",
+                          "type": "text",
+                          "name": "4",
+                          "x": 0,
+                          "y": 0,
+                          "w": 100,
+                          "h": 100,
+                          "text": "4",
+                          "fontSize": 12,
+                          "fontWeight": 700,
+                          "color": "$ink",
+                          "sizeW": "hug",
+                          "sizeH": "hug"
+                        }
+                      ],
+                      "layout": {
+                        "dir": "row",
+                        "gap": 0,
+                        "pad": [
+                          0,
+                          0,
+                          0,
+                          0
+                        ],
+                        "align": "center",
+                        "justify": "center"
+                      },
+                      "sizeW": "fixed",
+                      "sizeH": "fixed",
+                      "radius": 6
+                    },
+                    {
+                      "id": "dmx5q0k9crwbs",
+                      "type": "frame",
+                      "name": "Frame",
+                      "x": 0,
+                      "y": 0,
+                      "w": 100,
+                      "h": 100,
+                      "children": [
+                        {
+                          "id": "dmx5q0k9cir2f",
+                          "type": "text",
+                          "name": "Issue Generator",
+                          "x": 0,
+                          "y": 0,
+                          "w": 100,
+                          "h": 100,
+                          "text": "Issue Generator",
+                          "fontSize": 13,
+                          "fontWeight": 600,
+                          "color": "$text",
+                          "sizeW": "hug",
+                          "sizeH": "hug"
+                        },
+                        {
+                          "id": "dmx5q0k9c22qj",
+                          "type": "text",
+                          "name": "14 issue dibuat",
+                          "x": 0,
+                          "y": 0,
+                          "w": 100,
+                          "h": 100,
+                          "text": "14 issue dibuat",
+                          "fontSize": 11,
+                          "fontWeight": 400,
+                          "color": "$accent",
+                          "sizeW": "hug",
+                          "sizeH": "hug"
+                        }
+                      ],
+                      "layout": {
+                        "dir": "column",
+                        "gap": 2,
+                        "pad": [
+                          0,
+                          0,
+                          0,
+                          0
+                        ],
+                        "align": "start",
+                        "justify": "start"
+                      },
+                      "sizeW": "hug",
+                      "sizeH": "hug"
+                    }
+                  ],
+                  "layout": {
+                    "dir": "row",
+                    "gap": 10,
+                    "pad": [
+                      10,
+                      12,
+                      10,
+                      12
+                    ],
+                    "align": "center",
+                    "justify": "start"
+                  },
+                  "sizeW": "fill",
+                  "radius": 6,
+                  "sizeH": "hug"
+                },
+                {
+                  "id": "dmx5q0k9cf0ft",
+                  "type": "frame",
+                  "name": "Frame",
+                  "x": 0,
+                  "y": 0,
+                  "w": 100,
+                  "h": 100,
+                  "fill": "$side",
+                  "children": [
+                    {
+                      "id": "dmx5q0k9cu4lh",
+                      "type": "frame",
+                      "name": "Frame",
+                      "x": 0,
+                      "y": 0,
+                      "w": 26,
+                      "h": 26,
+                      "fill": "$card",
+                      "children": [
+                        {
+                          "id": "dmx5q0k9c653m",
+                          "type": "text",
+                          "name": "5",
+                          "x": 0,
+                          "y": 0,
+                          "w": 100,
+                          "h": 100,
+                          "text": "5",
+                          "fontSize": 12,
+                          "fontWeight": 700,
+                          "color": "$ok",
+                          "sizeW": "hug",
+                          "sizeH": "hug"
+                        }
+                      ],
+                      "layout": {
+                        "dir": "row",
+                        "gap": 0,
+                        "pad": [
+                          0,
+                          0,
+                          0,
+                          0
+                        ],
+                        "align": "center",
+                        "justify": "center"
+                      },
+                      "sizeW": "fixed",
+                      "sizeH": "fixed",
+                      "radius": 6
+                    },
+                    {
+                      "id": "dmx5q0k9c0mxt",
+                      "type": "frame",
+                      "name": "Frame",
+                      "x": 0,
+                      "y": 0,
+                      "w": 100,
+                      "h": 100,
+                      "children": [
+                        {
+                          "id": "dmx5q0k9c6qgt",
+                          "type": "text",
+                          "name": "Tugas & eksekusi",
+                          "x": 0,
+                          "y": 0,
+                          "w": 100,
+                          "h": 100,
+                          "text": "Tugas & eksekusi",
+                          "fontSize": 13,
+                          "fontWeight": 600,
+                          "color": "$muted",
+                          "sizeW": "hug",
+                          "sizeH": "hug"
+                        },
+                        {
+                          "id": "dmx5q0k9cpq2k",
+                          "type": "text",
+                          "name": "Orchestrator dijeda",
+                          "x": 0,
+                          "y": 0,
+                          "w": 100,
+                          "h": 100,
+                          "text": "Orchestrator dijeda",
+                          "fontSize": 11,
+                          "fontWeight": 400,
+                          "color": "$muted",
+                          "sizeW": "hug",
+                          "sizeH": "hug"
+                        }
+                      ],
+                      "layout": {
+                        "dir": "column",
+                        "gap": 2,
+                        "pad": [
+                          0,
+                          0,
+                          0,
+                          0
+                        ],
+                        "align": "start",
+                        "justify": "start"
+                      },
+                      "sizeW": "hug",
+                      "sizeH": "hug"
+                    }
+                  ],
+                  "layout": {
+                    "dir": "row",
+                    "gap": 10,
+                    "pad": [
+                      10,
+                      12,
+                      10,
+                      12
+                    ],
+                    "align": "center",
+                    "justify": "start"
+                  },
+                  "sizeW": "fill",
+                  "radius": 6,
+                  "sizeH": "hug"
+                }
+              ],
+              "layout": {
+                "dir": "column",
+                "gap": 8,
+                "pad": [
+                  24,
+                  16,
+                  24,
+                  16
+                ],
+                "align": "start",
+                "justify": "start"
+              },
+              "sizeW": "fixed",
+              "sizeH": "fill"
+            },
+            {
+              "id": "dmx5q0k9chw7h",
+              "type": "rect",
+              "name": "Rectangle",
+              "x": 0,
+              "y": 0,
+              "w": 1,
+              "h": 100,
+              "fill": "$line",
+              "radius": 0,
+              "sizeW": "fixed",
+              "sizeH": "fill"
+            },
+            {
+              "id": "dmx5q0k9d0gh6",
+              "type": "frame",
+              "name": "Frame",
+              "x": 0,
+              "y": 0,
+              "w": 100,
+              "h": 100,
+              "fill": "$bg",
+              "children": [
+                {
+                  "id": "dmx5q0k9cxwbm",
+                  "type": "frame",
+                  "name": "Frame",
+                  "x": 0,
+                  "y": 0,
+                  "w": 100,
+                  "h": 100,
+                  "children": [
+                    {
+                      "id": "dmx5q0k9cj9us",
+                      "type": "frame",
+                      "name": "Frame",
+                      "x": 0,
+                      "y": 0,
+                      "w": 100,
+                      "h": 100,
+                      "children": [
+                        {
+                          "id": "dmx5q0k9cawq0",
+                          "type": "text",
+                          "name": "Issue Generator",
+                          "x": 0,
+                          "y": 0,
+                          "w": 100,
+                          "h": 100,
+                          "text": "Issue Generator",
+                          "fontSize": 30,
+                          "fontWeight": 700,
+                          "color": "$text",
+                          "sizeW": "hug",
+                          "sizeH": "hug",
+                          "role": "title"
+                        },
+                        {
+                          "id": "dmx5q0k9clfgq",
+                          "type": "text",
+                          "name": "OfficeHub · Hasil dekomposisi bl",
+                          "x": 0,
+                          "y": 0,
+                          "w": 100,
+                          "h": 100,
+                          "text": "OfficeHub · Hasil dekomposisi blueprint",
+                          "fontSize": 13,
+                          "fontWeight": 400,
+                          "color": "$muted",
+                          "sizeW": "hug",
+                          "sizeH": "hug"
+                        }
+                      ],
+                      "layout": {
+                        "dir": "column",
+                        "gap": 4,
+                        "pad": [
+                          0,
+                          0,
+                          0,
+                          0
+                        ],
+                        "align": "start",
+                        "justify": "start"
+                      },
+                      "sizeW": "hug",
+                      "sizeH": "hug"
+                    },
+                    {
+                      "id": "dmx5q0k9ch6ry",
+                      "type": "frame",
+                      "name": "Frame",
+                      "x": 0,
+                      "y": 0,
+                      "w": 100,
+                      "h": 40,
+                      "fill": "$accent",
+                      "children": [
+                        {
+                          "id": "dmx5q0k9cjd1a",
+                          "type": "text",
+                          "name": "Buka Kanban",
+                          "x": 0,
+                          "y": 0,
+                          "w": 100,
+                          "h": 100,
+                          "text": "Buka Kanban",
+                          "fontSize": 14,
+                          "fontWeight": 700,
+                          "color": "$ink",
+                          "sizeW": "hug",
+                          "sizeH": "hug"
+                        },
+                        {
+                          "id": "dmx5q0k9cst7l",
+                          "type": "text",
+                          "name": "→",
+                          "x": 0,
+                          "y": 0,
+                          "w": 100,
+                          "h": 100,
+                          "text": "→",
+                          "fontSize": 17,
+                          "fontWeight": 400,
+                          "color": "$ink",
+                          "sizeW": "hug",
+                          "sizeH": "hug"
+                        }
+                      ],
+                      "layout": {
+                        "dir": "row",
+                        "gap": 12,
+                        "pad": [
+                          0,
+                          16,
+                          0,
+                          16
+                        ],
+                        "align": "center",
+                        "justify": "start"
+                      },
+                      "role": "primary",
+                      "sizeH": "fixed",
+                      "radius": 6,
+                      "sizeW": "hug"
+                    }
+                  ],
+                  "layout": {
+                    "dir": "row",
+                    "gap": 0,
+                    "pad": [
+                      0,
+                      0,
+                      0,
+                      0
+                    ],
+                    "align": "center",
+                    "justify": "space-between"
+                  },
+                  "sizeW": "fill",
+                  "sizeH": "hug"
+                },
+                {
+                  "id": "dmx5q0k9cq45s",
+                  "type": "frame",
+                  "name": "Frame",
+                  "x": 0,
+                  "y": 0,
+                  "w": 100,
+                  "h": 100,
+                  "fill": "$success",
+                  "children": [
+                    {
+                      "id": "dmx5q0k9c4w7g",
+                      "type": "frame",
+                      "name": "Frame",
+                      "x": 0,
+                      "y": 0,
+                      "w": 30,
+                      "h": 30,
+                      "fill": "$card",
+                      "children": [
+                        {
+                          "id": "dmx5q0k9c86r0",
+                          "type": "text",
+                          "name": "✓",
+                          "x": 0,
+                          "y": 0,
+                          "w": 100,
+                          "h": 100,
+                          "text": "✓",
+                          "fontSize": 17,
+                          "fontWeight": 700,
+                          "color": "$ok",
+                          "sizeW": "hug",
+                          "sizeH": "hug"
+                        }
+                      ],
+                      "layout": {
+                        "dir": "row",
+                        "gap": 0,
+                        "pad": [
+                          0,
+                          0,
+                          0,
+                          0
+                        ],
+                        "align": "center",
+                        "justify": "center"
+                      },
+                      "sizeW": "fixed",
+                      "sizeH": "fixed",
+                      "radius": 15
+                    },
+                    {
+                      "id": "dmx5q0k9cnmxm",
+                      "type": "frame",
+                      "name": "Frame",
+                      "x": 0,
+                      "y": 0,
+                      "w": 100,
+                      "h": 100,
+                      "children": [
+                        {
+                          "id": "dmx5q0k9ccmso",
+                          "type": "text",
+                          "name": "14 issue masuk ke Backlog",
+                          "x": 0,
+                          "y": 0,
+                          "w": 100,
+                          "h": 100,
+                          "text": "14 issue masuk ke Backlog",
+                          "fontSize": 15,
+                          "fontWeight": 700,
+                          "color": "$ok",
+                          "sizeW": "hug",
+                          "sizeH": "hug",
+                          "role": "key"
+                        },
+                        {
+                          "id": "dmx5q0k9c7uu9",
+                          "type": "text",
+                          "name": "Dependensi valid. Orchestrator m",
+                          "x": 0,
+                          "y": 0,
+                          "w": 100,
+                          "h": 100,
+                          "text": "Dependensi valid. Orchestrator menunggu Anda memulai eksekusi dari Kanban.",
+                          "fontSize": 13,
+                          "fontWeight": 400,
+                          "color": "$muted",
+                          "sizeW": "hug",
+                          "sizeH": "hug"
+                        }
+                      ],
+                      "layout": {
+                        "dir": "column",
+                        "gap": 3,
+                        "pad": [
+                          0,
+                          0,
+                          0,
+                          0
+                        ],
+                        "align": "start",
+                        "justify": "start"
+                      },
+                      "sizeW": "hug",
+                      "sizeH": "hug"
+                    }
+                  ],
+                  "layout": {
+                    "dir": "row",
+                    "gap": 14,
+                    "pad": [
+                      13,
+                      15,
+                      13,
+                      15
+                    ],
+                    "align": "center",
+                    "justify": "start"
+                  },
+                  "sizeW": "fill",
+                  "radius": 8,
+                  "stroke": "$line",
+                  "strokeW": 1,
+                  "sizeH": "hug"
+                },
+                {
+                  "id": "dmx5q0k9dgxo3",
+                  "type": "frame",
+                  "name": "Frame",
+                  "x": 0,
+                  "y": 0,
+                  "w": 100,
+                  "h": 100,
+                  "children": [
+                    {
+                      "id": "dmx5q0k9cx3j9",
+                      "type": "frame",
+                      "name": "Frame",
+                      "x": 0,
+                      "y": 0,
+                      "w": 100,
+                      "h": 100,
+                      "fill": "$line",
+                      "children": [
+                        {
+                          "id": "dmx5q0k9c0xup",
+                          "type": "frame",
+                          "name": "Frame",
+                          "x": 0,
+                          "y": 0,
+                          "w": 100,
+                          "h": 100,
+                          "fill": "$raised",
+                          "children": [
+                            {
+                              "id": "dmx5q0k9csg1c",
+                              "type": "text",
+                              "name": "Issue yang dihasilkan",
+                              "x": 0,
+                              "y": 0,
+                              "w": 100,
+                              "h": 100,
+                              "text": "Issue yang dihasilkan",
+                              "fontSize": 15,
+                              "fontWeight": 700,
+                              "color": "$text",
+                              "sizeW": "hug",
+                              "sizeH": "hug"
+                            },
+                            {
+                              "id": "dmx5q0k9czk3z",
+                              "type": "text",
+                              "name": "5 dari 14 issue",
+                              "x": 0,
+                              "y": 0,
+                              "w": 100,
+                              "h": 100,
+                              "text": "5 dari 14 issue",
+                              "fontSize": 12,
+                              "fontWeight": 400,
+                              "color": "$muted",
+                              "sizeW": "hug",
+                              "sizeH": "hug"
+                            }
+                          ],
+                          "layout": {
+                            "dir": "row",
+                            "gap": 0,
+                            "pad": [
+                              13,
+                              16,
+                              13,
+                              16
+                            ],
+                            "align": "center",
+                            "justify": "space-between"
+                          },
+                          "sizeW": "fill",
+                          "sizeH": "hug"
+                        },
+                        {
+                          "id": "dmx5q0k9c1qvo",
+                          "type": "frame",
+                          "name": "Frame",
+                          "x": 0,
+                          "y": 0,
+                          "w": 100,
+                          "h": 100,
+                          "fill": "$side",
+                          "children": [
+                            {
+                              "id": "dmx5q0k9cxpll",
+                              "type": "text",
+                              "name": "Kode",
+                              "x": 0,
+                              "y": 0,
+                              "w": 84,
+                              "h": 100,
+                              "text": "Kode",
+                              "fontSize": 12,
+                              "fontWeight": 600,
+                              "color": "$muted",
+                              "sizeW": "fixed",
+                              "sizeH": "hug"
+                            },
+                            {
+                              "id": "dmx5q0k9czw0v",
+                              "type": "text",
+                              "name": "Judul",
+                              "x": 0,
+                              "y": 0,
+                              "w": 100,
+                              "h": 100,
+                              "text": "Judul",
+                              "fontSize": 12,
+                              "fontWeight": 600,
+                              "color": "$muted",
+                              "sizeW": "fill",
+                              "sizeH": "hug"
+                            },
+                            {
+                              "id": "dmx5q0k9c2q3o",
+                              "type": "text",
+                              "name": "Prioritas",
+                              "x": 0,
+                              "y": 0,
+                              "w": 52,
+                              "h": 100,
+                              "text": "Prioritas",
+                              "fontSize": 12,
+                              "fontWeight": 600,
+                              "color": "$muted",
+                              "sizeW": "fixed",
+                              "sizeH": "hug"
+                            },
+                            {
+                              "id": "dmx5q0k9cf6oc",
+                              "type": "text",
+                              "name": "Dependensi",
+                              "x": 0,
+                              "y": 0,
+                              "w": 152,
+                              "h": 100,
+                              "text": "Dependensi",
+                              "fontSize": 12,
+                              "fontWeight": 600,
+                              "color": "$muted",
+                              "sizeW": "fixed",
+                              "sizeH": "hug"
+                            },
+                            {
+                              "id": "dmx5q0k9c9keo",
+                              "type": "text",
+                              "name": "Label",
+                              "x": 0,
+                              "y": 0,
+                              "w": 82,
+                              "h": 100,
+                              "text": "Label",
+                              "fontSize": 12,
+                              "fontWeight": 600,
+                              "color": "$muted",
+                              "sizeW": "fixed",
+                              "sizeH": "hug"
+                            }
+                          ],
+                          "layout": {
+                            "dir": "row",
+                            "gap": 12,
+                            "pad": [
+                              10,
+                              16,
+                              10,
+                              16
+                            ],
+                            "align": "center",
+                            "justify": "start"
+                          },
+                          "sizeW": "fill",
+                          "sizeH": "hug"
+                        },
+                        {
+                          "id": "dmx5q0k9cfzbx",
+                          "type": "instance",
+                          "name": "Issue Row",
+                          "x": 0,
+                          "y": 0,
+                          "w": 100,
+                          "h": 100,
+                          "component": "dmx5q0k98hskc",
+                          "sizeW": "fill",
+                          "sizeH": "hug",
+                          "props": {
+                            "Kode": "ISS-001",
+                            "Judul": "Siapkan skema data karyawan",
+                            "Prioritas": "P0",
+                            "Dependensi": "—",
+                            "Label": "Backend"
+                          }
+                        },
+                        {
+                          "id": "dmx5q0k9c4h1l",
+                          "type": "instance",
+                          "name": "Issue Row",
+                          "x": 0,
+                          "y": 0,
+                          "w": 100,
+                          "h": 100,
+                          "component": "dmx5q0k98hskc",
+                          "sizeW": "fill",
+                          "sizeH": "hug",
+                          "props": {
+                            "Kode": "ISS-002",
+                            "Judul": "Model saldo cuti per karyawan",
+                            "Prioritas": "P0",
+                            "Dependensi": "ISS-001",
+                            "Label": "Backend"
+                          }
+                        },
+                        {
+                          "id": "dmx5q0k9cr1ur",
+                          "type": "instance",
+                          "name": "Issue Row",
+                          "x": 0,
+                          "y": 0,
+                          "w": 100,
+                          "h": 100,
+                          "component": "dmx5q0k98hskc",
+                          "sizeW": "fill",
+                          "sizeH": "hug",
+                          "props": {
+                            "Kode": "ISS-003",
+                            "Judul": "Aturan pengajuan cuti",
+                            "Prioritas": "P1",
+                            "Dependensi": "ISS-002",
+                            "Label": "Backend"
+                          }
+                        },
+                        {
+                          "id": "dmx5q0k9clxs5",
+                          "type": "instance",
+                          "name": "Issue Row",
+                          "x": 0,
+                          "y": 0,
+                          "w": 100,
+                          "h": 100,
+                          "component": "dmx5q0k98hskc",
+                          "sizeW": "fill",
+                          "sizeH": "hug",
+                          "props": {
+                            "Kode": "ISS-007",
+                            "Judul": "API pengajuan cuti + validasi saldo",
+                            "Prioritas": "P1",
+                            "Dependensi": "ISS-002, ISS-003",
+                            "Label": "Backend"
+                          },
+                          "fill": "$selected"
+                        },
+                        {
+                          "id": "dmx5q0k9cat0y",
+                          "type": "instance",
+                          "name": "Issue Row",
+                          "x": 0,
+                          "y": 0,
+                          "w": 100,
+                          "h": 100,
+                          "component": "dmx5q0k98hskc",
+                          "sizeW": "fill",
+                          "sizeH": "hug",
+                          "props": {
+                            "Kode": "ISS-008",
+                            "Judul": "Form reimburse + unggah bukti",
+                            "Prioritas": "P1",
+                            "Dependensi": "ISS-005",
+                            "Label": "Frontend"
+                          }
+                        }
+                      ],
+                      "layout": {
+                        "dir": "column",
+                        "gap": 1,
+                        "pad": [
+                          0,
+                          0,
+                          0,
+                          0
+                        ],
+                        "align": "start",
+                        "justify": "start"
+                      },
+                      "sizeW": "fill",
+                      "radius": 8,
+                      "clip": true,
+                      "stroke": "$line",
+                      "strokeW": 1,
+                      "sizeH": "hug"
+                    },
+                    {
+                      "id": "dmx5q0k9dnuoh",
+                      "type": "frame",
+                      "name": "Frame",
+                      "x": 0,
+                      "y": 0,
+                      "w": 302,
+                      "h": 100,
+                      "fill": "$card",
+                      "children": [
+                        {
+                          "id": "dmx5q0k9dfnky",
+                          "type": "frame",
+                          "name": "Frame",
+                          "x": 0,
+                          "y": 0,
+                          "w": 100,
+                          "h": 100,
+                          "children": [
+                            {
+                              "id": "dmx5q0k9cg5p5",
+                              "type": "text",
+                              "name": "ISS-007",
+                              "x": 0,
+                              "y": 0,
+                              "w": 100,
+                              "h": 100,
+                              "text": "ISS-007",
+                              "fontSize": 12,
+                              "fontWeight": 600,
+                              "color": "$accent",
+                              "sizeW": "hug",
+                              "sizeH": "hug",
+                              "fontFamily": "IBM Plex Mono"
+                            },
+                            {
+                              "id": "dmx5q0k9dn84a",
+                              "type": "frame",
+                              "name": "Frame",
+                              "x": 0,
+                              "y": 0,
+                              "w": 100,
+                              "h": 100,
+                              "fill": "$raised",
+                              "children": [
+                                {
+                                  "id": "dmx5q0k9dy2ly",
+                                  "type": "text",
+                                  "name": "P1 · Backend",
+                                  "x": 0,
+                                  "y": 0,
+                                  "w": 100,
+                                  "h": 100,
+                                  "text": "P1 · Backend",
+                                  "fontSize": 11,
+                                  "fontWeight": 600,
+                                  "color": "$muted",
+                                  "sizeW": "hug",
+                                  "sizeH": "hug"
+                                }
+                              ],
+                              "layout": {
+                                "dir": "row",
+                                "gap": 0,
+                                "pad": [
+                                  3,
+                                  7,
+                                  3,
+                                  7
+                                ],
+                                "align": "start",
+                                "justify": "start"
+                              },
+                              "radius": 4,
+                              "sizeW": "hug",
+                              "sizeH": "hug"
+                            }
+                          ],
+                          "layout": {
+                            "dir": "row",
+                            "gap": 10,
+                            "pad": [
+                              0,
+                              0,
+                              0,
+                              0
+                            ],
+                            "align": "center",
+                            "justify": "start"
+                          },
+                          "sizeW": "hug",
+                          "sizeH": "hug"
+                        },
+                        {
+                          "id": "dmx5q0k9d5drv",
+                          "type": "text",
+                          "name": "API pengajuan cuti + validasi sa",
+                          "x": 0,
+                          "y": 0,
+                          "w": 100,
+                          "h": 100,
+                          "text": "API pengajuan cuti + validasi saldo",
+                          "fontSize": 19,
+                          "fontWeight": 700,
+                          "color": "$text",
+                          "sizeW": "fill",
+                          "sizeH": "hug"
+                        },
+                        {
+                          "id": "dmx5q0k9dms1y",
+                          "type": "text",
+                          "name": "Tambah endpoint untuk membuat pe",
+                          "x": 0,
+                          "y": 0,
+                          "w": 100,
+                          "h": 100,
+                          "text": "Tambah endpoint untuk membuat pengajuan cuti setelah saldo dan tanggal lolos validasi.",
+                          "fontSize": 13,
+                          "fontWeight": 400,
+                          "color": "$muted",
+                          "sizeW": "fill",
+                          "sizeH": "hug"
+                        },
+                        {
+                          "id": "dmx5q0k9drf8m",
+                          "type": "rect",
+                          "name": "Rectangle",
+                          "x": 0,
+                          "y": 0,
+                          "w": 100,
+                          "h": 1,
+                          "fill": "$line",
+                          "radius": 0,
+                          "sizeW": "fill",
+                          "sizeH": "fixed"
+                        },
+                        {
+                          "id": "dmx5q0k9d9192",
+                          "type": "frame",
+                          "name": "Frame",
+                          "x": 0,
+                          "y": 0,
+                          "w": 100,
+                          "h": 100,
+                          "children": [
+                            {
+                              "id": "dmx5q0k9d2jgq",
+                              "type": "text",
+                              "name": "Kriteria penerimaan",
+                              "x": 0,
+                              "y": 0,
+                              "w": 100,
+                              "h": 100,
+                              "text": "Kriteria penerimaan",
+                              "fontSize": 12,
+                              "fontWeight": 600,
+                              "color": "$muted",
+                              "sizeW": "hug",
+                              "sizeH": "hug"
+                            },
+                            {
+                              "id": "dmx5q0k9do225",
+                              "type": "text",
+                              "name": "• Pengajuan valid tersimpan.",
+                              "x": 0,
+                              "y": 0,
+                              "w": 100,
+                              "h": 100,
+                              "text": "• Pengajuan valid tersimpan.",
+                              "fontSize": 13,
+                              "fontWeight": 400,
+                              "color": "$text",
+                              "sizeW": "fill",
+                              "sizeH": "hug"
+                            },
+                            {
+                              "id": "dmx5q0k9d8aiz",
+                              "type": "text",
+                              "name": "• Saldo kurang menghasilkan pesa",
+                              "x": 0,
+                              "y": 0,
+                              "w": 100,
+                              "h": 100,
+                              "text": "• Saldo kurang menghasilkan pesan error.",
+                              "fontSize": 13,
+                              "fontWeight": 400,
+                              "color": "$text",
+                              "sizeW": "fill",
+                              "sizeH": "hug"
+                            }
+                          ],
+                          "layout": {
+                            "dir": "column",
+                            "gap": 6,
+                            "pad": [
+                              0,
+                              0,
+                              0,
+                              0
+                            ],
+                            "align": "start",
+                            "justify": "start"
+                          },
+                          "sizeW": "fill",
+                          "sizeH": "hug"
+                        },
+                        {
+                          "id": "dmx5q0k9dlarc",
+                          "type": "rect",
+                          "name": "Rectangle",
+                          "x": 0,
+                          "y": 0,
+                          "w": 100,
+                          "h": 1,
+                          "fill": "$line",
+                          "radius": 0,
+                          "sizeW": "fill",
+                          "sizeH": "fixed"
+                        },
+                        {
+                          "id": "dmx5q0k9d6sql",
+                          "type": "frame",
+                          "name": "Frame",
+                          "x": 0,
+                          "y": 0,
+                          "w": 100,
+                          "h": 100,
+                          "children": [
+                            {
+                              "id": "dmx5q0k9d9bqm",
+                              "type": "text",
+                              "name": "Dependensi",
+                              "x": 0,
+                              "y": 0,
+                              "w": 100,
+                              "h": 100,
+                              "text": "Dependensi",
+                              "fontSize": 12,
+                              "fontWeight": 600,
+                              "color": "$muted",
+                              "sizeW": "hug",
+                              "sizeH": "hug"
+                            },
+                            {
+                              "id": "dmx5q0k9d05to",
+                              "type": "text",
+                              "name": "ISS-002 · Model saldo cuti",
+                              "x": 0,
+                              "y": 0,
+                              "w": 100,
+                              "h": 100,
+                              "text": "ISS-002 · Model saldo cuti",
+                              "fontSize": 12,
+                              "fontWeight": 400,
+                              "color": "$accent",
+                              "sizeW": "hug",
+                              "sizeH": "hug"
+                            },
+                            {
+                              "id": "dmx5q0k9dhsdm",
+                              "type": "text",
+                              "name": "ISS-003 · Aturan pengajuan",
+                              "x": 0,
+                              "y": 0,
+                              "w": 100,
+                              "h": 100,
+                              "text": "ISS-003 · Aturan pengajuan",
+                              "fontSize": 12,
+                              "fontWeight": 400,
+                              "color": "$accent",
+                              "sizeW": "hug",
+                              "sizeH": "hug"
+                            }
+                          ],
+                          "layout": {
+                            "dir": "column",
+                            "gap": 6,
+                            "pad": [
+                              0,
+                              0,
+                              0,
+                              0
+                            ],
+                            "align": "start",
+                            "justify": "start"
+                          },
+                          "sizeW": "hug",
+                          "sizeH": "hug"
+                        }
+                      ],
+                      "layout": {
+                        "dir": "column",
+                        "gap": 13,
+                        "pad": [
+                          16,
+                          16,
+                          16,
+                          16
+                        ],
+                        "align": "start",
+                        "justify": "start"
+                      },
+                      "sizeW": "fixed",
+                      "stroke": "$line",
+                      "strokeW": 1,
+                      "radius": 8,
+                      "sizeH": "hug"
+                    }
+                  ],
+                  "layout": {
+                    "dir": "row",
+                    "gap": 16,
+                    "pad": [
+                      0,
+                      0,
+                      0,
+                      0
+                    ],
+                    "align": "start",
+                    "justify": "start"
+                  },
+                  "sizeW": "fill",
+                  "sizeH": "hug"
+                }
+              ],
+              "layout": {
+                "dir": "column",
+                "gap": 20,
+                "pad": [
+                  26,
+                  28,
+                  26,
+                  28
+                ],
+                "align": "start",
+                "justify": "start"
+              },
+              "sizeW": "fill",
+              "sizeH": "fill"
+            }
+          ],
+          "layout": {
+            "dir": "row",
+            "gap": 0,
+            "pad": [
+              0,
+              0,
+              0,
+              0
+            ],
+            "align": "start",
+            "justify": "start"
+          },
+          "sizeW": "fill",
+          "sizeH": "fill"
+        }
+      ],
+      "layout": {
+        "dir": "column",
+        "gap": 0,
+        "pad": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "align": "start",
+        "justify": "start"
+      },
+      "page": "Page 1",
+      "clip": true,
+      "intent": {
+        "type": "list",
+        "user": "Pemilik workspace",
+        "goal": "Memeriksa issue yang sudah dibuat dan membuka Kanban",
+        "primary": "Buka Kanban",
+        "priority": [
+          "14 issue masuk ke Backlog",
+          "Issue yang dihasilkan",
+          "Kriteria penerimaan"
+        ]
+      }
+    }
+  ],
+  "components": [
+    {
+      "id": "dmx5q0k98hskc",
+      "name": "Issue Row",
+      "root": {
+        "id": "dmx5q0k980h7t",
+        "type": "frame",
+        "name": "Issue Row",
+        "x": 0,
+        "y": 0,
+        "w": 100,
+        "h": 100,
+        "fill": "$card",
+        "children": [
+          {
+            "id": "dmx5q0k983qoe",
+            "type": "text",
+            "name": "Kode",
+            "x": 0,
+            "y": 0,
+            "w": 84,
+            "h": 100,
+            "text": "Kode",
+            "fontSize": 12,
+            "fontWeight": 400,
+            "color": "$accent",
+            "sizeW": "fixed",
+            "sizeH": "hug",
+            "fontFamily": "IBM Plex Mono"
+          },
+          {
+            "id": "dmx5q0k98hp3r",
+            "type": "text",
+            "name": "Judul",
+            "x": 0,
+            "y": 0,
+            "w": 100,
+            "h": 100,
+            "text": "Judul",
+            "fontSize": 13,
+            "fontWeight": 600,
+            "color": "$text",
+            "sizeW": "fill",
+            "sizeH": "hug"
+          },
+          {
+            "id": "dmx5q0k98kyem",
+            "type": "text",
+            "name": "Prioritas",
+            "x": 0,
+            "y": 0,
+            "w": 52,
+            "h": 100,
+            "text": "Prioritas",
+            "fontSize": 12,
+            "fontWeight": 400,
+            "color": "$muted",
+            "sizeW": "fixed",
+            "sizeH": "hug"
+          },
+          {
+            "id": "dmx5q0k98z7qw",
+            "type": "text",
+            "name": "Dependensi",
+            "x": 0,
+            "y": 0,
+            "w": 152,
+            "h": 100,
+            "text": "Dependensi",
+            "fontSize": 12,
+            "fontWeight": 400,
+            "color": "$muted",
+            "sizeW": "fixed",
+            "sizeH": "hug",
+            "fontFamily": "IBM Plex Mono"
+          },
+          {
+            "id": "dmx5q0k98zxqc",
+            "type": "text",
+            "name": "Label",
+            "x": 0,
+            "y": 0,
+            "w": 82,
+            "h": 100,
+            "text": "Label",
+            "fontSize": 12,
+            "fontWeight": 400,
+            "color": "$muted",
+            "sizeW": "fixed",
+            "sizeH": "hug"
+          }
+        ],
+        "layout": {
+          "dir": "row",
+          "gap": 12,
+          "pad": [
+            14,
+            16,
+            14,
+            16
+          ],
+          "align": "center",
+          "justify": "start"
+        },
+        "sizeW": "fill",
+        "sizeH": "hug"
+      },
+      "props": [
+        {
+          "name": "Kode",
+          "type": "text",
+          "layer": "Kode",
+          "default": "Kode"
+        },
+        {
+          "name": "Judul",
+          "type": "text",
+          "layer": "Judul",
+          "default": "Judul"
+        },
+        {
+          "name": "Prioritas",
+          "type": "text",
+          "layer": "Prioritas",
+          "default": "Prioritas"
+        },
+        {
+          "name": "Dependensi",
+          "type": "text",
+          "layer": "Dependensi",
+          "default": "Dependensi"
+        },
+        {
+          "name": "Label",
+          "type": "text",
+          "layer": "Label",
+          "default": "Label"
+        }
+      ]
+    }
+  ],
+  "tokens": {
+    "bg": {
+      "light": "#0d0d10",
+      "dark": "#0d0d10"
+    },
+    "side": {
+      "light": "#121216",
+      "dark": "#121216"
+    },
+    "card": {
+      "light": "#16161b",
+      "dark": "#16161b"
+    },
+    "raised": {
+      "light": "#1c1c22",
+      "dark": "#1c1c22"
+    },
+    "line": {
+      "light": "#2a2a33",
+      "dark": "#2a2a33"
+    },
+    "text": {
+      "light": "#ededf2",
+      "dark": "#ededf2"
+    },
+    "muted": {
+      "light": "#a6a6b2",
+      "dark": "#a6a6b2"
+    },
+    "accent": {
+      "light": "#a6c5e0",
+      "dark": "#a6c5e0"
+    },
+    "ink": {
+      "light": "#101820",
+      "dark": "#101820"
+    },
+    "ok": {
+      "light": "#a6c9af",
+      "dark": "#a6c9af"
+    },
+    "selected": {
+      "light": "#1d2a36",
+      "dark": "#1d2a36"
+    },
+    "success": {
+      "light": "#15231d",
+      "dark": "#15231d"
+    }
+  },
+  "numbers": {},
+  "styles": {},
+  "modes": [],
+  "comments": [],
+  "pages": [
+    "Page 1"
+  ],
+  "sections": [],
+  "brief": {
+    "from": [],
+    "skip": "",
+    "own": "Lanjutkan Pipeline OfficeHub dengan hasil Issue Generator dan akses langsung ke Backlog. Gunakan palet gelap yang sudah dipakai di Jarwo Terminal."
+  }
+}

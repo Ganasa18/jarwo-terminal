@@ -1,0 +1,79 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><link rel="stylesheet" href="../mockup-review-ui-desain/atomic.css"><link rel="stylesheet" href="../mockup-review-ui-desain/mock.css"></head>
+<body data-active="pipeline" data-tabs="Pipeline,Spec" data-status="Daily Tasks · UI review">
+<template id="side">
+  <div class="brand"><span data-i="M4 6h4v4H4z|M10 8h4|M16 6h4v4h-4z|M18 10v4|M16 14h4v4h-4z"></span>Pipeline</div>
+  <div class="a-input" style="justify-content:space-between">todo-harian <span style="color:var(--dim)">▾</span></div>
+  <div class="sec a-label">Blueprints</div>
+  <div class="m-sidebtn on">Daily Tasks <span class="r">UI review</span></div>
+  <div class="m-sidebtn">OfficeHub <span class="r">building</span></div>
+  <div class="sec a-label">Sessions in workspace</div>
+  <div class="m-sidebtn"><span class="a-dot ok"></span><span class="a-agent cx">CX</span>todo-harian · main <span class="r">ready</span></div>
+  <div class="m-sidebtn"><span class="a-dot"></span><span class="a-agent cc">CC</span>todo-harian · filter <span class="r">idle</span></div>
+</template>
+<template id="page">
+  <div class="t-head"><h1>Daily Tasks</h1><small>docs/spec/daily-tasks · round 1</small><div class="sp"></div><span class="a-btn">Open blueprint</span></div>
+  <div class="stepbar">
+    <div class="m-step done"><span class="n">✓</span>PRD review</div><span class="sep"></span>
+    <div class="m-step done"><span class="n">✓</span>Flow review</div><span class="sep"></span>
+    <div class="m-step now"><span class="n">3</span>UI review</div><span class="sep"></span>
+    <div class="m-step"><span class="n">4</span>Issue generator</div><span class="sep"></span>
+    <div class="m-step"><span class="n">5</span>Kanban</div><span class="sep"></span>
+    <div class="m-step"><span class="n">6</span>Agent settings</div>
+  </div>
+  <div class="body">
+    <div class="col">
+      <div class="stage"><h2>UI review</h2><span class="a-pill">no screens yet</span><span class="sp"></span><span class="a-btn ghost">Skip UI review</span></div>
+      <section class="o-panel">
+        <div class="h">Design brief<span class="sp"></span><span class="sub">sent to the agent with PRD.md and USER_FLOW.md</span></div>
+        <div class="b" style="display:grid;gap:16px">
+          <div class="m-row" style="align-items:start;gap:12px">
+            <label class="m-field" style="flex:1;min-width:0"><span>Design name</span><div class="a-input">daily-tasks</div></label>
+            <label class="m-field" style="flex:1.4;min-width:0"><span>Agent session</span>
+              <div class="m-agentpick on"><span class="a-agent cx">CX</span><b style="font-size:12.5px">todo-harian</b><span style="color:var(--muted);font-size:12px">main · t1a235</span><small style="margin-left:auto">▾</small></div></label>
+          </div>
+          <div class="m-field"><span>Target platform</span>
+            <div class="plat">
+              <div><span data-i="M3 5h18v11H3z|M8 20h8|M12 16v4"></span><b>Web desktop</b><small>1440 px screen</small></div>
+              <div><span data-i="M7 2h10v20H7z|M11 18h2"></span><b>Web mobile</b><small>390 px screen</small></div>
+              <div class="on"><span data-i="M2 5h14v10H2z|M6 19h6|M17 9h5v11h-5z"></span><b>Responsive</b><small>desktop + phone</small></div>
+            </div>
+          </div>
+          <div class="m-field"><span>Screens needed, from USER_FLOW.md</span>
+            <div class="need">
+              <div><span class="n">A1</span><span>Add a task<span class="s"> → Task list, Add form, empty title error</span></span><span class="a-tag">3 screens</span></div>
+              <div><span class="n">A2</span><span>Mark done<span class="s"> → Task list with a done task</span></span><span class="a-tag">1 screen</span></div>
+              <div><span class="n">A3</span><span>Delete a task<span class="s"> → Delete confirmation</span></span><span class="a-tag">1 screen</span></div>
+              <div><span class="n">A4</span><span>Filter All/Active/Done<span class="s"> → Filtered list, empty state</span></span><span class="a-tag">2 screens</span></div>
+            </div>
+          </div>
+          <div class="m-row" style="justify-content:space-between">
+            <p class="hint" style="max-width:420px">The agent loads its design skill if it has one (e.g. ui-craft), then builds the screens on the Canvas. You can watch them take shape.</p>
+            <div class="m-row" style="gap:8px"><span class="a-btn">Use a saved design ▾</span><span class="a-btn pri">Ask an agent to design</span></div>
+          </div>
+        </div>
+      </section>
+    </div>
+    <div class="col">
+      <section class="o-panel">
+        <div class="h">After you send</div>
+        <div class="b">
+          <ol class="steps">
+            <li><span class="k">1</span><div>The agent reads the blueprint<p>PRD.md, USER_FLOW.md and the flow diagrams.</p></div></li>
+            <li><span class="k">2</span><div>Picks a concept and tokens<p>Colour, type and spacing from its design skill.</p></div></li>
+            <li><span class="k">3</span><div>Builds 7 screens on the Canvas<p>One screen per flow step, with empty and error states.</p></div></li>
+            <li><span class="k">4</span><div>Sends you the draft<p>It shows in Jarwo and on your phone, then UI review starts here.</p></div></li>
+          </ol>
+        </div>
+      </section>
+      <section class="o-panel">
+        <div class="h">Saved designs<span class="sp"></span><span class="sub">2 in workspace</span></div>
+        <div class="b saved">
+          <div><span class="drow" style="padding:0"><span class="ti"><i></i><i></i><i></i><i></i></span></span><span><b>todo-revisi-1</b><small>6 screens · changed yesterday</small></span><span class="a-btn sm">Use</span></div>
+          <div><span class="drow" style="padding:0"><span class="ti c"><i></i><i></i><i></i><i></i></span></span><span><b>aplikasi</b><small>2 screens · unused</small></span><span class="a-btn sm">Use</span></div>
+        </div>
+      </section>
+    </div>
+  </div>
+</template>
+<script src="../mockup-review-ui-desain/shell.js"></script>
+</body></html>

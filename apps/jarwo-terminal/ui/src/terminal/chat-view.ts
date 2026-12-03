@@ -7,6 +7,7 @@
 import { baseName, changedFiles, isPlan, shotOf, step, todos, tools, type ToolItem } from "./chat-model";
 import { el } from "./dom";
 import { CaptureCache } from "./capture-cache";
+import { markdown } from "./md-view";
 import type { ChatItem, Session } from "./model";
 import type { Requests } from "./requests";
 import type { Store } from "./store";
@@ -28,6 +29,7 @@ export class ChatView {
   private thread = el("div", "thread");
   private ask = el("div", "chat-ask");
   private aside = el("aside", "chat-aside");
+  private activity = el("button", "chat-activity", "Aktivitas");
   private input = el("textarea", "chat-in");
   private send = el("button", "chat-send", "↑");
   private chips = el("div", "chat-chips");
@@ -35,8 +37,11 @@ export class ChatView {
   private version = "";
   private source = "";
   private open = new Set<number>();
+  private openGroups = new Set<number>();
+  private showActivity = false;
   /** Captures already fetched, by path (base64 PNG as a data URL). */
   private shots = new CaptureCache((path) => this.store.backend.shot(path).then((b64) => `data:image/png;base64,${b64}`));
+  private shared = new CaptureCache((path) => this.store.backend.chatImage(this.id, path));
   private images: IntersectionObserver | null = null;
   private visibleImages = new Set<HTMLImageElement>();
   private timer = 0;
@@ -51,7 +56,14 @@ export class ChatView {
     this.input.rows = 1;
     this.send.type = "button";
     this.send.title = "Send (Enter) — Shift+Enter for a new line";
-    bar.append(this.chips, this.send);
+    this.activity.type = "button";
+    this.activity.hidden = true;
+    this.activity.setAttribute("aria-expanded", "false");
+    this.activity.addEventListener("click", () => {
+      this.showActivity = !this.showActivity;
+      this.updateActivity();
+    });
+    bar.append(this.chips, this.activity, this.send);
     compose.append(this.input, bar);
     // Only while the agent asks (drawAsk); an empty bar otherwise.
     this.ask.hidden = true;
@@ -110,6 +122,7 @@ export class ChatView {
     this.images?.disconnect();
     this.visibleImages.clear();
     this.shots.clear();
+    this.shared.clear();
     for (const img of this.host.querySelectorAll("img[data-shot]")) img.removeAttribute("src");
   }
 
@@ -121,6 +134,7 @@ export class ChatView {
     this.version = "";
     this.source = "";
     this.open.clear();
+    this.openGroups.clear();
     this.thread.replaceChildren();
     this.aside.replaceChildren();
     this.ask.replaceChildren();
@@ -160,8 +174,14 @@ export class ChatView {
     const stick = this.thread.scrollHeight - this.thread.scrollTop - this.thread.clientHeight < 40;
     const rows: HTMLElement[] = [];
     let run: HTMLElement | null = null;
+    let pending: { item: ToolItem; index: number }[] = [];
+    const flush = () => {
+      if (pending.length) run?.append(this.toolGroup(pending));
+      pending = [];
+    };
     this.items.forEach((item, index) => {
       if (item.k === "user") {
+        flush();
         run = null;
         rows.push(el("div", "you", item.text));
         return;
@@ -170,14 +190,71 @@ export class ChatView {
         run = el("div", "run");
         rows.push(run);
       }
-      if (item.k !== "tool") run.append(answer(item.text));
-      else if (!isPlan(item)) run.append(this.stepRow(item, index));
+      if (item.k !== "tool") {
+        flush();
+        run.append(this.answer(item.text));
+      } else if (!isPlan(item)) {
+        if (item.name === "tampilkan_desain" || shotOf(item.result)) {
+          flush();
+          run.append(item.design ? this.designCard(item.design) : this.stepRow(item, index));
+        } else pending.push({ item, index });
+      }
     });
+    flush();
     if (!rows.length) rows.push(this.empty());
     this.thread.replaceChildren(...rows);
     if (stick) this.thread.scrollTop = this.thread.scrollHeight;
     this.drawAside();
     this.watchShots();
+  }
+
+  private answer(text: string): HTMLElement {
+    const images = new Map<string, string>();
+    const content = text.replace(/!\[([^\]]*)\]\(\s*<?([^\n<>]+?\.(?:png|jpe?g|gif|webp|bmp))>?\s*\)/gi, (ref, alt: string, path: string) => {
+      if (/^[a-z][a-z\d+.-]+:/i.test(path) || path.startsWith("//")) return ref;
+      if (images.size < 4) images.set(path, alt);
+      return "";
+    });
+    const box = el("div", "answer");
+    if (content.trim()) box.append(markdown(content));
+    if (images.size) {
+      const grid = el("div", "chat-design-grid");
+      for (const [path, caption] of images) grid.append(this.shotView(path, caption || baseName(path), true));
+      box.append(grid);
+    }
+    return box;
+  }
+
+  private designCard(design: NonNullable<ToolItem["design"]>): HTMLElement {
+    const card = el("section", "chat-design");
+    card.append(el("h3", "", design.title));
+    if (design.note) card.append(el("p", "", design.note));
+    const grid = el("div", "chat-design-grid");
+    for (const screen of design.screens ?? []) {
+      const path = screen.images?.[0]?.path;
+      if (path) grid.append(this.shotView(path, screen.name, true));
+    }
+    card.append(grid);
+    return card;
+  }
+
+  private toolGroup(items: { item: ToolItem; index: number }[]): HTMLElement {
+    const group = el("details", "chat-tools");
+    const key = items[0].index;
+    group.open = this.openGroups.has(key);
+    const last = items.at(-1)!;
+    const label = last.index === this.items.length - 1 && !last.item.result ? "Sedang bekerja" : `${items.length} langkah alat`;
+    group.append(el("summary", "", label));
+    const body = el("div", "chat-tool-items");
+    const fill = () => { if (!body.hasChildNodes()) body.append(...items.map(({ item, index }) => this.stepRow(item, index))); };
+    if (group.open) fill();
+    group.addEventListener("toggle", () => {
+      if (!group.isConnected) return;
+      if (group.open) { this.openGroups.add(key); fill(); }
+      else this.openGroups.delete(key);
+    });
+    group.append(body);
+    return group;
   }
 
   private empty(): HTMLElement {
@@ -207,6 +284,7 @@ export class ChatView {
     const row = el("div", `step${s.kind === "look" ? " look" : ""}${this.open.has(index) ? " open" : ""}`);
     const head = el("button", "sh-row");
     head.type = "button";
+    head.setAttribute("aria-expanded", String(this.open.has(index)));
     const done = item.result !== "" || index < this.items.length - 1;
     head.append(el("span", `v${done ? "" : " run"}`, done ? "✓" : "◌"), el("b", "", s.verb), el("span", "p", s.target));
     if (s.kind === "look") head.append(el("span", "src", "Jarwo Terminal · MCP"));
@@ -224,7 +302,8 @@ export class ChatView {
     head.addEventListener("click", () => {
       if (this.open.has(index)) this.open.delete(index);
       else this.open.add(index);
-      row.classList.toggle("open");
+      row.classList.toggle("open", this.open.has(index));
+      head.setAttribute("aria-expanded", String(this.open.has(index)));
     });
     row.append(head);
     const detail = el("pre", "out", item.result || "(no result yet)");
@@ -252,7 +331,8 @@ export class ChatView {
         }
         this.visibleImages.add(img);
         const generation = this.generation;
-        void this.shots.get(img.dataset.shot!).then((src) => {
+        const cache = img.dataset.shared === "true" ? this.shared : this.shots;
+        void cache.get(img.dataset.shot!).then((src) => {
           if (this.running && generation === this.generation && img.isConnected && this.visibleImages.has(img)) img.src = src;
         }, () => { if (this.running && generation === this.generation && img.isConnected) img.alt = "This capture was deleted"; });
       }
@@ -260,17 +340,25 @@ export class ChatView {
     for (const img of this.host.querySelectorAll<HTMLImageElement>("img[data-shot]")) this.images.observe(img);
   }
 
-  private shotView(path: string, caption: string): HTMLElement {
+  private shotView(path: string, caption: string, shared = false): HTMLElement {
     const box = el("div", "shotv");
     const img = el("img");
     img.dataset.shot = path;
+    if (shared) img.dataset.shared = "true";
     img.style.aspectRatio = "150 / 96";
     img.onload = () => { if (img.naturalWidth && img.naturalHeight) img.style.aspectRatio = `${img.naturalWidth} / ${img.naturalHeight}`; };
     img.alt = caption;
-    img.title = "Click to enlarge";
+    img.title = "Perbesar gambar";
+    img.tabIndex = 0;
     const text = el("small", "", caption);
     box.append(img, text);
     img.addEventListener("click", () => box.classList.toggle("big"));
+    img.addEventListener("keydown", (event) => {
+      if (event.key === "Enter" || event.key === " ") {
+        event.preventDefault();
+        box.classList.toggle("big");
+      }
+    });
     return box;
   }
 
@@ -287,21 +375,22 @@ export class ChatView {
     const shells = tools(this.items, "shell").slice(-6);
     const agents = tools(this.items, "agent");
     const looks = tools(this.items, "look").map(({ item }) => shotOf(item.result)).filter(Boolean);
-    this.aside.replaceChildren(
+    const sections = [
       sec("Todo", plan.length ? `${done}/${plan.length}` : 0, plan.map((t) => el("div", `ci todo ${t.state}`, `${t.state === "doing" ? "◌ " : ""}${t.text}`))),
       sec("Changed files", files.length, files.map((f) => {
         const r = el("div", "ci", baseName(f));
         r.title = f;
         return r;
       })),
-      sec("Bash", shells.length, shells.map(({ item, step }) => {
+      sec("Terminal", shells.length, shells.map(({ item, step }) => {
         const r = el("div", "ci mono", `›_ ${step.target}`);
         r.title = step.target;
         if (item.result) r.append(el("span", "ok", "✓"));
         return r;
       })),
       sec("Sub-agen", agents.length, agents.map(({ item, step }) => el("div", "ci", `${item.result ? "✓" : "◌"} ${step.target}`))),
-    );
+    ].filter((box) => !box.querySelector(".none"));
+    this.aside.replaceChildren(...sections);
     if (looks.length) {
       const thumbs = el("div", "cthumbs");
       for (const path of looks.slice(-6)) {
@@ -312,6 +401,15 @@ export class ChatView {
       const box = sec("Seen by the agent", looks.length, [thumbs]);
       this.aside.prepend(box);
     }
+    this.updateActivity();
+  }
+
+  private updateActivity(): void {
+    this.activity.hidden = !this.aside.childElementCount;
+    const shown = this.showActivity && !this.activity.hidden;
+    this.aside.hidden = !shown;
+    this.host.classList.toggle("with-activity", shown);
+    this.activity.setAttribute("aria-expanded", String(shown));
   }
 
   private drawChrome(): void {
@@ -365,8 +463,13 @@ export class ChatView {
     this.grow();
     const sent = this.context ? this.context.wrap(text).replace(/\s*\n\s*/g, " ") : text;
     this.context?.sent?.();
-    // Typed, then Enter on its own: in one write the CLI reads a paste.
-    void this.store.backend.write(this.id, sent).then(() => window.setTimeout(() => void this.store.backend.write(this.id, "\r"), 120));
+    // The backend owns paste + Enter as one serialized delivery.
+    void this.store.backend.submit(this.id, sent).catch((error) => {
+      const notice = el("p", "chat-send-error", `Pesan belum terkonfirmasi terkirim: ${String(error)}`);
+      notice.setAttribute("role", "alert");
+      this.thread.append(notice);
+      if (!this.input.value) { this.input.value = text; this.grow(); }
+    });
     this.items = [...this.items, { k: "user", text }];
     this.draw();
     this.thread.scrollTop = this.thread.scrollHeight;
@@ -376,19 +479,4 @@ export class ChatView {
     this.input.style.height = "auto";
     this.input.style.height = `${Math.min(160, this.input.scrollHeight)}px`;
   }
-}
-
-/** Agent text: paragraphs, `code` and **bold**; everything else as typed. */
-function answer(text: string): HTMLElement {
-  const box = el("div", "answer");
-  for (const para of text.split(/\n{2,}/)) {
-    const p = el("p");
-    for (const part of para.split(/(`[^`\n]+`|\*\*[^*\n]+\*\*)/)) {
-      if (part.startsWith("`") && part.endsWith("`") && part.length > 2) p.append(el("code", "", part.slice(1, -1)));
-      else if (part.startsWith("**") && part.endsWith("**") && part.length > 4) p.append(el("b", "", part.slice(2, -2)));
-      else if (part) p.append(part);
-    }
-    box.append(p);
-  }
-  return box;
 }

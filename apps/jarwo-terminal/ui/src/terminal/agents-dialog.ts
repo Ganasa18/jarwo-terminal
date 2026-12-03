@@ -8,8 +8,22 @@ import type { Store } from "./store";
 
 const COLUMNS = ["", "Agen", "Perintah", "Versi", "Runtime", "Login", "Pindah agen", "Aktif"];
 
+/** "Agen di host" as a dialog of its own (Connector's Atur agen…). */
 export function openAgents(modal: Modal, store: Store): void {
   const box = el("div", "dlg ad");
+  const foot = el("div", "df");
+  const close = el("button", "btn ghost", "Tutup");
+  close.type = "button";
+  close.addEventListener("click", () => modal.close());
+  foot.append(el("span", "sp", AGENTS_HINT), close);
+  box.append(...agentsPane(store), foot);
+  modal.open(box);
+}
+
+export const AGENTS_HINT = "Agen yang aktif muncul di Sesi baru (Ctrl T). Pindai ulang otomatis saat Jarwo Terminal start.";
+
+/** The scanned CLIs, a table and a field to add one: also the Setelan tab. */
+export function agentsPane(store: Store): HTMLElement[] {
   const head = el("div", "dh");
   const titles = el("div", "");
   titles.append(el("b", "", "Agen CLI di host ini"), el("small", "", "Dipindai dari PATH, npm global, nvm, dan folder bawaan tiap CLI — login memakai akun host"));
@@ -31,12 +45,6 @@ export function openAgents(modal: Modal, store: Store): void {
   const generic = el("span", "");
   generic.append(el("b", "", "CLI umum"), " — tetap jalan sebagai tab terminal biasa; ringkasan pindah agen diambil dari isi layar.");
   legend.append(known, generic);
-  const foot = el("div", "df");
-  const close = el("button", "btn ghost", "Tutup");
-  close.type = "button";
-  close.addEventListener("click", () => modal.close());
-  foot.append(el("span", "sp", "Agen yang aktif muncul di Sesi baru (Ctrl T). Pindai ulang otomatis saat Jarwo Terminal start."), close);
-  box.append(head, table, add, legend, foot);
 
   const draw = () => {
     scanned.replaceChildren(`dipindai ${store.state.scannedAt}`, rescan);
@@ -80,7 +88,7 @@ export function openAgents(modal: Modal, store: Store): void {
   });
 
   draw();
-  modal.open(box);
+  return [head, table, add, legend];
 }
 
 function clock(): string {

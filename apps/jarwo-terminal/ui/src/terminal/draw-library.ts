@@ -4,15 +4,17 @@
 // Design section; it lies over the canvas until closed.
 import type { Backend } from "./api";
 import { el } from "./dom";
-import { tagEditor, updateItem } from "./draw-props-ref";
+import { tagEditor, updateItem, invalidateLibrary } from "./draw-props-ref";
 import { BUILT_IN, TAGS, tagsText, type LibraryItem } from "./draw-refs";
 import { BANK, type BankLink } from "./draw-ref-bank";
 import { pictureFromFile, pictureIn } from "./draw-picture-in";
-
-type Filter = { kind: "all" } | { kind: "product"; value: string } | { kind: "source"; value: "owner" | "jarwo" | "untagged" | "bank" };
+import { field } from "./draw-props-ui";
+import { groupOf, matchesLibrary, tagsForGroup, type ImportPlatform, type LibraryFilters, type LibraryEntry } from "./draw-library-model";
+import { libraryImporter, platformPicker, type LibraryImporter } from "./draw-library-import";
+import { icon, ICONS } from "./draw-menus";
 
 /** One tile: a picture of the owner's, Jarwo's, the bank's, or a bank link without one. */
-interface Entry {
+interface Entry extends LibraryEntry {
   id: string;
   name: string;
   tags: LibraryItem["tags"];
@@ -54,52 +56,91 @@ export function openLibrary(backend: Backend, host: HTMLElement, toast: (t: stri
   host.querySelector(".dl-dim")?.remove();
   const dim = el("div", "dx-dim dl-dim");
   const card = el("div", "dl");
+  card.setAttribute("role", "dialog");
+  card.setAttribute("aria-modal", "true");
+  card.setAttribute("aria-label", "Pustaka desain");
+  const previousFocus = document.activeElement as HTMLElement | null;
   dim.append(card);
   host.append(dim);
   const close = () => {
+    if (importer?.busy()) return;
+    disposed = true;
+    importer?.destroy();
     dim.remove();
     document.removeEventListener("keydown", esc, true);
     document.removeEventListener("paste", onPaste, true);
+    if (previousFocus?.isConnected) previousFocus.focus();
   };
   // Esc closes the full-size view first, the library only after.
   const esc = (e: KeyboardEvent) => {
+    if (e.key === "Tab") {
+      const controls = Array.from(card.querySelectorAll<HTMLElement>('button:not(:disabled):not([tabindex="-1"]), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), summary, a[href], [tabindex="0"]')).filter((control) => control.getClientRects().length);
+      const first = controls[0], last = controls[controls.length - 1];
+      if (!card.contains(document.activeElement) || (e.shiftKey && document.activeElement === first) || (!e.shiftKey && document.activeElement === last)) {
+        e.preventDefault();
+        e.stopPropagation();
+        (e.shiftKey ? last : first)?.focus();
+      }
+      return;
+    }
     if (e.key !== "Escape") return;
     e.stopPropagation();
     const shown = dim.querySelector(".dl-lightbox");
     if (shown) shown.remove();
-    else close();
+    else if (importer) {
+      if (!importer.busy()) finishImport();
+    } else close();
   };
   document.addEventListener("keydown", esc, true);
   dim.addEventListener("pointerdown", (e) => {
     e.stopPropagation();
     if (e.target === dim) close();
   });
+  dim.addEventListener("keydown", (event) => {
+    event.stopPropagation();
+  });
+  for (const type of ["pointerup", "contextmenu", "dblclick", "wheel"]) dim.addEventListener(type, (event) => event.stopPropagation());
   let items: LibraryItem[] = [];
-  let filter: Filter = { kind: "all" };
-  let word = "";
+  const filter: LibraryFilters = { platform: "all", product: "", source: "owner", query: "", sort: "recent" };
   let picked = "";
+  let importer: LibraryImporter | null = null;
+  let disposed = false;
+  let loading = true;
+  let loadError = "";
+  let readId = 0;
+  let limit = 24;
+  let imported: LibraryItem[] = [];
   const pictures = new Map<string, string>();
   const builtIn: LibraryItem[] = BUILT_IN.map(({ file: _file, ...rest }) => rest);
   const untagged = (x: LibraryItem) => x.source === "owner" && !Object.keys(x.tags ?? {}).length;
 
-  const load = () => backend.designRefs().then((list) => {
-    items = list.map((x) => ({ ...x, source: "owner" as const }));
-    paint();
-  }, (e) => toast(String(e)));
+  const load = async () => {
+    const current = ++readId;
+    try {
+      const list = await backend.designRefs();
+      if (disposed || current !== readId) return;
+      items = list.map((x) => ({ ...x, source: "owner" as const }));
+      if (loading && !items.length) filter.source = "all";
+      loadError = "";
+    } catch (error) {
+      if (disposed || current !== readId) return;
+      loadError = String(error);
+    }
+    loading = false;
+    if (!importer) paint();
+  };
 
   const entries = (): Entry[] => [
-    ...items.map((x) => ({ id: x.id, name: x.name, tags: x.tags, source: "owner" as const, note: x.note, item: x })),
+    ...[...items].reverse().map((x) => ({ id: x.id, name: x.name, tags: x.tags, source: "owner" as const, note: x.note, item: x })),
     ...builtIn.map((x) => ({ id: x.id, name: x.name, tags: x.tags, source: "jarwo" as const, item: x })),
     // Bank pictures first, then links.
-    ...[...BANK].sort((a, b) => Number(!!b.file) - Number(!!a.file)).map((b) => ({ id: b.url + (b.file ?? ""), name: b.name, tags: b.tags, source: "bank" as const, link: b })),
+    ...[...BANK].sort((a, b) => Number(!!b.file) - Number(!!a.file)).map((b) => ({ id: b.url + (b.file ?? ""), name: b.name, tags: b.tags, source: "bank" as const, link: b, author: b.by })),
   ];
 
-  const shown = (): Entry[] => entries().filter((x) => {
-    if (filter.kind === "product" && !(x.tags.product ?? []).includes(filter.value)) return false;
-    if (filter.kind === "source" && (filter.value === "untagged" ? !(x.item && untagged(x.item)) : x.source !== filter.value)) return false;
-    const w = word.trim().toLowerCase();
-    return !w || `${x.name} ${tagsText(x.tags)} ${x.note ?? ""} ${x.link?.by ?? ""}`.toLowerCase().includes(w);
-  });
+  const shown = (): Entry[] => {
+    const list = entries().filter((x) => matchesLibrary(x, filter));
+    return filter.sort === "name" ? list.sort((a, b) => a.name.localeCompare(b.name)) : list;
+  };
 
   const picture = (x: LibraryItem, into: HTMLElement) => {
     const show = (url: string) => {
@@ -151,70 +192,197 @@ export function openLibrary(backend: Backend, host: HTMLElement, toast: (t: stri
     dim.append(box);
   };
 
-  const row = (label: string, count: number, f: Filter, cls = "") => {
-    const on = JSON.stringify(f) === JSON.stringify(filter);
-    const b = el("button", `dl-f${on ? " on" : ""}${cls ? ` ${cls}` : ""}`);
-    b.type = "button";
-    b.append(el("span", "", label), el("em", "", String(count)));
-    b.addEventListener("click", () => {
-      filter = f;
-      paint();
+  function finishImport(): void {
+    if (importer?.busy()) return;
+    importer?.destroy();
+    importer = null;
+    paint();
+    card.querySelector<HTMLInputElement>(".dl-search")?.focus();
+  }
+
+  function startImport(files: File[] = []): void {
+    if (importer) {
+      void importer.addFiles(files);
+      return;
+    }
+    const initial: ImportPlatform = filter.platform === "mobile" || filter.platform === "desktop" ? filter.platform : "unassigned";
+    importer = libraryImporter(backend, initial, {
+      cancel: finishImport,
+      saved: (saved) => {
+        readId++;
+        items.push(...saved);
+        imported.push(...saved);
+        invalidateLibrary();
+        filter.source = "owner";
+        filter.sort = "recent";
+        filter.query = "";
+        filter.product = "";
+        limit = 24;
+        loading = false;
+        loadError = "";
+        if (filter.platform === "unassigned") filter.platform = "all";
+        void load();
+      },
+      done: finishImport,
     });
-    return b;
+    card.classList.add("dl-importing");
+    card.replaceChildren(importer.el);
+    void importer.addFiles(files);
+    card.querySelector<HTMLButtonElement>("button")?.focus();
+  }
+
+  const groupLabels = { all: "Semua", mobile: "Mobile", desktop: "Desktop", unassigned: "Belum dikelompokkan", both: "Mobile + Desktop" };
+  const select = <T extends string>(label: string, options: [T, string][], value: T, change: (value: T) => void): HTMLElement => {
+    const control = el("select", "vin");
+    control.append(...options.map(([key, text]) => new Option(text, key)));
+    control.value = value;
+    control.dataset.libraryFocus = `filter-${label}`;
+    control.addEventListener("change", () => { change(control.value as T); limit = 24; picked = ""; paint(); });
+    const wrapper = field(label, control);
+    wrapper.classList.add("dl-field");
+    return wrapper;
   };
 
   const paint = () => {
-    const all = entries();
-    const side = el("div", "dl-side");
-    side.append(el("b", "dl-h", "Product"), row("All", all.length, { kind: "all" }));
-    for (const p of TAGS.product) {
-      const n = all.filter((x) => (x.tags.product ?? []).includes(p)).length;
-      if (n) side.append(row(p[0].toUpperCase() + p.slice(1), n, { kind: "product", value: p }));
-    }
-    side.append(el("b", "dl-h", "Source"), row("Yours", items.length, { kind: "source", value: "owner" }), row("Jarwo examples", builtIn.length, { kind: "source", value: "jarwo" }), row("Reference bank", BANK.length, { kind: "source", value: "bank" }));
-    side.append(el("p", "dl-side-note", "Bank links: Open, take a screenshot (Win+Shift+S), Paste screenshot."));
-    const needs = items.filter(untagged).length;
-    if (needs) side.append(row("Needs tags", needs, { kind: "source", value: "untagged" }, "warn"));
-
-    const main = el("div", "dl-main");
+    if (disposed || importer) return;
+    const focused = card.contains(document.activeElement) ? document.activeElement as HTMLElement : null;
+    const focusKey = focused?.dataset.libraryFocus;
+    const selection = focused instanceof HTMLInputElement ? [focused.selectionStart, focused.selectionEnd] : null;
+    card.classList.remove("dl-importing");
     const top = el("div", "dl-top");
+    const title = el("div", "dl-heading");
+    title.append(el("h2", "", "Pustaka desain"), el("p", "", "Simpan dan temukan referensi untuk desain berikutnya."));
+    const acts = el("div", "dl-header-actions");
+    const add = el("button", "btn pri", "Impor desain");
+    add.type = "button";
+    add.dataset.libraryFocus = "import";
+    add.prepend(icon(ICONS.export));
+    add.addEventListener("click", () => startImport());
+    const shut = el("button", "dl-icon", "×");
+    shut.type = "button";
+    shut.title = "Tutup";
+    shut.setAttribute("aria-label", "Tutup pustaka");
+    shut.addEventListener("click", close);
+    acts.append(add, shut);
+    top.append(title, acts);
+
+    const platform = el("nav", "dl-platform");
+    platform.setAttribute("aria-label", "Kelompok platform");
+    for (const key of ["all", "mobile", "desktop", "unassigned"] as const) {
+      const button = el("button", filter.platform === key ? "on" : "");
+      button.type = "button";
+      button.dataset.libraryFocus = `group-${key}`;
+      button.setAttribute("aria-pressed", String(filter.platform === key));
+      const count = entries().filter((x) => matchesLibrary(x, { ...filter, platform: key, product: "", query: "" })).length;
+      if (key === "mobile") button.append(icon("M8 2h8v20H8zM11 18h2"));
+      if (key === "desktop") button.append(icon("M3 4h18v13H3zM8 21h8M12 17v4"));
+      button.append(el("span", "", groupLabels[key]), el("span", "dl-count", String(count)));
+      button.addEventListener("click", () => { filter.platform = key; picked = ""; limit = 24; paint(); });
+      platform.append(button);
+    }
+    const toolbar = el("div", "dl-toolbar");
     const search = el("input", "vin dl-search");
-    search.placeholder = "Search tags or notes";
-    search.value = word;
+    search.placeholder = "Nama desain atau tag";
+    search.value = filter.query;
+    search.dataset.libraryFocus = "search";
     search.addEventListener("input", () => {
-      word = search.value;
+      filter.query = search.value;
+      limit = 24;
       paintTiles();
     });
-    search.addEventListener("keydown", (e) => e.stopPropagation());
-    const shut = el("button", "btn", "Close");
-    shut.type = "button";
-    shut.addEventListener("click", close);
-    top.append(el("b", "", "Library"), search, shut);
+    const searchField = field("Cari desain", search);
+    searchField.classList.add("dl-field", "dl-search-field");
+    toolbar.append(
+      searchField,
+      select("Kategori", [["", "Semua kategori"], ...TAGS.product.map((p): [string, string] => [p, p[0].toUpperCase() + p.slice(1)])], filter.product, (v) => { filter.product = v; }),
+      select<LibraryFilters["source"]>("Sumber", [["all", "Semua sumber"], ["owner", "Pustaka saya"], ["jarwo", "Contoh Jarwo"], ["bank", "Bank referensi"], ["untagged", "Perlu tag"]], filter.source, (v) => { filter.source = v; }),
+      select<LibraryFilters["sort"]>("Urutkan", [["recent", "Terbaru"], ["name", "Nama A–Z"]], filter.sort, (v) => { filter.sort = v; }),
+    );
+    const results = el("div", "dl-results");
+    const count = el("b");
+    const groupHint = el("span", "dl-hint", filter.platform === "mobile" ? "HP dan tablet" : filter.platform === "desktop" ? "Web dan aplikasi desktop" : "");
+    const reset = el("button", "dl-reset", "Reset filter");
+    reset.type = "button";
+    reset.addEventListener("click", () => {
+      Object.assign(filter, { platform: "all", product: "", query: "", source: "all", sort: "recent" });
+      limit = 24;
+      picked = "";
+      paint();
+    });
+    results.append(count, groupHint, reset);
+    const layout = el("div", "dl-content");
+    const main = el("div", "dl-main");
     const tiles = el("div", "dl-tiles");
+    const footer = el("div", "dl-footer");
+    const shownCount = el("span");
+    const more = el("button", "btn", "Muat lainnya");
+    more.type = "button";
+    more.addEventListener("click", () => { limit += 24; paintTiles(); });
+    footer.append(shownCount, more);
     const paintTiles = () => {
       const list = shown();
+      count.textContent = filter.platform === "all" ? `${list.length} desain` : `${list.length} desain ${groupLabels[filter.platform]}`;
       tiles.replaceChildren();
-      if (!list.length) tiles.append(el("p", "none", "Nothing matches."));
-      for (const x of list) tiles.append(x.link ? (x.link.file ? bankPicture(x.link) : bankLink(x.link)) : ownTile(x));
+      if (loading) tiles.append(el("p", "dl-empty", "Memuat pustaka…"));
+      else if (loadError) {
+        const retry = el("button", "btn", "Coba lagi");
+        retry.type = "button";
+        retry.addEventListener("click", () => { loading = true; paint(); void load(); });
+        const error = el("div", "dl-empty");
+        error.append(el("b", "", "Pustaka gagal dimuat"), el("p", "", loadError), retry);
+        tiles.append(error);
+      } else if (!list.length) {
+        const empty = el("div", "dl-empty");
+        const clear = el("button", "btn", "Reset filter");
+        clear.type = "button";
+        clear.addEventListener("click", () => reset.click());
+        empty.append(icon(ICONS.image), el("b", "", "Tidak ada desain yang cocok"), el("p", "", "Coba kata kunci lain atau reset filter."), clear);
+        tiles.append(empty);
+      }
+      if (!loading && !loadError) for (const x of list.slice(0, limit)) tiles.append(x.link ? (x.link.file ? bankPicture(x.link) : bankLink(x.link)) : ownTile(x));
+      shownCount.textContent = `Menampilkan ${Math.min(limit, list.length)} dari ${list.length} desain`;
+      more.hidden = list.length <= limit;
+      footer.hidden = loading || !!loadError || !list.length;
     };
     paintTiles();
-    main.append(top, tiles);
-    const more = detail();
-    card.classList.toggle("wide", !more);
-    card.replaceChildren(side, main, ...(more ? [more] : []));
+    main.append(tiles, footer);
+    const selected = detail();
+    layout.classList.toggle("has-detail", !!selected);
+    layout.append(main, ...(selected ? [selected] : []));
+    card.replaceChildren(top);
+    if (imported.length) {
+      const notice = el("div", "dl-success");
+      notice.setAttribute("role", "status");
+      const text = el("div");
+      const mobile = imported.filter((x) => ["mobile", "both"].includes(groupOf(x.tags))).length;
+      const desktop = imported.filter((x) => ["desktop", "both"].includes(groupOf(x.tags))).length;
+      text.append(el("b", "", `${imported.length} desain ditambahkan ke pustaka`), el("small", "", `${mobile} Mobile · ${desktop} Desktop`));
+      notice.append(icon("M9 12l2 2 4-4M3 12a9 9 0 1 0 18 0 9 9 0 0 0-18 0"), text);
+      card.append(notice);
+    }
+    card.append(platform, toolbar, results, layout);
+    if (focused) {
+      const target = Array.from(card.querySelectorAll<HTMLElement>("[data-library-focus]")).find((e) => e.dataset.libraryFocus === focusKey) ?? search;
+      target.focus();
+      if (target instanceof HTMLInputElement && selection && selection[0] !== null && selection[1] !== null) target.setSelectionRange(selection[0], selection[1]);
+    }
   };
 
   const ownTile = (x: Entry) => {
     const item = x.item!;
     const t = el("button", `dl-tile${x.id === picked ? " on" : ""}`);
     t.type = "button";
+    t.dataset.libraryFocus = `tile-${x.id}`;
     const pic = el("span", "dl-pic");
     picture(item, pic);
     const meta = el("span", "dl-meta");
-    meta.append(el("b", "", x.name));
+    const name = el("b", "no-i18n", x.name);
+    name.title = x.name;
+    const tags = el("span", "dl-card-tags");
+    tags.append(el("span", "dl-badge", groupLabels[groupOf(x.tags)]), el("span", "dl-category", (x.tags.product ?? []).join(" · ")));
+    meta.append(name, tags);
     if (x.source === "jarwo") meta.append(el("small", "", "Jarwo example"));
     else if (untagged(item)) meta.append(el("small", "warn", "Needs tags"));
-    else meta.append(el("small", "", [...(x.tags.product ?? []), ...(x.tags.mood ?? [])].slice(0, 3).join(" · ")));
     t.append(pic, meta);
     t.addEventListener("click", () => {
       picked = x.id === picked ? "" : x.id;
@@ -235,7 +403,7 @@ export function openLibrary(backend: Backend, host: HTMLElement, toast: (t: stri
     img.alt = "";
     pic.append(img);
     const meta = el("span", "dl-meta");
-    meta.append(el("b", "", b.name), el("small", "", `${b.by} · ${(b.tags.platform ?? []).join(", ")}`));
+    meta.append(el("b", "no-i18n", b.name), el("span", "dl-badge", groupLabels[groupOf(b.tags)]), el("small", "no-i18n", b.by));
     t.title = b.license ?? "";
     t.append(pic, meta);
     return t;
@@ -248,7 +416,7 @@ export function openLibrary(backend: Backend, host: HTMLElement, toast: (t: stri
     const pic = el("span", "dl-pic dl-nopic");
     pic.append(el("span", "", arming === b.url ? "Press Ctrl+V to keep your screenshot" : savedFrom(b.url) ? "In your library" : b.kind === "collection" ? "Dribbble tag page, many shots" : "Dribbble shot, no picture kept"));
     const meta = el("span", "dl-meta");
-    meta.append(el("b", "", b.name), el("small", "", `${b.by} · ${(b.tags.platform ?? []).join(", ")}`));
+    meta.append(el("b", "no-i18n", b.name), el("span", "dl-badge", groupLabels[groupOf(b.tags)]), el("small", "no-i18n", b.by));
     const acts = el("span", "dl-link-acts");
     const open = el("button", "dwp-chip", "Open");
     open.type = "button";
@@ -270,12 +438,27 @@ export function openLibrary(backend: Backend, host: HTMLElement, toast: (t: stri
   const onPaste = (e: ClipboardEvent) => {
     if (!dim.isConnected) return document.removeEventListener("paste", onPaste, true);
     const b = BANK.find((x) => x.url === arming);
+    const pasted = pictureIn(e.clipboardData);
+    if (importer) {
+      if (pasted) {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        void importer.addFiles([pasted]);
+      }
+      return;
+    }
     // Not waiting for one: the canvas behind must not take it either (typing in a field still pastes).
     if (!b) {
+      if (pasted) {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        startImport([pasted]);
+        return;
+      }
       if (!(e.target as HTMLElement | null)?.closest?.("input, textarea")) e.stopImmediatePropagation();
       return;
     }
-    const file = pictureIn(e.clipboardData);
+    const file = pasted;
     e.preventDefault();
     e.stopImmediatePropagation();
     if (!file) return toast("No picture on the clipboard: take a screenshot first (Win+Shift+S).");
@@ -294,19 +477,28 @@ export function openLibrary(backend: Backend, host: HTMLElement, toast: (t: stri
     const x = items.find((i) => i.id === picked) ?? builtIn.find((i) => i.id === picked);
     if (!x) return null;
     const box = el("div", "dl-detail");
-    box.append(el("b", "", x.name));
+    const head = el("div", "dl-detail-head");
+    const dismiss = el("button", "dl-icon", "×");
+    dismiss.type = "button";
+    dismiss.title = "Tutup detail";
+    dismiss.setAttribute("aria-label", dismiss.title);
+    dismiss.addEventListener("click", () => { picked = ""; paint(); });
+    head.append(el("b", "no-i18n", x.name), dismiss);
+    box.append(head);
     if (x.source === "jarwo") {
       box.append(el("p", "dwp-note", "Jarwo's own screen that passes kanvas_nilai. Shown here as an example only: agents are no longer sent it, because every design came out looking like it."), el("p", "dwp-note", tagsText(x.tags)));
       return box;
     }
     const name = el("input", "vin");
     name.value = x.name;
+    name.dataset.libraryFocus = "detail-name";
     name.addEventListener("keydown", (e) => e.stopPropagation());
     name.addEventListener("change", () => void updateItem({ backend, toast }, x.id, { name: name.value.trim() || x.name }).then(load));
     const note = el("textarea", "vin");
     note.rows = 2;
     note.placeholder = "Note for the agent (optional)";
     note.value = x.note ?? "";
+    note.dataset.libraryFocus = "detail-note";
     note.addEventListener("keydown", (e) => e.stopPropagation());
     note.addEventListener("change", () => void updateItem({ backend, toast }, x.id, { note: note.value.trim() }).then(load));
     const shot = el("button", "dl-preview");
@@ -333,10 +525,21 @@ export function openLibrary(backend: Backend, host: HTMLElement, toast: (t: stri
       picked = "";
       return load();
     }, (e) => toast(String(e))));
-    box.append(name, note, tagEditor(x, (patch) => void updateItem({ backend, toast }, x.id, patch).then(load)), remove);
+    const platform = field("Kelompok platform", platformPicker(groupOf(x.tags), (group) => {
+      void updateItem({ backend, toast }, x.id, { tags: tagsForGroup(group, x.tags) }).then(load);
+    }, true));
+    platform.classList.add("dl-field");
+    const advanced = el("details", "dl-advanced");
+    advanced.append(el("summary", "", "Tag lainnya"), tagEditor(x, (patch) => void updateItem({ backend, toast }, x.id, patch).then(load)));
+    const named = field("Nama desain", name);
+    named.classList.add("dl-field");
+    const noted = field("Catatan untuk agen", note);
+    noted.classList.add("dl-field");
+    box.append(named, platform, noted, advanced, remove);
     return box;
   };
 
   paint();
   void load();
+  card.querySelector<HTMLInputElement>(".dl-search")?.focus();
 }

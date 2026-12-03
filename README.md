@@ -12,6 +12,7 @@ Windows first. It also builds on Linux (WebKitGTK).
 - **Code**: an IDE view (Monaco) with file tree, diff and project docs.
 - **Canvas (Desain)**: a design canvas that the agent edits through MCP tools (`kanvas_baca`, `kanvas_tulis`, `kanvas_lihat`, `kanvas_ekspor`, …), with a reference library, export to HTML or React, and page captures in headless Edge.
 - **Diagram, Spec and Import Graph**: diagrams, project blueprints the agent writes with `rencana_spec` / `tanya_pengguna`, and a module import graph.
+- **Pipeline**: review the PRD, system flows and canvas design by hand or with votes from two independent agent sessions. Generate technical issues, then manage them in Kanban. The Orchestrator starts tasks in dependency and priority order using the selected agent and parallelism.
 - **Git, MCP, Agents, Usage**: git state, MCP and hook installation into each CLI, the agent list (PATH, npm, nvm versions), and Claude Code / Codex plan usage and tokens per day.
 - **Remote**: open sessions from a phone over Tailscale (`tailscale serve` to a loopback server, with pairing). `tailscale ssh` sessions to other machines on your tailnet.
 
@@ -37,7 +38,7 @@ powershell -ExecutionPolicy Bypass -File scripts\build-windows.ps1
 Then start `apps\jarwo-terminal\target\release\jarwo-terminal.exe`. In the app, open **MCP** and install:
 
 - **jarwo-terminal** (MCP) into each CLI, for the canvas, spec and page tools;
-- **Hook agen** into Claude Code and Codex, for the tab status and Izinkan / Tolak in the Chat view.
+- **Hook agen** optionally into Claude Code and Codex, for more precise tab status and Izinkan / Tolak in the Chat view. Pipeline agents send their votes and task reports through MCP.
 
 Both show the exact command or file diff before anything changes. A dated backup is taken before a config file is written.
 

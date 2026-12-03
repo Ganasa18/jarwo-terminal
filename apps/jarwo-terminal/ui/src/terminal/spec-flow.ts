@@ -4,6 +4,7 @@
 // common shapes: A[step], A(round), A([start/end]), A{choice}, A[(data)],
 // edges --> and -- label --> / -->|label|.
 import type { DiagEdge, DiagNode, Diagram } from "./model";
+import type { Backend } from "./api";
 
 const W = 160;
 const H = 56;
@@ -37,6 +38,20 @@ export function flows(markdown: string): Flow[] {
 export function diagramName(blueprint: string, title: string): string {
   const clean = (s: string) => s.replace(/[^\p{L}\p{N} _-]+/gu, " ").replace(/\s+/g, " ").trim();
   return `spec ${clean(blueprint)} - ${clean(title)}`.slice(0, 80).trim();
+}
+
+export async function prepareFlowDiagrams(backend: Backend, root: string, blueprint: string, text: string): Promise<string[]> {
+  const existing = new Set((await backend.diagrams(root)).map(({ name }) => name));
+  const names: string[] = [];
+  for (const flow of flows(text)) {
+    const name = diagramName(blueprint, flow.title);
+    if (!existing.has(name)) {
+      await backend.diagramSave(root, name, flow.diagram);
+      existing.add(name);
+    }
+    if (!names.includes(name)) names.push(name);
+  }
+  return names;
 }
 
 const NODE = /([A-Za-z0-9_]+)\s*(\(\[(.*?)\]\)|\[\((.*?)\)\]|\[(.*?)\]|\(\((.*?)\)\)|\((.*?)\)|\{(.*?)\})?/y;

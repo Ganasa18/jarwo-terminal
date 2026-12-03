@@ -1,0 +1,84 @@
+<!doctype html><html lang="id"><head><meta charset="utf-8"><link rel="stylesheet" href="atomic.css">
+<style>
+.stepbar { display: flex; align-items: center; gap: 2px; padding: 10px 20px; border-bottom: 1px solid var(--line); }
+.stepbar .sep { width: 18px; height: 1px; background: var(--line-2); }
+.body { flex: 1; display: grid; grid-template-columns: 1fr 340px; gap: 16px; padding: 16px 20px; min-height: 0; }
+.verdict { display: flex; align-items: center; gap: 16px; padding: 14px 16px; border-radius: 10px; background: var(--warn-bg); border: 1px solid rgb(217 165 74 / .3); }
+.verdict h2 { margin: 0; font-size: 15px; }
+.verdict p { margin: 2px 0 0; color: var(--muted); font-size: 12px; }
+.meter { display: flex; gap: 4px; }
+.meter i { width: 26px; height: 8px; border-radius: 3px; background: var(--card-2); }
+.meter i.y { background: var(--ok); } .meter i.r { background: var(--warn); } .meter i.n { background: var(--err); }
+.left { display: flex; flex-direction: column; gap: 14px; min-height: 0; }
+.right { display: flex; flex-direction: column; gap: 14px; }
+.doc { padding: 12px 14px; display: grid; gap: 8px; }
+.doc .f { display: flex; align-items: center; gap: 8px; font-size: 12.5px; }
+.doc .f small { margin-left: auto; color: var(--dim); }
+textarea { width: 100%; height: 64px; resize: none; border-radius: 6px; border: 1px solid var(--line-2); background: var(--bg); color: var(--muted); font: 12px var(--font); padding: 8px 10px; }
+</style></head>
+<body data-active="pipeline" data-variant="Pipeline · A — Stepper + panel voting" data-tabs="Pipeline,Kanban">
+<template id="side">
+  <div class="brand"><span data-i="M4 6h4v4H4z|M10 8h4|M16 6h4v4h-4z|M18 10v4|M16 14h4v4h-4z"></span>Pipeline</div>
+  <div class="a-input" style="justify-content:space-between">my-app <span style="color:var(--dim)">▾</span></div>
+  <div class="sec a-label">Blueprint</div>
+  <div class="m-sidebtn on">OfficeHub <span class="r">review PRD</span></div>
+  <div class="m-sidebtn">Rustman API <span class="r">eksekusi</span></div>
+  <div class="m-sidebtn">Kasir Kopi <span class="r">spec</span></div>
+  <div class="sec a-label">Reviewer aktif</div>
+  <div class="m-sidebtn"><span class="a-dot ok"></span><span class="a-agent cc">CC</span>Review PRD #1 <span class="r">✓</span></div>
+  <div class="m-sidebtn"><span class="a-dot ok"></span><span class="a-agent cx">CX</span>Review PRD #2 <span class="r">✓</span></div>
+  <div class="m-sidebtn"><span class="a-dot busy"></span><span class="a-agent oc">OC</span>Review PRD #3 <span class="r">baca</span></div>
+</template>
+<template id="page">
+  <div class="t-head"><h1>OfficeHub</h1><small>docs/spec/officehub · putaran 2</small><div class="sp"></div><span class="a-btn">Buka PRD.md</span></div>
+  <div class="stepbar">
+    <div class="m-step done"><span class="n">✓</span>Spec</div><span class="sep"></span>
+    <div class="m-step now"><span class="n">2</span>Review PRD</div><span class="sep"></span>
+    <div class="m-step"><span class="n">3</span>Review alur</div><span class="sep"></span>
+    <div class="m-step"><span class="n">4</span>Review UI</div><span class="sep"></span>
+    <div class="m-step"><span class="n">5</span>Issue</div><span class="sep"></span>
+    <div class="m-step"><span class="n">6</span>Kanban &amp; eksekusi</div>
+  </div>
+  <div class="body">
+    <div class="left">
+      <div class="verdict">
+        <div class="meter"><i class="y"></i><i class="r"></i><i></i></div>
+        <div style="flex:1"><h2>2 dari 3 suara masuk · sementara seri</h2><p>Claude Code setuju, Codex minta revisi. Menunggu OpenCode — mayoritas memutuskan.</p></div>
+        <span class="a-pill busy">voting AI</span>
+      </div>
+      <section class="o-panel" style="flex:1;overflow:hidden">
+        <div class="h">Suara reviewer<span class="sp"></span><span style="color:var(--dim);font-weight:500;font-size:12px">tiap reviewer = sesi agen terpisah</span></div>
+        <div class="b">
+          <div class="m-vote"><span class="a-agent lg cc">CC</span><div><div class="who">Claude Code <span style="color:var(--dim);font-weight:400">#1 · 4m lalu</span></div><p>Ruang lingkup dan peran jelas; kriteria penerimaan cuti dan reimburse bisa diuji.</p></div><span class="a-pill ok">setuju</span></div>
+          <div class="m-vote"><span class="a-agent lg cx">CX</span><div><div class="who">Codex <span style="color:var(--dim);font-weight:400">#2 · 2m lalu</span></div><p>Aturan approval finance belum lengkap untuk reimburse lintas bulan.</p>
+            <ul><li>Batas Rp 5 jt per pengajuan atau per bulan? (DEC-002 ambigu)</li><li>Import Excel: tidak ada kriteria untuk file &gt; 1.000 baris</li></ul></div><span class="a-pill warn">revisi</span></div>
+          <div class="m-vote"><span class="a-agent lg oc">OC</span><div><div class="who">OpenCode <span style="color:var(--dim);font-weight:400">#3 · sedang membaca DECISIONS.md</span></div><p style="color:var(--dim)">Belum memberi suara…</p></div><span class="a-pill"><span class="a-dot busy"></span>menunggu</span></div>
+        </div>
+      </section>
+    </div>
+    <div class="right">
+      <section class="o-panel">
+        <div class="h">Keputusanmu<span class="sp"></span><span style="color:var(--dim);font-weight:500;font-size:11px">selalu menang</span></div>
+        <div class="b" style="display:grid;gap:10px">
+          <textarea>Catatan untuk penulis (opsional)…</textarea>
+          <div class="m-row"><span class="a-btn ok" style="flex:1">Setujui</span><span class="a-btn" style="flex:1">Minta revisi</span><span class="a-btn danger">Tolak</span></div>
+          <span class="a-btn ghost" style="justify-self:start;padding:0">↗ Kirim temuan ke penulis (Claude Code · Spec)</span>
+        </div>
+      </section>
+      <section class="o-panel">
+        <div class="h">Bahan review</div>
+        <div class="doc">
+          <div class="f"><span data-i="M6 3h9l4 4v14H6z|M14 3v5h5"></span>PRD.md<small>4,2 KB · diubah 10m</small></div>
+          <div class="f"><span data-i="M6 3h9l4 4v14H6z|M14 3v5h5"></span>DECISIONS.md<small>9 keputusan</small></div>
+          <div class="f"><span data-i="M6 3h9l4 4v14H6z|M14 3v5h5"></span>USER_FLOW.md<small>4 alur</small></div>
+        </div>
+      </section>
+      <section class="o-panel">
+        <div class="h">Putaran sebelumnya</div>
+        <div class="b m-log"><div><i>#1</i>revisi · 2 revisi / 1 setuju</div><div><i>  </i>→ 3 temuan dikirim ke penulis</div></div>
+      </section>
+    </div>
+  </div>
+</template>
+<script src="shell.js"></script>
+</body></html>

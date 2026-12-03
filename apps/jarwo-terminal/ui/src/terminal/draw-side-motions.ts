@@ -5,6 +5,7 @@ import type { DrawCanvas } from "./draw-canvas";
 import type { MotionTimeline } from "./draw-timeline";
 import { BUILTIN_KINDS, builtinMotion, builtinName, freeMotionName, motionLayers, motionUses, upsertMotion, type Motion } from "./draw-motion";
 import { el } from "./dom";
+import { t } from "./i18n";
 
 export interface MotionSideHost {
   canvas: DrawCanvas;
@@ -75,7 +76,7 @@ export function motionRows(h: MotionSideHost): HTMLElement[] {
       del.type = "button";
       del.setAttribute("aria-label", `Delete ${m.name}`);
       del.addEventListener("click", () => {
-        if (used && !window.confirm(`Delete "${m.name}"? ${used} layer${used > 1 ? "s stop" : " stops"} moving (Ctrl+Z undoes it).`)) return;
+        if (used && !window.confirm(t(`Delete "${m.name}"? ${used} layer${used > 1 ? "s stop" : " stops"} moving (Ctrl+Z undoes it).`))) return;
         c.remember();
         for (const n of motionLayers(doc, m.name)) n.motion = undefined;
         doc.motions = list.filter((x) => x !== m);

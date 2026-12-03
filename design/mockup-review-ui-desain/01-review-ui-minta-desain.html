@@ -1,0 +1,79 @@
+<!doctype html><html lang="id"><head><meta charset="utf-8"><link rel="stylesheet" href="atomic.css"><link rel="stylesheet" href="mock.css"></head>
+<body data-active="pipeline" data-tabs="Pipeline,Spec" data-status="Daftar Tugas Harian · Review UI">
+<template id="side">
+  <div class="brand"><span data-i="M4 6h4v4H4z|M10 8h4|M16 6h4v4h-4z|M18 10v4|M16 14h4v4h-4z"></span>Pipeline</div>
+  <div class="a-input" style="justify-content:space-between">todo-harian <span style="color:var(--dim)">▾</span></div>
+  <div class="sec a-label">Blueprint</div>
+  <div class="m-sidebtn on">Daftar Tugas Harian <span class="r">review UI</span></div>
+  <div class="m-sidebtn">OfficeHub <span class="r">eksekusi</span></div>
+  <div class="sec a-label">Sesi di workspace</div>
+  <div class="m-sidebtn"><span class="a-dot ok"></span><span class="a-agent cx">CX</span>todo-harian · main <span class="r">siap</span></div>
+  <div class="m-sidebtn"><span class="a-dot"></span><span class="a-agent cc">CC</span>todo-harian · filter <span class="r">idle</span></div>
+</template>
+<template id="page">
+  <div class="t-head"><h1>Daftar Tugas Harian</h1><small>docs/spec/daftar-tugas-harian · putaran 1</small><div class="sp"></div><span class="a-btn">Buka blueprint</span></div>
+  <div class="stepbar">
+    <div class="m-step done"><span class="n">✓</span>Review PRD</div><span class="sep"></span>
+    <div class="m-step done"><span class="n">✓</span>Review alur</div><span class="sep"></span>
+    <div class="m-step now"><span class="n">3</span>Review UI</div><span class="sep"></span>
+    <div class="m-step"><span class="n">4</span>Issue Generator</div><span class="sep"></span>
+    <div class="m-step"><span class="n">5</span>Kanban</div><span class="sep"></span>
+    <div class="m-step"><span class="n">6</span>Pengaturan Agen</div>
+  </div>
+  <div class="body">
+    <div class="col">
+      <div class="stage"><h2>Review UI</h2><span class="a-pill">belum ada layar</span><span class="sp"></span><span class="a-btn ghost">Lewati review UI</span></div>
+      <section class="o-panel">
+        <div class="h">Brief desain<span class="sp"></span><span class="sub">dikirim ke agen bersama PRD.md dan USER_FLOW.md</span></div>
+        <div class="b" style="display:grid;gap:16px">
+          <div class="m-row" style="align-items:start;gap:12px">
+            <label class="m-field" style="flex:1;min-width:0"><span>Nama desain</span><div class="a-input">daftar-tugas-harian</div></label>
+            <label class="m-field" style="flex:1.4;min-width:0"><span>Sesi agen</span>
+              <div class="m-agentpick on"><span class="a-agent cx">CX</span><b style="font-size:12.5px">todo-harian</b><span style="color:var(--muted);font-size:12px">main · t1a235</span><small style="margin-left:auto">▾</small></div></label>
+          </div>
+          <div class="m-field"><span>Target platform</span>
+            <div class="plat">
+              <div><span data-i="M3 5h18v11H3z|M8 20h8|M12 16v4"></span><b>Web desktop</b><small>layar 1440 px</small></div>
+              <div><span data-i="M7 2h10v20H7z|M11 18h2"></span><b>Web mobile</b><small>layar 390 px</small></div>
+              <div class="on"><span data-i="M2 5h14v10H2z|M6 19h6|M17 9h5v11h-5z"></span><b>Responsif</b><small>desktop + HP</small></div>
+            </div>
+          </div>
+          <div class="m-field"><span>Layar yang dibutuhkan, dari USER_FLOW.md</span>
+            <div class="need">
+              <div><span class="n">A1</span><span>Tambah tugas<span class="s"> → Daftar tugas, Form tambah, validasi judul kosong</span></span><span class="a-tag">3 layar</span></div>
+              <div><span class="n">A2</span><span>Tandai selesai<span class="s"> → Daftar tugas dengan tugas selesai</span></span><span class="a-tag">1 layar</span></div>
+              <div><span class="n">A3</span><span>Hapus tugas<span class="s"> → Konfirmasi hapus</span></span><span class="a-tag">1 layar</span></div>
+              <div><span class="n">A4</span><span>Filter Semua/Aktif/Selesai<span class="s"> → Daftar terfilter, keadaan kosong</span></span><span class="a-tag">2 layar</span></div>
+            </div>
+          </div>
+          <div class="m-row" style="justify-content:space-between">
+            <p class="hint" style="max-width:420px">Agen memuat skill desainnya bila ada (mis. ui-craft), lalu membangun layar di Kanvas. Kamu bisa melihatnya terbentuk langsung.</p>
+            <div class="m-row" style="gap:8px"><span class="a-btn">Pakai desain yang ada ▾</span><span class="a-btn pri">Minta agen membuat desain</span></div>
+          </div>
+        </div>
+      </section>
+    </div>
+    <div class="col">
+      <section class="o-panel">
+        <div class="h">Setelah kamu kirim</div>
+        <div class="b">
+          <ol class="steps">
+            <li><span class="k">1</span><div>Agen membaca blueprint<p>PRD.md, USER_FLOW.md dan diagram alur.</p></div></li>
+            <li><span class="k">2</span><div>Memilih konsep dan token<p>Warna, font dan spasi sesuai skill desain agen.</p></div></li>
+            <li><span class="k">3</span><div>Membangun 7 layar di Kanvas<p>Satu layar per langkah alur, dengan keadaan kosong dan error.</p></div></li>
+            <li><span class="k">4</span><div>Mengirim rancangan ke kamu<p>Muncul di Jarwo dan HP, lalu review UI dimulai di sini.</p></div></li>
+          </ol>
+        </div>
+      </section>
+      <section class="o-panel">
+        <div class="h">Desain tersimpan<span class="sp"></span><span class="sub">2 di workspace</span></div>
+        <div class="b saved">
+          <div><span class="drow" style="padding:0"><span class="ti"><i></i><i></i><i></i><i></i></span></span><span><b>todo-revisi-1</b><small>6 layar · diubah kemarin</small></span><span class="a-btn sm">Pakai</span></div>
+          <div><span class="drow" style="padding:0"><span class="ti c"><i></i><i></i><i></i><i></i></span></span><span><b>aplikasi</b><small>2 layar · tidak dipakai</small></span><span class="a-btn sm">Pakai</span></div>
+        </div>
+      </section>
+    </div>
+  </div>
+</template>
+<script src="shell.js"></script>
+</body></html>

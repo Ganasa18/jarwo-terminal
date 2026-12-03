@@ -13,7 +13,7 @@ import { SequenceView } from "./seq-view";
 import { el } from "./dom";
 import type { View } from "./rail";
 import type { Store } from "./store";
-import { currentWorkspace, sendToSession, sessionPicker, sideHead, sideRow, sideSection, viewMain, workspacePicker } from "./view-kit";
+import { currentWorkspace, sendToSession, sessionField, sessionPicker, sideHead, sideRow, sideSection, viewMain, workspacePicker } from "./view-kit";
 
 const SVG = "http://www.w3.org/2000/svg";
 const SAVE_AFTER = 700;
@@ -216,7 +216,7 @@ export function diagramView(store: Store, toast: (text: string) => void): View {
         send.disabled = false;
       }
     });
-    foot.append(el("span", "gcount", sequence ? seq.counts() : `${canvas.doc.nodes.length} bentuk · ${canvas.doc.edges.length} garis`), target, send);
+    foot.append(el("span", "gcount", sequence ? seq.counts() : `${canvas.doc.nodes.length} bentuk · ${canvas.doc.edges.length} garis`), sessionField(store, target), send);
   };
 
   /** The picture beside the diagram (diagram_export); its path. */

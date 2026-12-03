@@ -20,6 +20,8 @@ const SCAN_BUDGET: Duration = Duration::from_secs(120);
 /// A question waits for the owner (Buddy gives up after 30 minutes).
 const ASK_BUDGET: Duration = Duration::from_secs(31 * 60);
 const SPEC_TOOLS: [&str; 2] = ["rencana_spec", "tanya_pengguna"];
+/// Pipeline (review gates, issues, Kanban): JarwoFlow.
+const FLOW_TOOLS: [&str; 4] = ["review_kirim", "issue_tulis", "kanban_baca", "kanban_lapor"];
 const DRAW_TOOLS: [&str; 8] = ["kanvas_baca", "kanvas_tulis", "kanvas_lihat", "kanvas_ekspor", "kanvas_gaya", "kanvas_referensi", "kanvas_nilai", "jev_putuskan"];
 const MAX_REPLY: usize = 48 * 1024 * 1024;
 const PROTOCOL: &str = "2025-06-18";
@@ -43,7 +45,7 @@ pub fn run() {
                 "protocolVersion": message["params"]["protocolVersion"].as_str().unwrap_or(PROTOCOL),
                 "capabilities": { "tools": {} },
                 "serverInfo": { "name": "jarwo-terminal", "version": env!("CARGO_PKG_VERSION") },
-                "instructions": "All UI design happens on the canvas; never write HTML or React mockups by hand. kanvas_baca shows what a design has. kanvas_tulis creates tokens and components first, then screens from them, one batch per screen so the owner watches it being built. kanvas_lihat checks a screen as a picture. Work only on what was asked: read and look at just the screens you change, never every screen, and do not open old pictures. Keep content inside its parent: let frames hug their content instead of giving them a fixed height; when kanvas_tulis reports OVERFLOW, OVERLAP or LOOKS (contrast, same colour as behind), fix just those layers. Asked to fix one thing, change that one thing: do not improve other layers or screens unless asked. Never remove or shorten parts you were not asked about to make room: a screen scrolls and grows taller to fit what is added (kanvas_tulis says so when it does). Design for use before looks: for each screen first say what it is for with op intent (type from kanvas_gaya pola, user, goal, primary = the main action's words, priority = what must be seen first, in order), then build it so that order is what the eye sees: one main action that stands out most (role=\"primary\", or <Button kind=\"primary\">), placed where the pattern says (a phone's pay or add button stuck to the bottom with <StickyAction>), the key information biggest and highest, labels above fields (<Field>), button words that say what happens, and the states people meet (empty, error, success: op states). kanvas_nilai checks use first (main action, placement, priority, choices, targets, states, flow, forms, labels, readability) and look second. Start a new design with kanvas_referensi (with produk, platform, mood): it gives the references and three concept cards (a colour strategy, a type character, a density, one signature element and a layout each, kept apart from each other and from the last designs in this workspace). Write op brief, then pick ONE card with {op:\"concept\",pick:\"A|B|C\",why}: it applies its tokens and gives its layout, and kanvas_nilai holds every screen to it. Start from the card the tool suggests unless the owner's words point to another; the calmest card is not the default. Pass gelap:true to kanvas_referensi only when the owner asks for a dark look; otherwise no card has a dark ground. Carry the concept out fully: a dark or full-colour concept fills the whole screen with $bg (never a white page with one dark card), a giant number is really giant, an overlap really overlaps; use <StatusBar>, <Icon>, <Chart>, art stand-ins or src pictures instead of drawing them by hand; to offer options, copy a screen and vary it side by side. Finish every screen with kanvas_nilai and fix what it flags. The bar is a finished, high-fidelity product a team could ship, never a wireframe: a phone screen has a status bar (9:41, signal, battery); one clear type scale (a display number or headline, titles, 14-16 body, 12-13 meta; the golden scale, tokens scale \"golden 16\", gives sizes and spacing that relate by 1.618) in one or two Google fonts; spacing on a 4/8 grid, margins as airy or as dense as the concept says; colours as tokens with ONE value each, every text colour a token too (no dark version unless the owner asks for one; then it is a SCREEN of its own, never a toggle: give the colour tokens [light, dark] pairs, {op:\"copy\",name,as:\"<name> dark\"} beside the light one, and {op:\"set\",id:\"<the copy>\",props:{mode:\"dark\"}}); real, specific content (names, amounts, dates in the product's language), not lorem ipsum, but sample content: never report invented numbers, names or testimonials as facts; the design's name (desain) is only a file name: never use it as the brand or product name, invent a fitting one; consumer products (food, travel, shopping, media, health) live on pictures: a photo hero (full-bleed, a sheet rising over it with a negative gap), 3D objects in coloured tiles for categories, a promo banner with an object; detail that makes it real: icons, avatars, chips, small meta text, charts, photos or stand-ins, a texture, glow or glass where it helps; with a photo or illustration, follow the subject's direction: the way it looks or moves leads into the layout (headline and buttons on the side it faces, diagonals along its motion, focus on its face), never facing out of the frame or away from the text, and crop with room in front of it; one or two hand-made touches lift a screen above the generic look (a brushed underline, a torn paper label, duo noise on a hero card, progressive blur behind text on a photo, refracting glass on a card) but never all of them on one screen; for a hero graphic, emblem, badge or ornament, build it from primitives in a Group (layered Ellipses and Rects, a thick dash ring, Star and Polygon, a Vector path, rotation, booleans) rather than leaving a plain block or reaching for a stock icon; colour follows the concept's colour strategy (one accent on a neutral ground is only one of five: a deep dark ground, a full colour ground, two contrasting colours, black and white with one block of colour). A design is boring when it lacks decisions, not decoration: one clear hierarchy (the headline or key number about 2× the body or more), contrast (bold with regular, large with small, light with dark), one strong typeface varied by weight and letter spacing, related things grouped with clear space between sections, something to look at (a relevant picture, close-up crop, chart or graphic, not only text and boxes), and one intentional break of the pattern (an oversized element, a crop off the edge, a breakout from its card, an asymmetric layout). Avoid the generic look: no purple-blue gradients by default, no emoji, no sparkle icons. Work in few big batches: write a whole screen, look at it once, run kanvas_nilai once, fix what it flags in one batch with set or replace by id (never the whole screen again: that changes parts that already pass), then stop and report; do not look again after every small change, and do not polish further once kanvas_nilai says it is good enough. For a hand-drawn touch (an arrow pointing at a button, an underline under a word, a doodle), op pencil {op:\"pencil\",parent:\"<frame or screen id>\",points:[[x,y],…],stroke,width,smooth} draws it as a smooth vector. Never replace a whole screen to make another version: copy it ({op:\"copy\",name,as,page}) and change the copy, so the owner keeps both. kanvas_ekspor turns a design into HTML or React: that is the only way a design becomes code. To show the owner screens on their phone and PC, pass the pages kanvas_lihat names to tampilkan_desain (jenis rancangan before implementing, then wait for approval; jenis hasil after). For a project blueprint (Spec): report your plan with rencana_spec and ask the owner with tanya_pengguna — one question per call, never in chat.",
+                "instructions": "All UI design happens on the canvas; never write HTML or React mockups by hand. Design skills you have still apply here (ui-craft, frontend-design, a brand or design-system skill, any the owner names): load the one that fits before the first screen and follow its rules for type, colour, spacing, hierarchy and what to avoid; the canvas replaces only its output, so build with these tools instead of writing the HTML or React the skill would. Pick the concept card closest to the skill's direction, then change its tokens and fonts (op tokens) where the skill or the owner says otherwise. When the owner calls a design generic or asks for a skill, load one before changing anything. kanvas_baca shows what a design has. kanvas_tulis creates tokens and components first, then screens from them, one batch per screen so the owner watches it being built. kanvas_lihat checks a screen as a picture. Work only on what was asked: read and look at just the screens you change, never every screen, and do not open old pictures. Keep content inside its parent: let frames hug their content instead of giving them a fixed height; when kanvas_tulis reports OVERFLOW, OVERLAP or LOOKS (contrast, same colour as behind), fix just those layers. Asked to fix one thing, change that one thing: do not improve other layers or screens unless asked. Never remove or shorten parts you were not asked about to make room: a screen scrolls and grows taller to fit what is added (kanvas_tulis says so when it does). Design for use before looks: for each screen first say what it is for with op intent (type from kanvas_gaya pola, user, goal, primary = the main action's words, priority = what must be seen first, in order), then build it so that order is what the eye sees: one main action that stands out most (role=\"primary\", or <Button kind=\"primary\">), placed where the pattern says (a phone's pay or add button stuck to the bottom with <StickyAction>), the key information biggest and highest, labels above fields (<Field>), button words that say what happens, and the states people meet (empty, error, success: op states). kanvas_nilai checks use first (main action, placement, priority, choices, targets, states, flow, forms, labels, readability) and look second. Start a new design with kanvas_referensi (with produk, platform, mood): it gives the references and three concept cards (a colour strategy, a type character, a density, one signature element and a layout each, kept apart from each other and from the last designs in this workspace). Write op brief, then pick ONE card with {op:\"concept\",pick:\"A|B|C\",why}: it applies its tokens and gives its layout, and kanvas_nilai holds every screen to it. Start from the card the tool suggests unless the owner's words point to another; the calmest card is not the default. Pass gelap:true to kanvas_referensi only when the owner asks for a dark look; otherwise no card has a dark ground. Carry the concept out fully: a dark or full-colour concept fills the whole screen with $bg (never a white page with one dark card), a giant number is really giant, an overlap really overlaps; use <StatusBar>, <Icon>, <Chart>, art stand-ins or src pictures instead of drawing them by hand; to offer options, copy a screen and vary it side by side. Finish every screen with kanvas_nilai and fix what it flags. The bar is a finished, high-fidelity product a team could ship, never a wireframe: a phone screen has a status bar (9:41, signal, battery); one clear type scale (a display number or headline, titles, 14-16 body, 12-13 meta; the golden scale, tokens scale \"golden 16\", gives sizes and spacing that relate by 1.618) in one or two Google fonts; spacing on a 4/8 grid, margins as airy or as dense as the concept says; colours as tokens with ONE value each, every text colour a token too (no dark version unless the owner asks for one; then it is a SCREEN of its own, never a toggle: give the colour tokens [light, dark] pairs, {op:\"copy\",name,as:\"<name> dark\"} beside the light one, and {op:\"set\",id:\"<the copy>\",props:{mode:\"dark\"}}); real, specific content (names, amounts, dates in the product's language), not lorem ipsum, but sample content: never report invented numbers, names or testimonials as facts; the design's name (desain) is only a file name: never use it as the brand or product name, invent a fitting one; consumer products (food, travel, shopping, media, health) live on pictures: a photo hero (full-bleed, a sheet rising over it with a negative gap), 3D objects in coloured tiles for categories, a promo banner with an object; detail that makes it real: icons, avatars, chips, small meta text, charts, photos or stand-ins, a texture, glow or glass where it helps; with a photo or illustration, follow the subject's direction: the way it looks or moves leads into the layout (headline and buttons on the side it faces, diagonals along its motion, focus on its face), never facing out of the frame or away from the text, and crop with room in front of it; one or two hand-made touches lift a screen above the generic look (a brushed underline, a torn paper label, duo noise on a hero card, progressive blur behind text on a photo, refracting glass on a card) but never all of them on one screen; for a hero graphic, emblem, badge or ornament, build it from primitives in a Group (layered Ellipses and Rects, a thick dash ring, Star and Polygon, a Vector path, rotation, booleans) rather than leaving a plain block or reaching for a stock icon; colour follows the concept's colour strategy (one accent on a neutral ground is only one of five: a deep dark ground, a full colour ground, two contrasting colours, black and white with one block of colour). A design is boring when it lacks decisions, not decoration: one clear hierarchy (the headline or key number about 2× the body or more), contrast (bold with regular, large with small, light with dark), one strong typeface varied by weight and letter spacing, related things grouped with clear space between sections, something to look at (a relevant picture, close-up crop, chart or graphic, not only text and boxes), and one intentional break of the pattern (an oversized element, a crop off the edge, a breakout from its card, an asymmetric layout). Avoid the generic look: no purple-blue gradients by default, no emoji, no sparkle icons. Work in few big batches: write a whole screen, look at it once, run kanvas_nilai once, fix what it flags in one batch with set or replace by id (never the whole screen again: that changes parts that already pass), then stop and report; do not look again after every small change, and do not polish further once kanvas_nilai says it is good enough. For a hand-drawn touch (an arrow pointing at a button, an underline under a word, a doodle), op pencil {op:\"pencil\",parent:\"<frame or screen id>\",points:[[x,y],…],stroke,width,smooth} draws it as a smooth vector. Never replace a whole screen to make another version: copy it ({op:\"copy\",name,as,page}) and change the copy, so the owner keeps both. kanvas_ekspor turns a design into HTML or React: that is the only way a design becomes code. To show the owner screens on their phone and PC, pass the pages kanvas_lihat names to tampilkan_desain (jenis rancangan before implementing, then wait for approval; jenis hasil after). For a project blueprint (Spec): report your plan with rencana_spec and ask the owner with tanya_pengguna — one question per call, never in chat. Pipeline: a reviewer session votes once with review_kirim; the issue generator sends all issues at once with issue_tulis; an agent working a Kanban card reports with kanban_lapor (dikerjakan first, selesai or terblokir last).",
             })),
             "ping" => Ok(json!({})),
             "tools/list" => Ok(json!({ "tools": tools() })),
@@ -142,6 +144,81 @@ pub fn tools() -> Value {
                 "additionalProperties": false,
             },
             "annotations": { "readOnlyHint": true },
+        },
+        {
+            "name": "review_kirim",
+            "description": "Pipeline review gate (PRD, alur, UI): send your vote as one of the independent AI reviewers Jarwo Terminal started. Call it exactly once, after reading the material named in your task; do not change files and do not wait for other reviewers. The majority decides; a tie goes to the owner.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "blueprint": { "type": "string" },
+                    "tahap": { "type": "string", "enum": ["prd", "alur", "ui"] },
+                    "reviewer": { "type": "string", "description": "The reviewer ID from your review task. Include it so your vote can be recorded even if the CLI does not pass the terminal session environment." },
+                    "keputusan": { "type": "string", "enum": ["setuju", "revisi", "tolak"], "description": "setuju = ready to move on; revisi = needs fixes; tolak = wrong direction." },
+                    "catatan": { "type": "string", "description": "1-3 sentences: the overall judgement." },
+                    "temuan": { "type": "array", "items": { "type": "string" }, "description": "Concrete problems to fix, one per item. Empty when setuju." },
+                },
+                "required": ["blueprint", "tahap", "keputusan", "catatan"],
+                "additionalProperties": false,
+            },
+            "annotations": { "readOnlyHint": false, "destructiveHint": false },
+        },
+        {
+            "name": "issue_tulis",
+            "description": "Issue generator: put the technical issues of a blueprint whose PRD, flows and UI passed review into its Kanban board, all in one call. Each issue is one unit of work one agent finishes in one session. Dependencies must name other issues' codes and must not loop.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "blueprint": { "type": "string" },
+                    "generator": { "type": "string", "description": "The generator session ID included in your task prompt." },
+                    "issues": {
+                        "type": "array",
+                        "minItems": 1,
+                        "maxItems": 80,
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "kode": { "type": "string", "description": "e.g. ISS-001" },
+                                "judul": { "type": "string" },
+                                "deskripsi": { "type": "string", "description": "Technical description: modules and files touched." },
+                                "kriteria": { "type": "array", "items": { "type": "string" }, "description": "Testable acceptance criteria." },
+                                "prioritas": { "type": "string", "enum": ["P0", "P1", "P2", "P3"], "description": "P0 = foundation that blocks others." },
+                                "tergantung": { "type": "array", "items": { "type": "string" }, "description": "Codes of issues that must be done first." },
+                                "label": { "type": "array", "items": { "type": "string" } },
+                                "perkiraan": { "type": "string", "description": "e.g. 2 jam, 1 hari" },
+                            },
+                            "required": ["judul"],
+                            "additionalProperties": false,
+                        },
+                    },
+                },
+                "required": ["blueprint", "issues"],
+                "additionalProperties": false,
+            },
+            "annotations": { "readOnlyHint": false, "destructiveHint": false },
+        },
+        {
+            "name": "kanban_baca",
+            "description": "Read a blueprint's Kanban: every card with priority, status and dependencies, or one card in full with kode.",
+            "inputSchema": { "type": "object", "properties": { "blueprint": { "type": "string" }, "kode": { "type": "string" } }, "required": ["blueprint"], "additionalProperties": false },
+            "annotations": { "readOnlyHint": true },
+        },
+        {
+            "name": "kanban_lapor",
+            "description": "Report on the Kanban card you were given by the orchestrator: dikerjakan when you start, selesai when its acceptance criteria pass (with a short note of what changed), terblokir with the reason when you cannot finish, review when the owner must check it first.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "blueprint": { "type": "string" },
+                    "worker": { "type": "string", "description": "The worker session ID included in your task prompt." },
+                    "kode": { "type": "string" },
+                    "status": { "type": "string", "enum": ["dikerjakan", "review", "selesai", "terblokir"] },
+                    "catatan": { "type": "string" },
+                },
+                "required": ["blueprint", "kode", "status"],
+                "additionalProperties": false,
+            },
+            "annotations": { "readOnlyHint": false, "destructiveHint": false },
         },
         {
             "name": "kanvas_baca",
@@ -248,12 +325,13 @@ fn call(params: &Value) -> Value {
     let name = params["name"].as_str().unwrap_or_default().to_string();
     let spec = SPEC_TOOLS.contains(&name.as_str());
     let draw = DRAW_TOOLS.contains(&name.as_str());
+    let flow = FLOW_TOOLS.contains(&name.as_str());
     let pc = name == "dev_cleanup" || name == "disk_usage";
-    if !spec && !draw && !pc && name != "tampilkan_desain" {
+    if !spec && !draw && !pc && !flow && name != "tampilkan_desain" {
         return failed(&format!("alat tidak dikenal: {name}"));
     }
     let request = json!({
-        "hook_event_name": if spec { "JarwoSpec" } else if draw { "JarwoDraw" } else if pc { "JarwoPc" } else { "JarwoDesign" },
+        "hook_event_name": if spec { "JarwoSpec" } else if flow { "JarwoFlow" } else if draw { "JarwoDraw" } else if pc { "JarwoPc" } else { "JarwoDesign" },
         "tool": name,
         "arguments": params.get("arguments").cloned().unwrap_or(json!({})),
         "cwd": std::env::current_dir().map(|p| p.to_string_lossy().to_string()).unwrap_or_default(),
@@ -353,7 +431,7 @@ mod tests {
     fn the_design_show_the_spec_pair_and_the_canvas_tools() {
         let t = tools();
         let t = t.as_array().unwrap();
-        assert_eq!(t.len(), 13);
+        assert_eq!(t.len(), 17);
         let names: Vec<&str> = t.iter().filter_map(|x| x["name"].as_str()).collect();
         assert!(names.contains(&"dev_cleanup"));
         for n in DRAW_TOOLS {
@@ -362,7 +440,10 @@ mod tests {
         assert_eq!(t[0]["name"], "tampilkan_desain");
         assert_eq!(t[1]["name"], "rencana_spec");
         assert_eq!(t[2]["name"], "tanya_pengguna");
-        assert_eq!(t[3]["name"], "kanvas_baca");
-        assert_eq!(t[4]["name"], "kanvas_tulis");
+        for n in FLOW_TOOLS {
+            assert!(names.contains(&n), "{n}");
+        }
+        assert_eq!(t[7]["name"], "kanvas_baca");
+        assert_eq!(t[8]["name"], "kanvas_tulis");
     }
 }

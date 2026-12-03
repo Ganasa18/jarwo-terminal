@@ -9,7 +9,8 @@ import { openCommands, type Command } from "./draw-command";
 import { DesignChat, DesignPanel } from "./design-chat";
 import { bindDrawAgent } from "./draw-agent";
 import { DrawComposer } from "./draw-composer";
-import { designDropdown, icon, iconButton, ICONS, sessionChip } from "./draw-menus";
+import { icon, iconButton, ICONS, sessionChip } from "./draw-menus";
+import { designManager } from "./draw-manager";
 import { DrawCanvas, type Tool } from "./draw-canvas";
 import { toMarkup } from "./draw-markup";
 import { emptyDoc, normalize, PRESETS, switchModes, type DrawComment, type DrawNode } from "./draw-model";
@@ -57,6 +58,9 @@ const COMPONENT = "M12 3l4 4-4 4-4-4zM5 10l4 4-4 4-4-4zM19 10l4 4-4 4-4-4zM12 17
 const MARKUP_MAX = 2500;
 const COLUMN_KEY = "jarwo.terminal.draw-column";
 /** A picture larger than this is scaled down: the document keeps it. */
+
+let nextDesign = "";
+export function openDesignNext(name: string): void { nextDesign = name; }
 
 export function drawView(store: Store, requests: Requests, toast: (text: string) => void): View {
   const side = el("div");
@@ -270,28 +274,39 @@ export function drawView(store: Store, requests: Requests, toast: (text: string)
       preview();
     }
   });
-  const drawTop = () => {
-    const tools: HTMLElement[] = [
-      designDropdown(name || "Canvas", workspace.split(/[\\/]/).filter(Boolean).pop() ?? "", () => ({
-        names,
-        name,
-        workspace: workspacePicker(store, (path) => {
-          workspace = path;
+  const manager = designManager(store, () => ({
+    workspace,
+    current: name,
+    workspacePicker: workspacePicker(store, (path) => {
+      workspace = path;
+      name = "";
+      void loadList();
+    }),
+    open: (n) => void open(n),
+    create,
+    toast,
+    changed: ({ removed, renamed, added }) => {
+      if (removed) {
+        names = names.filter((x) => x !== removed);
+        if (name === removed) {
           name = "";
-          void loadList();
-        }),
-        open: (n) => void open(n),
-        create,
-        remove: (n) => void store.backend.designDocRemove(workspace, n).then(() => {
-          names = names.filter((x) => x !== n);
-          if (name === n) {
-            name = "";
-            canvas.set(emptyDoc());
-          }
-          toast(`Deleted "${n}"`);
-          refresh();
-        }, (e) => toast(String(e))),
-      })),
+          canvas.set(emptyDoc());
+        }
+      }
+      if (renamed) {
+        names = names.map((x) => (x === renamed[0] ? renamed[1] : x));
+        if (name === renamed[0]) name = renamed[1];
+      }
+      if (added && !names.includes(added)) names = [added, ...names];
+      refresh();
+    },
+  }));
+  const leftPill = el("div", "dw-pill");
+  leftPill.dataset.drag = "";
+  const drawTop = () => {
+    manager.set(name || "Canvas", workspace.split(/[\\/]/).filter(Boolean).pop() ?? "");
+    const tools: HTMLElement[] = [
+      manager.el,
     ];
     if (name) {
       tools.push(el("span", "dw-sep"), iconButton(ICONS.undo, "Undo (Ctrl+Z)", () => canvas.undo()), iconButton(ICONS.redo, "Redo (Ctrl+Y)", () => canvas.redo()));
@@ -335,12 +350,15 @@ export function drawView(store: Store, requests: Requests, toast: (text: string)
     }, columnOn && panel.chatOn === chat);
     tools.push(panelIcon(false, ICONS.inspector, "Inspector"), panelIcon(true, ICONS.chat, "Agent chat"));
     const gap = tools.findIndex((t) => t.classList.contains("dw-gap"));
-    const left = el("div", "dw-pill");
-    left.dataset.drag = "";
-    left.append(...tools.slice(0, gap));
+    // The design list stays put: an open list would be lost if it moved.
+    while (manager.el.nextSibling) manager.el.nextSibling.remove();
+    if (manager.el.parentElement !== leftPill) leftPill.replaceChildren(manager.el);
+    leftPill.append(...tools.slice(1, gap));
     const right = el("div", "dw-pill");
     right.append(...tools.slice(gap + 1));
-    top.replaceChildren(left, el("span", "dw-gap"), right);
+    if (top.firstElementChild !== leftPill) top.replaceChildren(leftPill);
+    while (leftPill.nextSibling) leftPill.nextSibling.remove();
+    top.append(el("span", "dw-gap"), right);
   };
 
   /** Tools that belong together share a button (mockup kanvas-toolbar-grup.png, A): the icon
@@ -615,7 +633,14 @@ export function drawView(store: Store, requests: Requests, toast: (text: string)
       }
       design.classList.toggle("dw-nocol", !columnOn);
       workspace = currentWorkspace(store);
-      void loadList();
+      const requested = nextDesign;
+      nextDesign = "";
+      if (requested) {
+        void store.backend.designs(workspace).then((docs) => {
+          names = docs.map((doc) => doc.name);
+          return open(requested);
+        }).catch((e) => toast(String(e)));
+      } else void loadList();
     },
     leave() {
       canvas.active = false;

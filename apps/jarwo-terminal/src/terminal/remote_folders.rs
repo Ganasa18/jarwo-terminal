@@ -124,8 +124,9 @@ fn git_branch(dir: &Path) -> String {
 mod tests {
     use super::*;
 
-    fn tree() -> PathBuf {
-        let root = std::env::temp_dir().join(format!("jarwo-folders-{}", std::process::id()));
+    /// Each test its own tree: tests run in parallel and remove theirs.
+    fn tree(tag: &str) -> PathBuf {
+        let root = std::env::temp_dir().join(format!("jarwo-folders-{tag}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
         for dir in ["apps/jarwo-buddy/src", "apps/jarwo-hmi", "node_modules/jarwo-dep", "a/b/c/d/jarwo-deep"] {
             std::fs::create_dir_all(root.join(dir)).unwrap();
@@ -137,7 +138,7 @@ mod tests {
 
     #[test]
     fn search_finds_names_but_skips_dependencies_and_depth() {
-        let root = tree();
+        let root = tree("search");
         let found = search(&[root.clone()], "JARWO");
         let mut names: Vec<_> = found.iter().map(|v| v["name"].as_str().unwrap().to_string()).collect();
         names.sort();
@@ -150,7 +151,7 @@ mod tests {
 
     #[test]
     fn children_stay_inside_the_roots() {
-        let root = tree();
+        let root = tree("children");
         let apps = root.join("apps");
         assert!(children(&[apps.clone()], &apps.join("..").join("a")).is_err());
         assert!(children(&[apps.clone()], &apps).is_ok());
