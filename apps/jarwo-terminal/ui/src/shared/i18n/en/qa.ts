@@ -121,6 +121,8 @@ export const EN_QA: Record<string, string> = {
   "dites di VM": "testing in a VM",
   "antre QA": "waiting for QA",
   "gagal QA {0}×": "failed QA {0}×",
+  "menunggu {0}": "waiting for {0}",
+  "menunggu sesi kosong": "waiting for a free session",
   // Screen-reader names
   "Yang dicoba agen": "What the agent tries",
   "Yang mengendalikan VM": "Who drives the VM",

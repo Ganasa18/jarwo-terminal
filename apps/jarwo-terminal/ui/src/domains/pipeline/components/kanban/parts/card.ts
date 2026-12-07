@@ -6,8 +6,13 @@ import { sessionText } from "@domains/session/components/session-picker";
 import type { CardStatus, FlowCard } from "@shared/api/types";
 import { agentFor, locked, type KanbanCtx } from "../context";
 
-/** What the card waits for, in a word: an AI review, QA, a revision, the owner. */
-function marker(card: FlowCard): HTMLElement | null {
+/** What the card waits for, in a word: its dependencies, an AI review, QA, a revision, the owner. */
+function marker(card: FlowCard, cards: FlowCard[]): HTMLElement | null {
+  if (card.status === "dikerjakan" && !card.session) {
+    // Put in progress before it could start: it starts by itself once these are done (or a session is free).
+    const open = card.deps.filter((d) => !cards.some((c) => c.id === d && c.status === "selesai"));
+    return el("span", "flow-ai", open.length ? `menunggu ${open.join(", ")}` : "menunggu sesi kosong");
+  }
   if (card.status === "review" && card.ai_waiting) return el("span", "flow-ai", "antre AI review");
   if (card.status === "review") return card.reviewer ? el("span", "flow-ai busy", "AI review berjalan") : el("span", "flow-ai owner", "menunggu kamu");
   if (card.status === "qa") return card.tester ? el("span", "flow-ai busy", "dites di VM") : el("span", "flow-ai", "antre QA");
@@ -30,7 +35,7 @@ export function cardRow(ctx: KanbanCtx, card: FlowCard, open: () => void): HTMLE
   row.append(heading, el("b", "", card.title));
   const owner = card.session ? store.session(card.session) : undefined;
   if (card.session) row.append(el("span", "flow-card-session", `${locked(card) ? "Terkunci · " : ""}${owner ? sessionText(store, owner) : "Sesi agen"}`));
-  const mark = marker(card);
+  const mark = marker(card, ctx.flow.pipeline.cards);
   if (mark) row.append(mark);
   const meta = el("div", "flow-card-meta");
   for (const label of card.labels) meta.append(el("span", "flow-label", label));

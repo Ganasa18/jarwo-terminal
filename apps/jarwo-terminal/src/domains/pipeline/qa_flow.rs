@@ -69,7 +69,7 @@ fn live(id: &str) -> bool {
 /// Sessions the pipeline runs now: workers, AI reviewers, testers.
 pub(super) fn busy(p: &Pipeline) -> u32 {
     p.cards.iter().filter(|c| {
-        c.status == "dikerjakan" || (c.status == "review" && !c.reviewer.is_empty()) || (c.status == "qa" && !c.tester.is_empty())
+        (c.status == "dikerjakan" && !c.session.is_empty()) || (c.status == "review" && !c.reviewer.is_empty()) || (c.status == "qa" && !c.tester.is_empty())
     }).count() as u32
 }
 

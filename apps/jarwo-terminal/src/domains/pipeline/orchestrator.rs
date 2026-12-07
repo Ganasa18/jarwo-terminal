@@ -285,10 +285,43 @@ fn recover_ended(root: &Path, p: &mut Pipeline, s: &Orchestration, tell: &mut Ve
     moved
 }
 
+/// Cards the owner put in progress before they could start: an agent for each
+/// one whose dependencies are now done, while a session is free. True when one started.
+fn start_waiting(root: &Path, p: &mut Pipeline, s: &Orchestration, tell: &mut Vec<String>) -> bool {
+    let mut started = false;
+    for id in waiting_ready(p) {
+        if busy(p) >= s.max_sessions.max(1) {
+            break;
+        }
+        let card = p.cards.iter().find(|c| c.id == id).cloned().unwrap();
+        let agent = agent_for(s, p, &card, "");
+        if agent.is_empty() {
+            continue;
+        }
+        match start_card(root, p, &card, &agent, "") {
+            Ok(info) => {
+                let c = p.cards.iter_mut().find(|c| c.id == id).unwrap();
+                c.session = info.id.clone();
+                c.updated = crate::helpers::time::now_ms();
+                c.notes.push(format!("Dependensi selesai; dijalankan di sesi {}.", info.id));
+                p.log(format!("{id} dijalankan setelah menunggu ({agent})"));
+                started = true;
+            }
+            Err(e) => {
+                let line = format!("{id} tidak bisa dijalankan: {e}");
+                p.log(line.clone());
+                tell.push(line);
+                break;
+            }
+        }
+    }
+    started
+}
+
 /// The ticker should serve this blueprint even with the orchestrator stopped:
 /// a session works on a card (it may end without a report), or a card waits after review.
 pub fn watched(p: &Pipeline) -> bool {
-    qa_active(p) || p.cards.iter().any(|c| (c.status == "dikerjakan" && !c.session.is_empty()) || (c.status == "review" && !c.reviewer.is_empty()))
+    qa_active(p) || p.cards.iter().any(|c| c.status == "dikerjakan" || (c.status == "review" && !c.reviewer.is_empty()))
 }
 
 /// One step of a running orchestrator: notices sessions that ended without
@@ -310,6 +343,7 @@ pub(super) fn tick(root: &Path, name: &str) -> Result<(), String> {
         // stays locked until then), and the queues after review go on.
         let mut tell = Vec::new();
         let mut dirty = recover_ended(root, &mut p, &s, &mut tell);
+        dirty |= start_waiting(root, &mut p, &s, &mut tell);
         dirty |= qa_tick(root, &mut p, &s, &mut tell);
         if !watched(&p) {
             RUNNING.lock().unwrap().retain(|(r, n)| !(r == root && n == name.trim()));
@@ -330,7 +364,9 @@ pub(super) fn tick(root: &Path, name: &str) -> Result<(), String> {
         tell.push(line);
         return finish(&mut p, tell);
     }
+    dirty |= start_waiting(root, &mut p, &s, &mut tell);
     dirty |= qa_tick(root, &mut p, &s, &mut tell);
+    // Waiting cards hold their place in the Dikerjakan queue too.
     let active = p.cards.iter().filter(|c| c.status == "dikerjakan").count() as u32;
     // The Dikerjakan queue's limit (changed on the Orkestrasi page, it counts at once), under the workspace's sessions at once.
     let room = s.max_sessions.max(1).saturating_sub(busy(&p));
