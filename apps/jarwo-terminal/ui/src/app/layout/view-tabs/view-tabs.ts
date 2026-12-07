@@ -4,16 +4,19 @@
 // tabs; in a view, the same row is drawn above the page (sessions first).
 // Back to a session's chat = its tab; × takes a view's tab away (the rail
 // opens it again); Ctrl+Tab goes to the next tab. The open views are
-// remembered.
+// remembered. Above a view the row is the panes' own strip (the active tab
+// joins the page and glides between tabs: panes/parts/tab-motion.ts).
 import { badge } from "@shared/ui/atoms/badge/badge";
 import { el } from "@shared/helpers/dom";
 import type { Store } from "../../state/store";
-import type { TabItem } from "../panes/parts/tab-motion";
+import { PaneTabStrip, type TabItem } from "../panes/parts/tab-motion";
 
 const KEY = "jarwo.terminal.view-tabs";
 
 export class ViewTabs {
   private open: string[] = [];
+  /** The row above a view, kept so the active tab moves instead of being redrawn. */
+  private row: PaneTabStrip | null = null;
   /** Set by app/bootstrap.ts once the rail exists: shows a view ("sesi" for the sessions). */
   show: (key: string) => void = () => {};
 
@@ -52,7 +55,8 @@ export class ViewTabs {
         close.title = "Tutup tab — buka lagi dari rel";
         close.addEventListener("click", (e) => {
           e.stopPropagation();
-          this.close(key, current);
+          // The view on screen now (the tab may have been drawn for another one).
+          this.close(key, document.querySelector<HTMLElement>(".win")?.dataset.view ?? "");
         });
         t.append(close);
         t.addEventListener("click", () => this.show(key));
@@ -61,26 +65,36 @@ export class ViewTabs {
     }));
   }
 
-  /** Above a view's page: the session tabs (the first group's) and the view tabs. */
+  /** Above a view's page: the session tabs (the first group's) and the view tabs, in the panes' strip. */
   strip(current: string): HTMLElement {
-    const row = el("div", "tabs vtabs");
-    row.dataset.drag = "";
-    const group = this.store.state.groups[0];
-    for (const id of group?.tabs ?? []) {
-      const s = this.store.session(id);
-      if (!s) continue;
-      const t = el("div", "tab");
-      t.title = `${s.title} · ${s.workspace} — kembali ke sesi ini`;
-      if (s.alive && s.state === "busy") t.append(el("i", "tab-busy"));
-      t.append(badge(this.store.agent(s.agent), true), el("span", "l no-i18n", s.title));
-      t.addEventListener("click", () => {
-        this.store.focus(s.id);
-        this.show("sesi");
-      });
-      row.append(t);
+    if (!this.row) {
+      this.row = new PaneTabStrip();
+      this.row.root.classList.add("vtabs");
     }
-    if (this.open.length) row.append(el("span", "tab-sep"), ...this.tabs(current).map((tab) => tab.create()));
-    return row;
+    const sessions: TabItem[] = (this.store.state.groups[0]?.tabs ?? []).flatMap((id) => {
+      const s = this.store.session(id);
+      if (!s) return [];
+      return [{
+        key: `s:${s.id}`,
+        revision: JSON.stringify([s.title, s.workspace, s.agent, s.alive && s.state === "busy"]),
+        create: () => {
+          const t = el("div", "tab");
+          t.title = `${s.title} · ${s.workspace} — kembali ke sesi ini`;
+          if (s.alive && s.state === "busy") t.append(el("i", "tab-busy"));
+          t.append(badge(this.store.agent(s.agent), true), el("span", "l no-i18n", s.title));
+          t.addEventListener("click", () => {
+            this.store.focus(s.id);
+            this.show("sesi");
+          });
+          return t;
+        },
+      }];
+    });
+    const row = this.row;
+    row.update([...sessions, ...this.tabs(current)], `view:${current}`);
+    // Once the row is on the page: scroll the active tab into sight when the row is full.
+    requestAnimationFrame(() => row.reveal());
+    return row.root;
   }
 
   private close(key: string, current: string): void {

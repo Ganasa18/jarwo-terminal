@@ -156,8 +156,7 @@ kbd { font: 600 10px var(--font); color: var(--text-muted); padding: 1px 5px; bo
 
 /* One row of tabs for sessions and views (app/layout/view-tabs/view-tabs.ts). */
 .view { flex-direction: column; }
-.view > .vtabs { flex: none; padding-right: 148px; }
+.view > .vtabs { flex: none; }
 .view > .vtabs + * { flex: 1; min-height: 0; }
-.tab-sep { flex: none; width: 1px; margin: 9px 6px; background: var(--border); }
 .tab.vtab .l { color: inherit; }
 .tab-busy { flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--busy); }

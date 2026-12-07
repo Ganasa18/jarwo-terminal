@@ -15,6 +15,10 @@
 .grp:last-child > .pane-tabs { margin-right: 0; padding-right: calc(3 * var(--pane-cap-width)); }
 .win:not([data-view]) > .caps { height: var(--pane-tabs-height); border-bottom: 0; }
 .win:not([data-view]) > .caps button { width: var(--pane-cap-width); }
+/* Above a view the same strip, and the window buttons on its line. */
+.win[data-view] > .caps { height: var(--pane-tabs-height); border-bottom: 0; }
+.win[data-view] > .caps button { width: var(--pane-cap-width); }
+.view > .pane-tabs.vtabs { padding-right: calc(3 * var(--pane-cap-width)); }
 .pane-tab-list {
   display: flex;
   min-width: 0;
@@ -32,7 +36,8 @@
   transition: color 120ms ease, background-color 120ms ease;
 }
 .pane-tabs .tab.on { background: transparent; box-shadow: none; }
-.pane-tab-list .tab { max-width: min(170px, 100%); }
+/* A fixed cap: a percentage here would size the list by the full titles and push + away. */
+.pane-tab-list .tab { max-width: 170px; }
 .pane-tabs .tab:not(.on, .pane-tab-exit):hover { background: var(--card); color: var(--text); }
 .pane-tab-content {
   position: relative;
@@ -95,6 +100,7 @@
 @container pane-group (max-width: 245px) {
   .pane-tabs { --tab-join: 6px; }
   .pane-tabs .pane-tab-content { gap: 4px; padding-inline: 6px 4px; }
+  .pane-tab-list .tab { max-width: min(170px, 100%); }
   .pane-tabs .tab.plus, .pane-tabs .pane-more { width: 22px; }
   .pane-tabs .pane-more { margin-right: 4px; }
   /* The rightmost split shares this row with the window buttons. New Session

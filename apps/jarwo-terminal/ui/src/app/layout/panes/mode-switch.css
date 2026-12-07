@@ -4,6 +4,3 @@
 .seg button.on { background: var(--term-bg); color: var(--text); font-weight: 600; box-shadow: 0 0 0 1px var(--border); }
 .seg button:not(.on):hover { color: var(--text); }
 
-@media (max-width: 1100px) {
-  .vmh { padding-right: 108px; }
-}

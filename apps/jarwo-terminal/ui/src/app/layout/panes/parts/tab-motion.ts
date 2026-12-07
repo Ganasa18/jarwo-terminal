@@ -95,6 +95,12 @@ export class PaneTabStrip {
     pane.animate([{ opacity: .65 }, { opacity: 1 }], { duration: 140, easing: EASE });
   }
 
+  /** Brings the active tab into sight again (a row taken off the page and put back loses its scroll). */
+  reveal(): void {
+    this.needsReveal = true;
+    this.layout();
+  }
+
   layout(): void {
     const tab = this.shape.parentElement;
     if (!this.needsReveal || !tab || !this.list.clientWidth) return;

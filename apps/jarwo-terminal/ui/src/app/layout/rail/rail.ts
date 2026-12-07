@@ -174,7 +174,7 @@ export function initRail(root: HTMLElement, store: Store, requests: Requests, vi
   store.subscribe(() => {
     if (!strip || current === "sesi" || !actions.tabs) return;
     const next = actions.tabs.strip(current);
-    strip.replaceWith(next);
+    if (next !== strip) strip.replaceWith(next);
     strip = next;
   });
   requests.subscribe(badge);
