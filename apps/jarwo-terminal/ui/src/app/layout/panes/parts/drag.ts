@@ -159,18 +159,18 @@ export function sessionDrag(store: Store, root: HTMLElement, focusTerminal: () =
 
   function stripAt(d: Drag, strip: HTMLElement, group: number, x: number): void {
     const tabs = [...strip.querySelectorAll<HTMLElement>(".tab[data-session-drag]")];
-    let index = tabs.findIndex((tab) => {
-      const r = tab.getBoundingClientRect();
-      return x < r.left + r.width / 2;
-    });
+    const bounds = (strip.querySelector(".pane-tab-list") ?? strip).getBoundingClientRect();
+    const limit = (left: number) => Math.max(bounds.left, Math.min(left, bounds.right - 2));
+    const rects = tabs.map((tab) => tab.getBoundingClientRect());
+    let index = rects.findIndex((r) => limit(x) < r.left + r.width / 2);
     if (index < 0) index = tabs.length;
     const to: DropTarget = { group, below: false, edge: "center", index };
     if (!store.canDrop(d.id, to)) return;
     d.target = to;
     strip.classList.add("drop");
     const s = strip.getBoundingClientRect();
-    const at = tabs[index]?.getBoundingClientRect().left ?? (tabs.at(-1)?.getBoundingClientRect().right ?? s.left + 4);
-    Object.assign(d.marker.style, { left: `${at - 1}px`, top: `${s.top + 6}px`, height: `${s.height - 12}px` });
+    const at = rects[index]?.left ?? rects.at(-1)?.right ?? s.left + 4;
+    Object.assign(d.marker.style, { left: `${limit(at - 1)}px`, top: `${s.top + 6}px`, height: `${s.height - 12}px` });
     d.marker.className = "snap-marker on";
   }
 

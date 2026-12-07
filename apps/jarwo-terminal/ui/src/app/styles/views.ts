@@ -12,6 +12,7 @@ import "@domains/diagram/components/diagram-page/diagram.css";
 import "@domains/design/components/canvas/canvas.css";
 import "@app/layout/panes/pane-menu.css";
 import "@app/layout/panes/split.css";
+import "@app/layout/panes/tabs.css";
 import "@domains/workspace/components/worktrees/worktrees.css";
 import "@domains/workspace/components/add-folder/add-folder.css";
 import "@domains/workspace/components/git-pane/git-pane.css";

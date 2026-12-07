@@ -6,6 +6,7 @@
 // own paste-image key: xterm alone pastes only text.
 import "@xterm/xterm/css/xterm.css";
 import { FitAddon } from "@xterm/addon-fit";
+import { WebglAddon } from "@xterm/addon-webgl";
 import { Terminal, type ITheme } from "@xterm/xterm";
 import type { Backend } from "@app/backend";
 import type { Output } from "../../api";
@@ -17,7 +18,7 @@ const EARLY_LIMIT = 1024 * 1024;
 const EARLY_EVENTS = 2048;
 const SNAPSHOT_TIMEOUT_MS = 5000;
 
-/** xterm draws on a canvas, so its colours are read from the CSS tokens. */
+/** xterm's theme comes from the CSS tokens. */
 export function themeFromCss(): ITheme {
   const css = getComputedStyle(document.documentElement);
   const v = (name: string) => css.getPropertyValue(name).trim();
@@ -98,8 +99,23 @@ export class TermView {
       return;
     }
     this.term.open(this.host);
+    this.loadWebgl();
     this.observer.observe(this.host);
     this.resize();
+  }
+
+  private loadWebgl(): void {
+    let webgl: WebglAddon | undefined;
+    try {
+      webgl = new WebglAddon();
+      this.term.loadAddon(webgl);
+    } catch {
+      // WebGL2 may be disabled or unavailable. xterm keeps its DOM renderer.
+      webgl?.dispose();
+      return;
+    }
+    const renderer = webgl;
+    renderer.onContextLoss(() => renderer.dispose());
   }
 
   /** Draws what the session shows now, once; live output follows. */

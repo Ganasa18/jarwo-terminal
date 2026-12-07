@@ -205,12 +205,13 @@ const win = document.querySelector<HTMLElement>(".win")!;
 const caps = document.createElement("div");
 caps.className = "caps";
 caps.dataset.drag = "";
-for (const [cap, label, text] of [["minimize", "Minimalkan", "—"], ["maximize", "Maksimalkan", "☐"], ["close", "Tutup", "✕"]]) {
+for (const [cap, label, text] of [["minimize", "Minimalkan", "—"], ["maximize", "Maksimalkan", "☐"], ["close", "Sembunyikan ke tray", "✕"]]) {
   const b = document.createElement("button");
   b.type = "button";
   b.className = cap === "close" ? "cap-close" : "";
   b.textContent = text;
   b.dataset.cap = cap;
+  b.title = label;
   b.setAttribute("aria-label", label);
   caps.append(b);
 }
@@ -227,5 +228,5 @@ document.addEventListener("click", (e) => {
   if (cap) void backend.window(cap.dataset.cap as WindowAction);
 });
 
-// Light/dark follows Windows; xterm paints on a canvas and is told.
+// Light/dark follows Windows; update xterm's own theme.
 window.matchMedia("(prefers-color-scheme: light)").addEventListener("change", () => panes.retheme());

@@ -18,6 +18,17 @@ pub fn run() {
         .plugin(tauri_plugin_single_instance::init(|handle, _args, _cwd| {
             let _ = window::show(handle);
         }))
+        .on_window_event(|window, event| {
+            if window.label() != window::LABEL {
+                return;
+            }
+            if let tauri::WindowEvent::CloseRequested { api, .. } = event {
+                api.prevent_close();
+                if let Err(error) = window.hide() {
+                    tracing::warn!(%error, "Jarwo Terminal window not hidden");
+                }
+            }
+        })
         .invoke_handler(tauri::generate_handler![
             crate::routes::ipc::terminal_call,
             crate::routes::ipc::agent_hooks::agent_hook_ack,

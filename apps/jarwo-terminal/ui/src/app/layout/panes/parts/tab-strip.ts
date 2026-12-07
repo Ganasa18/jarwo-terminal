@@ -8,6 +8,7 @@ import { badge } from "@shared/ui/atoms/badge/badge";
 import { icon, ICONS } from "@shared/ui/atoms/icon/icon";
 import type { PanesCtx } from "./context";
 import { openPaneMenu } from "./pane-menu";
+import type { TabItem } from "./tab-motion";
 
 function closeButton(title: string, close: () => void): HTMLElement {
   const x = el("button", "x", "✕");
@@ -20,31 +21,46 @@ function closeButton(title: string, close: () => void): HTMLElement {
   return x;
 }
 
-export function sessionTab(ctx: PanesCtx, session: Session, on: boolean): HTMLElement {
-  const t = el("div", `tab${on ? " on" : ""}`);
-  t.dataset.sessionDrag = session.id;
-  t.title = [session.title, session.workspace, session.branch].filter(Boolean).join(" · ");
-  t.append(badge(ctx.store.agent(session.agent), true), el("span", "l", session.title));
-  t.append(closeButton(session.alive ? "Tutup tab — sesi tetap jalan (lihat sidebar)" : "Tutup tab", () => ctx.store.closeTab(session.id)));
-  t.addEventListener("click", () => {
-    ctx.store.focus(session.id);
-    ctx.focusTerminal();
-  });
-  return t;
+export function sessionTab(ctx: PanesCtx, session: Session): TabItem {
+  const { id, title, workspace, branch, alive } = session;
+  const agent = ctx.store.agent(session.agent);
+  return {
+    key: id,
+    revision: JSON.stringify([title, workspace, branch, alive, agent?.short, agent?.color]),
+    create: () => {
+      const t = el("div", "tab");
+      t.dataset.sessionDrag = id;
+      t.title = [title, workspace, branch].filter(Boolean).join(" · ");
+      t.append(badge(agent, true), el("span", "l", title));
+      t.append(closeButton(alive ? "Tutup tab — sesi tetap jalan (lihat sidebar)" : "Tutup tab", () => ctx.store.closeTab(id)));
+      t.addEventListener("click", () => {
+        ctx.store.focus(id);
+        ctx.focusTerminal();
+      });
+      return t;
+    },
+  };
 }
 
 /** A Git pane's tab: "Git · my-app" and how many files changed. */
-export function gitTab(ctx: PanesCtx, id: string, on: boolean): HTMLElement {
+export function gitTab(ctx: PanesCtx, id: string): TabItem {
   const folder = gitTabFolder(id);
-  const t = el("div", `tab git${on ? " on" : ""}`);
-  t.dataset.sessionDrag = id;
-  t.title = `Git · ${folder}`;
-  t.append(icon(ICONS.git, "icon gi"), el("span", "l no-i18n", `Git · ${gitTabName(folder, ctx.store.state.workspaces)}`));
+  const name = gitTabName(folder, ctx.store.state.workspaces);
   const count = ctx.changedCount(folder);
-  if (count) t.append(el("b", "cnt no-i18n", String(count)));
-  t.append(closeButton("Tutup Git", () => ctx.store.closeTab(id)));
-  t.addEventListener("click", () => ctx.store.focus(id));
-  return t;
+  return {
+    key: id,
+    revision: JSON.stringify([name, count]),
+    create: () => {
+      const t = el("div", "tab git");
+      t.dataset.sessionDrag = id;
+      t.title = `Git · ${folder}`;
+      t.append(icon(ICONS.git, "icon gi"), el("span", "l no-i18n", `Git · ${name}`));
+      if (count) t.append(el("b", "cnt no-i18n", String(count)));
+      t.append(closeButton("Tutup Git", () => ctx.store.closeTab(id)));
+      t.addEventListener("click", () => ctx.store.focus(id));
+      return t;
+    },
+  };
 }
 
 /** "+": a new session. */

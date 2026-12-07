@@ -1,0 +1,107 @@
+/* A tab and its pane share one surface. The scroll viewport clips the join
+   at the strip edges, including when a split leaves little room for tabs. */
+.win { --pane-tabs-height: 40px; --pane-cap-width: 36px; }
+#center > .grp { border-right: 0; container: pane-group / inline-size; }
+#center > .grp + .grp { box-shadow: -1px 0 0 var(--border); }
+.pane-tabs {
+  --tab-join: 10px;
+  position: relative;
+  height: var(--pane-tabs-height);
+  padding-top: 6px;
+  border-bottom: 0;
+  isolation: isolate;
+  overflow: clip;
+}
+.grp:last-child > .pane-tabs { margin-right: 0; padding-right: calc(3 * var(--pane-cap-width)); }
+.win:not([data-view]) > .caps { height: var(--pane-tabs-height); border-bottom: 0; }
+.win:not([data-view]) > .caps button { width: var(--pane-cap-width); }
+.pane-tab-list {
+  display: flex;
+  min-width: 0;
+  gap: 2px;
+  padding-inline: var(--tab-join);
+  overflow: auto hidden;
+  scrollbar-width: none;
+}
+.pane-tabs .tab {
+  position: relative;
+  flex: 0 0 auto;
+  padding: 0;
+  border: 0;
+  border-radius: var(--tab-join) var(--tab-join) 0 0;
+  transition: color 120ms ease, background-color 120ms ease;
+}
+.pane-tabs .tab.on { background: transparent; box-shadow: none; }
+.pane-tab-list .tab { max-width: min(170px, 100%); }
+.pane-tabs .tab:not(.on, .pane-tab-exit):hover { background: var(--card); color: var(--text); }
+.pane-tab-content {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  padding: 0 8px 0 12px;
+}
+.pane-tab-shape {
+  position: absolute;
+  inset: 0;
+  border-radius: var(--tab-join) var(--tab-join) 0 0;
+  background: var(--term-bg);
+  pointer-events: none;
+  transform-origin: left bottom;
+}
+.pane-tab-shape::before, .pane-tab-shape::after {
+  content: "";
+  position: absolute;
+  bottom: 0;
+  width: var(--tab-join);
+  height: var(--tab-join);
+}
+.pane-tab-shape::before {
+  right: 100%;
+  background: radial-gradient(circle at top left, transparent calc(var(--tab-join) - .5px), var(--term-bg) var(--tab-join));
+}
+.pane-tab-shape::after {
+  left: 100%;
+  background: radial-gradient(circle at top right, transparent calc(var(--tab-join) - .5px), var(--term-bg) var(--tab-join));
+}
+.pane-tabs .x { flex: none; }
+.pane-tabs .x:focus-visible { opacity: 1; outline: 1px solid var(--accent); }
+.pane-tabs .tab.plus, .pane-tabs .pane-more {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  align-self: flex-start;
+  border-radius: 8px;
+  color: var(--text-muted);
+}
+.pane-tabs .pane-more { margin-right: 8px; }
+.pane-tabs .tab.pane-tab-exit {
+  position: absolute;
+  background: var(--card);
+  pointer-events: none;
+  transform-origin: center bottom;
+}
+.pane-tabs + .stack { background: var(--term-bg); }
+.pane-tabs + .stack > .pane.focus:not(.below, .drop-on) { box-shadow: none; }
+.pane-tabs + .stack > .pane.git:not(.below) :is(.gitp-head, .gitp-pbar) { border-bottom-color: transparent; }
+
+@media (max-width: 1000px) {
+  .win { --pane-cap-width: 27px; }
+}
+
+@container pane-group (max-width: 245px) {
+  .pane-tabs { --tab-join: 6px; }
+  .pane-tabs .pane-tab-content { gap: 4px; padding-inline: 6px 4px; }
+  .pane-tabs .tab.plus, .pane-tabs .pane-more { width: 22px; }
+  .pane-tabs .pane-more { margin-right: 4px; }
+  /* The rightmost split shares this row with the window buttons. New Session
+     is still available in the other strips and from the sidebar. */
+  .grp + .grp:last-child > .pane-tabs .tab.plus { display: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pane-tabs .tab { transition: none; }
+}

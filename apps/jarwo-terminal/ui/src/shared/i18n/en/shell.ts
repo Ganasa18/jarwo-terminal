@@ -30,6 +30,7 @@ export const EN_A: Record<string, string> = {
   "Minimalkan": "Minimize",
   "Maksimalkan": "Maximize",
   "Tutup": "Close",
+  "Sembunyikan ke tray": "Hide to tray",
   "Sesi baru": "New session",
   "Cari sesi": "Find session",
   "Remote HP": "Phone remote",

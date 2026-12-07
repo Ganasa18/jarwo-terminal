@@ -8,6 +8,7 @@
 import { badge } from "@shared/ui/atoms/badge/badge";
 import { el } from "@shared/helpers/dom";
 import type { Store } from "../../state/store";
+import type { TabItem } from "../panes/parts/tab-motion";
 
 const KEY = "jarwo.terminal.view-tabs";
 
@@ -39,25 +40,25 @@ export class ViewTabs {
   }
 
   /** The view tabs, for a strip ("current": the view on screen, "" in Sesi). */
-  tabs(current: string): HTMLElement[] {
-    if (!this.open.length) return [];
-    const out: HTMLElement[] = [el("span", "tab-sep")];
-    for (const key of this.open) {
-      const t = el("div", `tab vtab${key === current ? " on" : ""}`);
-      t.title = this.labels[key];
-      t.append(el("span", "l", this.labels[key]));
-      const close = el("button", "x", "✕");
-      close.type = "button";
-      close.title = "Tutup tab — buka lagi dari rel";
-      close.addEventListener("click", (e) => {
-        e.stopPropagation();
-        this.close(key, current);
-      });
-      t.append(close);
-      t.addEventListener("click", () => this.show(key));
-      out.push(t);
-    }
-    return out;
+  tabs(current: string): TabItem[] {
+    return this.open.map((key) => ({
+      key: `view:${key}`,
+      create: () => {
+        const t = el("div", `tab vtab${key === current ? " on" : ""}`);
+        t.title = this.labels[key];
+        t.append(el("span", "l", this.labels[key]));
+        const close = el("button", "x", "✕");
+        close.type = "button";
+        close.title = "Tutup tab — buka lagi dari rel";
+        close.addEventListener("click", (e) => {
+          e.stopPropagation();
+          this.close(key, current);
+        });
+        t.append(close);
+        t.addEventListener("click", () => this.show(key));
+        return t;
+      },
+    }));
   }
 
   /** Above a view's page: the session tabs (the first group's) and the view tabs. */
@@ -78,7 +79,7 @@ export class ViewTabs {
       });
       row.append(t);
     }
-    row.append(...this.tabs(current));
+    if (this.open.length) row.append(el("span", "tab-sep"), ...this.tabs(current).map((tab) => tab.create()));
     return row;
   }
 

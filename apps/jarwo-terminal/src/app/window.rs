@@ -1,5 +1,5 @@
-//! The Jarwo Terminal window. It is made when opened and destroyed when
-//! closed; the sessions belong to the app (tray) and keep running without it.
+//! The Jarwo Terminal window. Closing hides it in the tray so the same
+//! window and sessions are available when opened again.
 //! Solid, not glass: it is a terminal.
 
 use tauri::{AppHandle, Manager, WebviewUrl, WebviewWindowBuilder};

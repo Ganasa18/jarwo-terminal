@@ -5,6 +5,19 @@ import { el } from "@shared/helpers/dom";
 import { clamp } from "../../../state/layout";
 import type { Store } from "../../../state/store";
 
+/** Reserve room for a tab and pane action even next to the window buttons. */
+export function setColumnWidths(root: HTMLElement, sizes: number[]): void {
+  const weights = sizes.map((size) => Number.isFinite(size) && size > 0 ? size : 1);
+  // Keep each track at least 1fr so unconstrained tracks fill the remaining width.
+  const unit = Math.min(...weights);
+  root.style.gridTemplateColumns = weights.map((weight, i) => {
+    const minimum = i === weights.length - 1
+      ? "min(44%, calc(3 * var(--pane-cap-width, 36px) + 100px))"
+      : "min(24%, 94px)";
+    return `minmax(${minimum}, ${weight / unit}fr)`;
+  }).join(" ");
+}
+
 function tip(): HTMLElement {
   const box = el("div", "size-tip");
   document.body.append(box);
@@ -58,7 +71,7 @@ export function columnGrip(store: Store, root: HTMLElement, left: number): HTMLE
       const live = [...sizes];
       live[left] = pair * share;
       live[left + 1] = pair * (1 - share);
-      root.style.gridTemplateColumns = live.map((s) => `minmax(0, ${s}fr)`).join(" ");
+      setColumnWidths(root, live);
       showTip(box, share, 1 - share, x, y);
     }, () => {
       box.remove();

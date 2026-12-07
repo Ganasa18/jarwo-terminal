@@ -76,7 +76,7 @@ fn window_action(window: &WebviewWindow, action: &str) -> Result<(), String> {
             Ok(true) => window.unmaximize(),
             _ => window.maximize(),
         },
-        "close" => window.destroy(),
+        "close" => window.close(),
         _ => return Err("aksi tidak dikenal".into()),
     };
     result.map_err(|e| e.to_string())

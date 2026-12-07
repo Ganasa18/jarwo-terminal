@@ -33,13 +33,14 @@ import type { ViewTabs } from "../view-tabs/view-tabs";
 import type { PaneActions, PanesCtx } from "./parts/context";
 import { sessionDrag } from "./parts/drag";
 import { belowFoot, emptyPane, endedBar, gitFoot } from "./parts/pane-overlays";
-import { columnGrip, rowGrip } from "./parts/resize";
+import { columnGrip, rowGrip, setColumnWidths } from "./parts/resize";
 import { assistPane, layoutHover } from "./parts/snap-layouts";
+import { PaneTabStrip, type TabItem } from "./parts/tab-motion";
 import { gitTab, moreButton, plusTab, sessionTab } from "./parts/tab-strip";
 
 export type { PaneActions } from "./parts/context";
 
-interface GroupView { root: HTMLElement; tabs: HTMLElement; stack: HTMLElement; divider: HTMLElement }
+interface GroupView { root: HTMLElement; tabs: PaneTabStrip; stack: HTMLElement; divider: HTMLElement; active: string }
 interface PaneView { root: HTMLElement; extras: string }
 const HIDDEN_VIEWS = 2;
 
@@ -192,8 +193,9 @@ export class Panes {
     const hadFocus = this.root.contains(document.activeElement);
     const groups = state.groups.map((g, i) => this.group(g, state, i));
     reconcile(this.root, groups);
-    this.root.style.gridTemplateColumns = state.groups.map((g) => `minmax(0, ${g.size ?? 1}fr)`).join(" ");
-    this.groups.length = groups.length;
+    setColumnWidths(this.root, state.groups.map((g) => g.size ?? 1));
+    for (const { tabs } of this.groups.splice(groups.length)) tabs.dispose();
+    this.groups.forEach(({ tabs }) => tabs.layout());
     const shown = new Set(state.groups.flatMap((g) => [g.active, ...(g.below ? [g.below] : [])]));
     const open = new Set(state.groups.flatMap((g) => [...g.tabs, ...(g.below ? [g.below] : [])]));
     this.keepChats(state, shown, open);
@@ -298,22 +300,21 @@ export class Panes {
     let view = this.groups[index];
     if (!view) {
       const root = el("section", "grp");
-      const tabs = el("div", "tabs");
-      tabs.dataset.drag = "";
+      const tabs = new PaneTabStrip(plusTab(this.ctx), moreButton(this.ctx, index));
       const stack = el("div", "stack");
-      root.append(tabs, stack);
-      view = { root, tabs, stack, divider: el("div", "hsplit") };
+      root.append(tabs.root, stack);
+      view = { root, tabs, stack, divider: el("div", "hsplit"), active: group.active };
       this.groups[index] = view;
     }
     const { root, tabs, stack } = view;
-    tabs.replaceChildren();
+    const items: TabItem[] = [];
     for (const id of group.tabs) {
       const session = this.store.session(id);
-      if (session) tabs.append(sessionTab(this.ctx, session, id === group.active));
-      else if (isGitTab(id)) tabs.append(gitTab(this.ctx, id, id === group.active));
+      if (session) items.push(sessionTab(this.ctx, session));
+      else if (isGitTab(id)) items.push(gitTab(this.ctx, id));
     }
-    if (index === 0 && this.viewTabs) tabs.append(...this.viewTabs.tabs(""));
-    tabs.append(plusTab(this.ctx), moreButton(this.ctx, index));
+    if (index === 0 && this.viewTabs) items.push(...this.viewTabs.tabs(""));
+    tabs.update(items, group.active);
     const active = this.store.session(group.active);
     root.querySelector(":scope > .vgrip")?.remove();
     if (index < state.groups.length - 1) root.append(columnGrip(this.store, this.root, index));
@@ -336,6 +337,8 @@ export class Panes {
       children[0].style.flex = "";
     }
     reconcile(stack, children);
+    if (view.active !== group.active) tabs.fade(children[0]);
+    view.active = group.active;
     return root;
   }
 
