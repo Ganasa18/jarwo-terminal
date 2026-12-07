@@ -6,7 +6,8 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "lint:size": "node ../../../scripts/check-file-size.mjs"
   },
   "dependencies": {
     "@tauri-apps/api": "^2.12.1",

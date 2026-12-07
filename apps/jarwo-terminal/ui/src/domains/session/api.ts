@@ -1,0 +1,87 @@
+// The sessions' calls (backend: routes/ipc/domains/session/sessions.rs, domains/session/handoff.rs, agent_hooks.rs)
+// and the events the backend sends about them.
+import { on, type ApiClient } from "@shared/api";
+import type { HandoffChoice, HandoffPreview, HookRequest, Session, Transcript, Workspace } from "@shared/api/types";
+import { InputQueue } from "./model/input-queue";
+
+export interface Output { id: string; seq: number; data: string }
+export interface Snapshot { seq: number; data: string }
+
+export interface HandoffStart {
+  id: string;
+  target: string;
+  markdown: string;
+  choice: HandoffChoice;
+  base: string;
+  source_action: "keep" | "pause" | "close";
+  cols: number;
+  rows: number;
+}
+
+export interface SessionApi {
+  state(): Promise<{ sessions: Session[]; workspaces: Workspace[]; conpty?: boolean }>;
+  spawn(agent: string, cwd: string, cols: number, rows: number): Promise<Session>;
+  resume(id: string, cols: number, rows: number): Promise<Session>;
+  write(id: string, data: string): Promise<void>;
+  submit(id: string, text: string): Promise<void>;
+  resize(id: string, cols: number, rows: number): Promise<void>;
+  snapshot(id: string): Promise<Snapshot>;
+  stop(id: string): Promise<void>;
+  forget(id: string): Promise<boolean>;
+  rename(id: string, title: string): Promise<void>;
+  handoffPreview(id: string, choice: HandoffChoice): Promise<HandoffPreview>;
+  handoffStart(h: HandoffStart): Promise<Session>;
+  /** The conversation for the Chat view; `after` = the version already shown. */
+  transcript(id: string, after: string): Promise<Transcript>;
+  chatImage(id: string, path: string): Promise<string>;
+  /** Izinkan / Tolak on a request a CLI in one of our sessions is waiting on. */
+  hookAnswer(requestId: string, decision: "allow" | "deny"): Promise<boolean>;
+  onHook(f: (r: HookRequest) => void, settled: (requestId: string) => void): void;
+  onOutput(f: (o: Output) => void): void;
+  onSession(f: (s: Session) => void): void;
+  onForgot(f: (id: string) => void): void;
+}
+
+export function createSessionApi(client: ApiClient): SessionApi {
+  const call = client.call;
+  // Typing and pasting go through one ordered queue per session (model/domains/session/model/input-queue.ts).
+  const input = new InputQueue((id, data) => call<void>("write", { id, data }), (id, text) => call<void>("submit", { id, text }));
+  return {
+    state: () => call("state"),
+    spawn: (agent, cwd, cols, rows) => call("spawn", { agent, cwd, cols, rows }),
+    resume: (id, cols, rows) => call("resume", { id, cols, rows }),
+    write: (id, data) => input.write(id, data),
+    submit: (id, text) => input.submit(id, text),
+    resize: (id, cols, rows) => call("resize", { id, cols, rows }),
+    snapshot: (id) => call("snapshot", { id }),
+    stop: (id) => {
+      input.cancel(id);
+      return call("stop", { id });
+    },
+    forget: (id) => call("forget", { id }),
+    rename: (id, title) => call("rename", { id, title }),
+    handoffPreview: (id, choice) => call("handoff_preview", { id, choice }),
+    handoffStart: (h) => call("handoff_start", { ...h }),
+    // Polled while the Chat view is open: identical polls share one reply.
+    transcript: (id, after) => call("transcript", { id, after }, { dedupe: true }),
+    chatImage: (id, path) => call<{ mime: string; data: string }>("chat_image", { id, path }).then((r) => `data:${r.mime};base64,${r.data}`),
+    hookAnswer: (requestId, decision) => client.command("agent_hook_answer", { requestId, decision }),
+    onHook(f, settled) {
+      // The window holding the request is what starts the long wait (backend: routes/hook/permissions.rs).
+      on<HookRequest>("agent-hook", (request) => {
+        if (!request.request_id) return;
+        void client.command<boolean>("agent_hook_ack", { requestId: request.request_id });
+        f(request);
+      });
+      on<{ request_id: string }>("agent-hook-settled", (e) => settled(e.request_id));
+    },
+    onOutput: (f) => on<Output>("terminal-output", f),
+    onSession(f) {
+      on<Session>("terminal-session", (session) => {
+        if (!session.alive) input.cancel(session.id);
+        f(session);
+      });
+    },
+    onForgot: (f) => on<{ id: string }>("terminal-forgot", (e) => f(e.id)),
+  };
+}

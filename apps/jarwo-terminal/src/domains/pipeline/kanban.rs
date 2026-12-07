@@ -1,0 +1,143 @@
+//! The Kanban's cards: moved by the owner, added, cleared.
+
+use super::*;
+
+/// The owner moves a card (drag on the board, or the card's menu).
+/// `agent`: the one the owner picked when none is set (empty: the workspace's).
+pub fn card_move(root: &Path, name: &str, id: &str, status: &str, agent: &str) -> Result<Value, String> {
+    if !CARD_STATUS.contains(&status) {
+        return Err(format!("status kartu: {}", CARD_STATUS.join(", ")));
+    }
+    let s = orchestration(root);
+    edit(root, name, |p| {
+        let card = p.cards.iter().find(|c| c.id == id).ok_or("kartu tidak ditemukan")?;
+        if card.status == status { return Ok(()); }
+        if card.status == "dikerjakan" && !card.session.is_empty() {
+            return Err("Tugas dikunci selama dikerjakan agen. Tunggu laporan agen atau pemulihan sesi menjadi terblokir.".into());
+        }
+        if matches!(status, "dikerjakan" | "selesai") && !card.deps.iter().all(|dep| p.cards.iter().any(|c| &c.id == dep && c.status == "selesai")) {
+            return Err("Selesaikan dependensi tugas ini terlebih dahulu.".into());
+        }
+        if card.status == "selesai" && p.cards.iter().any(|c| c.deps.iter().any(|dep| dep == id) && c.status != "backlog") {
+            return Err("Tugas lain sudah memakai hasil tugas ini.".into());
+        }
+        // Moved into progress: an agent starts on it right away, as the orchestrator would.
+        let session = if status == "dikerjakan" {
+            let card = p.cards.iter().find(|c| c.id == id).cloned().unwrap();
+            let agent = agent_for(&s, p, &card, agent);
+            if agent.is_empty() {
+                return Err(NO_AGENT.into());
+            }
+            Some(start_card(root, p, &card, &agent, "").map_err(|e| format!("Agen tidak bisa dijalankan: {e}"))?.id)
+        } else {
+            None
+        };
+        let card = p.cards.iter_mut().find(|c| c.id == id).unwrap();
+        card.status = status.into();
+        card.updated = crate::helpers::time::now_ms();
+        if status == "backlog" {
+            card.session.clear();
+            card.reviewer.clear();
+            card.revisions = 0;
+            card.retries = 0;
+        }
+        card.reviewer.clear();
+        card.notes.push(format!("Pemilik memindahkan ke {status}."));
+        if let Some(session) = &session {
+            card.session = session.clone();
+            card.notes.push(format!("Dijalankan di sesi {session}."));
+        }
+        let line = match &session {
+            Some(s) => format!("{id} dipindahkan pemilik ke {status} dan dijalankan ({s})"),
+            None => format!("{id} dipindahkan pemilik ke {status}"),
+        };
+        if status == "selesai" {
+            p.orch.blocked_run = 0;
+        }
+        p.log(line);
+        Ok(())
+    })?;
+    open(root, name)
+}
+
+/// What `card_move` answers when no agent is known: the board asks the owner to pick one.
+pub const NO_AGENT: &str = "Pilih agen eksekutor di halaman Orkestrasi agen dulu, lalu pindahkan lagi.";
+
+/// The owner sends a card in Review (or blocked) back with what to change:
+/// typed into its worker when that session still runs, else a new session.
+pub fn card_revise(root: &Path, name: &str, id: &str, note: &str) -> Result<Value, String> {
+    let note = note.trim();
+    if note.is_empty() {
+        return Err("Tulis apa yang perlu diubah.".into());
+    }
+    let s = orchestration(root);
+    edit(root, name, |p| {
+        let card = p.cards.iter().find(|c| c.id == id).cloned().ok_or("kartu tidak ditemukan")?;
+        if !matches!(card.status.as_str(), "review" | "terblokir") {
+            return Err("Hanya tugas di Review atau Terblokir yang bisa diminta revisi.".into());
+        }
+        let ask = say(format!("Pemilik meminta revisi untuk {id}: {note}. Setelah selesai lapor lagi dengan kanban_lapor status selesai."), format!("The owner asks for changes to {id}: {note}. When done, report again with kanban_lapor status selesai."));
+        let alive = sessions::get(&card.session).is_some_and(|x| x.alive && x.state != "ask");
+        let session = if alive && launch::submit_prompt(&card.session, &ask).is_ok() {
+            card.session.clone()
+        } else {
+            let agent = agent_for(&s, p, &card, "");
+            if agent.is_empty() {
+                return Err(NO_AGENT.into());
+            }
+            start_card(root, p, &card, &agent, &ask).map_err(|e| format!("Agen tidak bisa dijalankan: {e}"))?.id
+        };
+        let c = p.cards.iter_mut().find(|c| c.id == id).unwrap();
+        c.status = "dikerjakan".into();
+        c.session = session;
+        c.reviewer.clear();
+        c.updated = crate::helpers::time::now_ms();
+        c.notes.push(format!("Pemilik meminta revisi: {note}"));
+        p.log(format!("{id} dikembalikan pemilik: {}", sessions::short(note, 80)));
+        Ok(())
+    })?;
+    open(root, name)
+}
+
+/// The text in the agents' language (Settings → agent language).
+pub(super) fn say(id: String, en: String) -> String {
+    if ui_language::agent_language().english() { en } else { id }
+}
+
+pub fn card_add(root: &Path, name: &str, issue: &Value) -> Result<Value, String> {
+    edit(root, name, |p| {
+        gate(root, p, "issues")?;
+        if p.cards.len() >= MAX_CARDS { return Err(format!("Maksimal {MAX_CARDS} tugas per blueprint.")); }
+        if issue_running(p) {
+            return Err("Tunggu Issue Generator selesai.".into());
+        }
+        let mut raw = issue.clone();
+        let id = (1..=MAX_CARDS + 1).map(|i| format!("ISS-{i:03}")).find(|id| !p.cards.iter().any(|c| c.id == *id)).unwrap();
+        if !raw.is_object() { return Err("Tugas harus berupa objek.".into()); }
+        raw["kode"] = json!(id);
+        let mut cards = p.cards.clone();
+        // Parse with the declared dependencies available for validation.
+        let dependencies = strings(&raw["tergantung"]);
+        raw["tergantung"] = json!([]);
+        let mut card = parse_issues(&[raw])?.remove(0);
+        card.deps = dependencies;
+        cards.push(card);
+        check_deps(&cards)?;
+        p.cards = cards;
+        p.log(format!("{id} dibuat oleh pemilik"));
+        Ok(())
+    })?;
+    open(root, name)
+}
+
+pub fn cards_clear(root: &Path, name: &str) -> Result<Value, String> {
+    edit(root, name, |p| {
+        if p.orch.running || p.cards.iter().any(|c| c.status == "dikerjakan") {
+            return Err("Hentikan orchestrator dan tunggu issue yang dikerjakan selesai dulu.".into());
+        }
+        p.cards.clear();
+        p.log("Kanban dikosongkan pemilik");
+        Ok(())
+    })?;
+    open(root, name)
+}

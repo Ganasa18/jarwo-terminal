@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { setLang, t } from "../src/terminal/i18n.ts";
+import { setLang, t } from "../src/shared/i18n/index.ts";
 
 // String translation uses the real dictionaries. This document stub lets
 // setLang run without mounting the browser interface in the Node test runner.

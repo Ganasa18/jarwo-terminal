@@ -1,0 +1,2 @@
+/* The camera following an agent (design-boards.ts glideTo). */
+@media (prefers-reduced-motion: reduce) { .db-world.glide { transition: none; } }

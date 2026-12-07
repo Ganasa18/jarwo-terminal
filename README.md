@@ -40,6 +40,8 @@ The design variants these were chosen from (Kanban A/B/C, Pipeline A/B, Agents A
 | `apps/jarwo-terminal-hook` | The relay the CLIs run: hook events and the MCP server (`mcp-design`), over a named pipe to the app |
 | `scripts/build-windows.ps1` | Builds everything on Windows and installs the relay |
 | `scripts/install-conpty.ps1` | Puts Microsoft's ConPTY beside the exe (pinned NuGet package, SHA-256 checked) |
+| `scripts/check-file-size.mjs` | Fails when a source file is longer than 800 lines (`npm run lint:size`) |
+| `docs/ARCHITECTURE.md` | The folder layout, layers and rules of the backend and the UI |
 
 ## Build (Windows)
 
@@ -66,7 +68,9 @@ cd apps/jarwo-terminal && cargo test
 cd apps/jarwo-terminal-hook && cargo test
 ```
 
-Opened in a plain browser, the window runs on a sample backend (`ui/src/terminal/sample-backend.ts`), so you can work on the UI without the app.
+Opened in a plain browser, the window runs on a sample backend (`ui/src/dev/sample-backend.ts`), so you can work on the UI without the app.
+
+The code is organised by domain, in the Rust backend and in the UI alike: see [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the folder layout, the layers and their rules. `npm run lint:size` (in `apps/jarwo-terminal/ui`) checks that no source file is longer than 800 lines.
 
 ## Running it beside Jarwo Buddy
 

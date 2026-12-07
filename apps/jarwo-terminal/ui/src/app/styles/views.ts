@@ -1,0 +1,20 @@
+// The views' styles, each kept beside the component it styles, imported in
+// one fixed order: the cascade depends on it (later rules win at equal
+// specificity). Add a view's stylesheet here, in the place it belongs.
+import "@app/layout/rail/rail.css";
+import "@shared/styles/view-kit.css";
+import "@app/layout/panes/mode-switch.css";
+import "@shared/styles/full-page.css";
+import "@shared/styles/boards.css";
+import "@domains/agent/components/mcp/mcp.css";
+import "@domains/diagram/components/diagram-page/diagram.css";
+import "@domains/design/components/canvas/canvas.css";
+import "@app/layout/panes/pane-actions.css";
+import "@domains/workspace/components/ide/ide.css";
+import "@domains/design/components/inspector/inspector.css";
+import "@domains/design/components/agent-chat/agent-work.css";
+import "@shared/styles/select.css";
+import "@domains/design/components/canvas/follow.css";
+import "@domains/design/components/agent-chat/composer.css";
+import "@domains/diagram/components/sequence/sequence.css";
+import "@domains/workspace/components/ide/file-tree/file-tree.css";

@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { applyOps } from "../src/terminal/draw-ops.ts";
-import { parseMarkup, toMarkup } from "../src/terminal/draw-markup.ts";
-import { css, emptyDoc } from "../src/terminal/draw-model.ts";
-import { summary } from "../src/terminal/draw-agent.ts";
-import { toSinglePage } from "../src/terminal/draw-export.ts";
-import { builtinMotion, carouselMotion, motionSheet, motionText, parseKeys, tracksFor, valueAt } from "../src/terminal/draw-motion.ts";
+import { applyOps } from "../src/domains/design/model/ops.ts";
+import { parseMarkup, toMarkup } from "../src/domains/design/model/markup/markup.ts";
+import { css, emptyDoc } from "../src/domains/design/model/document.ts";
+import { summary } from "../src/domains/design/agent/agent.ts";
+import { toSinglePage } from "../src/domains/design/export/export.ts";
+import { builtinMotion, carouselMotion, motionSheet, motionText, parseKeys, tracksFor, valueAt } from "../src/domains/design/model/motion/motion.ts";
 
 test("keyframes read and write back, values interpolate, hold holds", () => {
   const keys = parseKeys("x", "0%:0 50%:-100~spring 100%:0");

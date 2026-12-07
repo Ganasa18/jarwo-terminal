@@ -1,0 +1,175 @@
+//! Task decomposition: an agent turns the approved material into issues
+//! (`issue_tulis`); their dependencies are checked before they become cards.
+
+use super::*;
+
+pub fn issues_start(root: &Path, name: &str, agent: &str) -> Result<Value, String> {
+    if agent.is_empty() { return Err("Pilih agen Issue Generator.".into()); }
+    let session = launch::new_id();
+    let p = edit(root, name, |p| {
+        gate(root, p, "issues")?;
+        if p.orch.running || !p.cards.is_empty() {
+            return Err("Blueprint sudah memiliki tugas di Kanban.".into());
+        }
+        if issue_running(p) {
+            return Err("Issue Generator masih berjalan. Tutup sesi generator untuk mencoba lagi.".into());
+        }
+        p.issue_session.clone_from(&session);
+        p.issue_started_at = crate::helpers::time::now_ms();
+        // Remembered: with no executor chosen, the generator's agent runs the cards (agent_for).
+        p.settings.generator = agent.to_string();
+        Ok(p.clone())
+    })?;
+    let dir = format!("docs/spec/{}", spec::slug(&p.name));
+    let ui = if p.ui.status == "dilewati" { String::new() } else { format!(", desain \"{}\" di kanvas (kanvas_baca)", design_name(&p)) };
+    let diagrams = if flow_diagrams(root, &p.name).is_empty() { String::new() } else { ", diagram \"spec …\" di .jarwo/diagrams/ (versi alur yang berlaku)".to_string() };
+    let prompt = if ui_language::agent_language().english() {
+        let ui = if p.ui.status == "dilewati" { String::new() } else { format!(", and the canvas design \"{}\" (kanvas_baca)", design_name(&p)) };
+        format!(
+            "Break approved blueprint \"{}\" into technical issues. Read {dir}/PRD.md, {dir}/USER_FLOW.md, {dir}/DECISIONS.md, any matching flow diagrams in .jarwo/diagrams/, and the existing code{ui}. Each issue should be one agent session of work (half a day to a day). Include an ID starting with ISS-001, title, technical description with files or modules, testable acceptance criteria, priority P0 (blocking foundation) through P3, prerequisite issue IDs without cycles, labels (such as backend, frontend, db, infra, or test), and an estimate. Order issues from foundations to features. Submit all issues in English in one jarwo-terminal issue_tulis call (blueprint \"{}\", generator \"{session}\"), then stop. Do not start implementing the issues.",
+            p.name, p.name
+        )
+    } else { format!(
+        "Pecah blueprint \"{}\" yang sudah lolos review menjadi technical issues. Baca {dir}/PRD.md, {dir}/USER_FLOW.md, {dir}/DECISIONS.md{diagrams}{ui} dan kode yang sudah ada. \
+Tiap issue satu unit kerja yang bisa diselesaikan satu agen dalam satu sesi (setengah sampai satu hari), dengan kode ISS-001 dst., judul, deskripsi teknis (file/modul yang disentuh), kriteria penerimaan yang bisa diuji, prioritas P0 (fondasi, memblokir yang lain) sampai P3, tergantung (kode issue yang harus selesai dulu; tanpa siklus), label (mis. backend, frontend, db, infra, test) dan perkiraan. \
+Urutkan dari fondasi (skema data, setup proyek) ke fitur. Kirim semuanya sekaligus dengan alat jarwo-terminal issue_tulis (blueprint \"{}\", generator \"{session}\"), lalu berhenti. Jangan mulai mengerjakan issue.",
+        p.name, p.name
+    ) };
+    if let Err(error) = launch::start(Start {
+        agent: agent.into(), cwd: root.display().to_string(), title: Some(format!("Issue Generator · {name}")),
+        cols: 120, rows: 32, resume: None, prompt: Some(prompt), chain: Vec::new(), id: Some(session.clone()),
+    }) {
+        edit(root, name, |p| { if p.issue_session == session { p.issue_session.clear(); } Ok(()) })?;
+        return Err(error);
+    }
+    open(root, name)
+}
+
+pub(super) fn issue_running(p: &Pipeline) -> bool {
+    p.cards.is_empty() && !p.issue_session.is_empty() && sessions::get(&p.issue_session)
+        .map_or_else(|| crate::helpers::time::now_ms().saturating_sub(p.issue_started_at) < 15_000, |s| s.alive)
+}
+
+pub(super) fn submit_issues(root: &Path, name: &str, session: &str, list: &[Value]) -> Result<String, String> {
+    let cards = parse_issues(list)?;
+    let count = cards.len();
+    let first = ready(&cards);
+    edit(root, name, |p| {
+        gate(root, p, "issues")?;
+        if p.issue_session != session { return Err("Sesi ini bukan Issue Generator aktif.".into()); }
+        if !p.cards.is_empty() { return Err("Issue sudah tercatat di Kanban.".into()); }
+        p.cards = cards;
+        p.log(format!("{count} issue ditulis oleh sesi {session}"));
+        Ok(())
+    })?;
+    // Semi-automatic and dark factory: the orchestrator starts by itself.
+    let s = orchestration(root);
+    let started = s.auto_start && s.mode != "manual" && orchestrate(root, name, true, "", 0).is_ok();
+    if started {
+        return Ok(format!("{count} issue masuk Kanban. Orchestrator mulai sendiri dari: {}. Berhenti di sini.", first.join(", ")));
+    }
+    Ok(format!("{count} issue masuk Kanban. Siap dijalankan lebih dulu: {}. Berhenti di sini: pemilik menjalankan orchestrator.", first.join(", ")))
+}
+
+pub fn settings_save(root: &Path, name: &str, mut settings: AgentSettings) -> Result<Value, String> {
+    if settings.reviewers.keys().any(|key| !STAGES.contains(&key.as_str())) || settings.reviewers.values().any(|reviewers| !reviewers.is_empty() && !(2..=MAX_REVIEWERS).contains(&reviewers.len())) {
+        return Err("Setiap voting memerlukan 2–5 reviewer.".into());
+    }
+    settings.parallel = settings.parallel.clamp(1, MAX_PARALLEL);
+    edit(root, name, |p| { p.settings = settings; Ok(()) })?;
+    open(root, name)
+}
+
+/// Issue codes, dependencies known and no cycle (Kahn's order), or what is wrong.
+pub fn check_deps(cards: &[Card]) -> Result<(), String> {
+    let ids: HashSet<&str> = cards.iter().map(|c| c.id.as_str()).collect();
+    if ids.len() != cards.len() {
+        return Err("kode issue ada yang sama".into());
+    }
+    for c in cards {
+        if let Some(d) = c.deps.iter().find(|d| !ids.contains(d.as_str())) {
+            return Err(format!("{} bergantung pada {d}, yang tidak ada", c.id));
+        }
+        if c.deps.contains(&c.id) {
+            return Err(format!("{} bergantung pada dirinya sendiri", c.id));
+        }
+    }
+    let mut indegree: HashMap<&str, usize> = cards.iter().map(|c| (c.id.as_str(), c.deps.len())).collect();
+    let mut ready: Vec<&str> = indegree.iter().filter(|(_, n)| **n == 0).map(|(id, _)| *id).collect();
+    let mut done = 0;
+    while let Some(id) = ready.pop() {
+        done += 1;
+        for c in cards.iter().filter(|c| c.deps.iter().any(|d| d == id)) {
+            let n = indegree.get_mut(c.id.as_str()).unwrap();
+            *n -= 1;
+            if *n == 0 {
+                ready.push(c.id.as_str());
+            }
+        }
+    }
+    if done != cards.len() {
+        let stuck: Vec<&str> = indegree.iter().filter(|(_, n)| **n > 0).map(|(id, _)| *id).collect();
+        return Err(format!("ketergantungan melingkar di antara: {}", stuck.join(", ")));
+    }
+    Ok(())
+}
+
+pub(super) fn strings(v: &Value) -> Vec<String> {
+    match v {
+        Value::Array(a) => a.iter().filter_map(|x| x.as_str()).map(|s| s.trim().to_string()).filter(|s| !s.is_empty()).collect(),
+        Value::String(s) => s.split(',').map(|x| x.trim().to_string()).filter(|x| !x.is_empty()).collect(),
+        _ => Vec::new(),
+    }
+}
+
+pub(super) fn parse_issues(list: &[Value]) -> Result<Vec<Card>, String> {
+    if list.is_empty() || list.len() > MAX_CARDS {
+        return Err(format!("issues harus berisi 1–{MAX_CARDS} issue"));
+    }
+    let mut cards = Vec::new();
+    for (i, v) in list.iter().enumerate() {
+        let title = v["judul"].as_str().unwrap_or_default().trim().to_string();
+        if title.is_empty() {
+            return Err(format!("issue ke-{} tanpa judul", i + 1));
+        }
+        let id = v["kode"].as_str().map(str::trim).filter(|s| !s.is_empty()).map(str::to_uppercase).unwrap_or_else(|| format!("ISS-{:03}", i + 1));
+        if id.len() > 24 || !id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_') {
+            return Err(format!("kode issue tidak sah: {id}"));
+        }
+        let priority = v["prioritas"].as_str().unwrap_or("P2").trim().to_uppercase();
+        if !PRIORITIES.contains(&priority.as_str()) {
+            return Err(format!("{id}: prioritas {priority} (P0–P3)"));
+        }
+        cards.push(Card {
+            id,
+            title,
+            body: v["deskripsi"].as_str().unwrap_or_default().trim().into(),
+            criteria: strings(&v["kriteria"]),
+            priority,
+            deps: strings(&v["tergantung"]).into_iter().map(|d| d.to_uppercase()).collect(),
+            labels: strings(&v["label"]),
+            estimate: v["perkiraan"].as_str().unwrap_or_default().trim().into(),
+            status: "backlog".into(),
+            session: String::new(),
+            notes: Vec::new(),
+            updated: crate::helpers::time::now_ms(),
+            ..Default::default()
+        });
+    }
+    check_deps(&cards)?;
+    Ok(cards)
+}
+
+/// Cards whose dependencies are all done, in the order they should start:
+/// priority, then the order the generator gave (foundations first).
+pub fn ready(cards: &[Card]) -> Vec<String> {
+    let done: HashSet<&str> = cards.iter().filter(|c| c.status == "selesai").map(|c| c.id.as_str()).collect();
+    let mut out: Vec<(usize, usize, &str)> = cards
+        .iter()
+        .enumerate()
+        .filter(|(_, c)| c.status == "backlog" && c.deps.iter().all(|d| done.contains(d.as_str())))
+        .map(|(i, c)| (PRIORITIES.iter().position(|p| *p == c.priority).unwrap_or(2), i, c.id.as_str()))
+        .collect();
+    out.sort();
+    out.into_iter().map(|(_, _, id)| id.to_string()).collect()
+}

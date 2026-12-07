@@ -2,7 +2,7 @@
 
 ## Code
 
-- **Coucou** (https://github.com/Louis-CFM/coucou), Copyright (c) 2026 Louis Raillé, MIT License. The hook relay (`apps/jarwo-terminal-hook`) and the app's pipe server and hook installer (`apps/jarwo-terminal/src/agent_hooks`) are adapted from it. See `apps/jarwo-terminal-hook/LICENSE-COUCOU` and `apps/jarwo-terminal-hook/NOTICE.md`. Coucou's names, characters and artwork are not used.
+- **Coucou** (https://github.com/Louis-CFM/coucou), Copyright (c) 2026 Louis Raillé, MIT License. The hook relay (`apps/jarwo-terminal-hook`) and the app's pipe server (`apps/jarwo-terminal/src/infra/hook_pipe`) and hook installer (`apps/jarwo-terminal/src/domains/agent/hooks`) are adapted from it. See `apps/jarwo-terminal-hook/LICENSE-COUCOU` and `apps/jarwo-terminal-hook/NOTICE.md`. Coucou's names, characters and artwork are not used.
 
 ## Libraries
 

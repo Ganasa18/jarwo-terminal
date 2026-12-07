@@ -1,0 +1,13 @@
+//! The business logic, one folder per bounded context. A domain never
+//! imports routes/ or app/; another domain is reached through its mod.rs.
+
+pub mod agent;
+pub mod design;
+pub mod jev;
+pub mod pipeline;
+pub mod remote;
+pub mod session;
+pub mod settings;
+pub mod spec;
+pub mod usage;
+pub mod workspace;

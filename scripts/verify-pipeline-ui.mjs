@@ -32,8 +32,14 @@ try {
     }
     throw new Error(`Missing enabled button: ${text}\n${await evaluate('document.body.innerText')}`);
   };
-  const rail = async title => { await evaluate(`document.querySelector('button[title="${title}"]').click()`); await sleep(250); };
-  const screenshot = async name => { const r = await send('Page.captureScreenshot', { format: 'png' }); await writeFile(resolve('design/poc-mockups', name), Buffer.from(r.data, 'base64')); };
+  const rail = async title => {
+    for (let i = 0; i < 60 && !(await evaluate(`Boolean(document.querySelector('button[title="${title}"]'))`)); i++) await sleep(150);
+    await evaluate(`document.querySelector('button[title="${title}"]').click()`);
+    await sleep(250);
+  };
+  // Screenshots go to SHOTS_DIR when set (e.g. a temp folder), else design/poc-mockups.
+  const shots = process.env.SHOTS_DIR || 'design/poc-mockups';
+  const screenshot = async name => { const r = await send('Page.captureScreenshot', { format: 'png' }); await writeFile(resolve(shots, name), Buffer.from(r.data, 'base64')); };
   await send('Emulation.setDeviceMetricsOverride', { width: 1440, height: 820, deviceScaleFactor: 1, mobile: false });
   await send('Page.enable');
   await send('Page.navigate', { url: 'http://127.0.0.1:5199/terminal.html' });
@@ -70,16 +76,24 @@ try {
   assert.ok(await evaluate(`document.querySelector('[aria-current="step"]').textContent.includes('Review alur')`), 'PRD approval must advance to flow review');
   await click('Setujui alur');
   assert.ok(await evaluate(`document.querySelector('[aria-current="step"]').textContent.includes('Review UI')`), 'Flow approval must advance to UI review');
-  await evaluate(`(() => { const platform = document.querySelector('.flow-page .sp-platform'); platform.value = 'web-desktop'; platform.dispatchEvent(new Event('change')); })()`);
+  // The target platform is a row of radio tiles (review/review-ui.ts PLATFORMS); the second is Web desktop.
+  await evaluate(`document.querySelectorAll('.flow-page .pu-plat-tile')[1].click()`);
   await click('Minta agen membuat desain');
   assert.equal(await evaluate(`document.querySelector('.win').dataset.view`), 'desain', 'Design request must open the canvas');
   await rail('Pipeline');
-  await click('Pakai desain ini');
+  // The design the agent was asked for is linked to the blueprint already: no "use this design" step.
   await click('Setujui UI');
   assert.ok(await evaluate(`document.querySelector('[aria-current="step"]').textContent.includes('Issue Generator')`), 'UI approval must advance to issue generator');
-  await click('Pengaturan Agen');
-  await sleep(250);
-  await screenshot('agents-revisi-hasil.png');
+  assert.equal(await evaluate(`[...document.querySelectorAll('.flow-stages button')].some(b => b.textContent.includes('Pengaturan Agen'))`), false, 'Agent settings left the pipeline for their own page');
+  // Orkestrasi agen, a page of its own: semi-automatic by default; Manual here, so the board waits for the owner.
+  await rail('Orkestrasi');
+  await sleep(500);
+  assert.equal(await evaluate(`document.querySelector('.orch-mode[data-mode="semi"]').getAttribute('aria-checked')`), 'true', 'Semi-automatic is the default mode');
+  await evaluate(`document.querySelector('.orch-mode[data-mode="manual"]').click()`);
+  await sleep(800);
+  assert.ok(await evaluate(`(document.querySelector('.orch-saved')?.textContent ?? '').includes('tersimpan')`), 'A mode is saved as it is picked');
+  await screenshot('orkestrasi-hasil.png');
+  await rail('Pipeline');
   await click('Issue Generator');
   await click('Buat issue'); await sleep(1400);
   await click('Buka Kanban');
@@ -89,6 +103,9 @@ try {
     await sleep(300);
   };
   const laneOf = id => evaluate(`document.querySelector('.flow-card[data-card-id="${id}"]').closest('.flow-lane').dataset.status`);
+  const until = async (id, status, ms = 6000) => { for (let t = 0; t < ms && await laneOf(id) !== status; t += 150) await sleep(150); return laneOf(id); };
+  const orchestrator = async () => { await evaluate(`document.querySelector('.flow-chip [data-orch]').click()`); await sleep(300); };
+  const openCard = async id => { await evaluate(`document.querySelector('.flow-card[data-card-id="${id}"]').click()`); await sleep(150); };
   await drag('ISS-001', 'review');
   assert.equal(await laneOf('ISS-001'), 'review', `Drag must persist the new status: ${await evaluate('document.body.innerText')}`);
   await drag('ISS-001', 'backlog');
@@ -96,23 +113,64 @@ try {
   await drag('ISS-002', 'selesai');
   assert.equal(await laneOf('ISS-002'), 'backlog', 'Unfinished dependencies must prevent completion');
   assert.ok(await evaluate(`document.querySelector('[role="alert"]').textContent.includes('dependensi')`));
-  await click('Mulai Orchestrator');
+  // The orchestrator panel stays hidden until the owner opens it from the toolbar.
+  assert.equal(await evaluate(`Boolean(document.querySelector('.flow-board-aside'))`), false, 'The orchestrator panel is hidden by default');
+  await evaluate(`document.querySelector('.flow-panel-btn').click()`); await sleep(150);
+  assert.ok(await evaluate(`Boolean(document.querySelector('.flow-board-aside .flow-orch-stats'))`), 'The toggle shows the orchestrator panel');
+  await orchestrator();
   assert.equal(await laneOf('ISS-001'), 'dikerjakan');
   assert.equal(await evaluate(`document.querySelector('.flow-card[data-status="dikerjakan"]').draggable`), false, 'Assigned running card must not be draggable');
-  await evaluate(`document.querySelector('.flow-card[data-status="dikerjakan"]').click()`);
-  await sleep(100);
+  await openCard('ISS-001');
   assert.ok(await evaluate(`[...document.querySelectorAll('button')].find(e => e.textContent === 'Pindahkan tugas').disabled`), 'Status selector must also lock');
   await screenshot('kanban-revisi-hasil.png');
   await drag('ISS-001', 'backlog');
   assert.equal(await laneOf('ISS-001'), 'dikerjakan', 'A forged drag cannot move assigned work');
-  await click('Jeda Orchestrator');
-  await sleep(1900);
-  assert.equal(await laneOf('ISS-001'), 'selesai', 'Pausing must allow active work to finish');
-  assert.equal(await laneOf('ISS-002'), 'backlog', 'Pausing must stop queued work');
-  await click('Mulai Orchestrator');
-  await sleep(4200);
+  await orchestrator();
+  assert.equal(await until('ISS-001', 'review'), 'review', 'A finished card waits in Review for the owner');
+  assert.equal(await laneOf('ISS-002'), 'backlog', 'Pausing must stop queued work, and a card in Review holds what depends on it');
+  // The owner sends it back with what to change; it comes back to Review; then the owner approves it.
+  await openCard('ISS-001');
+  await click('Minta revisi');
+  await evaluate(`(() => { const note = document.querySelector('.flow-drawer textarea'); note.value = 'Tambahkan indeks pada kolom email.'; note.dispatchEvent(new Event('input')); })()`);
+  await click('Kirim revisi');
+  assert.equal(await laneOf('ISS-001'), 'dikerjakan', 'A revision sends the card back to its agent');
+  assert.equal(await until('ISS-001', 'review'), 'review', 'The revised card returns to Review');
+  await openCard('ISS-001');
+  await screenshot('kanban-review-hasil.png');
+  await click('Setujui');
+  assert.equal(await laneOf('ISS-001'), 'selesai', 'Approving moves the card to Done');
+  // Running again: each card waits for approval, and approving it starts the next.
+  await orchestrator();
+  for (const id of ['ISS-002', 'ISS-003']) {
+    assert.equal(await until(id, 'review'), 'review', `${id} must reach Review`);
+    await openCard(id);
+    await click('Setujui');
+  }
   assert.equal(await evaluate(`document.querySelectorAll('.flow-lane[data-status="selesai"] .flow-card').length`), 3, 'Queue must finish in dependency order');
-  console.log(JSON.stringify({ platformSelection: true, blueprintDelete: true, documentWrapping: true, revisionDelivered: true, revisionRequiresNotes: true, identifiableSessions: true, automaticStageAdvance: true, designOpensCanvas: true, dragDrop: true, dependencyGuard: true, activeCardLocked: true, pauseQueue: true, allIssuesCompleted: true }));
+  // Moved into progress by hand: an agent starts at once, no separate start.
+  await drag('ISS-003', 'dikerjakan');
+  assert.equal(await laneOf('ISS-003'), 'dikerjakan');
+  assert.equal(await evaluate(`document.querySelector('.flow-card[data-card-id="ISS-003"]').draggable`), false, 'A card moved into progress must run (locked to its session)');
+  assert.equal(await until('ISS-003', 'review'), 'review', 'The agent started by the move reports to Review');
+  // Dark factory: an AI reviewer approves; the owner is not asked.
+  await rail('Orkestrasi');
+  await evaluate(`document.querySelector('.orch-mode[data-mode="dark"]').click()`);
+  await sleep(800);
+  await rail('Pipeline');
+  await drag('ISS-003', 'dikerjakan');
+  assert.equal(await until('ISS-003', 'review'), 'review');
+  assert.ok(await evaluate(`Boolean(document.querySelector('.flow-card[data-card-id="ISS-003"] .flow-ai.busy'))`), 'In dark factory the card is under AI review');
+  assert.equal(await until('ISS-003', 'selesai'), 'selesai', 'The AI reviewer approves it without the owner');
+  // The same board in English: every word of the orchestration translated.
+  await evaluate(`window.jarwoLang('en')`); await sleep(400);
+  // Names, codes, sessions and what agents wrote (card titles, estimates, notes) stay as they are.
+  const product = /^(Jarwo Terminal|Spec|Pipeline|Kanban|Blueprint|Issue Generator|OfficeHub|Daftar Tugas Harian|Diagram|MCP|Connector|Import Graph|Remote|Terminal|Chat|Tailscale|Workspace|CC|CX|OC|PS|P[0-9]|ISS-[0-9]+.*|Ctrl .|[0-9].*|sample-.*)$|my-app|Native|Rapikan|Review hook|jarwo-mobile|^D:/;
+  const written = await evaluate(`[...document.querySelectorAll('.flow-card > b, .flow-card .sp-dim, .flow-label, .flow-code, .flow-drawer h3, .flow-report, .flow-drawer li')].map(e => e.textContent.trim())`);
+  const untranslated = (await evaluate(`window.jarwoMissing()`)).filter(w => !product.test(w) && !written.includes(w));
+  await screenshot('kanban-en-hasil.png');
+  await evaluate(`window.jarwoLang('id')`); await sleep(200);
+  assert.deepEqual(untranslated, [], 'The Kanban in English leaves no Indonesian words');
+  console.log(JSON.stringify({ platformSelection: true, blueprintDelete: true, documentWrapping: true, revisionDelivered: true, revisionRequiresNotes: true, identifiableSessions: true, automaticStageAdvance: true, designOpensCanvas: true, orchestrationPage: true, dragDrop: true, dependencyGuard: true, panelHidden: true, activeCardLocked: true, pauseQueue: true, reviewGate: true, ownerRevision: true, allIssuesCompleted: true, manualMoveRuns: true, darkFactory: true }));
 } finally {
   socket?.close();
   edge.kill();

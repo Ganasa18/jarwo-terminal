@@ -1,0 +1,265 @@
+// Kode — the IDE mode (Koma's coding view, Apache-2.0; Monaco as there).
+// Files of a workspace in tabs beside a running agent's chat: the lines the
+// agent changed since the last commit are marked in the gutter, a diff tab
+// compares with that commit (and puts a part back), a file the agent writes
+// while the owner edits it raises a banner instead of being overwritten.
+// Ctrl+P opens a file, selecting lines offers "Tanya agen" / "Minta ubah".
+//
+// Tabs are hooks/use-editor-tabs.ts; this container owns Monaco and puts
+// the parts/ together.
+import type { View } from "@app/layout/rail/rail";
+import type { Store } from "@app/state/store";
+import type { Requests } from "@domains/session";
+import { errorMessage } from "@shared/helpers/error";
+import { el } from "@shared/helpers/dom";
+import { viewMain } from "@shared/ui/molecules/view-main/view-main";
+import { toast } from "@shared/ui/organisms/toast/toast";
+import type * as Monaco from "monaco-editor";
+import { useEditorTabs, type TabItem } from "../../hooks/use-editor-tabs";
+import { currentWorkspace } from "../workspace-picker/workspace-picker";
+import type { IdeCtx, IdeEditor } from "./context";
+import { loadMonaco, themeName } from "./editor/monaco";
+import { Docs, type Doc } from "./editor/open-files";
+import { IdeSide } from "./file-tree/file-tree";
+import { ChatPane } from "./parts/chat-pane";
+import { paintChrome } from "./parts/chrome";
+import { markChanges, showDiff } from "./parts/diff-view";
+import { quickOpen } from "./parts/quick-open";
+import { selectionMenu } from "./parts/selection-menu";
+import { paintTabs } from "./parts/tabs-bar";
+
+export interface Kode extends View {
+  open(path: string, line?: number): void;
+  /** The files a session changed: the workspace it runs in, first change open. */
+  openChanged(cwd: string): void;
+}
+
+export function ideView(store: Store, requests: Requests): Kode {
+  let workspace = currentWorkspace(store);
+  const side = new IdeSide(store, {
+    open: (p, line) => void open(p, line),
+    diff: (p) => void open(p, undefined, "diff"),
+    workspace: () => workspace,
+    setWorkspace: (p) => {
+      workspace = p;
+      closeAll();
+    },
+  });
+  const { root, body } = viewMain("Kode", "File proyek di samping agen");
+  const hidden = <T extends HTMLElement>(node: T) => ((node.hidden = true), node);
+  const els = {
+    tabsBar: el("div", "tabs ide-tabsbar"),
+    crumb: el("div", "ide-crumb"),
+    banner: hidden(el("div", "ide-banner")),
+    diffBar: hidden(el("div", "ide-diffbar")),
+    editorHost: el("div", "ide-editor"),
+    diffHost: hidden(el("div", "ide-editor")),
+    float: hidden(el("div", "ide-float")),
+    empty: el("div", "ide-empty"),
+    hosts: el("div", "ide-hosts"),
+  };
+  els.hosts.append(els.editorHost, els.diffHost, els.float, els.empty);
+  const center = el("div", "ide-center");
+  center.append(els.tabsBar, els.crumb, els.banner, els.diffBar, els.hosts);
+  const chatSide = el("aside", "ide-chat");
+  const layout = el("div", "ide");
+  layout.append(center, chatSide);
+  body.classList.add("full");
+  body.append(layout);
+
+  const tabs = useEditorTabs();
+  const views = new Map<string, Monaco.editor.ICodeEditorViewState | null>();
+  const chat = new ChatPane(chatSide, store, requests, () => workspace);
+  let ed: IdeEditor | null = null;
+  let decoTimer = 0;
+  let fileList: string[] | null = null;
+
+  const ctx: IdeCtx = {
+    store, els, tabs,
+    ed: () => ed,
+    workspace: () => workspace,
+    open: (path, line, kind) => open(path, line, kind),
+    show: (tab) => show(tab),
+    closeTab: (tab) => closeTab(tab),
+    save: (force) => save(force),
+    compareDisk: (doc) => compareDisk(doc),
+    paintTabs: () => paintTabs(ctx),
+    paintChrome: () => paintChrome(ctx),
+    toChat: (text) => (chat.current ? chat.current.prefill(text) : toast("Pilih sesi agen di kanan dulu.")),
+  };
+
+  // Monaco once, however many callers ask at the same time.
+  let starting: Promise<void> | null = null;
+  const ready = () => (starting ??= start());
+  async function start(): Promise<void> {
+    els.empty.textContent = "Memuat editor…";
+    const monaco = await loadMonaco();
+    const editor = monaco.editor.create(els.editorHost, { automaticLayout: true, theme: themeName(), fontFamily: "Cascadia Code, Cascadia Mono, JetBrains Mono, Consolas, monospace", fontSize: 13, minimap: { enabled: true }, renderLineHighlight: "line", scrollBeyondLastLine: false, model: null });
+    const decorations = editor.createDecorationsCollection();
+    const docs = new Docs(monaco, store.backend, () => workspace, (doc) => {
+      if (tabs.active?.path === doc.path) {
+        ctx.paintChrome();
+        window.clearTimeout(decoTimer);
+        decoTimer = window.setTimeout(() => ed && markChanges(ed, doc), 300);
+      }
+      ctx.paintTabs();
+    });
+    ed = { monaco, editor, docs, decorations, diff: null };
+    const K = monaco.KeyMod;
+    const C = monaco.KeyCode;
+    editor.addCommand(K.CtrlCmd | C.KeyS, () => void save());
+    editor.addCommand(K.CtrlCmd | C.KeyP, () => void openQuick());
+    editor.addCommand(K.CtrlCmd | C.KeyW, () => tabs.active && closeTab(tabs.active));
+    editor.onDidChangeCursorPosition(() => ctx.paintChrome());
+    editor.onDidChangeCursorSelection((e) => selectionMenu(ctx, e.selection));
+    editor.onDidScrollChange(() => (els.float.hidden = true));
+    window.matchMedia("(prefers-color-scheme: light)").addEventListener("change", () => monaco.editor.setTheme(themeName()));
+    els.empty.textContent = "";
+  }
+
+  async function open(path: string, line?: number, kind: TabItem["kind"] = "file"): Promise<void> {
+    try {
+      await ready();
+      await ed!.docs.get(path);
+      show(tabs.tabFor(path, kind));
+      if (line && kind === "file") {
+        ed!.editor.revealLineInCenter(line);
+        ed!.editor.setPosition({ lineNumber: line, column: 1 });
+        ed!.editor.focus();
+      }
+    } catch (e) {
+      toast(`${path}: ${errorMessage(e)}`);
+    }
+  }
+
+  function show(tab: TabItem): void {
+    const { editor, docs } = ed!;
+    const previous = tabs.active;
+    if (previous && previous.kind === "file") views.set(previous.path, editor.saveViewState());
+    tabs.active = tab;
+    const doc = docs.open.get(tab.path)!;
+    side.setCurrent(tab.path);
+    els.float.hidden = true;
+    els.empty.hidden = true;
+    if (tab.kind === "file") {
+      els.diffHost.hidden = true;
+      els.diffBar.hidden = true;
+      els.editorHost.hidden = false;
+      editor.setModel(doc.model);
+      editor.updateOptions({ readOnly: doc.readonly });
+      const v = views.get(tab.path);
+      if (v) editor.restoreViewState(v);
+      markChanges(ed!, doc);
+      editor.focus();
+    } else showDiff(ctx, doc);
+    ctx.paintTabs();
+    ctx.paintChrome();
+  }
+
+  function closeTab(tab: TabItem): void {
+    const docs = ed?.docs;
+    const doc = docs?.open.get(tab.path);
+    // Unsaved: the first ✕ warns, a second within a few seconds closes.
+    if (!tabs.mayClose(tab, tab.kind === "file" && !!doc && docs!.dirty(doc))) {
+      return toast(`${tab.path.split("/").pop()} belum disimpan — Ctrl+S, atau klik ✕ lagi untuk menutup tanpa menyimpan.`);
+    }
+    const { next, fileStillOpen } = tabs.remove(tab);
+    if (!fileStillOpen) {
+      docs?.close(tab.path);
+      views.delete(tab.path);
+    }
+    if (next) return show(next);
+    tabs.active = null;
+    ed?.editor.setModel(null);
+    els.editorHost.hidden = true;
+    els.diffHost.hidden = true;
+    els.diffBar.hidden = true;
+    els.empty.hidden = false;
+    els.empty.textContent = "Buka file dari kiri, atau Ctrl+P.";
+    ctx.paintTabs();
+    ctx.paintChrome();
+  }
+
+  function closeAll(): void {
+    for (const t of [...tabs.list()]) ed?.docs.close(t.path);
+    tabs.clear();
+    fileList = null;
+    ed?.editor.setModel(null);
+    ctx.paintTabs();
+    ctx.paintChrome();
+  }
+
+  async function save(force = false): Promise<void> {
+    const doc = tabs.active ? ed?.docs.open.get(tabs.active.path) : null;
+    if (!doc) return;
+    try {
+      await ed!.docs.save(doc, force);
+      toast(`${doc.path.split("/").pop()} disimpan.`);
+      void side.reload();
+    } catch (e) {
+      if (String(e) === "konflik") {
+        doc.conflict = true;
+        ctx.paintChrome();
+        ctx.paintTabs();
+      } else toast(String(e));
+    }
+  }
+
+  async function compareDisk(doc: Doc): Promise<void> {
+    const disk = await ed!.docs.diskText(doc);
+    tabs.active = tabs.tabFor(doc.path, "diff");
+    showDiff(ctx, doc, disk, "Kiri: versi di disk (agen) · kanan: punyamu");
+    ctx.paintTabs();
+    ctx.paintChrome();
+  }
+
+  async function openQuick(): Promise<void> {
+    fileList ??= await store.backend.fileList(workspace).catch(() => []);
+    quickOpen(els.hosts, fileList, (path) => (path ? void open(path) : ed?.editor.focus()));
+  }
+
+  let active = false;
+  document.addEventListener("keydown", (e) => {
+    if (!active || !(e.ctrlKey || e.metaKey) || e.key.toLowerCase() !== "p" || e.shiftKey) return;
+    if ((e.target as HTMLElement).closest(".monaco-editor")) return;
+    e.preventDefault();
+    void openQuick();
+  });
+  store.subscribe(() => active && chat.paint());
+
+  return {
+    side: side.root,
+    main: root,
+    enter() {
+      active = true;
+      if (!workspace) workspace = currentWorkspace(store);
+      side.paint();
+      void side.reload();
+      chat.paint();
+      if (!tabs.list().length) {
+        els.empty.hidden = false;
+        els.empty.textContent = "Buka file dari kiri, atau Ctrl+P.";
+        void ready().then(() => (els.empty.textContent = "Buka file dari kiri, atau Ctrl+P."));
+      }
+    },
+    leave() {
+      active = false;
+      els.float.hidden = true;
+      chat.dispose();
+    },
+    open(path, line) {
+      void open(side.fromAny(path), line);
+    },
+    openChanged(cwd) {
+      const ws = store.state.workspaces.find((w) => cwd.toLowerCase().startsWith(w.path.toLowerCase()));
+      if (ws && ws.path !== workspace) {
+        workspace = ws.path;
+        closeAll();
+      }
+      void side.reload().then(() => {
+        const first = side.changes()[0];
+        if (first) void open(first, undefined, "diff");
+      });
+    },
+  };
+}

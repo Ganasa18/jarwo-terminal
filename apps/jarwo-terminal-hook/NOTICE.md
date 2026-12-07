@@ -1,14 +1,14 @@
-# jarwo-terminal-hook — pemberitahuan pihak ketiga
+# jarwo-terminal-hook — third-party notices
 
-Relay ini diadaptasi dari **Coucou** (https://github.com/Louis-CFM/coucou,
+This relay is adapted from **Coucou** (https://github.com/Louis-CFM/coucou,
 folder `windows/hook`, commit `98a767c468073905a04b0a1c612b25d9e407cd29`),
-Copyright (c) 2026 Louis Raillé, berlisensi MIT — teks lisensi lengkap di
+Copyright (c) 2026 Louis Raillé, MIT License — the full licence text is in
 `LICENSE-COUCOU`.
 
-Yang diambil hanya kode sumber (MIT). Nama "Coucou", "Mochi", karakter dan
-artwork-nya **tidak** termasuk lisensi MIT (lihat LICENSE-ASSETS.md di repo
-Coucou) dan tidak dipakai di Jarwo Terminal.
+Only the source code (MIT) is used. The names "Coucou" and "Mochi", their
+characters and artwork are **not** covered by the MIT licence (see
+LICENSE-ASSETS.md in the Coucou repository) and are not used in Jarwo Terminal.
 
-Perubahan untuk Jarwo: nama pipe `\\.\pipe\jarwo-terminal-<SID>`, field
-`jarwo_agent` / `jarwo_diff_truncated`, pesan penolakan "Denied from Jarwo",
-tanpa mode status line dan tanpa transport Linux.
+Changes for Jarwo: the pipe name `\\.\pipe\jarwo-terminal-<SID>`, the fields
+`jarwo_agent` / `jarwo_diff_truncated`, the denial message "Denied from Jarwo",
+no status-line mode and no Linux transport.

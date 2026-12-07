@@ -1,0 +1,43 @@
+// Pipeline: review gates, issues, the Kanban and its orchestrator
+// (backend: routes/ipc/domains/pipeline).
+import { on, type ApiClient } from "@shared/api";
+import type { CardStatus, FlowOpened, FlowSettings, NewFlowCard, ReviewStage, ReviewVerdict } from "@shared/api/types";
+
+export interface PipelineApi {
+  flowOpen(root: string, name: string): Promise<FlowOpened>;
+  flowReviewStart(root: string, name: string, stage: ReviewStage, agents: string[]): Promise<FlowOpened>;
+  flowReviewDecide(root: string, name: string, stage: ReviewStage, verdict: ReviewVerdict, notes: string): Promise<FlowOpened>;
+  flowReviewSkip(root: string, name: string): Promise<FlowOpened>;
+  flowLinkDesign(root: string, name: string, target: string): Promise<FlowOpened>;
+  flowDesignUi(root: string, name: string, session: string, target: string, platform?: string): Promise<FlowOpened>;
+  flowRevise(root: string, name: string, stage: ReviewStage, session: string, notes: string): Promise<FlowOpened>;
+  flowIssuesStart(root: string, name: string, agent: string): Promise<FlowOpened>;
+  flowCardAdd(root: string, name: string, issue: NewFlowCard): Promise<FlowOpened>;
+  /** `agent`: the one the owner picked when none is set. */
+  flowCardMove(root: string, name: string, id: string, status: CardStatus, agent?: string): Promise<FlowOpened>;
+  /** A card in Review (or blocked) back to its agent with what to change. */
+  flowCardRevise(root: string, name: string, id: string, notes: string): Promise<FlowOpened>;
+  flowOrchestrate(root: string, name: string, run: boolean, agent: string, parallel: number): Promise<FlowOpened>;
+  flowSettingsSave(root: string, name: string, settings: FlowSettings): Promise<FlowOpened>;
+  onFlow(changed: (e: { root: string; name: string }) => void): void;
+}
+
+export function createPipelineApi(client: ApiClient): PipelineApi {
+  const call = client.call;
+  return {
+    flowOpen: (root, name) => call("flow_open", { root, name }),
+    flowReviewStart: (root, name, stage, agents) => call("flow_review_start", { root, name, stage, mode: "ai", agents }),
+    flowReviewDecide: (root, name, stage, verdict, notes) => call("flow_review_decide", { root, name, stage, verdict, notes }),
+    flowReviewSkip: (root, name) => call("flow_review_skip", { root, name, stage: "ui" }),
+    flowLinkDesign: (root, name, target) => call("flow_ui_link", { root, name, target }),
+    flowDesignUi: (root, name, session, target, platform = "") => call("flow_design_ui", { root, name, session, target, platform }),
+    flowRevise: (root, name, stage, session, notes) => call("flow_revise", { root, name, stage, session, notes }),
+    flowIssuesStart: (root, name, agent) => call("flow_issues_start", { root, name, agent }),
+    flowCardAdd: (root, name, issue) => call("flow_card_add", { root, name, issue }),
+    flowCardMove: (root, name, id, status, agent = "") => call("flow_card_move", { root, name, id, status, agent }),
+    flowCardRevise: (root, name, id, notes) => call("flow_card_revise", { root, name, id, notes }),
+    flowOrchestrate: (root, name, run, agent, parallel) => call("flow_orchestrate", { root, name, run, agent, parallel }),
+    flowSettingsSave: (root, name, settings) => call("flow_settings_save", { root, name, settings }),
+    onFlow: (changed) => on<{ root: string; name: string }>("flow-changed", changed),
+  };
+}

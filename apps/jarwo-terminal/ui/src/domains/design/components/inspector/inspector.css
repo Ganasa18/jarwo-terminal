@@ -1,0 +1,40 @@
+/* Canvas: the inspector's shared field styles. */
+.dpe-sec { display: flex; flex-direction: column; gap: 6px; padding-bottom: 10px; border-bottom: 1px solid var(--border); }
+.dpe-sec .dp-grp { margin-top: 6px; }
+.dpe-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.dpe-f { display: flex; align-items: center; gap: 6px; min-width: 0; height: 26px; padding: 0 7px; border-radius: 6px; background: var(--card); border: 1px solid transparent; font-size: 11px; color: var(--text-muted); cursor: text; }
+.dpe-f.wide { grid-column: 1 / -1; }
+.dpe-f:focus-within { border-color: #3d8bfd; }
+.dpe-f.read { opacity: 0.65; cursor: default; }
+.dpe-f.edited, .dpe-color.edited, .dpe-sel.edited { box-shadow: inset 2px 0 0 #3d8bfd; }
+.dpe-f .k { flex: none; }
+.dpe-f input { flex: 1; min-width: 0; width: 100%; border: 0; outline: none; background: none; color: var(--text); font: 600 11px var(--font); text-align: right; }
+.dpe-f .u { flex: none; }
+.dpe-l { font-size: 10.5px; color: var(--text-muted); }
+.dpe-seg { display: flex; gap: 2px; padding: 2px; border-radius: 7px; background: var(--card); }
+.dpe-seg button { flex: 1; height: 24px; border-radius: 5px; display: grid; place-items: center; color: var(--text-muted); }
+.dpe-seg button:hover { color: var(--text); }
+.dpe-seg button.on { color: var(--text); background: var(--surface); box-shadow: 0 0 0 1px var(--border); }
+.dpe-seg svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.dpe-seg.words button { font-size: 12px; padding: 0 2px; white-space: nowrap; }
+.dpe-align { display: flex; gap: 8px; align-items: flex-start; }
+.dpe-spots { flex: none; display: grid; grid-template-columns: repeat(3, 14px); gap: 5px; padding: 7px; border-radius: 7px; background: var(--card); }
+.dpe-spots button { width: 14px; height: 14px; border-radius: 3px; background: color-mix(in srgb, var(--text) 14%, transparent); }
+.dpe-spots button:hover { background: color-mix(in srgb, #3d8bfd 50%, transparent); }
+.dpe-spots button.on { background: #3d8bfd; }
+.dpe-col { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
+.dpe-chip { align-self: flex-start; padding: 3px 8px; border-radius: 6px; background: var(--card); color: var(--text-muted); font-size: 11px; }
+.dpe-chip:hover { color: var(--text); }
+.dpe-chip.on { color: #fff; background: #3d8bfd; }
+.dpe-color { display: flex; align-items: center; gap: 8px; height: 28px; padding: 0 7px 0 4px; border-radius: 6px; background: var(--card); font-size: 11px; color: var(--text-muted); }
+.dpe-color input[type="color"] { width: 20px; height: 20px; padding: 0; border: 0; border-radius: 4px; background: none; cursor: pointer; }
+.dpe-color .dpe-hex { flex: 1; min-width: 0; border: 0; outline: none; background: none; color: var(--text); font: 11px var(--mono); text-align: right; }
+.dpe-row { display: flex; gap: 6px; align-items: center; }
+.dpe-row .dpe-sel { flex: 1; margin: 0; height: 28px; }
+.dpe-row .dpe-seg { flex: 1; }
+.dpe-font { margin: 0; font-size: 11px; color: var(--text-muted); }
+.dpe-edits { display: flex; flex-direction: column; gap: 3px; padding: 8px; border-radius: 8px; border: 1px solid color-mix(in srgb, #3d8bfd 45%, transparent); background: color-mix(in srgb, #3d8bfd 7%, transparent); }
+.dpe-edits-h { display: flex; align-items: center; justify-content: space-between; font-size: 11px; font-weight: 600; }
+.dpe-edit { display: flex; gap: 6px; font: 10.5px var(--mono); color: var(--text-muted); }
+.dpe-edit .n { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dpe-edit .v { flex: none; color: var(--text); }

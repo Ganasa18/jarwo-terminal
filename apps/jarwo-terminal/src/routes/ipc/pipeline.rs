@@ -1,0 +1,42 @@
+//! Pipeline: a blueprint's review gates (PRD, flow, UI), the issue
+//! generator, the Kanban and its orchestrator.
+
+use serde_json::Value;
+
+use super::{root, Routed};
+use crate::domains::pipeline;
+use crate::helpers::params::arg;
+
+pub fn route(method: &str, p: &Value) -> Routed {
+    match method {
+        "flow_open" | "flow_review_start" | "flow_review_decide" | "flow_review_skip" | "flow_revise" | "flow_design_ui" | "flow_ui_link" | "flow_issues_start" | "flow_settings_save"
+        | "flow_card_add" | "flow_card_move" | "flow_card_revise" | "flow_cards_clear" | "flow_orchestrate" => Some(call(method, p)),
+        "orchestration_open" => Some(root(p).map(|root| serde_json::to_value(pipeline::orchestration(&root)).unwrap_or_default())),
+        "orchestration_save" => Some(root(p).and_then(|root| pipeline::orchestration_save(&root, arg(p, "settings")?))),
+        _ => None,
+    }
+}
+
+fn call(method: &str, p: &Value) -> Result<Value, String> {
+    let root = root(p)?;
+    let name = arg::<String>(p, "name")?;
+    let text = |key: &str| arg::<String>(p, key);
+    let optional = |key: &str| arg::<String>(p, key).unwrap_or_default();
+    match method {
+        "flow_open" => pipeline::open(&root, &name),
+        "flow_review_start" => pipeline::review_start(&root, &name, &text("stage")?, &text("mode")?, &arg::<Vec<String>>(p, "agents").unwrap_or_default(), &optional("target")),
+        "flow_review_decide" => pipeline::review_decide(&root, &name, &text("stage")?, &text("verdict")?, &optional("notes")),
+        "flow_review_skip" => pipeline::review_skip(&root, &name, &text("stage")?),
+        "flow_revise" => pipeline::revise(&root, &name, &text("stage")?, &text("session")?, &optional("notes")),
+        "flow_design_ui" => pipeline::design_ui(&root, &name, &text("session")?, &optional("target"), &optional("platform")),
+        "flow_ui_link" => pipeline::link_design(&root, &name, &text("target")?),
+        "flow_issues_start" => pipeline::issues_start(&root, &name, &text("agent")?),
+        "flow_settings_save" => pipeline::settings_save(&root, &name, arg(p, "settings")?),
+        "flow_card_add" => pipeline::card_add(&root, &name, &arg::<Value>(p, "issue")?),
+        "flow_card_move" => pipeline::card_move(&root, &name, &text("id")?, &text("status")?, &optional("agent")),
+        "flow_card_revise" => pipeline::card_revise(&root, &name, &text("id")?, &text("notes")?),
+        "flow_cards_clear" => pipeline::cards_clear(&root, &name),
+        "flow_orchestrate" => pipeline::orchestrate(&root, &name, arg::<bool>(p, "run")?, &optional("agent"), arg::<u32>(p, "parallel").unwrap_or(1)),
+        _ => unreachable!("routed above"),
+    }
+}

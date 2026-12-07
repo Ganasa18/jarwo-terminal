@@ -1,0 +1,56 @@
+<!doctype html><html lang="id"><head><meta charset="utf-8"><link rel="stylesheet" href="atomic.css"><link rel="stylesheet" href="orch.css">
+<style>
+.t-page { position: relative; }
+.orch { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.orch .o-panel > .b { display: grid; gap: 10px; }
+.stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.stats div { display: grid; gap: 4px; } .stats small { color: var(--dim); font-size: 11px; }
+.ask { background: var(--card-2); border: 1px solid var(--line-2); border-radius: var(--r-3); padding: 12px; display: grid; gap: 10px; box-shadow: 0 10px 30px rgb(0 0 0 / .45); }
+.ask b.h { font-size: 12.5px; }
+.ask p { margin: 0; color: var(--muted); font-size: 11.5px; line-height: 1.4; }
+.ask .m-agentpick { padding: 6px 8px; font-size: 12px; }
+.ask .chk { display: flex; align-items: center; gap: 8px; font-size: 11.5px; color: var(--muted); }
+.lanes.drawer { grid-template-columns: repeat(5, minmax(0, 1fr)) 380px; }
+.det { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-4); padding: 14px 16px; display: flex; flex-direction: column; gap: 12px; min-width: 0; overflow: hidden; }
+.det h2 { margin: 0; font-size: 15px; line-height: 1.3; }
+.det p { margin: 0; color: var(--muted); font-size: 12px; line-height: 1.45; }
+.crit { display: grid; gap: 6px; font-size: 12px; }
+.crit div { display: flex; gap: 8px; align-items: center; }
+.facts { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.facts div { background: var(--card); border-radius: var(--r-2); padding: 8px 10px; display: grid; gap: 3px; }
+.facts small { color: var(--dim); font-size: 11px; } .facts b { font-size: 12.5px; }
+</style></head>
+<body data-active="kanban" data-noside="1" data-variant="Orkestrasi · 5 — Dark factory, panel dibuka" data-tabs="Pipeline,Orkestrasi">
+<template id="page">
+  <div class="p-head"><h1>OfficeHub</h1><small>14 issue · mengikuti pengaturan Orkestrasi agen</small><div class="sp"></div><span class="a-btn">Buka Spec</span></div>
+  <div class="p-steps">
+    <span class="m-step done"><span class="n">✓</span>Review PRD</span><span class="sep"></span>
+    <span class="m-step done"><span class="n">✓</span>Review alur</span><span class="sep"></span>
+    <span class="m-step done"><span class="n">✓</span>Review UI</span><span class="sep"></span>
+    <span class="m-step done"><span class="n">✓</span>Issue Generator</span><span class="sep"></span>
+    <span class="m-step now"><span class="n">5</span>Kanban</span>
+  </div>
+  <div class="tools"><span class="a-input" style="width:180px;color:var(--dim)">Cari judul atau kode</span><span class="a-btn">Semua label ▾</span><span class="a-btn">Semua prioritas ▾</span><span class="a-btn ok">Tugas baru</span><span style="flex:1"></span><span class="orchchip"><span class="a-dot busy"></span><b>Dark factory</b>2 jalan · 1 butuh kamu<span class="a-btn sm">Jeda</span></span><span class="iconbtn on" title="Panel orkestrasi"><span data-i="M3 4h18v16H3z|M15 4v16"></span></span></div>
+  <div class="lanes withpanel">
+    <div class="lane "><div class="m-colhead"><span class="a-dot "></span>Backlog <span class="c">2</span></div><div class="m-issue "><div class="top"><span class="a-prio p2">P2</span><span class="a-code">ISS-009</span></div><div class="t">Inbox approval manager</div><div class="meta"><span class="a-tag">frontend</span><span class="dep">↳ ISS-004</span></div></div><div class="m-issue "><div class="top"><span class="a-prio p3">P3</span><span class="a-code">ISS-014</span></div><div class="t">Mode gelap dashboard</div><div class="meta"><span class="a-tag">frontend</span><span class="dep">↳ ISS-009</span></div></div></div>
+    <div class="lane "><div class="m-colhead"><span class="a-dot busy"></span>Dikerjakan <span class="c">2</span></div><div class="m-issue live"><div class="top"><span class="a-prio p0">P0</span><span class="a-code">ISS-001</span></div><div class="t">Siapkan skema data karyawan</div><div class="run"><span class="a-agent cc">CC</span><b>Edit</b> schema.sql</div></div><div class="m-issue live"><div class="top"><span class="a-prio p1">P1</span><span class="a-code">ISS-003</span></div><div class="t">Form pengajuan cuti</div><div class="run"><span class="a-agent cx">CX</span><b>Bash</b> npm test</div><div class="meta"><span class="a-tag">frontend</span></div></div></div>
+    <div class="lane "><div class="m-colhead"><span class="a-dot violet"></span>Review <span class="c">2</span></div><div class="m-issue "><div class="top"><span class="a-prio p0">P0</span><span class="a-code">ISS-004</span></div><div class="t">Kerangka layout aplikasi</div><div class="ai-row ok">✓ AI review lolos</div></div><div class="m-issue "><div class="top"><span class="a-prio p1">P1</span><span class="a-code">ISS-006</span></div><div class="t">Import karyawan dari Excel</div><div class="ai-row warn">2 temuan · revisi 1/2</div></div></div>
+    <div class="lane "><div class="m-colhead"><span class="a-dot ok"></span>Selesai <span class="c">1</span></div><div class="m-issue ghost"><div class="top"><span class="a-prio p1">P1</span><span class="a-code">ISS-002</span></div><div class="t">API pengajuan cuti</div><div class="meta"><span class="a-tag">backend</span></div></div></div>
+    <div class="lane "><div class="m-colhead"><span class="a-dot err"></span>Terblokir <span class="c">1</span></div><div class="m-issue blocked"><div class="top"><span class="a-prio p2">P2</span><span class="a-code">ISS-011</span></div><div class="t">Approval finance</div><div class="meta"><span class="a-pill err">butuh kamu</span></div></div></div>
+    <div class="orch">
+      <section class="o-panel"><div class="h">Orkestrasi<span class="sp"></span><span class="a-pill busy">dark factory</span></div><div class="b">
+        <div class="stats"><div><span class="a-num">1</span><small>selesai</small></div><div><span class="a-num" style="color:var(--busy)">2</span><small>jalan</small></div><div><span class="a-num" style="color:var(--err)">1</span><small>butuh kamu</small></div></div>
+        <div class="m-agent"><span class="a-agent cc">CC</span><b>Claude Code</b>eksekutor</div>
+        <div class="m-agent"><span class="a-agent cx">CX</span><b>Codex</b>AI reviewer</div>
+        <div class="m-row"><span class="a-btn" style="flex:1">Buka pengaturan</span><span class="a-btn">Jeda</span></div>
+      </div></section>
+      <section class="o-panel"><div class="h">Rem pengaman</div><div class="b">
+        <div class="meter"><span>Kuota Claude Code</span><small>62% · jeda di 85%</small><div class="a-bar"><i style="width:62%"></i></div></div>
+        <div class="meter"><span>Terblokir berturut</span><small>1 dari 3</small><div class="a-bar"><i style="width:33%;background:var(--warn)"></i></div></div>
+      </div></section>
+    </div>
+  </div>
+  
+</template>
+<script src="shell.js"></script>
+</body></html>

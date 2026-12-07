@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { CaptureCache } from "../src/terminal/capture-cache.ts";
+import { CaptureCache } from "../src/shared/helpers/capture-cache.ts";
 
 test("pending and cached reads are shared; least recent captures are evicted", async () => {
   const calls: string[] = [];
