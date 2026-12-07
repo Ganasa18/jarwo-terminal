@@ -1,0 +1,190 @@
+//! The phone's requests: JSON frames that infra/ws_server reads after a
+//! phone paired or showed its token. One module per area; each `route`
+//! answers the kinds it owns and returns `None` for the rest.
+//!
+//!   sessions     sessions, agents, attach, detach, input, keys, resize, stop, forget, spawn, resume, upload
+//!   permissions  permissions, permission_ack, permission_answer
+//!   review       files, file_diff, summary
+//!   transcript   transcript, image
+//!   folders      folders
+//!   usage        usage, tokens
+//!   designs      designs
+//!   handoff      handoff_preview, handoff_start
+//!   pipeline     pipeline_*, spec_create, spec_answer
+//!
+//! Every error answers its request (`request_id`): without it the phone
+//! only sees a general error and waits for the request until it times out.
+
+mod designs;
+pub mod folders;
+mod handoff;
+mod permissions;
+pub mod pipeline;
+pub mod review;
+mod sessions;
+pub mod transcript;
+mod usage;
+
+use std::collections::HashSet;
+
+use serde_json::{json, Value};
+use tokio::sync::mpsc::UnboundedSender;
+
+use crate::domains::{remote, session, workspace};
+
+/// One phone request and the fields every route reads.
+pub(crate) struct Request {
+    pub body: Value,
+    /// The session it is about (may be empty).
+    pub id: String,
+    pub request_id: String,
+}
+
+impl Request {
+    fn new(body: &Value) -> Self {
+        Self {
+            id: body["id"].as_str().unwrap_or_default().to_string(),
+            request_id: body["request_id"].as_str().unwrap_or_default().to_string(),
+            body: body.clone(),
+        }
+    }
+
+    /// A text field, empty when missing.
+    pub fn text(&self, key: &str) -> String {
+        self.body[key].as_str().unwrap_or_default().to_string()
+    }
+
+    /// The terminal size the phone asks for, within sane bounds.
+    pub fn size(&self) -> (u16, u16) {
+        (self.body["cols"].as_u64().unwrap_or(80).min(400) as u16, self.body["rows"].as_u64().unwrap_or(30).min(200) as u16)
+    }
+}
+
+pub(crate) fn error(request_id: &str, message: impl std::fmt::Display) -> Value {
+    json!({ "type": "error", "request_id": request_id, "message": message.to_string() })
+}
+
+/// Work that touches the disk or the processes, off the connection's task;
+/// a failure becomes an error that answers the request.
+pub(crate) async fn blocking(request_id: &str, work: impl FnOnce() -> Result<Value, String> + Send + 'static) -> Value {
+    match tauri::async_runtime::spawn_blocking(work).await {
+        Ok(Ok(v)) => v,
+        Ok(Err(e)) => error(request_id, e),
+        Err(e) => error(request_id, e),
+    }
+}
+
+/// Who is this: the first frame must pair with the code shown on the PC
+/// (once, gets a token) or present that token (`hello`). Returns the frames
+/// to send back and, when the phone is known, its device name.
+pub fn authenticate(first: &Value, login: &str) -> (Vec<Value>, Option<String>) {
+    let mut frames = Vec::new();
+    let device = match first["type"].as_str() {
+        Some("pair") => match remote::config::pair(first["code"].as_str().unwrap_or_default(), first["name"].as_str().unwrap_or_default(), login) {
+            Ok(token) => {
+                frames.push(json!({ "type": "paired", "token": token }));
+                remote::config::check_token(&token, login)
+            }
+            Err(e) => return (vec![json!({ "type": "error", "message": e })], None),
+        },
+        Some("hello") => remote::config::check_token(first["token"].as_str().unwrap_or_default(), login),
+        _ => None,
+    };
+    match device {
+        Some(device) => (frames, Some(device.name)),
+        None => {
+            frames.push(json!({ "type": "error", "message": "tidak dikenal — pasangkan HP dari Jarwo Terminal di PC" }));
+            (frames, None)
+        }
+    }
+}
+
+/// The first frame after a phone connects, and the answer to `sessions`.
+pub fn welcome(device: &str) -> Value {
+    json!({
+        "type": "sessions",
+        "device": device,
+        "pc": std::env::var("COMPUTERNAME").unwrap_or_default(),
+        "sessions": session::sessions::list(),
+        "workspaces": workspace::projects::workspaces(),
+        "capabilities": ["keys", "upload", "transcript", "image", "forget", "folders", "usage", "tokens", "handoff", "permissions", "files", "file_diff", "summary", "designs",
+            "pipeline_read_v1", "spec_v1", "pipeline_review_v1", "pipeline_control_v1"],
+        "permissions": remote::permissions::snapshot(),
+    })
+}
+
+/// The replies to send now. Slow requests reply later through `late`,
+/// so the session output and events keep flowing meanwhile.
+pub async fn handle(body: &Value, device: &str, attached: &mut HashSet<String>, late: &UnboundedSender<Value>) -> Vec<Value> {
+    let kind = body["type"].as_str().unwrap_or_default().to_string();
+    if pipeline::handles(&kind) {
+        let late = late.clone();
+        let body = body.clone();
+        tauri::async_runtime::spawn(async move {
+            let _ = late.send(pipeline::handle(body).await);
+        });
+        return Vec::new();
+    }
+    let req = Request::new(body);
+    let kind = kind.as_str();
+    let routed = match kind {
+        "sessions" => {
+            let mut snapshot = welcome(device);
+            if !req.request_id.is_empty() {
+                snapshot["request_id"] = json!(req.request_id);
+            }
+            Some(vec![snapshot])
+        }
+        "permissions" | "permission_ack" | "permission_answer" => permissions::route(kind, &req),
+        "files" | "file_diff" | "summary" => return review::dispatch(req, late),
+        "transcript" | "image" => transcript::route(kind, &req).await,
+        "folders" => folders::route(&req).await,
+        "usage" | "tokens" => usage::route(kind, &req).await,
+        "designs" => designs::route(&req).await,
+        "handoff_preview" | "handoff_start" => handoff::route(kind, &req).await,
+        _ => sessions::route(kind, &req, attached).await,
+    };
+    routed.unwrap_or_else(|| vec![error(&req.request_id, format!("tidak dikenal: {kind}"))])
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn errors_answer_their_request() {
+        let e = error("r-17", "sesi tidak berjalan");
+        assert_eq!((e["type"].as_str(), e["request_id"].as_str(), e["message"].as_str()), (Some("error"), Some("r-17"), Some("sesi tidak berjalan")));
+    }
+
+    #[test]
+    fn pipeline_capabilities_are_advertised() {
+        let caps = welcome("")["capabilities"].clone();
+        for cap in ["pipeline_read_v1", "spec_v1", "pipeline_review_v1", "pipeline_control_v1"] {
+            assert!(caps.as_array().unwrap().iter().any(|c| c == cap), "{cap}");
+        }
+    }
+
+    #[tokio::test]
+    async fn phone_can_refresh_its_session_snapshot_during_a_review() {
+        let (late, mut replies) = tokio::sync::mpsc::unbounded_channel();
+        let mut attached = HashSet::new();
+        let review = json!({"type": "file_diff", "id": "missing-session", "request_id": "review-1"});
+        assert!(handle(&review, "HP owner", &mut attached, &late).await.is_empty());
+
+        let refresh = json!({"type": "sessions", "request_id": "sync-1"});
+        let frames = handle(&refresh, "HP owner", &mut attached, &late).await;
+        let snapshot = &frames[0];
+        assert_eq!(snapshot["type"], "sessions");
+        assert_eq!(snapshot["device"], "HP owner");
+        assert_eq!(snapshot["request_id"], "sync-1");
+        assert!(snapshot["permissions"].is_array());
+        for cap in ["transcript", "permissions", "files", "file_diff", "summary"] {
+            assert!(snapshot["capabilities"].as_array().unwrap().iter().any(|value| value == cap));
+        }
+
+        let result = tokio::time::timeout(std::time::Duration::from_secs(5), replies.recv()).await.unwrap().unwrap();
+        assert_eq!(result["type"], "error");
+        assert_eq!(result["request_id"], "review-1");
+    }
+}

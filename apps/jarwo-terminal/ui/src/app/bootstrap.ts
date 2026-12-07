@@ -1,0 +1,235 @@
+// Jarwo Terminal window (src/app): wires the sidebar, pane
+// groups, status bar and dialogs to one store (the workspace's files live
+// in the Kode view, not beside the terminals). Inside Buddy the
+// sessions are real (app/backend.ts); opened in a plain browser the page shows
+// the sample data instead (dev/sample-backend.ts) and says so.
+import { addFolder } from "@domains/workspace/components/add-folder";
+import { openWorktreeReview } from "@domains/workspace/components/worktrees";
+import "@shared/styles/base.css";
+import "@shared/styles/dialogs.css";
+import "@domains/session/components/chat/chat.css";
+import "./styles/views";
+import "@domains/spec/components/spec-page/spec.css";
+import "@domains/pipeline/components/pipeline-page/pipeline.css";
+import "@domains/pipeline/components/review/review.css";
+import "@domains/pipeline/components/kanban/kanban.css";
+import "@domains/orchestration/components/orchestration-page/orchestration.css";
+import "@domains/qa/components/qa-view/qa.css";
+import "@domains/design/components/design-manager/design-manager.css";
+import "@domains/design/components/design-page/design.css";
+import "@domains/design/components/references/refs.css";
+import "@domains/design/components/library/library.css";
+import { agentsView } from "@domains/agent/components/agents-view";
+import { specView } from "@domains/spec/components/spec-page";
+import { openPipelineNext, pipelineView } from "@domains/pipeline/components/pipeline-page";
+import { orchestrationView } from "@domains/orchestration/components/orchestration-page";
+import { qaView } from "@domains/qa/components/qa-view";
+import { diagramView, openDiagramNext } from "@domains/diagram/components/diagram-page";
+import { drawView, openDesignNext } from "@domains/design/components/design-page";
+import { ideView } from "@domains/workspace/components/ide";
+import { mcpView } from "@domains/agent/components/mcp";
+import { createTauriBackend, type Backend, type WindowAction } from "./backend";
+import { openHandoff } from "@domains/session/components/handoff-dialog";
+import { Modal } from "@shared/ui/organisms/modal/modal";
+import { Panes } from "./layout/panes/panes";
+import { initRail, railLabels } from "./layout/rail/rail";
+import { ViewTabs } from "./layout/view-tabs/view-tabs";
+import { openRemote } from "@domains/remote/components/remote-dialog";
+import { remoteView } from "@domains/remote/components/remote-view";
+import { Requests } from "@domains/session";
+import { SampleBackend } from "@dev/sample-backend";
+import { sampleState } from "@dev/fixtures/sample";
+import { openFindSession, openNewSession } from "@domains/session/components/session-dialogs";
+import { initSidebar } from "./layout/sidebar/sidebar";
+import { initStatusbar } from "./layout/statusbar/statusbar";
+import { Store, type Split } from "./state/store";
+import { usageView } from "@domains/agent/components/usage";
+import { missing, setLang, startTranslating } from "@shared/i18n/index";
+import { openSettings, syncLanguage } from "@domains/settings/components/settings-dialog";
+import "@domains/settings/components/settings-dialog/settings-dialog.css";
+import { toast } from "@shared/ui/organisms/toast/toast";
+
+const $ = (id: string) => document.getElementById(id)!;
+// The chosen interface language, from the first paint on (shared/i18n/index.ts).
+startTranslating();
+// In the browser preview: the words on screen that have no translation yet.
+(window as unknown as { jarwoMissing: () => string[] }).jarwoMissing = missing;
+// And a switch of the interface language, for checks that look at both.
+(window as unknown as { jarwoLang: typeof setLang }).jarwoLang = setLang;
+
+async function backendAndState(): Promise<{ backend: Backend; store: Store }> {
+  if ("__TAURI_INTERNALS__" in window) {
+    const backend = createTauriBackend();
+    try {
+      const first = await backend.state();
+      if (first) {
+        const agents = await backend.agents(false).catch(() => []);
+        const store = new Store({ sample: false, scannedAt: clock(), agents, workspaces: first.workspaces, sessions: first.sessions, groups: [], usage: [], focused: "", conpty: first.conpty }, backend);
+        store.restoreLayout();
+        return { backend, store };
+      }
+    } catch {
+      // Not Buddy (a preview with a mocked bridge): sample data below.
+    }
+  }
+  const backend = new SampleBackend();
+  return { backend, store: new Store(sampleState(), backend) };
+}
+
+function clock(): string {
+  const now = new Date();
+  return `${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`;
+}
+
+
+const { backend, store } = await backendAndState();
+await syncLanguage(store).catch((error: unknown) => console.warn("Unable to sync the language preference", error));
+const modal = new Modal(document.querySelector<HTMLElement>(".win")!, () => panes.focusTerminal());
+const size = () => panes.size();
+const handoff = () => openHandoff(modal, store, size);
+const newSession = (split?: Split) => openNewSession({ modal, store, size, split, toast, carry: (agent) => openHandoff(modal, store, size, agent) });
+const splitPane = (split: Split) => store.canSplit(split) && newSession(split);
+const findSession = () => openFindSession(modal, store);
+
+const requests = new Requests(backend);
+initSidebar($("side"), store, { newSession: () => newSession(), findSession, addFolder: () => void addFolder(modal, store, toast), focusTerminal: () => panes.focusTerminal(), worktree: (wt) => openWorktreeReview(modal, store, wt, toast) });
+// Sessions and the views opened from the rail share one row of tabs.
+const viewTabs = new ViewTabs(store, railLabels());
+const panes = new Panes($("center"), store, newSession, requests, {
+  files: (s) => {
+    showView("kode");
+    kode.openChanged(s.cwd);
+  },
+  review: (s) => openWorktreeReview(modal, store, { path: s.cwd, branch: s.branch }, toast),
+  handoff: (s) => {
+    store.focus(s.id);
+    handoff();
+  },
+});
+panes.viewTabs = viewTabs;
+initStatusbar($("status"), store);
+// The orchestrator needs the owner (a card in Review or blocked, the queue stopped): a toast.
+backend.onAttention((e) => toast(e.text));
+
+// The rail (Koma's activity bar): Sesi is the panes above; the others are views.
+const openInSesi = (id: string) => {
+  showView("sesi");
+  store.focus(id);
+  panes.focusTerminal();
+};
+const kode = ideView(store, requests);
+const showView = initRail($("rail"), store, requests, {
+  kode,
+  desain: drawView(store, requests),
+  diagram: diagramView(store),
+  // Spec's flows open in Diagram, on the one asked for.
+  spec: specView(store, (name) => {
+    openDiagramNext(name);
+    showView("diagram");
+  }, openInSesi),
+  pipeline: pipelineView(store, () => showView("spec"), () => showView("mcp"), openInSesi, (name) => {
+    openDiagramNext(name);
+    showView("diagram");
+  }, (name) => {
+    openDesignNext(name);
+    showView("desain");
+  }, () => showView("orkestrasi")),
+  orkestrasi: orchestrationView(store, (name) => {
+    openPipelineNext(name);
+    showView("pipeline");
+  }, () => showView("mcp")),
+  qa: qaView(store, () => showView("orkestrasi")),
+  mcp: mcpView(store),
+  agen: agentsView(store, openInSesi),
+  pemakaian: usageView(store),
+  remote: remoteView(store, {
+    size,
+    opened: (s) => {
+      showView("sesi");
+      store.place(s);
+      panes.focusTerminal();
+    },
+    phone: () => openRemote(modal, store),
+    toast,
+  }),
+}, {
+  tabs: viewTabs,
+  viewChanged: (key) => panes.setVisible(key === "sesi"),
+  waiting: () => {
+    const waiting = store.state.sessions.find((s) => s.alive && (s.state === "ask" || requests.of(s.id)));
+    if (waiting) openInSesi(waiting.id);
+  },
+  settings: () => openSettings(modal, store),
+  git: () => openGit(),
+});
+viewTabs.show = showView;
+
+backend.onOutput((o) => panes.output(o));
+backend.onSession((s) => store.upsert(s));
+backend.onForgot((id) => store.removed(id));
+
+/** Ctrl+Shift+G: the focused session's folder in a Git pane beside it. */
+const openGit = () => {
+  const session = store.focused();
+  if (!session) return;
+  showView("sesi");
+  store.openGit(session.cwd);
+};
+
+// Shortcuts win over the terminal (capture phase: xterm would take them).
+// Splits use Windows Terminal's keys.
+document.addEventListener("keydown", (e) => {
+  const key = e.key.toLowerCase();
+  const run = e.ctrlKey && !e.altKey
+    ? e.shiftKey ? (key === "h" ? handoff : key === "e" ? () => showView("kode") : key === "g" ? openGit : null) : key === "t" ? () => newSession() : key === "k" ? findSession : null
+    : e.altKey && e.shiftKey && !e.ctrlKey
+      ? e.code === "Equal" ? () => splitPane("right") : e.code === "Minus" ? () => splitPane("down") : e.code === "Digit0" && store.isSplit() ? () => { store.unsplit(); panes.focusTerminal(); } : null
+      : null;
+  if (!run) return;
+  e.preventDefault();
+  e.stopPropagation();
+  run();
+}, true);
+
+// No Windows frame: the tab strips and the sidebar title drag the window.
+document.addEventListener("mousedown", (e) => {
+  const target = e.target as HTMLElement;
+  if (e.button !== 0 || e.detail !== 1 || target.closest("button, input, select, textarea, .tab")) return;
+  if (target.closest("[data-drag]")) void backend.window("drag");
+});
+document.addEventListener("dblclick", (e) => {
+  const target = e.target as HTMLElement;
+  if (target.closest("[data-drag]") && !target.closest("button, .tab")) void backend.window("maximize");
+});
+const win = document.querySelector<HTMLElement>(".win")!;
+
+// Window buttons sit in the top-right corner of the whole window, so they
+// stay whatever view is open.
+const caps = document.createElement("div");
+caps.className = "caps";
+caps.dataset.drag = "";
+for (const [cap, label, text] of [["minimize", "Minimalkan", "—"], ["maximize", "Maksimalkan", "☐"], ["close", "Sembunyikan ke tray", "✕"]]) {
+  const b = document.createElement("button");
+  b.type = "button";
+  b.className = cap === "close" ? "cap-close" : "";
+  b.textContent = text;
+  b.dataset.cap = cap;
+  b.title = label;
+  b.setAttribute("aria-label", label);
+  caps.append(b);
+}
+win.append(caps);
+
+// A file path in a chat step (or anywhere that asks) opens in Kode.
+window.addEventListener("jarwo-open-file", (e) => {
+  const { path, line } = (e as CustomEvent<{ path: string; line?: number }>).detail;
+  showView("kode");
+  kode.open(path, line);
+});
+document.addEventListener("click", (e) => {
+  const cap = (e.target as HTMLElement).closest<HTMLElement>("[data-cap]");
+  if (cap) void backend.window(cap.dataset.cap as WindowAction);
+});
+
+// Light/dark follows Windows; update xterm's own theme.
+window.matchMedia("(prefers-color-scheme: light)").addEventListener("change", () => panes.retheme());

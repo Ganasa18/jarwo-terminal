@@ -1,7 +1,7 @@
 // Run from apps/jarwo-terminal/ui:
 // node node_modules/tsx/dist/cli.mjs ../../../scripts/verify-input-queue.ts
 import assert from "node:assert/strict";
-import { InputQueue } from "../apps/jarwo-terminal/ui/src/terminal/input-queue.ts";
+import { InputQueue } from "../apps/jarwo-terminal/ui/src/domains/session/model/input-queue.ts";
 
 async function check() {
   const events: string[] = [];

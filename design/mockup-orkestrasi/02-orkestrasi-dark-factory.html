@@ -1,0 +1,50 @@
+<!doctype html><html lang="id"><head><meta charset="utf-8"><link rel="stylesheet" href="atomic.css"><link rel="stylesheet" href="orch.css">
+<style>
+.body { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 14px; padding: 16px 20px; }
+.cols { flex: 1; min-height: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+.col { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+.o-panel > .b { display: grid; gap: 10px; }
+
+</style></head>
+<body data-active="orkestrasi" data-variant="Orkestrasi · 2 — Mode dark factory" data-tabs="Orkestrasi,Pipeline">
+<template id="side">
+  <div class="brand"><span data-i="M12 3v4|M12 17v4|M3 12h4|M17 12h4|M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z"></span>Orkestrasi agen</div>
+  <div class="a-input" style="justify-content:space-between">my-app <span style="color:var(--dim)">▾</span></div>
+  <div class="sec a-label">Pengaturan</div>
+  <div class="m-sidebtn on">Eksekusi issue</div>
+  <div class="m-sidebtn">Reviewer blueprint</div>
+  <div class="m-sidebtn">Issue generator</div>
+  <div class="sec a-label">Dipakai oleh pipeline</div>
+  <div class="m-sidebtn"><span class="a-dot busy"></span>OfficeHub <span class="r">2 jalan</span></div>
+  <div class="m-sidebtn"><span class="a-dot ok"></span>Portal HR <span class="r">siap</span></div>
+  <div class="m-sidebtn"><span class="a-dot"></span>Kasir Toko <span class="r">review PRD</span></div>
+</template>
+<template id="page">
+  <div class="t-head"><h1>Eksekusi issue</h1><small>Semua blueprint di my-app mengikuti pengaturan ini</small><div class="sp"></div><span class="a-pill ok">✓ tersimpan</span></div>
+  <div class="body">
+    <div class="modes"><div class="mode"><span class="a-radio"></span><b>Manual</b><dl><dt>Kamu</dt><dd>Pindah kartu, setujui Review</dd><dt>Otomatis</dt><dd>Agen jalan saat kartu dipindah</dd></dl></div><div class="mode"><span class="a-radio"></span><b>Semi-otomatis<span class="a-pill rec">disarankan</span></b><dl><dt>Kamu</dt><dd>Hanya menyetujui Review</dd><dt>Otomatis</dt><dd>Antrean jalan sendiri, agen lapor ke Review</dd></dl></div><div class="mode on"><span class="a-radio on"></span><b>Dark factory</b><dl><dt>Kamu</dt><dd>Hanya menangani pengecualian</dd><dt>Otomatis</dt><dd>AI reviewer menyetujui, gagal kembali ke agen</dd></dl></div></div>
+    <div class="cols">
+      <div class="col"><section class="o-panel"><div class="h">Agen</div><div class="b">
+        <div class="m-field"><span>Agen eksekutor utama</span><div class="m-agentpick on"><span class="a-agent cc">CC</span><b>Claude Code</b><small>Opus · terpasang</small></div></div>
+        <small style="color:var(--dim);font-size:11.5px;line-height:1.45">Kalau kosong: agen generator issue, lalu satu-satunya agen yang terpasang.</small>
+        <div class="m-field"><span>AI reviewer kartu</span><div class="m-agentpick"><span class="a-agent cx">CX</span><b>Codex</b><small>beda dari eksekutor</small></div></div>
+        <div class="m-field"><span>Jalan bersamaan</span><div class="m-row"><span class="a-seg"><span>1</span><span class="on">2</span><span>3</span><span>4</span></span><small style="color:var(--dim);font-size:11.5px">sesi per blueprint</small></div></div>
+        <div class="m-field"><span>Agen per label</span>
+          <div class="rule"><span class="a-tag">frontend</span><span class="x">→</span><span class="m-agent"><span class="a-agent cx">CX</span><b>Codex</b></span><span class="x">✕</span></div>
+          <span class="a-btn sm ghost" style="justify-self:start">+ Tambah aturan</span>
+        </div>
+      </div></section></div>
+      <div class="col"><section class="o-panel"><div class="h">Alur kartu</div><div class="b">
+        <div class="flow"><span class="st ai">Dikerjakan · agen</span><span class="ar">→</span><span class="st ai">AI review</span><span class="ar">→</span><span class="st">Selesai</span></div>
+        <div class="flow-note">Gagal review: temuan dikirim balik ke agen, paling banyak 2 putaran. Masih gagal atau terblokir dua kali: kartu menunggu kamu.</div>
+      </div></section>
+      <section class="o-panel"><div class="h">Rem pengaman</div><div class="b">
+        <div class="opt"><b>Jeda di kuota 85%</b><small>Pemakaian 5 jam agen, dari status bar.</small><span class="a-switch on"></span></div>
+        <div class="opt"><b>Berhenti setelah 3 kartu terblokir berturut</b><small>Tanda ada yang salah di blueprint atau repo.</small><span class="a-switch on"></span></div>
+        <div class="opt"><b>Kabari HP hanya bila butuh aku</b><small>Terblokir, berhenti, atau semua selesai.</small><span class="a-switch on"></span></div>
+      </div></section></div>
+    </div>
+  </div>
+</template>
+<script src="shell.js"></script>
+</body></html>

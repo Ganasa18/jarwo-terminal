@@ -3,7 +3,7 @@ import { test } from "node:test";
 import {
   groupOf, matchesLibrary, tagsForGroup, saveLibraryImports,
   type LibraryFilters, type LibraryImport,
-} from "../src/terminal/draw-library-model.ts";
+} from "../src/domains/design/references/library-model.ts";
 
 const filters: LibraryFilters = { platform: "all", product: "", source: "all", query: "", sort: "recent" };
 

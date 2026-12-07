@@ -1,0 +1,213 @@
+//! The pipeline's data, as pipeline.json keeps it: the three review gates,
+//! the Kanban's cards, the orchestrator and the agents chosen for each job.
+
+use super::*;
+
+pub(super) const FILE: &str = "pipeline.json";
+pub const STAGES: [&str; 3] = ["prd", "alur", "ui"];
+pub(super) const VERDICTS: [&str; 3] = ["setuju", "revisi", "tolak"];
+pub(super) const PRIORITIES: [&str; 4] = ["P0", "P1", "P2", "P3"];
+pub(super) const CARD_STATUS: [&str; 6] = ["backlog", "dikerjakan", "review", "qa", "selesai", "terblokir"];
+pub(super) const OWNER: &str = "pemilik";
+pub(super) const MAX_CARDS: usize = 80;
+/// The most sessions one queue may run at once (each queue: orchestration.rs).
+pub(super) const MAX_PARALLEL: u32 = 8;
+pub(super) const MAX_REVIEWERS: usize = 5;
+pub(super) const KEEP_LOG: usize = 80;
+pub(super) const TICK: Duration = Duration::from_secs(3);
+
+#[derive(Serialize, Deserialize, Clone, Default, Debug)]
+pub struct Vote {
+    /// A session id, or "pemilik".
+    pub reviewer: String,
+    #[serde(default)]
+    pub agent: String,
+    pub verdict: String,
+    #[serde(default)]
+    pub notes: String,
+    #[serde(default)]
+    pub findings: Vec<String>,
+    #[serde(default)]
+    pub at: u64,
+}
+
+#[derive(Serialize, Deserialize, Clone, Default, Debug)]
+pub struct Round {
+    pub round: u32,
+    pub mode: String,
+    pub status: String,
+    pub votes: Vec<Vote>,
+    pub at: u64,
+}
+
+#[derive(Serialize, Deserialize, Clone, Default, Debug)]
+pub struct Review {
+    #[serde(default)]
+    pub platform: String,
+    #[serde(default)]
+    pub revision_sent_to: String,
+    #[serde(default)]
+    pub revision_sent_at: u64,
+    /// "manusia" or "ai".
+    #[serde(default)]
+    pub mode: String,
+    /// The reviewer sessions of this round (mode ai).
+    #[serde(default)]
+    pub reviewers: Vec<String>,
+    #[serde(default)]
+    pub round: u32,
+    #[serde(default)]
+    pub votes: Vec<Vote>,
+    /// belum · berjalan · disetujui · revisi · ditolak · seri · dilewati
+    #[serde(default)]
+    pub status: String,
+    /// ui: the design's name on the canvas.
+    #[serde(default)]
+    pub target: String,
+    #[serde(default)]
+    pub history: Vec<Round>,
+}
+
+#[derive(Serialize, Deserialize, Clone, Default, Debug)]
+pub struct Card {
+    pub id: String,
+    pub title: String,
+    #[serde(default)]
+    pub body: String,
+    #[serde(default)]
+    pub criteria: Vec<String>,
+    #[serde(default)]
+    pub priority: String,
+    #[serde(default)]
+    pub deps: Vec<String>,
+    #[serde(default)]
+    pub labels: Vec<String>,
+    #[serde(default)]
+    pub estimate: String,
+    /// backlog · dikerjakan · review · qa · selesai · terblokir
+    #[serde(default)]
+    pub status: String,
+    /// The agent session working on it.
+    #[serde(default)]
+    pub session: String,
+    #[serde(default)]
+    pub notes: Vec<String>,
+    #[serde(default)]
+    pub updated: u64,
+    /// The AI reviewer session checking it (orchestration after_done "ai").
+    #[serde(default)]
+    pub reviewer: String,
+    /// Times the AI reviewer sent it back.
+    #[serde(default)]
+    pub revisions: u32,
+    /// New sessions after it was blocked.
+    #[serde(default)]
+    pub retries: u32,
+    /// Waits in Review for a free AI reviewer (the review queue was full).
+    #[serde(default)]
+    pub ai_waiting: bool,
+    /// The QA session testing it in a VM (status "qa"); empty while it waits in the QA queue.
+    #[serde(default)]
+    pub tester: String,
+    /// The Docker VM of that QA run.
+    #[serde(default)]
+    pub vm: String,
+    /// Times QA sent it back.
+    #[serde(default)]
+    pub qa_fails: u32,
+    /// The QA runs' recordings, relative to the workspace (.jarwo/qa/…).
+    #[serde(default)]
+    pub recordings: Vec<String>,
+}
+
+#[derive(Serialize, Deserialize, Clone, Default, Debug)]
+pub struct Orchestrator {
+    #[serde(default)]
+    pub running: bool,
+    /// The agent profile each card's session runs (claude, codex, …).
+    #[serde(default)]
+    pub agent: String,
+    #[serde(default)]
+    pub parallel: u32,
+    #[serde(default)]
+    pub log: Vec<String>,
+    /// Cards blocked in a row since the last one finished.
+    #[serde(default)]
+    pub blocked_run: u32,
+    /// Why the QA queue waits (Docker not running, the image being built); empty when it runs.
+    #[serde(default)]
+    pub qa_wait: String,
+}
+
+#[derive(Serialize, Deserialize, Clone, Default, Debug)]
+#[serde(default)]
+pub struct AgentSettings {
+    pub reviewers: HashMap<String, Vec<String>>,
+    pub generator: String,
+    pub worker: String,
+    pub parallel: u32,
+}
+
+#[derive(Serialize, Deserialize, Clone, Default, Debug)]
+pub struct Pipeline {
+    pub name: String,
+    /// Goes up by one with every save: a phone that read an older one is
+    /// told to reload before a decision that depends on what it saw.
+    #[serde(default = "first_revision")]
+    pub revision: u64,
+    #[serde(default)]
+    pub prd: Review,
+    #[serde(default)]
+    pub alur: Review,
+    #[serde(default)]
+    pub ui: Review,
+    /// The session asked to write the issues.
+    #[serde(default)]
+    pub issue_session: String,
+    #[serde(default)]
+    pub issue_started_at: u64,
+    #[serde(default)]
+    pub cards: Vec<Card>,
+    #[serde(default)]
+    pub orch: Orchestrator,
+    #[serde(default)]
+    pub settings: AgentSettings,
+}
+
+impl Pipeline {
+    pub(super) fn review(&self, stage: &str) -> Result<&Review, String> {
+        match stage {
+            "prd" => Ok(&self.prd),
+            "alur" => Ok(&self.alur),
+            "ui" => Ok(&self.ui),
+            _ => Err(format!("tahap tidak dikenal: {stage} (prd, alur, ui)")),
+        }
+    }
+
+    pub(super) fn review_mut(&mut self, stage: &str) -> Result<&mut Review, String> {
+        match stage {
+            "prd" => Ok(&mut self.prd),
+            "alur" => Ok(&mut self.alur),
+            "ui" => Ok(&mut self.ui),
+            _ => Err(format!("tahap tidak dikenal: {stage} (prd, alur, ui)")),
+        }
+    }
+
+    pub(super) fn log(&mut self, line: impl Into<String>) {
+        let at = chrono_like(crate::helpers::time::now_ms());
+        self.orch.log.push(format!("{at} {}", line.into()));
+        let over = self.orch.log.len().saturating_sub(KEEP_LOG);
+        self.orch.log.drain(..over);
+    }
+}
+
+pub(super) fn first_revision() -> u64 {
+    1
+}
+
+/// "14:05:09" in local-ish time for the log (UTC offset not needed: it is
+/// only to order lines the owner reads in the same sitting).
+pub(super) fn chrono_like(ms: u64) -> String {
+    let s = ms / 1000;
+    format!("{:02}:{:02}:{:02}", (s / 3600) % 24, (s / 60) % 60, s % 60)
+}

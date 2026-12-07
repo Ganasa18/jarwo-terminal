@@ -1,7 +1,7 @@
 # Reference bank pictures
 
 Screenshots kept in Buddy as reference pictures for the design canvas
-(draw-ref-bank.ts), resized to WebP. Each is used under its project's licence.
+(`ui/src/domains/design/references/ref-bank.ts`), resized to WebP. Each is used under its project's licence.
 
 - actual-budget.webp: Actual Budget, https://github.com/actualbudget/actual (demo.png), MIT, Copyright James Long.
 - shadcn-*.webp: shadcn/ui examples, https://github.com/shadcn-ui/ui (apps/v4/public/examples), MIT, Copyright (c) 2023 shadcn.

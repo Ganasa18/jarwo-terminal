@@ -1,0 +1,83 @@
+//! What the window and the phone read of a pipeline.
+
+use super::*;
+
+/// The pipeline with what the window needs beside it.
+pub fn open(root: &Path, name: &str) -> Result<Value, String> {
+    let p = {
+        let _guard = LOCK.lock().unwrap();
+        load(root, name)?
+    };
+    let running = RUNNING.lock().unwrap().iter().any(|(r, n)| r == root && n == name.trim());
+    let gates: Value = ["prd", "alur", "ui", "issues"].iter().map(|s| (s.to_string(), json!(gate(root, &p, s).err()))).collect::<serde_json::Map<_, _>>().into();
+    let mut p = p;
+    // A pipeline.json saying "running" from before a restart: nothing runs it.
+    p.orch.running = p.orch.running && running;
+    Ok(json!({
+        "revision": p.revision,
+        "pipeline": p,
+        "gates": gates,
+        "ready": ready(&p.cards),
+        "diagrams": flow_diagrams(root, &p.name),
+        "design": design_name(&p),
+          "platform": if p.ui.platform.is_empty() { spec::load_state(root, name).map(|state| state.platform).unwrap_or_default() } else { p.ui.platform.clone() },
+        "designs": project_docs::list(root, &project_docs::DESIGN).into_iter().map(|entry| entry.name).collect::<Vec<_>>(),
+        "design_ready": require_design(root, &p, "ui").is_ok(),
+        "flows": spec::folder(root, &p.name).ok().and_then(|dir| std::fs::read_to_string(dir.join("USER_FLOW.md")).ok()).map(|text| user_flows(&text)).unwrap_or_default(),
+        "issue_running": issue_running(&p),
+    }))
+}
+
+/// One row of the phone's blueprint list: the gates and the board, counted.
+/// A blueprint without pipeline.json has empty statuses and no cards.
+pub fn summary(root: &Path, name: &str) -> Value {
+    let p = {
+        let _guard = LOCK.lock().unwrap();
+        load(root, name)
+    };
+    let Ok(p) = p else { return json!({}) };
+    let running = p.orch.running && RUNNING.lock().unwrap().iter().any(|(r, n)| r == root && n == name.trim());
+    let count = |status: &str| p.cards.iter().filter(|c| c.status == status).count();
+    // The vote the owner waits on: a running AI round, else a tie.
+    let voting = ["berjalan", "seri"].iter().find_map(|status| STAGES.iter().filter_map(|s| p.review(s).ok()).find(|r| r.mode == "ai" && r.status == *status));
+    json!({
+        "revision": p.revision,
+        "prd": p.prd.status, "alur": p.alur.status, "ui": p.ui.status,
+        "cards_total": p.cards.len(), "cards_done": count("selesai"), "cards_blocked": count("terblokir"), "cards_active": count("dikerjakan"),
+        "votes_in": voting.map_or(0, |r| last_votes(&r.votes).iter().filter(|v| v.reviewer != OWNER).count()),
+        "reviewers": voting.map_or(0, |r| r.reviewers.len()),
+        "orchestrator_running": running,
+        "issue_running": issue_running(&p),
+    })
+}
+
+/// The design Review UI looks at: its name, a hash of its content (the
+/// version a picture of it belongs to; not the file's time, which drawing a
+/// screen touches) and its screens (name, size, the USER_FLOW
+/// codes its name mentions). Screens the owner marked as references are not
+/// part of the design.
+pub fn ui_screens(root: &Path, name: &str) -> Result<(String, u64, Vec<Value>), String> {
+    let p = {
+        let _guard = LOCK.lock().unwrap();
+        load(root, name)?
+    };
+    let design = design_name(&p);
+    if !project_docs::list(root, &project_docs::DESIGN).iter().any(|e| e.name == design) {
+        return Ok((design, 0, Vec::new()));
+    }
+    let doc = project_docs::load(root, &project_docs::DESIGN, &design)?;
+    let version = {
+        use std::hash::{Hash, Hasher};
+        let mut h = std::collections::hash_map::DefaultHasher::new();
+        doc.to_string().hash(&mut h);
+        h.finish()
+    };
+    let codes: Vec<String> = spec::folder(root, &p.name).ok().and_then(|dir| std::fs::read_to_string(dir.join("USER_FLOW.md")).ok()).map(|text| user_flows(&text)).unwrap_or_default().iter().filter_map(|f| f["code"].as_str().map(str::to_string)).collect();
+    let screens = doc["screens"].as_array().map(Vec::as_slice).unwrap_or_default().iter().filter(|s| s["ref"] != true).map(|s| {
+        let title = s["name"].as_str().unwrap_or_default().to_string();
+        let words: Vec<String> = title.split(|c: char| !c.is_alphanumeric()).map(str::to_uppercase).collect();
+        let flows: Vec<&String> = codes.iter().filter(|c| words.iter().any(|w| w == *c)).collect();
+        json!({ "id": s["id"], "name": title, "width": s["w"].as_f64().unwrap_or(390.0).round() as u64, "height": s["h"].as_f64().unwrap_or(844.0).round() as u64, "flows": flows })
+    }).collect();
+    Ok((design, version, screens))
+}

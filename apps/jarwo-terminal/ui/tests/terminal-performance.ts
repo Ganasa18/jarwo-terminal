@@ -1,14 +1,15 @@
 // Browser tests use the real xterm, DOM and ResizeObserver. Run through Vite;
 // this page is deliberately excluded from the production build's entrypoints.
-import "../src/terminal/terminal.css";
-import type { Backend, Snapshot } from "../src/terminal/api";
-import { InputQueue } from "../src/terminal/input-queue";
-import { Panes } from "../src/terminal/panes";
-import { sampleState } from "../src/terminal/sample";
-import { SampleBackend } from "../src/terminal/sample-backend";
-import { Store } from "../src/terminal/store";
-import { Requests } from "../src/terminal/requests";
-import { TermView } from "../src/terminal/term-view";
+import "../src/shared/styles/base.css";
+import type { Backend } from "../src/app/backend";
+import type { Snapshot } from "../src/domains/session/api";
+import { InputQueue } from "../src/domains/session/model/input-queue";
+import { Panes } from "../src/app/layout/panes/panes";
+import { sampleState } from "../src/dev/fixtures/sample";
+import { SampleBackend } from "../src/dev/sample-backend";
+import { Store } from "../src/app/state/store";
+import { Requests } from "../src/domains/session/model/requests";
+import { TermView } from "../src/domains/session/components/terminal/terminal-view";
 
 const wait = (ms = 60) => new Promise((r) => setTimeout(r, ms));
 function check(value: unknown, message: string): asserts value {

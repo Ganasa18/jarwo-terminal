@@ -1,0 +1,13 @@
+/* A page an agent is editing (design-lock.ts). */
+@keyframes dlock-pulse { 50% { opacity: 0.3; } }
+@media (prefers-reduced-motion: reduce) { .db-lock::before { animation: none; } }
+/* Desain → Ekspor (design-share.ts): where the export went. */
+/* Desain while an agent builds a page (design-build.ts). */
+.lay-mark { color: var(--ask) !important; }
+/* Desain → pictures attached for the agent (domains/design/components/agent-chat/attach.ts). */
+.dat { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.dat-item { position: relative; width: 64px; height: 48px; border-radius: 6px; overflow: hidden; background: var(--card); }
+.dat-item img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.dat-x { position: absolute; top: 2px; right: 2px; width: 18px; height: 18px; border-radius: 9px; background: var(--surface); color: var(--text); font-size: 12px; line-height: 1; }
+.dat-add { height: 30px; padding: 0 10px; border-radius: 7px; background: var(--card); color: var(--text-muted); font-size: 12px; }
+.dat-add:hover { color: var(--text); }

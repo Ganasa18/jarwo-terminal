@@ -1,0 +1,21 @@
+/* Desain → "Kirim ke agen" as one card (domains/design/components/agent-chat/attach.ts composer, mockup kirim-agen.png). */
+.dc { display: flex; flex-direction: column; gap: 8px; margin-top: auto; padding-top: 16px; }
+.dc-head { display: flex; align-items: center; font-size: 12px; color: var(--text-muted); }
+.dc-key { margin-left: auto; opacity: 0.75; }
+.dc-to { display: flex; align-items: center; gap: 8px; height: 36px; padding: 0 4px 0 12px; border-radius: 9px; background: var(--card); font-size: 12.5px; color: var(--text-muted); cursor: pointer; }
+.dc-to select:not([multiple]) { flex: 1; min-width: 0; height: 34px; margin: 0; padding-left: 0; border: 0; background-color: transparent; color: var(--text); font-size: 12.5px; }
+.dc-to.none select:not([multiple]) { color: var(--ask); }
+.dc-k { flex: none; }
+.dc-card { display: flex; flex-direction: column; gap: 10px; padding: 12px 12px 10px; border-radius: 12px; background: var(--card); }
+.dc-in { width: 100%; box-sizing: border-box; min-height: 58px; padding: 0; border: 0; outline: none; background: transparent; color: var(--text); font: 13px/1.5 var(--font); resize: none; }
+.dc-in::placeholder { color: var(--text-muted); opacity: 0.8; }
+.dc-card .dat { gap: 8px; }
+.dc-card .dat[hidden] { display: none; }
+.dc-card .dat-item { width: 56px; height: 42px; border-radius: 7px; }
+.dc-card .dat-x { background: #111116; color: #fff; }
+.dc-bar { display: flex; align-items: center; gap: 6px; }
+.dc-chip { height: 30px; padding: 0 12px; border-radius: 8px; background: var(--surface); color: var(--text-muted); font-size: 12.5px; }
+.dc-chip:hover { color: var(--text); }
+.dc-send { margin-left: auto; height: 30px; padding: 0 16px; }
+.dc-send:disabled { background: var(--surface); color: var(--text-muted); opacity: 0.7; }
+.dc-hint { margin: 0; font-size: 12px; color: var(--text-muted); }

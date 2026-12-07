@@ -1,0 +1,349 @@
+//! The orchestrator: an agent session per ready card, highest priority
+//! first, up to `parallel` at a time, checked every tick. How it runs (who
+//! works, what happens after a report, when it stops) is the workspace's
+//! orchestration (orchestration.rs).
+
+use super::*;
+
+pub fn orchestrate(root: &Path, name: &str, run: bool, agent: &str, parallel: u32) -> Result<Value, String> {
+    let s = orchestration(root);
+    edit(root, name, |p| {
+        if run {
+            gate(root, p, "issues")?;
+            if p.cards.is_empty() {
+                return Err("Belum ada issue di Kanban.".into());
+            }
+            let agent = agent_for(&s, p, &Card::default(), agent);
+            if agent.is_empty() {
+                return Err("Pilih agen yang mengerjakan issue.".into());
+            }
+            p.orch.agent = agent;
+            p.orch.parallel = if parallel == 0 { s.parallel } else { parallel }.clamp(1, MAX_PARALLEL);
+            p.orch.running = true;
+            p.orch.blocked_run = 0;
+            let line = format!("Orchestrator mulai: {} paralel, agen {}", p.orch.parallel, p.orch.agent);
+            p.log(line);
+        } else {
+            p.orch.running = false;
+            p.log("Orchestrator dihentikan pemilik (sesi yang berjalan dibiarkan selesai)");
+        }
+        Ok(())
+    })?;
+    let key = (root.to_path_buf(), name.trim().to_string());
+    RUNNING.lock().unwrap().retain(|k| k != &key);
+    // Stopped, the QA queue and waiting AI reviews still go on.
+    if run || load(root, name).is_ok_and(|p| qa_active(&p)) {
+        watch(root, name);
+    }
+    if run {
+        let _ = tick(root, name);
+    }
+    open(root, name)
+}
+
+/// The ticker serves this blueprint (its orchestrator runs, or a card waits in QA).
+pub(super) fn watch(root: &Path, name: &str) {
+    let key = (root.to_path_buf(), name.trim().to_string());
+    {
+        let mut running = RUNNING.lock().unwrap();
+        if !running.contains(&key) {
+            running.push(key);
+        }
+    }
+    TICKER.call_once(|| {
+        let _ = std::thread::Builder::new().name("pipeline-orchestrator".into()).spawn(|| loop {
+            std::thread::sleep(TICK);
+            let all = RUNNING.lock().unwrap().clone();
+            for (root, name) in all {
+                if let Err(e) = tick(&root, &name) {
+                    tracing::warn!(%e, blueprint = %name, "pipeline orchestrator");
+                }
+            }
+        });
+    });
+}
+
+/// Where the worker works and what it checks first (orchestration: branch, tests).
+fn work_rules(s: &Orchestration, c: &Card, english: bool) -> String {
+    let mut out = String::new();
+    if s.branch_per_issue {
+        out += &if english { format!(" Work on git branch issue/{} (create it from the current branch if it does not exist); do not commit to any other branch.", c.id) } else { format!(" Kerjakan di branch git issue/{} (buat dari branch saat ini bila belum ada); jangan commit ke branch lain.", c.id) };
+    }
+    if s.tests_required {
+        out += if english { " Run the project's tests before reporting done and put the result in your note; do not report done while they fail." } else { " Jalankan tes proyek sebelum lapor selesai dan tulis hasilnya di catatan; jangan lapor selesai selama tes gagal." };
+    }
+    out
+}
+
+pub(super) fn card_prompt(root: &Path, p: &Pipeline, c: &Card, worker: &str, extra: &str) -> String {
+    let s = orchestration(root);
+    let dir = format!("docs/spec/{}", spec::slug(&p.name));
+    if ui_language::agent_language().english() {
+        let ui = if p.ui.status == "disetujui" { format!(" Use canvas design \"{}\" for the UI (kanvas_baca, or kanvas_ekspor with format react or html).", design_name(p)) } else { String::new() };
+        let extra = if extra.is_empty() { String::new() } else { format!(" {extra}") };
+        return format!(
+            "Work on issue {} from the Kanban board for blueprint \"{}\" (Jarwo Terminal). First call kanban_lapor (blueprint \"{}\", kode \"{}\", worker \"{worker}\", status dikerjakan). Include the same worker in each report. Title: {}. Description: {}. Acceptance criteria: {}. Completed dependencies: {}. Read {dir}/PRD.md, {dir}/USER_FLOW.md, and {dir}/DECISIONS.md. Use kanban_baca for other issues.{ui}{}{extra} Work only on this issue, follow the existing code patterns. Finish with kanban_lapor status selesai and a short English summary, or status terblokir with the reason in English.",
+            c.id, p.name, p.name, c.id, c.title, c.body, c.criteria.join("; "), c.deps.join(", "), work_rules(&s, c, true)
+        );
+    }
+    let crit = if c.criteria.is_empty() { String::new() } else { format!(" Kriteria penerimaan: {}.", c.criteria.join("; ")) };
+    let deps = if c.deps.is_empty() { String::new() } else { format!(" Sudah selesai sebelumnya: {}.", c.deps.join(", ")) };
+    let ui = if p.ui.status == "disetujui" { format!(" Untuk UI pakai desain \"{}\" di kanvas (kanvas_baca, kanvas_ekspor format react atau html).", design_name(p)) } else { String::new() };
+    let extra = if extra.is_empty() { String::new() } else { format!(" {extra}") };
+    format!(
+        "Kerjakan issue {} dari Kanban blueprint \"{}\" (Jarwo Terminal). Pertama panggil alat jarwo-terminal kanban_lapor (blueprint \"{}\", kode \"{}\", worker \"{worker}\", status dikerjakan); sertakan worker yang sama pada setiap laporan. \
+Judul: {}. Deskripsi: {}.{crit}{deps} Rujukan: {dir}/PRD.md, {dir}/USER_FLOW.md, {dir}/DECISIONS.md; kanban_baca untuk issue lain.{ui}{}{extra} \
+Kerjakan hanya issue ini, ikuti pola kode yang ada. Akhiri dengan kanban_lapor status selesai dan catatan singkat apa yang berubah, atau status terblokir dengan alasannya bila tidak bisa diselesaikan.",
+        c.id, p.name, p.name, c.id, c.title, if c.body.is_empty() { "-" } else { c.body.as_str() }, work_rules(&s, c, false)
+    )
+}
+
+fn review_prompt(root: &Path, p: &Pipeline, c: &Card, reviewer: &str) -> String {
+    let s = orchestration(root);
+    let dir = format!("docs/spec/{}", spec::slug(&p.name));
+    let last = c.notes.last().cloned().unwrap_or_default();
+    if ui_language::agent_language().english() {
+        let branch = if s.branch_per_issue { format!(" The work is on git branch issue/{}; compare it with the branch it came from.", c.id) } else { String::new() };
+        return format!(
+            "Review issue {} from the Kanban board for blueprint \"{}\" (Jarwo Terminal) before it counts as done. Title: {}. Acceptance criteria: {}. The worker's note: {last}.{branch} Read {dir}/PRD.md for context, check the change against every criterion, and run the project's tests. Do not change the code. Report with kanban_lapor (blueprint \"{}\", kode \"{}\", worker \"{reviewer}\"): status selesai when every criterion holds and the tests pass, or status revisi with each finding on its own line in catatan.",
+            c.id, p.name, c.title, c.criteria.join("; "), p.name, c.id
+        );
+    }
+    let branch = if s.branch_per_issue { format!(" Pekerjaannya ada di branch git issue/{}; bandingkan dengan branch asalnya.", c.id) } else { String::new() };
+    format!(
+        "Review issue {} dari Kanban blueprint \"{}\" (Jarwo Terminal) sebelum dianggap selesai. Judul: {}. Kriteria penerimaan: {}. Catatan pekerja: {last}.{branch} Baca {dir}/PRD.md bila perlu, periksa perubahan terhadap setiap kriteria, dan jalankan tes proyek. Jangan mengubah kode. Laporkan dengan alat jarwo-terminal kanban_lapor (blueprint \"{}\", kode \"{}\", worker \"{reviewer}\"): status selesai bila semua kriteria terpenuhi dan tes lulus, atau status revisi dengan tiap temuan satu baris di catatan.",
+        c.id, p.name, c.title, c.criteria.join("; "), p.name, c.id
+    )
+}
+
+pub(super) fn start(root: &Path, agent: &str, card: &Card, title: &str, prompt: impl FnOnce(&str) -> String) -> Result<sessions::SessionInfo, String> {
+    let id = launch::new_id();
+    launch::start(Start {
+        agent: agent.to_string(),
+        cwd: root.display().to_string(),
+        title: Some(format!("{title}{} · {}", card.id, sessions::short(&card.title, 40))),
+        cols: 120,
+        rows: 32,
+        resume: None,
+        prompt: Some(prompt(&id)),
+        chain: Vec::new(),
+        id: Some(id),
+    })
+}
+
+/// An agent session that works on one card, with the card's prompt (and, for
+/// a revision or a retry, what to do differently).
+pub(super) fn start_card(root: &Path, p: &Pipeline, card: &Card, agent: &str, extra: &str) -> Result<sessions::SessionInfo, String> {
+    start(root, agent, card, "", |worker| card_prompt(root, p, card, worker, extra))
+}
+
+/// An AI reviewer session on a card its worker reported done.
+fn start_reviewer(root: &Path, p: &Pipeline, card: &Card, agent: &str) -> Result<sessions::SessionInfo, String> {
+    start(root, agent, card, "Review ", |reviewer| review_prompt(root, p, card, reviewer))
+}
+
+/// Moves a card on after a report or a session that ended: its status, an AI
+/// reviewer or a new worker started, blocks in a row counted. Returns what
+/// the owner should hear, if anything.
+pub(super) fn advance(root: &Path, p: &mut Pipeline, s: &Orchestration, id: &str, next: Next, note: &str) -> Option<String> {
+    let card = p.cards.iter().find(|c| c.id == id)?.clone();
+    let mut tell = None;
+    let mut waiting = false;
+    let mut qa_failed = false;
+    let mut via_review = false;
+    let (status, session, reviewer, revised, retried) = match next {
+        Next::Status(status) => (status, card.session.clone(), String::new(), false, false),
+        Next::Passed => {
+            via_review = true;
+            (passed(root, s, &card), card.session.clone(), String::new(), false, false)
+        }
+        // The review queue is full: the card waits in Review for a free reviewer.
+        Next::AiReview if !review_slot(p, s) => {
+            waiting = true;
+            ("review", card.session.clone(), String::new(), false, false)
+        }
+        Next::AiReview => match start_reviewer(root, p, &card, &s.reviewer) {
+            Ok(info) => ("review", card.session.clone(), info.id, false, false),
+            Err(e) => {
+                tell = Some(format!("AI reviewer tidak bisa dijalankan ({e}); {id} menunggu review kamu."));
+                ("review", card.session.clone(), String::new(), false, false)
+            }
+        },
+        Next::Revise | Next::Retry | Next::QaFail => {
+            let revise = next == Next::Revise;
+            qa_failed = next == Next::QaFail;
+            let extra = if qa_failed {
+                let rec = card.recordings.last().map(|r| format!(" ({r})")).unwrap_or_default();
+                say(format!("QA mencoba hasilnya di VM dan menemukan masalah{rec}. Perbaiki lalu lapor selesai lagi: {note}"), format!("QA tried the result in a VM and found problems{rec}. Fix them, then report selesai again: {note}"))
+            } else if revise {
+                say(format!("Reviewer mengembalikan pekerjaan ini. Perbaiki temuan berikut lalu lapor selesai lagi: {note}"), format!("The reviewer sent this work back. Fix these findings, then report selesai again: {note}"))
+            } else {
+                say(format!("Percobaan sebelumnya terblokir: {note}. Cari jalan lain; lapor terblokir lagi hanya bila memang tidak mungkin."), format!("The previous attempt was blocked: {note}. Find another way; report terblokir again only if it really cannot be done."))
+            };
+            match start_card(root, p, &card, &agent_for(s, p, &card, ""), &extra) {
+                Ok(info) => ("dikerjakan", info.id, String::new(), revise, !revise),
+                Err(e) => {
+                    tell = Some(format!("{id} tidak bisa dijalankan lagi: {e}"));
+                    ("terblokir", card.session.clone(), String::new(), false, false)
+                }
+            }
+        }
+    };
+    let now = crate::helpers::time::now_ms();
+    let c = p.cards.iter_mut().find(|c| c.id == id)?;
+    c.status = status.into();
+    c.session = session;
+    c.reviewer = reviewer;
+    c.revisions += u32::from(revised);
+    c.retries += u32::from(retried);
+    c.qa_fails += u32::from(qa_failed);
+    c.ai_waiting = waiting;
+    if status == "qa" {
+        c.tester.clear();
+        c.vm.clear();
+    }
+    c.updated = now;
+    if !note.is_empty() {
+        c.notes.push(note.to_string());
+    }
+    let line = match (status, revised, retried) {
+        _ if qa_failed => format!("{id} dikembalikan QA ({}/{})", c.qa_fails, s.qa.max_fails),
+        _ if waiting => format!("{id} selesai dikerjakan → antre AI review"),
+        ("qa", ..) => format!("{id} lulus review → antrean QA"),
+        ("selesai", ..) if via_review && s.qa.enabled => format!("{id} lulus review → selesai tanpa QA"),
+        (_, true, _) => format!("{id} dikembalikan reviewer (revisi {}/{MAX_REVISIONS})", c.revisions),
+        (_, _, true) => format!("{id} terblokir, dicoba lagi di sesi baru"),
+        ("review", ..) if !c.reviewer.is_empty() => format!("{id} selesai dikerjakan → AI review"),
+        _ => format!("{id} → {status}"),
+    };
+    match status {
+        "review" if c.reviewer.is_empty() => {
+            tell.get_or_insert_with(|| format!("{id} masuk Review dan menunggu kamu."));
+        }
+        "selesai" => p.orch.blocked_run = 0,
+        "terblokir" => {
+            p.orch.blocked_run += 1;
+            tell.get_or_insert_with(|| format!("{id} terblokir dan menunggu kamu."));
+        }
+        _ => {}
+    }
+    p.log(line);
+    if status == "qa" || waiting {
+        watch(root, &p.name);
+    }
+    tell
+}
+
+/// One step of a running orchestrator: notices sessions that ended without
+/// reporting, then starts the next ready cards up to `parallel`.
+pub(super) fn tick(root: &Path, name: &str) -> Result<(), String> {
+    let s = orchestration(root);
+    let _guard = LOCK.lock().unwrap();
+    let mut p = load(root, name)?;
+    let finish = |p: &mut Pipeline, tell: Vec<String>| -> Result<(), String> {
+        save(root, p)?;
+        changed(root, name, p.revision);
+        for t in tell {
+            attention(root, name, &t);
+        }
+        Ok(())
+    };
+    if !p.orch.running {
+        // Stopped: only the queues after review go on, while a card waits there.
+        let mut tell = Vec::new();
+        let dirty = qa_tick(root, &mut p, &s, &mut tell);
+        if !qa_active(&p) {
+            RUNNING.lock().unwrap().retain(|(r, n)| !(r == root && n == name.trim()));
+        }
+        return if dirty { finish(&mut p, tell) } else { Ok(()) };
+    }
+    if let Err(error) = gate(root, &p, "issues") {
+        p.orch.running = false;
+        p.log(format!("Orchestrator dijeda: {error}"));
+        return finish(&mut p, Vec::new());
+    }
+    let mut dirty = false;
+    let mut tell = Vec::new();
+    // Sessions that ended without a report: a worker counts as blocked, a reviewer leaves it to the owner.
+    let dead = |id: &str| !id.is_empty() && !sessions::get(id).is_some_and(|x| x.alive);
+    let ended: Vec<(String, bool)> = p.cards.iter()
+        .filter_map(|c| match c.status.as_str() {
+            "dikerjakan" if dead(&c.session) => Some((c.id.clone(), true)),
+            "review" if dead(&c.reviewer) => Some((c.id.clone(), false)),
+            _ => None,
+        })
+        .collect();
+    for (id, worker) in ended {
+        let card = p.cards.iter().find(|c| c.id == id).cloned().unwrap();
+        let (next, note) = if worker {
+            (after_worker(&s, &card, "terblokir"), "Sesi agen berakhir sebelum melapor selesai.")
+        } else {
+            (Next::Status("terblokir"), "AI reviewer berakhir tanpa laporan.")
+        };
+        tell.extend(advance(root, &mut p, &s, &id, next, note));
+        dirty = true;
+    }
+    if s.stop_after_blocked > 0 && p.orch.blocked_run >= s.stop_after_blocked {
+        p.orch.running = false;
+        let line = format!("Berhenti: {} kartu terblokir berturut-turut. Periksa blueprint atau repo, lalu mulai lagi.", p.orch.blocked_run);
+        p.log(line.clone());
+        tell.push(line);
+        return finish(&mut p, tell);
+    }
+    dirty |= qa_tick(root, &mut p, &s, &mut tell);
+    let active = p.cards.iter().filter(|c| c.status == "dikerjakan").count() as u32;
+    // The Dikerjakan queue's limit (changed on the Orkestrasi page, it counts at once), under the workspace's sessions at once.
+    let room = s.max_sessions.max(1).saturating_sub(busy(&p));
+    let mut free = s.parallel.max(1).saturating_sub(active).min(room);
+    for id in ready(&p.cards) {
+        if free == 0 {
+            break;
+        }
+        let card = p.cards.iter().find(|c| c.id == id).cloned().unwrap();
+        let agent = agent_for(&s, &p, &card, "");
+        if let Some(used) = quota_used(&agent).filter(|u| s.quota_pause > 0 && *u >= f64::from(s.quota_pause)) {
+            p.orch.running = false;
+            let line = format!("Dijeda: kuota {agent} {used:.0}% (batas {}%). Mulai lagi setelah kuota pulih.", s.quota_pause);
+            p.log(line.clone());
+            tell.push(line);
+            return finish(&mut p, tell);
+        }
+        match start_card(root, &p, &card, &agent, "") {
+            Ok(info) => {
+                let c = p.cards.iter_mut().find(|c| c.id == id).unwrap();
+                c.status = "dikerjakan".into();
+                c.session = info.id.clone();
+                c.updated = crate::helpers::time::now_ms();
+                c.notes.push(format!("Dijalankan orchestrator di sesi {}.", info.id));
+                p.log(format!("{id} dijalankan ({}, {agent})", card.priority));
+                free -= 1;
+            }
+            Err(e) => {
+                p.orch.running = false;
+                let line = format!("Berhenti: agen tidak bisa dijalankan — {e}");
+                p.log(line.clone());
+                tell.push(line);
+                return finish(&mut p, tell);
+            }
+        }
+        dirty = true;
+    }
+    let left = |s: &str| p.cards.iter().filter(|c| c.status == s).count();
+    if p.cards.iter().all(|c| c.status == "selesai") {
+        p.orch.running = false;
+        p.log("Semua issue selesai. Orchestrator berhenti.");
+        tell.push("Semua issue selesai.".into());
+        dirty = true;
+    } else if left("dikerjakan") == 0 && left("review") == 0 && left("qa") == 0 && ready(&p.cards).is_empty() {
+        p.orch.running = false;
+        let stuck: Vec<String> = p.cards.iter().filter(|c| c.status == "terblokir").map(|c| c.id.clone()).collect();
+        let line = format!("Berhenti: tidak ada issue yang bisa dijalankan (terblokir: {}). Pindahkan ke backlog untuk mencoba lagi.", if stuck.is_empty() { "-".into() } else { stuck.join(", ") });
+        p.log(line.clone());
+        tell.push(line);
+        dirty = true;
+    }
+    if dirty {
+        finish(&mut p, tell)?;
+    }
+    Ok(())
+}

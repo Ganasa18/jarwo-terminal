@@ -1,0 +1,204 @@
+//! QA after review. A card that passes review (the owner's approval, the AI
+//! reviewer's, or a worker's report when no review is asked) goes to the QA
+//! queue when it changed what people see in the app, else straight to done.
+//! Each queued card gets a Docker VM of its own (domains/qa) and a tester
+//! session with the computer tools (qa_layar, qa_aksi), up to the QA queue's
+//! limit; the tester reports with kanban_lapor and the run's recording is kept.
+//!
+//! The queues (workers, AI reviewers, testers) each have their own limit, and
+//! every queue together stays under the workspace's `max_sessions`.
+
+use super::*;
+use crate::domains::qa;
+
+/// A card with this label is always tested; with `NO_QA_LABEL`, never.
+pub const QA_LABEL: &str = "perlu-qa";
+pub const NO_QA_LABEL: &str = "tanpa-qa";
+
+/// Files that show in the app: pages, components, styles, the API they call.
+/// Docs and tests do not.
+pub fn shows_in_app(path: &str) -> bool {
+    const EXT: [&str; 13] = ["tsx", "jsx", "vue", "svelte", "astro", "html", "css", "scss", "sass", "less", "dart", "erb", "hbs"];
+    const DIRS: [&str; 13] = ["pages", "components", "app", "views", "screens", "routes", "api", "handlers", "controllers", "public", "static", "templates", "layouts"];
+    const NOT: [&str; 7] = ["test", "tests", "__tests__", "e2e", "docs", ".github", ".jarwo"];
+    let p = path.trim().replace('\\', "/").to_lowercase();
+    let mut parts: Vec<&str> = p.split('/').filter(|s| !s.is_empty()).collect();
+    let Some(name) = parts.pop() else { return false };
+    if name.ends_with(".md") || name.contains(".test.") || name.contains(".spec.") || parts.iter().any(|d| NOT.contains(d)) {
+        return false;
+    }
+    EXT.iter().any(|e| name.ends_with(&format!(".{e}"))) || parts.iter().any(|d| DIRS.contains(d))
+}
+
+/// Whether a passed card is tested. Labels win; then the route: every card,
+/// or the files it changed (unknown files: tested, to be safe).
+pub fn needs_qa(q: &Qa, labels: &[String], files: Option<&[String]>) -> bool {
+    let has = |l: &str| labels.iter().any(|x| x.trim().eq_ignore_ascii_case(l));
+    if !q.enabled || has(NO_QA_LABEL) {
+        return false;
+    }
+    if has(QA_LABEL) || q.route == "all" {
+        return true;
+    }
+    files.is_none_or(|f| f.iter().any(|p| shows_in_app(p)))
+}
+
+/// What the card's branch changed against the branch it came from; `None`
+/// when the cards share one branch or git cannot tell.
+fn changed_files(root: &Path, s: &Orchestration, card: &Card) -> Option<Vec<String>> {
+    if !s.branch_per_issue {
+        return None;
+    }
+    let range = format!("HEAD...issue/{}", card.id);
+    let out = crate::domains::workspace::worktrees::git(root, &["diff", "--name-only", &range], 15).ok()?;
+    Some(out.lines().map(str::trim).filter(|l| !l.is_empty()).map(String::from).collect())
+}
+
+/// Where a card that passed review goes: "qa" or "selesai".
+pub(super) fn passed(root: &Path, s: &Orchestration, card: &Card) -> &'static str {
+    if !s.qa.enabled {
+        return "selesai";
+    }
+    if needs_qa(&s.qa, &card.labels, changed_files(root, s, card).as_deref()) { "qa" } else { "selesai" }
+}
+
+fn live(id: &str) -> bool {
+    !id.is_empty() && sessions::get(id).is_some_and(|x| x.alive)
+}
+
+/// Sessions the pipeline runs now: workers, AI reviewers, testers.
+pub(super) fn busy(p: &Pipeline) -> u32 {
+    p.cards.iter().filter(|c| {
+        c.status == "dikerjakan" || (c.status == "review" && !c.reviewer.is_empty()) || (c.status == "qa" && !c.tester.is_empty())
+    }).count() as u32
+}
+
+/// A free AI reviewer: under the review queue's limit and the workspace's.
+pub(super) fn review_slot(p: &Pipeline, s: &Orchestration) -> bool {
+    let reviewing = p.cards.iter().filter(|c| c.status == "review" && !c.reviewer.is_empty()).count() as u32;
+    reviewing < s.review_parallel.max(1) && busy(p) < s.max_sessions.max(1)
+}
+
+/// Something still waits in a queue the ticker serves even when the
+/// orchestrator was stopped (QA, AI reviews waiting).
+pub fn qa_active(p: &Pipeline) -> bool {
+    p.cards.iter().any(|c| c.status == "qa" || (c.status == "review" && c.ai_waiting))
+}
+
+/// Stops a card's VM and keeps its recording beside the workspace.
+pub(super) fn end_run(root: &Path, p: &mut Pipeline, id: &str) {
+    let Some(c) = p.cards.iter_mut().find(|c| c.id == id) else { return };
+    c.tester.clear();
+    if c.vm.is_empty() {
+        return;
+    }
+    let rel = format!(".jarwo/qa/recordings/{}-{}.mp4", c.id, crate::helpers::time::now_ms());
+    if qa::stop(&c.vm, Some(&root.join(&rel))) {
+        c.recordings.push(rel);
+    }
+    c.vm.clear();
+}
+
+fn qa_prompt(p: &Pipeline, c: &Card, s: &Orchestration, tester: &str, vm: &str) -> String {
+    let dir = format!("docs/spec/{}", spec::slug(&p.name));
+    let q = &s.qa;
+    if ui_language::agent_language().english() {
+        return format!(
+            "Test issue {} from the Kanban board for blueprint \"{}\" (Jarwo Terminal) in QA VM {vm}: a Docker container apart from the owner's PC, with a browser on a {} screen. Open the app at {} (the PC as the VM sees it). If the app is not running, start it from git branch issue/{} in a separate git worktree, listening on 0.0.0.0 at that port; do not change the code. See the screen with qa_layar and drive it with qa_aksi (click, type, key, scroll, open a URL): one step, then look again. Title: {}. Acceptance criteria: {}. Also follow the related flows in {dir}/USER_FLOW.md. Report with kanban_lapor (blueprint \"{}\", kode \"{}\", worker \"{tester}\"): status selesai when every criterion holds on screen, or status revisi with each finding on its own line (step, expected, what happened). The screen is recorded.",
+            c.id, p.name, q.screen, q.app_url, c.id, c.title, c.criteria.join("; "), p.name, c.id
+        );
+    }
+    let crit = if c.criteria.is_empty() { "-".to_string() } else { c.criteria.join("; ") };
+    format!(
+        "Uji issue {} dari Kanban blueprint \"{}\" (Jarwo Terminal) di VM QA {vm}: container Docker terpisah dari PC pemilik, dengan browser di layar {}. Buka app di {} (PC dilihat dari VM). Bila app belum jalan, jalankan dari branch git issue/{} di git worktree terpisah, dengarkan di 0.0.0.0 pada port itu; jangan ubah kode. \
+Lihat layar dengan qa_layar dan kendalikan dengan qa_aksi (klik, ketik, tombol, gulir, buka URL): satu langkah, lalu lihat lagi. Judul: {}. Kriteria penerimaan: {crit}. Ikuti juga alur terkait di {dir}/USER_FLOW.md. \
+Lapor dengan alat jarwo-terminal kanban_lapor (blueprint \"{}\", kode \"{}\", worker \"{tester}\"): status selesai bila semua kriteria terpenuhi di layar, atau status revisi dengan tiap temuan satu baris (langkah, yang diharapkan, yang terjadi). Layar direkam.",
+        c.id, p.name, q.screen, q.app_url, c.id, c.title, p.name, c.id
+    )
+}
+
+/// Cards in the QA queue, in the order they start: priority, then the board's order.
+fn queued(p: &Pipeline) -> Vec<String> {
+    let mut out: Vec<(usize, usize, String)> = p.cards.iter().enumerate()
+        .filter(|(_, c)| c.status == "qa" && c.tester.is_empty())
+        .map(|(i, c)| (PRIORITIES.iter().position(|x| *x == c.priority).unwrap_or(2), i, c.id.clone()))
+        .collect();
+    out.sort();
+    out.into_iter().map(|(_, _, id)| id).collect()
+}
+
+/// One step of the queues after review: testers that ended without a
+/// report, AI reviews that waited, then a VM and a tester for each queued
+/// card while there is room. Returns whether anything changed.
+pub(super) fn qa_tick(root: &Path, p: &mut Pipeline, s: &Orchestration, tell: &mut Vec<String>) -> bool {
+    let mut dirty = false;
+    let ended: Vec<String> = p.cards.iter().filter(|c| c.status == "qa" && !c.tester.is_empty() && !live(&c.tester)).map(|c| c.id.clone()).collect();
+    for id in ended {
+        end_run(root, p, &id);
+        tell.extend(advance(root, p, s, &id, Next::Status("terblokir"), "Sesi QA berakhir tanpa laporan."));
+        dirty = true;
+    }
+    let waiting: Vec<String> = p.cards.iter().filter(|c| c.status == "review" && c.ai_waiting).map(|c| c.id.clone()).collect();
+    for id in waiting {
+        if !review_slot(p, s) {
+            break;
+        }
+        tell.extend(advance(root, p, s, &id, Next::AiReview, ""));
+        dirty = true;
+    }
+    let testing = p.cards.iter().filter(|c| c.status == "qa" && !c.tester.is_empty()).count() as u32;
+    let mut free = s.qa.parallel.max(1).saturating_sub(testing);
+    for id in queued(p) {
+        if free == 0 || busy(p) >= s.max_sessions.max(1) {
+            break;
+        }
+        if let Err(why) = qa::ready() {
+            if p.orch.qa_wait != why {
+                p.log(format!("QA menunggu: {why}"));
+                tell.push(format!("QA menunggu: {why}"));
+                p.orch.qa_wait = why;
+                dirty = true;
+            }
+            break;
+        }
+        // Started below, so the change is saved with it.
+        p.orch.qa_wait.clear();
+        let card = p.cards.iter().find(|c| c.id == id).cloned().unwrap();
+        let vm = qa::name_for(root, &p.name, &id);
+        if let Err(e) = qa::start(&vm, &qa::VmSpec { ram_gb: s.qa.ram_gb, cpus: s.qa.cpus, disk_gb: s.qa.disk_gb, screen: s.qa.screen.clone(), url: s.qa.app_url.clone() }) {
+            let line = format!("VM QA untuk {id} tidak bisa dijalankan: {e}");
+            p.log(line.clone());
+            tell.push(line);
+            p.orch.qa_wait = e;
+            return true;
+        }
+        let agent = tester_for(s, p, &card);
+        if agent.is_empty() {
+            qa::stop(&vm, None);
+            p.orch.qa_wait = "Pilih agen penguji QA di Orkestrasi.".into();
+            tell.push(p.orch.qa_wait.clone());
+            return true;
+        }
+        match start(root, &agent, &card, "QA ", |tester| qa_prompt(p, &card, s, tester, &vm)) {
+            Ok(info) => {
+                qa::bind(&info.id, &vm);
+                let c = p.cards.iter_mut().find(|c| c.id == id).unwrap();
+                c.tester = info.id.clone();
+                c.vm = vm;
+                c.updated = crate::helpers::time::now_ms();
+                c.notes.push(format!("QA di VM, sesi {}.", info.id));
+                p.log(format!("{id} dites ({agent}, VM {}·{} GB)", s.qa.cpus, s.qa.ram_gb));
+                free -= 1;
+            }
+            Err(e) => {
+                qa::stop(&vm, None);
+                let line = format!("Penguji QA tidak bisa dijalankan: {e}");
+                p.log(line.clone());
+                tell.push(line);
+                return true;
+            }
+        }
+        dirty = true;
+    }
+    dirty
+}

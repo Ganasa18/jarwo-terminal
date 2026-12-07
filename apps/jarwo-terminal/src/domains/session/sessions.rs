@@ -1,0 +1,378 @@
+//! The sessions Buddy runs: their state for the sidebar, the live pseudo
+//! console and the last output (a ring) for whoever attaches — the window
+//! when it opens, later the phone. Sessions belong to Buddy, not to the
+//! window: closing the window leaves them running.
+//!
+//! State comes from the agent's hooks when it has them (jarwo-terminal-hook passes
+//! JARWO_TERMINAL_SESSION through), else from output activity. The list is
+//! saved so it survives a restart; a session from before is "terputus" and
+//! can be resumed (routes/ipc).
+
+use std::collections::VecDeque;
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+
+use serde::{Deserialize, Serialize};
+use serde_json::{json, Value};
+use tauri::{AppHandle, Emitter};
+
+use super::pty::Pty;
+use crate::helpers::time::now_ms;
+use crate::infra::events;
+
+/// Output kept per session for re-attaching (and for a handoff from the screen).
+const RING_BYTES: usize = 2 * 1024 * 1024;
+/// How many finished sessions the sidebar keeps.
+const KEEP: usize = 60;
+/// No hooks: output within this window means "bekerja".
+const BUSY_MS: u64 = 2500;
+
+#[derive(Serialize, Deserialize, Clone, Debug)]
+pub struct SessionInfo {
+    pub id: String,
+    pub title: String,
+    /// Profile id from domains/agent/scan.rs ("claude", "opencode@20.18.1", "pwsh", …).
+    pub agent: String,
+    pub workspace: String,
+    pub cwd: String,
+    pub branch: String,
+    /// busy | ask | idle | done
+    pub state: String,
+    pub detail: String,
+    pub started_ms: u64,
+    pub last_ms: u64,
+    /// Agents this work went through, oldest first.
+    pub chain: Vec<String>,
+    pub turns: u32,
+    pub alive: bool,
+    /// The CLI's own session id (hooks), for a precise resume.
+    #[serde(default)]
+    pub cli_session: Option<String>,
+    /// The CLI's transcript file when its hooks said where it is.
+    #[serde(default)]
+    pub transcript: Option<String>,
+    #[serde(default)]
+    pub hooks_seen: bool,
+    /// The title was set by the owner or a handoff, not taken from a prompt.
+    #[serde(default)]
+    pub named: bool,
+}
+
+pub struct Live {
+    pub pty: Pty,
+    ring: Mutex<Ring>,
+}
+
+#[derive(Default)]
+struct Ring {
+    bytes: VecDeque<u8>,
+    /// Total bytes ever written: the phone asks "from seq N".
+    seq: u64,
+    last_output_ms: u64,
+}
+
+struct Entry {
+    info: SessionInfo,
+    live: Option<Arc<Live>>,
+}
+
+static SESSIONS: Mutex<Vec<Entry>> = Mutex::new(Vec::new());
+static APP: Mutex<Option<AppHandle>> = Mutex::new(None);
+
+fn store_path() -> PathBuf {
+    crate::infra::platform::state_dir().join("terminal").join("sessions.json")
+}
+
+pub fn screen_log(id: &str) -> PathBuf {
+    crate::infra::platform::state_dir().join("terminal").join("screens").join(format!("{id}.log"))
+}
+
+/// Loads the saved list (as not running) and starts the activity ticker.
+pub fn start(app: AppHandle) {
+    *APP.lock().unwrap() = Some(app);
+    let saved: Vec<SessionInfo> = std::fs::read(store_path()).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
+    {
+        let mut list = SESSIONS.lock().unwrap();
+        for mut info in saved {
+            info.alive = false;
+            if info.state != "done" {
+                info.state = "done".into();
+                info.detail = "terputus — Jarwo Terminal ditutup".into();
+            }
+            list.push(Entry { info, live: None });
+        }
+    }
+    let _ = std::thread::Builder::new().name("terminal-activity".into()).spawn(|| loop {
+        std::thread::sleep(Duration::from_secs(1));
+        tick();
+    });
+}
+
+pub fn list() -> Vec<SessionInfo> {
+    SESSIONS.lock().unwrap().iter().map(|e| e.info.clone()).collect()
+}
+
+pub fn get(id: &str) -> Option<SessionInfo> {
+    SESSIONS.lock().unwrap().iter().find(|e| e.info.id == id).map(|e| e.info.clone())
+}
+
+pub fn live(id: &str) -> Option<Arc<Live>> {
+    SESSIONS.lock().unwrap().iter().find(|e| e.info.id == id).and_then(|e| e.live.clone())
+}
+
+/// A new (or resumed) session is running: it goes to the top of the list.
+pub fn insert(mut info: SessionInfo, pty: Pty) -> Arc<Live> {
+    let live = Arc::new(Live { pty, ring: Mutex::new(Ring::default()) });
+    info.alive = true;
+    {
+        let mut list = SESSIONS.lock().unwrap();
+        list.retain(|e| e.info.id != info.id);
+        list.insert(0, Entry { info: info.clone(), live: Some(live.clone()) });
+        trim(&mut list);
+    }
+    changed(&info);
+    live
+}
+
+fn trim(list: &mut Vec<Entry>) {
+    let mut dead = 0;
+    list.retain(|e| {
+        if e.info.alive {
+            return true;
+        }
+        dead += 1;
+        dead <= KEEP
+    });
+}
+
+pub fn update(id: &str, change: impl FnOnce(&mut SessionInfo)) -> Option<SessionInfo> {
+    let info = {
+        let mut list = SESSIONS.lock().unwrap();
+        let entry = list.iter_mut().find(|e| e.info.id == id)?;
+        change(&mut entry.info);
+        entry.info.clone()
+    };
+    changed(&info);
+    Some(info)
+}
+
+/// Removed from the sidebar (only when not running).
+pub fn forget(id: &str) -> bool {
+    let removed = {
+        let mut list = SESSIONS.lock().unwrap();
+        let before = list.len();
+        list.retain(|e| e.info.id != id || e.info.alive);
+        before != list.len()
+    };
+    if removed {
+        let _ = std::fs::remove_file(screen_log(id));
+        save();
+        emit("terminal-forgot", json!({ "id": id }));
+    }
+    removed
+}
+
+/// Output from the pseudo console: kept in the ring, sent to the window.
+pub fn output(id: &str, live: &Live, bytes: &[u8]) {
+    let seq = {
+        let mut ring = live.ring.lock().unwrap();
+        ring.bytes.extend(bytes);
+        let over = ring.bytes.len().saturating_sub(RING_BYTES);
+        ring.bytes.drain(..over);
+        ring.seq += bytes.len() as u64;
+        ring.last_output_ms = now_ms();
+        ring.seq
+    };
+    emit("terminal-output", json!({ "id": id, "seq": seq, "data": String::from_utf8_lossy(bytes) }));
+    events::output(id, seq, bytes);
+}
+
+/// What the terminal shows now: the ring as text, and its sequence number.
+pub fn snapshot(id: &str) -> Option<(u64, String)> {
+    let live = live(id)?;
+    let ring = live.ring.lock().unwrap();
+    let (a, b) = ring.bytes.as_slices();
+    let mut all = Vec::with_capacity(a.len() + b.len());
+    all.extend_from_slice(a);
+    all.extend_from_slice(b);
+    Some((ring.seq, String::from_utf8_lossy(&all).to_string()))
+}
+
+/// The process ended: the screen is kept on disk for a later handoff.
+pub fn exited(id: &str, code: Option<u32>) {
+    if let Some(live) = live(id) {
+        let ring = live.ring.lock().unwrap();
+        let path = screen_log(id);
+        if let Some(dir) = path.parent() {
+            let _ = std::fs::create_dir_all(dir);
+        }
+        let (a, b) = ring.bytes.as_slices();
+        let _ = std::fs::write(&path, [a, b].concat());
+    }
+    {
+        let mut list = SESSIONS.lock().unwrap();
+        if let Some(e) = list.iter_mut().find(|e| e.info.id == id) {
+            e.live = None;
+        }
+    }
+    update(id, |s| {
+        s.alive = false;
+        s.state = "done".into();
+        s.detail = match code {
+            Some(0) | None => "selesai".into(),
+            Some(c) => format!("keluar (kode {c})"),
+        };
+        s.last_ms = now_ms();
+    });
+}
+
+/// Agents without hooks: busy while output flows, idle after.
+fn tick() {
+    let now = now_ms();
+    let flips: Vec<(String, bool)> = {
+        let list = SESSIONS.lock().unwrap();
+        list.iter()
+            .filter(|e| !e.info.hooks_seen && e.info.alive)
+            .filter_map(|e| {
+                let last = e.live.as_ref()?.ring.lock().unwrap().last_output_ms;
+                let busy = now.saturating_sub(last) < BUSY_MS;
+                (busy != (e.info.state == "busy")).then(|| (e.info.id.clone(), busy))
+            })
+            .collect()
+    };
+    for (id, busy) in flips {
+        update(&id, |s| {
+            s.state = if busy { "busy" } else { "idle" }.into();
+            s.detail = if busy { "ada output".into() } else { "menunggu input".into() };
+            s.last_ms = now;
+        });
+    }
+}
+
+/// A hook event from an agent running in one of our sessions (agent_hooks
+/// pipe → here when the payload carries `jarwo_terminal`).
+pub fn on_hook(event: &str, payload: &Value) {
+    let Some(id) = payload.get("jarwo_terminal").and_then(Value::as_str).filter(|s| !s.is_empty()) else { return };
+    let text = |k: &str| payload.get(k).and_then(Value::as_str).unwrap_or_default().to_string();
+    let tool = text("tool_name");
+    let target = tool_target(payload.get("tool_input"));
+    update(id, |s| {
+        s.hooks_seen = true;
+        s.last_ms = now_ms();
+        if let Some(cli) = payload.get("session_id").and_then(Value::as_str).filter(|v| !v.is_empty()) {
+            s.cli_session = Some(cli.to_string());
+        }
+        if let Some(path) = payload.get("transcript_path").and_then(Value::as_str).filter(|v| !v.is_empty()) {
+            s.transcript = Some(path.to_string());
+        }
+        match event {
+            "SessionStart" => {
+                s.state = "idle".into();
+                s.detail = "siap".into();
+            }
+            "UserPromptSubmit" => {
+                s.state = "busy".into();
+                s.detail = "berpikir…".into();
+                s.turns += 1;
+                let prompt = text("prompt");
+                if !s.named && !prompt.trim().is_empty() {
+                    s.title = short(prompt.trim(), 48);
+                    s.named = true;
+                }
+            }
+            "PreToolUse" | "PostToolUse" => {
+                s.state = "busy".into();
+                s.detail = format!("{tool} {target}").trim().to_string();
+            }
+            "PermissionRequest" => {
+                s.state = "ask".into();
+                s.detail = format!("{tool} {target}").trim().to_string();
+            }
+            "Notification" if text("message").to_lowercase().contains("permission") => {
+                s.state = "ask".into();
+                s.detail = short(&text("message"), 60);
+            }
+            "Stop" => {
+                s.state = "idle".into();
+                s.detail = "menunggu input".into();
+            }
+            "SessionEnd" => {
+                s.state = "done".into();
+                s.detail = "sesi agen selesai".into();
+            }
+            _ => {}
+        }
+    });
+    if event == "Stop" {
+        activity(id, "done", "Agen selesai menjawab. Buka sesi untuk melihat hasil.");
+    } else if event == "PostToolUseFailure" {
+        activity(id, "error", &format!("{tool} gagal. Buka sesi untuk melihat detail."));
+    }
+}
+/// "backup.rs", "cargo test -p x", "https://…": what a tool works on.
+fn tool_target(input: Option<&Value>) -> String {
+    let Some(input) = input else { return String::new() };
+    for key in ["file_path", "path", "command", "url", "pattern", "query"] {
+        if let Some(v) = input.get(key).and_then(Value::as_str) {
+            let v = if key.ends_with("path") { v.rsplit(['/', '\\']).next().unwrap_or(v) } else { v };
+            return short(v, 40);
+        }
+    }
+    String::new()
+}
+
+pub fn short(text: &str, max: usize) -> String {
+    let line = text.lines().next().unwrap_or_default();
+    if line.chars().count() <= max {
+        line.to_string()
+    } else {
+        format!("{}…", line.chars().take(max - 1).collect::<String>())
+    }
+}
+
+fn changed(info: &SessionInfo) {
+    save();
+    emit("terminal-session", serde_json::to_value(info).unwrap_or(Value::Null));
+    events::emit_with(|| json!({ "type": "session", "session": info }));
+}
+
+/// Something the owner should know about a session (an answer is ready, a
+/// tool failed, a design waits for review): a notification on the phone.
+pub fn activity(id: &str, kind: &str, message: &str) {
+    static SEQUENCE: AtomicUsize = AtomicUsize::new(0);
+    let sequence = SEQUENCE.fetch_add(1, Ordering::Relaxed);
+    events::emit(json!({"type":"session_event", "id":id, "kind":kind, "text":message,
+        "event_id":format!("{}-{}-{sequence}", std::process::id(), now_ms())}));
+}
+
+fn save() {
+    let list: Vec<SessionInfo> = SESSIONS.lock().unwrap().iter().map(|e| e.info.clone()).collect();
+    let path = store_path();
+    if let Some(dir) = path.parent() {
+        let _ = std::fs::create_dir_all(dir);
+    }
+    if let Ok(bytes) = serde_json::to_vec_pretty(&list) {
+        let _ = crate::infra::platform::atomic_write(&path, &bytes, "terminal-sessions");
+    }
+}
+
+fn emit(event: &str, payload: Value) {
+    if let Some(app) = APP.lock().unwrap().as_ref() {
+        let _ = app.emit_to(events::WINDOW, event, payload);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_tool_is_named_by_what_it_works_on() {
+        assert_eq!(tool_target(Some(&json!({ "file_path": "D:\\x\\src\\backup.rs" }))), "backup.rs");
+        assert_eq!(tool_target(Some(&json!({ "command": "cargo test -p jarwo-buddy\nmore" }))), "cargo test -p jarwo-buddy");
+        assert_eq!(tool_target(None), "");
+        assert_eq!(short("abcdef", 4), "abc…");
+    }
+}

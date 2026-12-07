@@ -1,0 +1,221 @@
+//! Starting a CLI in a new session, resuming one, or starting the target of
+//! a handoff with its first message.
+
+use std::path::Path;
+use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+
+use super::{adapters, sessions};
+use super::adapters::{FirstPrompt, Resume};
+use super::pty::{Pty, Spawn};
+use super::sessions::SessionInfo;
+use crate::helpers::time::now_ms;
+use crate::domains::agent::scan;
+use crate::domains::agent::scan::Profile;
+use crate::domains::workspace::projects;
+
+pub struct Start {
+    pub agent: String,
+    pub cwd: String,
+    pub title: Option<String>,
+    pub cols: u16,
+    pub rows: u16,
+    pub resume: Option<Resume>,
+    /// The first message (a handoff): argv when the CLI takes one, else typed.
+    pub prompt: Option<String>,
+    pub chain: Vec<String>,
+    /// Resuming keeps the session's id (and its place in the sidebar).
+    pub id: Option<String>,
+}
+
+static COUNTER: AtomicU32 = AtomicU32::new(0);
+
+pub(crate) fn new_id() -> String {
+    format!("t{:x}{:x}", now_ms(), COUNTER.fetch_add(1, Ordering::Relaxed))
+}
+
+fn profile(id: &str) -> Result<Profile, String> {
+    scan::cached(id)
+        .or_else(|| scan::scan().into_iter().find(|p| p.id == id))
+        .filter(|p| p.found)
+        .ok_or_else(|| format!("Agen {id} tidak ditemukan di PC ini — pindai ulang di Agen di host."))
+}
+
+pub fn start(mut s: Start) -> Result<SessionInfo, String> {
+    // Whatever form the folder came in (a saved session, a canonical path).
+    s.cwd = crate::domains::workspace::files::plain_path(&s.cwd);
+    // A machine on the tailnet: `tailscale ssh` instead of a CLI found here.
+    let (profile, ssh_args) = match crate::domains::remote::tailnet::profile(&s.agent) {
+        Some((p, args)) => (p, Some(args)),
+        None if s.agent.starts_with(crate::domains::remote::tailnet::PREFIX) => return Err("Tailscale tidak ada di PC ini, atau nama mesinnya tidak sah.".into()),
+        None => (profile(&s.agent)?, None),
+    };
+    let cwd = Path::new(&s.cwd);
+    if !cwd.is_dir() {
+        return Err(format!("Folder {} tidak ada", s.cwd));
+    }
+    let adapter = (profile.kind == "known").then(|| adapters::find(&profile.id)).flatten();
+    let (argv_prompt, typed_prompt) = match (&s.prompt, adapter.map(|a| a.first_prompt)) {
+        (Some(p), Some(FirstPrompt::Positional | FirstPrompt::Flag(_))) if adapters::safe_for_argv(p) => (Some(p.as_str()), None),
+        (Some(p), _) => (None, Some(p.clone())),
+        _ => (None, None),
+    };
+    let args = ssh_args.unwrap_or_else(|| adapters::start_args(adapter, s.resume.as_ref(), argv_prompt));
+    let id = s.id.clone().unwrap_or_else(new_id);
+    let env = [("JARWO_TERMINAL_SESSION", id.clone()), ("TERM_PROGRAM", "JarwoTerminal".to_string())];
+
+    // Output can arrive before the session is registered: held until then.
+    let pending: Arc<Mutex<Option<Vec<u8>>>> = Arc::new(Mutex::new(Some(Vec::new())));
+    let (out_id, out_pending) = (id.clone(), pending.clone());
+    let exit_id = id.clone();
+    // Codex that updated itself is started again (self_update.rs).
+    let (exit_program, exit_cols, exit_rows) = (profile.path.clone(), s.cols, s.rows);
+    let pty = Pty::spawn(
+        Spawn { program: &profile.path, args: &args, cwd, node_dir: profile.node_dir.as_deref(), env: &env, cols: s.cols, rows: s.rows },
+        move |bytes| {
+            let mut held = out_pending.lock().unwrap();
+            if let Some(buf) = held.as_mut() {
+                buf.extend_from_slice(bytes);
+                return;
+            }
+            drop(held);
+            if let Some(live) = sessions::live(&out_id) {
+                sessions::output(&out_id, &live, bytes);
+            }
+        },
+        move |code| {
+            sessions::exited(&exit_id, code);
+            super::self_update::after_exit(&exit_id, &exit_program, exit_cols, exit_rows);
+        },
+    )?;
+
+    let previous = s.id.as_deref().and_then(sessions::get);
+    let now = now_ms();
+    let info = SessionInfo {
+        id: id.clone(),
+        title: s.title.clone().or_else(|| previous.as_ref().map(|p| p.title.clone())).unwrap_or_else(|| format!("{} baru", profile.name)),
+        agent: profile.id.clone(),
+        workspace: projects::workspace_of(cwd),
+        cwd: s.cwd.clone(),
+        branch: projects::branch(cwd),
+        state: "idle".into(),
+        detail: if s.resume.is_some() { "dilanjutkan".into() } else if profile.nvm { profile.runtime.clone() } else { "baru dibuka".into() },
+        started_ms: previous.as_ref().map(|p| p.started_ms).unwrap_or(now),
+        last_ms: now,
+        chain: if s.chain.is_empty() { vec![profile.id.clone()] } else { s.chain.clone() },
+        turns: previous.as_ref().map(|p| p.turns).unwrap_or(0),
+        alive: true,
+        cli_session: previous.as_ref().and_then(|p| p.cli_session.clone()),
+        transcript: previous.as_ref().and_then(|p| p.transcript.clone()),
+        hooks_seen: false,
+        named: s.title.is_some() || previous.as_ref().is_some_and(|p| p.named),
+    };
+    let live = sessions::insert(info.clone(), pty);
+    if let Some(early) = pending.lock().unwrap().take() {
+        if !early.is_empty() {
+            sessions::output(&id, &live, &early);
+        }
+    }
+    if let Some(text) = typed_prompt {
+        type_when_ready(id.clone(), text);
+    }
+    // Arguments are not logged: a handoff prompt is in them.
+    let conpty = if crate::domains::session::pty::sideloaded() { "Microsoft (sideloaded)" } else { "Windows built-in" };
+    tracing::info!(agent = %profile.id, program = %profile.path.display(), args = args.len(), cwd = %s.cwd, conpty, "Jarwo Terminal: session started");
+    watch_blank(id.clone(), profile.id.clone());
+    Ok(info)
+}
+
+/// A CLI that shows nothing for 10 s (owner 2026-10-25: Claude Code in a
+/// folder on the P: SSHFS drive stayed blank): what it sent is logged, so
+/// "slow", "stuck" and "only escape codes" can be told apart in Lihat log.
+fn watch_blank(id: String, agent: String) {
+    std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_secs(10));
+        let Some((seq, text)) = sessions::snapshot(&id) else { return };
+        if !crate::domains::session::transcript::strip_ansi(&text).trim().is_empty() {
+            return;
+        }
+        let head: String = text.chars().take(300).collect();
+        tracing::warn!(%agent, bytes = seq, head = ?head, "Jarwo Terminal: no visible output after 10 s");
+    });
+}
+
+/// For CLIs that take no first message on the command line: typed once the
+/// TUI has drawn and gone quiet for a moment (or after 8 s at most).
+fn type_when_ready(id: String, text: String) {
+    std::thread::spawn(move || {
+        let started = now_ms();
+        let mut last_seq = 0;
+        let mut quiet_since = now_ms();
+        loop {
+            std::thread::sleep(Duration::from_millis(250));
+            let Some((seq, _)) = sessions::snapshot(&id) else { return };
+            if seq != last_seq {
+                last_seq = seq;
+                quiet_since = now_ms();
+            }
+            let quiet = now_ms() - quiet_since > 900;
+            if (seq > 0 && quiet) || now_ms() - started > 8000 {
+                break;
+            }
+        }
+        if let Err(error) = submit_prompt(&id, &text) {
+            tracing::warn!(%id, %error, "Initial prompt delivery failed");
+        }
+    });
+}
+
+/// A prompt typed into an agent's session, then made sure of: a CLI with
+/// hooks reports UserPromptSubmit when it took the prompt. When it has not
+/// (the Enter fell into the paste and the text stayed in the box, as pipeline
+/// prompts did), Enter is pressed again, twice at most; in an empty box Enter
+/// does nothing. CLIs without hooks cannot tell, so they get the one Enter.
+pub fn submit_prompt(id: &str, text: &str) -> Result<(), String> {
+    let live = sessions::live(id).ok_or("Sesi agen itu tidak berjalan.")?;
+    let before = sessions::get(id).map(|s| s.turns).unwrap_or(0);
+    live.pty.submit(text)?;
+    let id = id.to_string();
+    std::thread::spawn(move || confirm_submit(&id, before));
+    Ok(())
+}
+
+fn confirm_submit(id: &str, before: u32) {
+    for attempt in 1..=2 {
+        std::thread::sleep(Duration::from_millis(2500));
+        let Some(info) = sessions::get(id) else { return };
+        if !info.alive || !info.hooks_seen || info.turns > before || info.state == "ask" {
+            return;
+        }
+        let Some(live) = sessions::live(id) else { return };
+        tracing::info!(%id, attempt, "Prompt not taken yet: Enter again");
+        if live.pty.write_keys(&["\r".to_string()]).is_err() {
+            return;
+        }
+    }
+}
+
+/// A finished session again, in the same CLI: its own session when the
+/// hooks told us its id, else the folder's latest.
+pub fn resume(id: &str, cols: u16, rows: u16) -> Result<SessionInfo, String> {
+    let info = sessions::get(id).ok_or("Sesi tidak ditemukan")?;
+    if info.alive {
+        return Ok(info);
+    }
+    let resume = match &info.cli_session {
+        Some(cli) => Resume::Id(cli.clone()),
+        None => Resume::Last,
+    };
+    start(Start {
+        agent: info.agent.clone(),
+        cwd: info.cwd.clone(),
+        title: None,
+        cols,
+        rows,
+        resume: Some(resume),
+        prompt: None,
+        chain: info.chain.clone(),
+        id: Some(info.id.clone()),
+    })
+}

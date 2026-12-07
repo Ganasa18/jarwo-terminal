@@ -1,0 +1,6 @@
+/* Terminal | Chat in a pane's tab strip. */
+.seg { display: inline-flex; padding: 2px; margin-right: 6px; border-radius: 7px; background: var(--card); }
+.seg button { padding: 2px 9px; border-radius: 5px; color: var(--text-muted); font-size: 11px; }
+.seg button.on { background: var(--term-bg); color: var(--text); font-weight: 600; box-shadow: 0 0 0 1px var(--border); }
+.seg button:not(.on):hover { color: var(--text); }
+

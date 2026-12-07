@@ -1,16 +1,16 @@
 // Load the regression fixture's module graph before the browser driver starts.
 // This also lets Vite finish dependency discovery before any boards are mounted.
-import "../src/terminal/terminal.css";
-import "../src/terminal/views.css";
-import "../src/terminal/chat.css";
-import "../src/terminal/draw.css";
-import "../src/terminal/draw-refs.css";
-import { drawView } from "../src/terminal/draw-view";
-import { Store } from "../src/terminal/store";
-import { sampleState } from "../src/terminal/sample";
-import { SampleBackend } from "../src/terminal/sample-backend";
-import { Requests } from "../src/terminal/requests";
-import { ChatView } from "../src/terminal/chat-view";
+import "../src/shared/styles/base.css";
+import "../src/app/styles/views";
+import "../src/domains/session/components/chat/chat.css";
+import "../src/domains/design/components/design-page/design.css";
+import "../src/domains/design/components/references/refs.css";
+import { drawView } from "../src/domains/design/components/design-page/design-view";
+import { Store } from "../src/app/state/store";
+import { sampleState } from "../src/dev/fixtures/sample";
+import { SampleBackend } from "../src/dev/sample-backend";
+import { Requests } from "../src/domains/session/model/requests";
+import { ChatView } from "../src/domains/session/components/chat/chat-view";
 
 (window as any).canvasTestModules = { drawView, Store, sampleState, SampleBackend, Requests };
 

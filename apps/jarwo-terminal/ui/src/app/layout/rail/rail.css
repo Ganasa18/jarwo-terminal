@@ -1,0 +1,12 @@
+/* The activity rail (Koma's ActivityBar) and the views it opens in place of
+   the panes. Solid like the rest of the window. */
+.rail { grid-row: 1; grid-column: 1; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 6px 0; background: var(--side); border-right: 1px solid var(--border); overflow-y: auto; scrollbar-width: none; }
+.side { grid-column: 2; }
+.center { grid-column: 3; grid-row: 1; }
+.ri { position: relative; flex: none; width: 34px; height: 32px; display: grid; place-items: center; border-radius: 8px; color: var(--text-muted); }
+.ri .icon { width: 17px; height: 17px; }
+.ri:hover { color: var(--text); background: var(--card); }
+.ri.on { color: var(--text); background: var(--card); box-shadow: inset 2px 0 0 var(--accent); }
+.ri.sp { margin-top: auto; }
+.ri .dot { position: absolute; top: 6px; right: 6px; width: 6px; height: 6px; border-radius: 50%; background: var(--busy); }
+.ri .n { position: absolute; top: 3px; right: 2px; min-width: 14px; height: 14px; padding: 0 3px; border-radius: 7px; background: var(--ask); color: #111; font: 700 9px/14px var(--font); text-align: center; }

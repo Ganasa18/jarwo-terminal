@@ -1,0 +1,21 @@
+/* Diagram → Urutan (domains/diagram/components/sequence/sequence-view.ts): text left, picture right, in the canvas's place. */
+.gseq > :not(.seq):not(.gsql) { display: none !important; }
+.gstage:not(.gseq) > .seq { display: none; }
+.gseq { grid-template-columns: minmax(0, 1fr) !important; }
+.gkind { margin: 0 6px 8px; }
+.seq { display: grid; grid-template-columns: minmax(300px, 40%) minmax(0, 1fr); min-height: 0; min-width: 0; height: 100%; }
+.seq-ed { display: grid; grid-template-columns: 44px minmax(0, 1fr); min-height: 0; background: #0f0f13; }
+.seq-gutter { overflow: hidden; padding: 14px 10px 14px 0; text-align: right; color: #4a4a55; font: 12.5px/1.75 var(--mono); user-select: none; }
+.seq-gutter .bad { color: var(--ask); }
+.seq-area { position: relative; min-width: 0; min-height: 0; }
+.seq-hl, .seq-in { position: absolute; inset: 0; margin: 0; padding: 14px 16px 14px 4px; font: 12.5px/1.75 var(--mono); white-space: pre; tab-size: 2; overflow: auto; }
+.seq-hl { color: #ededf2; pointer-events: none; overflow: hidden; }
+.seq-hl .k { color: #c792ea; } .seq-hl .a { color: #7fb7e0; } .seq-hl .s { color: #9c9ca8; } .seq-hl .c { color: #5d5d68; }
+.seq-in { border: 0; outline: none; resize: none; background: transparent; color: transparent; caret-color: #ededf2; }
+.seq-in::selection { background: rgb(135 153 171 / 0.35); color: transparent; }
+.seq-pic { position: relative; overflow: auto; background: #0b0b0e; padding: 24px; }
+.seq-pic svg { display: block; margin: 0 auto; }
+.seq-pic .hot rect, .seq-pic .hot path { stroke: #8799ab; }
+.seq-pic .hot text { fill: #ffffff; }
+.seq-err { position: sticky; left: 16px; bottom: 16px; display: inline-block; margin-top: 16px; padding: 8px 12px; border-radius: 8px; background: #26221b; color: #d8c9a8; font-size: 12px; }
+.seq-err[hidden] { display: none; }

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { InputQueue } from "../src/terminal/input-queue.ts";
+import { InputQueue } from "../src/domains/session/model/input-queue.ts";
 
 function gate() {
   let resolve!: () => void;

@@ -1,12 +1,12 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { alike, applyConcept, dealConcepts, fingerprint } from "../src/terminal/draw-concepts.ts";
-import { applyOps } from "../src/terminal/draw-ops.ts";
-import { emptyDoc, hasDark, shownModes } from "../src/terminal/draw-model.ts";
-import { contrast, strategyOf, tokensFromPalette, type Palette } from "../src/terminal/draw-ref-palette.ts";
-import { boldnessOf, varied } from "../src/terminal/draw-refs.ts";
-import { DIRECTIONS } from "../src/terminal/draw-styles.ts";
-import { patternText } from "../src/terminal/draw-patterns.ts";
+import { alike, applyConcept, dealConcepts, fingerprint } from "../src/domains/design/agent/concepts.ts";
+import { applyOps } from "../src/domains/design/model/ops.ts";
+import { emptyDoc, hasDark, shownModes } from "../src/domains/design/model/document.ts";
+import { contrast, strategyOf, tokensFromPalette, type Palette } from "../src/domains/design/references/ref-palette.ts";
+import { boldnessOf, varied } from "../src/domains/design/references/refs.ts";
+import { DIRECTIONS } from "../src/domains/design/agent/styles.ts";
+import { patternText } from "../src/domains/design/agent/patterns.ts";
 
 test("three cards differ from each other, and two of them are bold", () => {
   for (const kind of ["dashboard", "landing", "home"]) for (let seed = 1; seed <= 40; seed++) {
@@ -63,7 +63,9 @@ test("a reference's palette becomes tokens that read, in its own look first", ()
   const dark: Palette = { bg: "#0c1512", surface: "#15211c", ink: "#eef5ee", accents: ["#c8f560"], light: false, sat: 0.2, vivid: 0.1 };
   const pink: Palette = { bg: "#f7c6d4", ink: "#3a1020", accents: ["#e0457b", "#2f6bd9"], light: true, sat: 0.5, vivid: 0.3 };
   assert.equal(strategyOf(dark), "dark-vivid");
-  assert.equal(strategyOf(pink), "full-colour");
+  // A pale tint (lightness over 0.82) is a light ground; with two far-apart accents it is a duo.
+  assert.equal(strategyOf(pink), "duo");
+  assert.equal(strategyOf({ ...pink, bg: "#f06595" }), "full-colour");
   for (const p of [dark, pink]) {
     const t = tokensFromPalette(p);
     assert.equal(t.bg[0], p.bg);

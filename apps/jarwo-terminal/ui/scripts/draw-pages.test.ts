@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { emptyDoc, pageOf, type DrawDoc, type DrawNode } from "../src/terminal/draw-model.ts";
-import { deletePage, duplicatePage, moveScreens, renamePage, uniquePage } from "../src/terminal/draw-pages.ts";
+import { emptyDoc, pageOf, type DrawDoc, type DrawNode } from "../src/domains/design/model/document.ts";
+import { deletePage, duplicatePage, moveScreens, renamePage, uniquePage } from "../src/domains/design/components/side-panel/sections/pages.ts";
 
 const screen = (id: string, name: string, page?: string, x = 0, link?: string): DrawNode => ({
   id, name, type: "frame", x, y: 0, w: 390, h: 844, ...(page ? { page } : {}),

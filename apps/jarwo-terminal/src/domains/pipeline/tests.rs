@@ -1,0 +1,406 @@
+use super::*;
+
+#[test]
+fn user_flows_give_each_flow_and_its_steps() {
+    let text = "# Alur pengguna\n\n## Alur 1 · Tambah tugas\n\n| # | Langkah | Layar |\n|---|---|---|\n| 1 | Ketik judul | Daftar |\n| 2 | Simpan | Daftar |\n\n```mermaid\nflowchart TD\n  A -->|ya| B\n```\n\n## Alur 2: Hapus tugas\n| # | Langkah |\n| --- | --- |\n| 1 | Konfirmasi |\n\n## Catatan\nbukan alur\n| a | b |\n|---|---|\n| x | y |\n";
+    let flows = user_flows(text);
+    assert_eq!(flows.len(), 2);
+    assert_eq!((flows[0]["code"].as_str(), flows[0]["name"].as_str(), flows[0]["steps"].as_u64()), (Some("A1"), Some("Tambah tugas"), Some(2)));
+    assert_eq!((flows[1]["code"].as_str(), flows[1]["name"].as_str(), flows[1]["steps"].as_u64()), (Some("A2"), Some("Hapus tugas"), Some(1)));
+}
+
+fn v(who: &str, verdict: &str) -> Vote {
+    Vote { reviewer: who.into(), verdict: verdict.into(), ..Default::default() }
+}
+
+fn card(id: &str, prio: &str, deps: &[&str], status: &str) -> Card {
+    Card { id: id.into(), title: id.into(), priority: prio.into(), deps: deps.iter().map(|d| d.to_string()).collect(), status: status.into(), ..Default::default() }
+}
+
+#[test]
+fn ai_voting_waits_for_every_reviewer_then_takes_the_majority() {
+    assert_eq!(tally("ai", 2, &[v("a", "setuju")]), "berjalan");
+    assert_eq!(tally("ai", 2, &[v("a", "setuju"), v("b", "setuju")]), "disetujui");
+    assert_eq!(tally("ai", 2, &[v("a", "setuju"), v("b", "revisi")]), "seri");
+    assert_eq!(tally("ai", 3, &[v("a", "setuju"), v("b", "revisi"), v("c", "tolak")]), "revisi");
+    assert_eq!(tally("ai", 3, &[v("a", "tolak"), v("b", "tolak"), v("c", "setuju")]), "ditolak");
+    assert_eq!(tally("ai", 3, &[v("a", "setuju"), v("b", "setuju"), v("c", "tolak")]), "disetujui");
+}
+
+#[test]
+fn a_reviewer_who_votes_again_counts_once() {
+    assert_eq!(tally("ai", 2, &[v("a", "revisi"), v("a", "setuju")]), "berjalan");
+    assert_eq!(tally("ai", 2, &[v("a", "revisi"), v("a", "setuju"), v("b", "setuju")]), "disetujui");
+}
+
+#[test]
+fn the_owner_decides_and_breaks_ties() {
+    assert_eq!(tally("manusia", 0, &[]), "berjalan");
+    assert_eq!(tally("manusia", 0, &[v(OWNER, "setuju")]), "disetujui");
+    assert_eq!(tally("ai", 2, &[v("a", "setuju"), v("b", "revisi"), v(OWNER, "revisi")]), "revisi");
+    assert_eq!(tally("ai", 2, &[v("a", "tolak"), v("b", "tolak"), v(OWNER, "setuju")]), "disetujui");
+}
+
+#[test]
+fn prd_can_be_reviewed_manually_before_the_rest_of_the_blueprint_is_written() {
+    let root = std::env::temp_dir().join(format!("jt-prd-{}-{}", std::process::id(), crate::helpers::time::now_ms()));
+    let name = "OfficeHub";
+    spec::create(&root, name, "Internal office workspace", "").unwrap();
+    assert!(review_decide(&root, name, "prd", "setuju", "").is_err());
+    std::fs::write(spec::folder(&root, name).unwrap().join("PRD.md"), "# OfficeHub").unwrap();
+    assert!(review_start(&root, name, "prd", "unknown", &[], "").is_err());
+    let approval = review_decide(&root, name, "prd", "setuju", "Siap lanjut").unwrap();
+    assert_eq!(approval["pipeline"]["prd"]["status"], "disetujui");
+    assert!(approval["gates"]["alur"].as_str().unwrap().contains("USER_FLOW.md"));
+    std::fs::write(spec::folder(&root, name).unwrap().join("USER_FLOW.md"), "# Alur OfficeHub").unwrap();
+    assert!(open(&root, name).unwrap()["gates"]["alur"].is_null());
+    assert_eq!(open(&root, name).unwrap()["pipeline"]["prd"]["votes"][0]["notes"], "Siap lanjut");
+    assert!(open(&root, name).unwrap()["pipeline"]["prd"]["reviewers"].as_array().unwrap().is_empty());
+    assert!(root.starts_with(std::env::temp_dir()));
+    std::fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn assigned_reviewers_can_vote_without_session_environment_or_hooks() {
+    let root = std::env::temp_dir().join(format!("jt-voting-{}-{}", std::process::id(), crate::helpers::time::now_ms()));
+    let name = "OfficeHub";
+    spec::create(&root, name, "Internal office workspace", "").unwrap();
+    edit(&root, name, |p| {
+        p.prd = Review { mode: "ai".into(), status: "berjalan".into(), reviewers: vec!["first".into(), "second".into()], ..Default::default() };
+        Ok(())
+    }).unwrap();
+    let first = json!({ "reviewer": "first", "tahap": "prd", "keputusan": "setuju" });
+    let second = json!({ "reviewer": "second", "tahap": "prd", "keputusan": "setuju" });
+    assert!(assigned_session(&json!({"jarwo_terminal": "first"}), &second, "reviewer").is_err());
+    assert!(assigned_session(&Value::Null, &Value::Null, "reviewer").is_err());
+    let request = Value::Null;
+    vote(&root, name, assigned_session(&request, &first, "reviewer").unwrap(), &first).unwrap();
+    assert_eq!(load(&root, name).unwrap().prd.status, "berjalan");
+    vote(&root, name, assigned_session(&request, &second, "reviewer").unwrap(), &second).unwrap();
+    assert_eq!(load(&root, name).unwrap().prd.status, "disetujui");
+    assert!(root.starts_with(std::env::temp_dir()));
+    std::fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn dependencies_must_exist_and_not_loop() {
+    assert!(check_deps(&[card("A", "P0", &[], "backlog"), card("B", "P1", &["A"], "backlog")]).is_ok());
+    assert!(check_deps(&[card("A", "P0", &["X"], "backlog")]).unwrap_err().contains("X"));
+    assert!(check_deps(&[card("A", "P0", &["B"], "backlog"), card("B", "P0", &["A"], "backlog")]).unwrap_err().contains("melingkar"));
+    assert!(check_deps(&[card("A", "P0", &["A"], "backlog")]).is_err());
+    assert!(check_deps(&[card("A", "P0", &[], "backlog"), card("A", "P1", &[], "backlog")]).is_err());
+}
+
+#[test]
+fn empty_revision_is_rejected_before_trying_to_send_to_an_agent() {
+    let root = std::env::temp_dir().join(format!("jt-empty-revision-{}-{}", std::process::id(), crate::helpers::time::now_ms()));
+    spec::create(&root, "Review", "Test", "author").unwrap();
+    std::fs::write(spec::folder(&root, "Review").unwrap().join("PRD.md"), "# Review").unwrap();
+    assert!(revise(&root, "Review", "prd", "missing-session", "").unwrap_err().contains("catatan revisi"));
+    assert!(root.starts_with(std::env::temp_dir()));
+    std::fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn ready_cards_follow_dependencies_then_priority_then_order() {
+    let cards = vec![
+        card("ISS-001", "P1", &[], "selesai"),
+        card("ISS-002", "P2", &["ISS-001"], "backlog"),
+        card("ISS-003", "P0", &["ISS-001"], "backlog"),
+        card("ISS-004", "P0", &["ISS-005"], "backlog"),
+        card("ISS-005", "P1", &[], "dikerjakan"),
+        card("ISS-006", "P2", &[], "backlog"),
+    ];
+    assert_eq!(ready(&cards), vec!["ISS-003", "ISS-002", "ISS-006"]);
+}
+
+#[test]
+fn issues_from_the_generator() {
+    let list = serde_json::json!([
+        { "kode": "iss-001", "judul": "Skema database", "prioritas": "p0", "kriteria": ["migrasi jalan"], "label": "db, backend" },
+        { "judul": "API cuti", "tergantung": ["ISS-001"] },
+    ]);
+    let cards = parse_issues(list.as_array().unwrap()).unwrap();
+    assert_eq!(cards[0].id, "ISS-001");
+    assert_eq!(cards[0].priority, "P0");
+    assert_eq!(cards[0].labels, vec!["db", "backend"]);
+    assert_eq!(cards[1].id, "ISS-002");
+    assert_eq!(cards[1].priority, "P2");
+    assert_eq!(cards[1].status, "backlog");
+    assert!(parse_issues(serde_json::json!([{ "judul": "x", "prioritas": "P9" }]).as_array().unwrap()).is_err());
+    assert!(parse_issues(serde_json::json!([{ "judul": "x", "tergantung": ["ISS-404"] }]).as_array().unwrap()).is_err());
+}
+
+#[test]
+fn a_card_moved_into_progress_needs_an_agent_to_run_it() {
+    let root = std::env::temp_dir().join(format!("jt-move-run-{}-{}", std::process::id(), crate::helpers::time::now_ms()));
+    let name = "Move runs";
+    spec::create(&root, name, "Moving starts work", "").unwrap();
+    edit(&root, name, |p| {
+        p.cards = vec![card("ISS-001", "P0", &[], "backlog")];
+        Ok(())
+    }).unwrap();
+    // No executor chosen: refused, nothing changed (moving starts an agent, it never just parks the card).
+    let err = card_move(&root, name, "ISS-001", "dikerjakan", "").unwrap_err();
+    assert!(err.contains("agen eksekutor"), "{err}");
+    let p = load(&root, name).unwrap();
+    assert_eq!((p.cards[0].status.as_str(), p.cards[0].session.as_str()), ("backlog", ""));
+    // Other moves need no agent.
+    card_move(&root, name, "ISS-001", "review", "").unwrap();
+    assert_eq!(load(&root, name).unwrap().cards[0].status, "review");
+    assert!(root.starts_with(std::env::temp_dir()));
+    std::fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn assigned_work_stays_locked_until_the_worker_reports_even_without_live_session() {
+    let root = std::env::temp_dir().join(format!("jt-locked-{}-{}", std::process::id(), crate::helpers::time::now_ms()));
+    let name = "Locked queue";
+    spec::create(&root, name, "Queue locking", "").unwrap();
+    edit(&root, name, |p| {
+        let mut task = card("ISS-001", "P0", &[], "dikerjakan");
+        task.session = "worker-awaiting-registration".into();
+        p.cards = vec![task, card("ISS-002", "P1", &["ISS-001"], "backlog")];
+        Ok(())
+    }).unwrap();
+    for status in ["backlog", "review", "selesai", "terblokir"] {
+        assert!(card_move(&root, name, "ISS-001", status, "").is_err(), "assigned work moved to {status}");
+    }
+    assert_eq!(load(&root, name).unwrap().cards[0].status, "dikerjakan");
+    assert!(ready(&load(&root, name).unwrap().cards).is_empty());
+    assert!(root.starts_with(std::env::temp_dir()));
+    std::fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn accepted_blueprint_issues_enter_kanban_in_dependency_order() {
+    let base = std::env::temp_dir().canonicalize().unwrap();
+    let root = base.join(format!("jt-full-flow-{}-{}", std::process::id(), crate::helpers::time::now_ms()));
+    let name = "OfficeHub";
+    spec::create(&root, name, "Internal office workspace", "").unwrap();
+    let docs = spec::folder(&root, name).unwrap();
+    for file in ["PRD.md", "USER_FLOW.md"] { std::fs::write(docs.join(file), "# OfficeHub").unwrap(); }
+    assert!(review_decide(&root, name, "alur", "setuju", "").is_err());
+    review_decide(&root, name, "prd", "setuju", "").unwrap();
+    review_decide(&root, name, "alur", "setuju", "").unwrap();
+    assert!(review_decide(&root, name, "ui", "setuju", "").is_err());
+    project_docs::save(&root, &project_docs::DESIGN, "Alternate UI", &json!({"screens": [{"name":"Dashboard"}]})).unwrap();
+    link_design(&root, name, "Alternate UI").unwrap();
+    review_decide(&root, name, "ui", "setuju", "").unwrap();
+    edit(&root, name, |p| { p.issue_session = "generator".into(); Ok(()) }).unwrap();
+    let list = json!([
+        {"kode":"ISS-001","judul":"Fondasi","prioritas":"P2"},
+        {"kode":"ISS-002","judul":"API","prioritas":"P0","tergantung":["ISS-001"]},
+    ]);
+    let list = list.as_array().unwrap();
+    assert!(submit_issues(&root, name, "other", list).is_err());
+    submit_issues(&root, name, "generator", list).unwrap();
+    assert_eq!(open(&root, name).unwrap()["ready"], json!(["ISS-001"]));
+    assert!(card_move(&root, name, "ISS-002", "selesai", "").is_err());
+    assert_eq!(card_move(&root, name, "ISS-001", "selesai", "").unwrap()["ready"], json!(["ISS-002"]));
+    assert!(submit_issues(&root, name, "generator", list).is_err());
+    assert!(root.canonicalize().unwrap().starts_with(&base));
+    std::fs::remove_dir_all(root).unwrap();
+}
+
+fn blueprint_with_prd(tag: &str) -> PathBuf {
+    let root = std::env::temp_dir().join(format!("jt-{tag}-{}-{}", std::process::id(), crate::helpers::time::now_ms()));
+    spec::create(&root, "Rev", "Revision test", "").unwrap();
+    std::fs::write(spec::folder(&root, "Rev").unwrap().join("PRD.md"), "# PRD").unwrap();
+    root
+}
+
+#[test]
+fn every_change_raises_the_revision_and_stale_decisions_are_refused() {
+    let root = blueprint_with_prd("revision");
+    assert_eq!(open(&root, "Rev").unwrap()["revision"], 1, "a pipeline without a file starts at 1");
+    assert_eq!(review_start(&root, "Rev", "prd", "manusia", &[], "").unwrap()["revision"], 2);
+    // A phone that read revision 1 decides: refused, and nothing is written.
+    let stale = guarded(Guard { revision: Some(1), ..Guard::default() }, || review_decide(&root, "Rev", "prd", "setuju", ""));
+    assert_eq!(stale.unwrap_err(), STALE);
+    // A decision on another round than the one running.
+    let other_round = guarded(Guard { revision: Some(2), round: Some(("prd".into(), 0)), ..Guard::default() }, || review_decide(&root, "Rev", "prd", "setuju", ""));
+    assert_eq!(other_round.unwrap_err(), STALE);
+    assert_eq!(open(&root, "Rev").unwrap()["revision"], 2);
+    let guard = Guard { revision: Some(2), round: Some(("prd".into(), 1)), note: "dari HP: setujui PRD".into() };
+    let done = guarded(guard, || review_decide(&root, "Rev", "prd", "setuju", "")).unwrap();
+    assert_eq!(done["revision"], 3);
+    assert_eq!(done["pipeline"]["prd"]["status"], "disetujui");
+    assert!(done["pipeline"]["orch"]["log"].as_array().unwrap().last().unwrap().as_str().unwrap().ends_with("dari HP: setujui PRD"));
+    // The guard held for that call only.
+    assert_eq!(review_decide(&root, "Rev", "prd", "setuju", "").unwrap()["revision"], 4);
+    std::fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn two_devices_deciding_at_once_one_wins() {
+    let root = blueprint_with_prd("race");
+    let seen = review_start(&root, "Rev", "prd", "manusia", &[], "").unwrap()["revision"].as_u64().unwrap();
+    let decide = |root: PathBuf| std::thread::spawn(move || guarded(Guard { revision: Some(seen), ..Guard::default() }, || review_decide(&root, "Rev", "prd", "setuju", "")));
+    let results = [decide(root.clone()), decide(root.clone())].map(|t| t.join().unwrap());
+    assert_eq!(results.iter().filter(|r| r.is_ok()).count(), 1);
+    assert!(results.iter().any(|r| r.as_ref().err().map(String::as_str) == Some(STALE)));
+    std::fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn a_blueprint_without_pipeline_has_an_empty_summary() {
+    let root = blueprint_with_prd("summary");
+    let s = summary(&root, "Rev");
+    assert_eq!((s["prd"].as_str(), s["cards_total"].as_u64(), s["orchestrator_running"].as_bool()), (Some(""), Some(0), Some(false)));
+    assert!(!spec::folder(&root, "Rev").unwrap().join(FILE).exists(), "reading writes nothing");
+    assert!(ui_screens(&root, "Rev").unwrap().2.is_empty());
+    std::fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn each_mode_fills_what_happens_after_a_report() {
+    let semi = Orchestration::default();
+    assert_eq!((semi.mode.as_str(), semi.auto_start, semi.after_done.as_str(), semi.on_blocked.as_str()), ("semi", true, "review", "stop"));
+    let manual = preset("manual", semi.clone());
+    assert!(!manual.auto_start);
+    let dark = preset("dark", Orchestration { reviewer: "codex".into(), ..semi.clone() });
+    assert_eq!((dark.after_done.as_str(), dark.on_blocked.as_str(), dark.reviewer.as_str()), ("ai", "retry", "codex"));
+    let c = card("ISS-001", "P0", &[], "dikerjakan");
+    assert_eq!(after_worker(&semi, &c, "selesai"), Next::Status("review"));
+    assert_eq!(after_worker(&dark, &c, "selesai"), Next::AiReview);
+    // Dark factory without a reviewer chosen falls back to the owner's Review.
+    assert_eq!(after_worker(&Orchestration { reviewer: String::new(), ..dark.clone() }, &c, "selesai"), Next::Status("review"));
+    assert_eq!(after_worker(&Orchestration { after_done: "selesai".into(), ..semi.clone() }, &c, "selesai"), Next::Passed);
+    assert_eq!(after_worker(&semi, &c, "terblokir"), Next::Status("terblokir"));
+    assert_eq!(after_worker(&dark, &c, "terblokir"), Next::Retry);
+    assert_eq!(after_worker(&dark, &Card { retries: MAX_RETRIES, ..c.clone() }, "terblokir"), Next::Status("terblokir"));
+}
+
+#[test]
+fn the_ai_reviewer_sends_back_twice_then_the_owner_decides() {
+    let c = card("ISS-001", "P0", &[], "review");
+    assert_eq!(after_reviewer(&c, "selesai"), Next::Passed);
+    assert_eq!(after_reviewer(&c, "revisi"), Next::Revise);
+    assert_eq!(after_reviewer(&Card { revisions: 1, ..c.clone() }, "revisi"), Next::Revise);
+    assert_eq!(after_reviewer(&Card { revisions: MAX_REVISIONS, ..c.clone() }, "revisi"), Next::Status("terblokir"));
+    assert_eq!(after_reviewer(&c, "terblokir"), Next::Status("terblokir"));
+}
+
+#[test]
+fn a_card_goes_to_the_agent_its_label_names_then_the_executor() {
+    let s = Orchestration { executor: "claude".into(), labels: vec![LabelRule { label: "frontend".into(), agent: "codex".into() }], ..Orchestration::default() };
+    let p = Pipeline::default();
+    let mut ui = card("ISS-002", "P1", &[], "backlog");
+    ui.labels = vec!["Frontend".into()];
+    assert_eq!(agent_for(&s, &p, &ui, ""), "codex");
+    assert_eq!(agent_for(&s, &p, &card("ISS-003", "P1", &[], "backlog"), ""), "claude");
+    // The one the owner picked wins; with nothing set, what the blueprint ran before.
+    assert_eq!(agent_for(&s, &p, &ui, "opencode"), "opencode");
+    let mut old = Pipeline::default();
+    old.settings.worker = "codex".into();
+    assert_eq!(agent_for(&Orchestration::default(), &old, &card("ISS-004", "P1", &[], "backlog"), ""), "codex");
+    assert_eq!(agent_for(&Orchestration::default(), &p, &ui, ""), "");
+}
+
+#[test]
+fn workspace_orchestration_is_saved_checked_and_read_back() {
+    let root = std::env::temp_dir().join(format!("jt-orch-{}-{}", std::process::id(), crate::helpers::time::now_ms()));
+    std::fs::create_dir_all(&root).unwrap();
+    assert_eq!(orchestration(&root), Orchestration::default());
+    let dark = preset("dark", Orchestration::default());
+    assert!(orchestration_save(&root, dark.clone()).unwrap_err().contains("AI reviewer"));
+    let mut ok = Orchestration { reviewer: "codex".into(), parallel: 9, ..dark };
+    ok.labels = vec![LabelRule { label: " Backend ".into(), agent: "claude".into() }, LabelRule { label: "".into(), agent: "x".into() }];
+    orchestration_save(&root, ok).unwrap();
+    let back = orchestration(&root);
+    assert_eq!((back.mode.as_str(), back.parallel, back.labels.len(), back.labels[0].label.as_str()), ("dark", MAX_PARALLEL, 1, "backend"));
+    assert!(root.starts_with(std::env::temp_dir()));
+    std::fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn each_queue_runs_three_at_once_until_raised() {
+    let s = Orchestration::default();
+    assert_eq!((s.parallel, s.review_parallel, s.qa.parallel, s.max_sessions), (3, 3, 3, 8));
+    assert!(!s.qa.enabled, "QA needs Docker: the owner turns it on");
+}
+
+#[test]
+fn what_people_see_is_tested_docs_and_tests_are_not() {
+    for path in ["src/pages/cuti.tsx", "web/components/Card.vue", "app/routes/leave.ts", "styles/site.css", "lib/screens/home.dart", "api/leave.rs"] {
+        assert!(shows_in_app(path), "{path}");
+    }
+    for path in ["README.md", "docs/spec/x/PRD.md", "src/pages/cuti.test.tsx", "tests/api.rs", "scripts/build.mjs", "Cargo.toml", "src/db/schema.rs", ""] {
+        assert!(!shows_in_app(path), "{path}");
+    }
+    let on = Qa { enabled: true, ..Qa::default() };
+    let docs = ["docs/guide.md".to_string()];
+    let ui = ["README.md".to_string(), "src/components/Form.tsx".to_string()];
+    assert!(!needs_qa(&on, &[], Some(&docs)));
+    assert!(needs_qa(&on, &[], Some(&ui)));
+    // Files git cannot tell: tested, to be safe.
+    assert!(needs_qa(&on, &[], None));
+    // Labels win over the files; every card with route "all".
+    assert!(needs_qa(&on, &["Perlu-QA".to_string()], Some(&docs)));
+    assert!(!needs_qa(&on, &["tanpa-qa".to_string()], Some(&ui)));
+    assert!(needs_qa(&Qa { route: "all".into(), ..on.clone() }, &[], Some(&docs)));
+    // QA off: done at once, whatever the label.
+    assert!(!needs_qa(&Qa::default(), &["perlu-qa".to_string()], Some(&ui)));
+}
+
+#[test]
+fn qa_sends_back_as_often_as_allowed_then_the_owner_decides() {
+    let s = Orchestration { qa: Qa { enabled: true, max_fails: 2, ..Qa::default() }, ..Orchestration::default() };
+    let c = card("ISS-001", "P0", &[], "qa");
+    assert_eq!(after_tester(&s, &c, "selesai"), Next::Status("selesai"));
+    assert_eq!(after_tester(&s, &c, "revisi"), Next::QaFail);
+    assert_eq!(after_tester(&s, &Card { qa_fails: 2, ..c.clone() }, "revisi"), Next::Status("terblokir"));
+    assert_eq!(after_tester(&s, &c, "terblokir"), Next::Status("terblokir"));
+    // The tester: its own, then the card reviewer, then the executor.
+    let p = Pipeline::default();
+    assert_eq!(tester_for(&Orchestration { executor: "codex".into(), ..s.clone() }, &p, &c), "codex");
+    assert_eq!(tester_for(&Orchestration { executor: "codex".into(), reviewer: "claude".into(), ..s.clone() }, &p, &c), "claude");
+    assert_eq!(tester_for(&Orchestration { qa: Qa { agent: "opencode".into(), ..s.qa.clone() }, reviewer: "claude".into(), ..s.clone() }, &p, &c), "opencode");
+}
+
+#[test]
+fn a_passed_card_waits_in_qa_or_is_done_and_a_full_review_queue_waits() {
+    let root = std::env::temp_dir().join(format!("jt-qa-flow-{}-{}", std::process::id(), crate::helpers::time::now_ms()));
+    std::fs::create_dir_all(&root).unwrap();
+    let mut p = Pipeline { name: "QA uji".into(), ..Pipeline::default() };
+    let mut ui = card("ISS-001", "P0", &[], "review");
+    ui.labels = vec!["perlu-qa".into()];
+    let docs = Card { labels: vec!["tanpa-qa".into()], ..card("ISS-002", "P1", &[], "review") };
+    let reviewing = Card { reviewer: "s-rev".into(), ..card("ISS-003", "P1", &[], "review") };
+    p.cards = vec![ui, docs, reviewing, card("ISS-004", "P2", &[], "dikerjakan")];
+    let s = Orchestration { review_parallel: 1, qa: Qa { enabled: true, ..Qa::default() }, ..Orchestration::default() };
+    assert_eq!(busy(&p), 2);
+    advance(&root, &mut p, &s, "ISS-001", Next::Passed, "");
+    advance(&root, &mut p, &s, "ISS-002", Next::Passed, "");
+    let status = |p: &Pipeline, id: &str| p.cards.iter().find(|c| c.id == id).unwrap().status.clone();
+    assert_eq!(status(&p, "ISS-001"), "qa");
+    assert_eq!(status(&p, "ISS-002"), "selesai");
+    assert!(qa_active(&p));
+    // One reviewer at a time: the next card waits in Review instead of starting one.
+    assert!(!review_slot(&p, &s));
+    advance(&root, &mut p, &s, "ISS-004", Next::AiReview, "");
+    let c = p.cards.iter().find(|c| c.id == "ISS-004").unwrap();
+    assert_eq!((c.status.as_str(), c.ai_waiting, c.reviewer.as_str()), ("review", true, ""));
+    assert!(p.orch.log.iter().any(|l| l.contains("ISS-001 lulus review → antrean QA")));
+    assert!(p.orch.log.iter().any(|l| l.contains("ISS-002 lulus review → selesai tanpa QA")));
+    RUNNING.lock().unwrap().retain(|(r, _)| r != &root);
+    std::fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn qa_settings_are_checked_and_kept_in_bounds() {
+    let root = std::env::temp_dir().join(format!("jt-qa-set-{}-{}", std::process::id(), crate::helpers::time::now_ms()));
+    std::fs::create_dir_all(&root).unwrap();
+    let base = Orchestration::default();
+    let bad = |qa: Qa| orchestration_save(&root, Orchestration { qa, ..base.clone() }).unwrap_err();
+    assert!(bad(Qa { route: "kadang".into(), ..Qa::default() }).starts_with("QA:"));
+    assert!(bad(Qa { screen: "800x600".into(), ..Qa::default() }).starts_with("layar VM"));
+    assert!(bad(Qa { app_url: "localhost:3000".into(), ..Qa::default() }).contains("http"));
+    let big = Qa { enabled: true, parallel: 50, ram_gb: 512, cpus: 0, disk_gb: 1, ..Qa::default() };
+    orchestration_save(&root, Orchestration { parallel: 6, review_parallel: 0, qa: big, ..base.clone() }).unwrap();
+    let back = orchestration(&root);
+    assert_eq!((back.parallel, back.review_parallel), (6, 1));
+    assert_eq!((back.qa.parallel, back.qa.ram_gb, back.qa.cpus, back.qa.disk_gb), (MAX_PARALLEL, 32, 1, 5));
+    std::fs::remove_dir_all(root).unwrap();
+}

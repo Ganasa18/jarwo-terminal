@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { applyOps } from "../src/terminal/draw-ops.ts";
-import { parseMarkup, toMarkup } from "../src/terminal/draw-markup.ts";
-import { emptyDoc } from "../src/terminal/draw-model.ts";
-import { summary } from "../src/terminal/draw-agent.ts";
-import { guessType, patternText, recipeText, unusedFeatures } from "../src/terminal/draw-patterns.ts";
+import { applyOps } from "../src/domains/design/model/ops.ts";
+import { parseMarkup, toMarkup } from "../src/domains/design/model/markup/markup.ts";
+import { emptyDoc } from "../src/domains/design/model/document.ts";
+import { summary } from "../src/domains/design/agent/agent.ts";
+import { guessType, patternText, recipeText, unusedFeatures } from "../src/domains/design/agent/patterns.ts";
 
 const start = () => ({ ...emptyDoc(), refsChecked: true });
 
@@ -90,7 +90,7 @@ test("an intent written before its screen in the same batch waits for it", () =>
 });
 
 test("exports: what can be pressed is a focusable button, pictures say what they are, content is marked as sample", async () => {
-  const { toSinglePage } = await import("../src/terminal/draw-export.ts");
+  const { toSinglePage } = await import("../src/domains/design/export/export.ts");
   const out = applyOps(start(), [{ op: "screen", name: "S", w: 390, h: 844, markup: `<Col w="390" h="844"><Button kind="primary" label="Bayar" link="S"/><Frame name="Bell" w="44" h="44" press="shrink"/><Image name="Foto kopi" w="100" h="100" art="drink 1"/><Field label="Email"/></Col>` }]);
   const page = toSinglePage(out.doc, "x");
   assert.match(page, /data-link="S"[^>]*role="button" tabindex="0"/);

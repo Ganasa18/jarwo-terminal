@@ -1,0 +1,47 @@
+/* Diagram and Import Graph boards. */
+.gcanvas { position: relative; flex: 1; min-height: 0; overflow: auto; background: radial-gradient(circle, color-mix(in srgb, var(--text) 9%, transparent) 1px, transparent 1px) 0 0 / 20px 20px, var(--term-bg); }
+.gboard { display: block; user-select: none; }
+.gnode rect, .gnode path { fill: var(--card); stroke: color-mix(in srgb, var(--text) 35%, transparent); stroke-width: 1.2; }
+.gnode.diamond path { fill: color-mix(in srgb, var(--ask) 10%, var(--card)); }
+.gnode.round rect { fill: color-mix(in srgb, var(--busy) 12%, var(--card)); }
+.gnode .gtextbox { fill: transparent; stroke: transparent; }
+.gnode text { fill: var(--text); font: 12px var(--font); pointer-events: none; }
+.gnode { cursor: grab; }
+.gnode.on rect, .gnode.on path { stroke: var(--accent); stroke-width: 2; }
+.gnode.from rect, .gnode.from path { stroke: var(--ok); stroke-width: 2; stroke-dasharray: 4 3; }
+.gedge line { stroke: color-mix(in srgb, var(--text) 40%, transparent); stroke-width: 1.4; }
+.gedge .ghit { stroke: transparent; stroke-width: 12; }
+.gedge.on line:not(.ghit) { stroke: var(--accent); stroke-width: 2; }
+.garrow { fill: color-mix(in srgb, var(--text) 55%, transparent); }
+.glabel { fill: var(--text-muted); font: 11px var(--font); }
+.gedit { position: absolute; width: 180px; height: 28px; padding: 0 8px; border-radius: 6px; border: 1px solid var(--accent); background: var(--surface); color: var(--text); font: 12px var(--font); text-align: center; }
+.gedit:focus { outline: none; }
+.gfoot { display: flex; justify-content: flex-end; align-items: center; gap: 8px; padding: 8px 12px; border-top: 1px solid var(--border); background: var(--side); }
+.gfoot:empty { display: none; }
+.gfoot .vsel { margin: 0; max-width: 300px; }
+.gshapes { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin: 0 6px 10px; }
+
+.igraph .gedges path { fill: none; stroke: color-mix(in srgb, var(--text) 22%, transparent); stroke-width: 1.1; }
+.igraph .gedges path.out { stroke: var(--busy); stroke-width: 1.8; }
+.igraph .gedges path.in { stroke: var(--ok); stroke-width: 1.8; }
+.igraph .gedges path.dim { opacity: 0.25; }
+.gfile rect { fill: var(--card); stroke: var(--border); }
+.gfile.rust rect { stroke: color-mix(in srgb, #d9775a 55%, transparent); }
+.gfile.js rect { stroke: color-mix(in srgb, #d9c35a 50%, transparent); }
+.gfile.python rect { stroke: color-mix(in srgb, #7fb7e0 55%, transparent); }
+.gfile.hot rect { fill: color-mix(in srgb, var(--ask) 18%, var(--card)); stroke: var(--ask); }
+.gfile.on rect { stroke: var(--accent); stroke-width: 2; }
+.gfile.dim { opacity: 0.3; }
+.gfile text { fill: var(--text); font: 11px var(--mono); pointer-events: none; }
+.gfile { cursor: pointer; }
+.gdetail { flex: none; max-height: 40%; overflow-y: auto; padding: 10px 14px; border-top: 1px solid var(--border); background: var(--side); display: flex; flex-direction: column; gap: 8px; }
+.gdetail .none { margin: 0; color: var(--text-muted); font-size: 11.5px; }
+.gd-head { display: flex; align-items: baseline; gap: 10px; font: 12px var(--mono); }
+.gd-head span { color: var(--text-muted); }
+.gd-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.gd-list { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.gd-list b { font-size: 10.5px; text-transform: uppercase; letter-spacing: 0.04em; color: var(--text-muted); margin-bottom: 2px; }
+.gd-item { text-align: left; padding: 2px 6px; border-radius: 5px; font: 11px var(--mono); color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gd-item:hover { background: var(--card); }
+.gdetail .vacts .vsel { margin: 0; max-width: 300px; }
+.vside > * { flex-shrink: 0; }

@@ -1,0 +1,207 @@
+/* The Git pane (domains/workspace/components/git-pane): its header, the
+   Perubahan, Riwayat and Pull request tabs. */
+.pane.git { display: flex; flex-direction: column; padding: 0; background: var(--term-bg); }
+.pane.git > .termfoot { flex: none; padding: 5px 8px 6px 12px; border-top: 1px solid var(--border); }
+.pane.git > .termfoot .gi { width: 13px; height: 13px; flex: none; color: #e08a5a; }
+.gitp { flex: 1; min-height: 0; display: flex; flex-direction: column; color: var(--text); font-size: 12.5px; user-select: text; -webkit-user-select: text; }
+.gitp [hidden] { display: none !important; }
+.gitp .fill { flex: 1; }
+.gitp .add { color: var(--ok); font: 600 11px var(--mono); }
+.gitp .del { color: var(--err); font: 600 11px var(--mono); }
+.gitp .icon { width: 14px; height: 14px; }
+
+/* Header */
+.gitp-head { flex: none; border-bottom: 1px solid var(--border); }
+.gitp-top { display: flex; align-items: center; gap: 8px; min-width: 0; padding: 8px 10px 2px 12px; }
+.gitp-branch { display: inline-flex; align-items: center; gap: 5px; max-width: 220px; height: 24px; padding: 0 8px; border-radius: 6px; background: color-mix(in srgb, #a99be0 15%, transparent); color: #a99be0; font: 500 11.5px var(--mono); }
+.gitp-branch span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gitp-branch .icon { width: 12px; height: 12px; flex: none; }
+.gitp-branch .caret { opacity: 0.7; }
+.gitp-pill { display: inline-flex; align-items: center; gap: 5px; height: 22px; padding: 0 8px; border-radius: 99px; background: var(--card); color: var(--text-muted); font-size: 11px; font-weight: 600; white-space: nowrap; }
+button.gitp-pill:hover { color: var(--text); box-shadow: inset 0 0 0 1px var(--border); }
+.gitp-pill .icon { width: 12px; height: 12px; }
+.gitp-pill.ok { color: var(--ok); background: color-mix(in srgb, var(--ok) 14%, transparent); }
+.gitp-pill.busy { color: var(--busy); background: color-mix(in srgb, var(--busy) 14%, transparent); }
+.gitp-busy { color: var(--busy); font-size: 11.5px; white-space: nowrap; }
+.gitp-tabs { display: flex; gap: 2px; padding: 0 6px; }
+.gitp-tabs button { display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 10px; border-bottom: 2px solid transparent; color: var(--text-muted); font-size: 12px; font-weight: 600; white-space: nowrap; }
+.gitp-tabs button:hover { color: var(--text); }
+.gitp-tabs button.on { color: var(--text); border-bottom-color: var(--accent); }
+.gitp-tabs b { padding: 0 5px; border-radius: 99px; background: color-mix(in srgb, var(--ask) 16%, transparent); color: var(--ask); font: 700 10px var(--mono); }
+.gitp-icon { width: 26px; height: 26px; display: grid; place-items: center; border-radius: 6px; color: var(--text-muted); flex: none; }
+.gitp-icon:hover { background: var(--card); color: var(--text); }
+.gitp-icon.sm { width: 20px; height: 20px; }
+.gitp-icon.sm .icon { width: 12px; height: 12px; }
+
+/* Shared bits */
+.gitp-body { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 10px; padding: 12px 14px 14px; overflow-y: auto; }
+.gitp-row { display: flex; align-items: center; gap: 8px; }
+.gitp-row.center { justify-content: center; }
+.gitp-label { color: var(--text-muted); font-size: 10.5px; font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase; }
+.gitp-hint { color: var(--text-muted); font-size: 11px; }
+.gitp-field { display: flex; flex-direction: column; gap: 5px; }
+.gitp-input { height: 30px; padding: 0 10px; border-radius: 7px; border: 1px solid var(--border); background: var(--card); color: var(--text); font: 12.5px var(--font); outline: none; min-width: 0; }
+.gitp-input.mono { font: 12px var(--mono); }
+.gitp-input:focus, .gitp-msg:focus { border-color: var(--focus); }
+.gitp-msg { width: 100%; resize: vertical; min-height: 64px; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--border); background: var(--card); color: var(--text); font: 12.5px/1.5 var(--font); outline: none; }
+.gitp-msg.tall { min-height: 130px; font: 12px/1.6 var(--mono); }
+.gitp-link { display: inline-flex; align-items: center; gap: 5px; color: #a99be0; font-size: 11.5px; font-weight: 600; white-space: nowrap; }
+.gitp-link:hover { text-decoration: underline; text-underline-offset: 2px; }
+.gitp-link .icon { width: 13px; height: 13px; }
+.gitp-loading { padding: 14px; color: var(--text-muted); font-size: 12px; }
+.gitp-empty { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 48px 20px; color: var(--text-muted); text-align: center; }
+.gitp-empty b { color: var(--text); font-size: 13px; }
+.gitp .btn .icon { width: 13px; height: 13px; }
+.gitp .btn:disabled { opacity: 0.45; cursor: default; }
+.gitp .btn.danger { color: var(--err-text); }
+.gitp-main { justify-content: center; }
+.gitp-main kbd { margin-left: 4px; padding: 1px 5px; border-radius: 4px; background: rgb(0 0 0 / 0.14); font: 600 10px var(--font); }
+.gitp-check { width: 15px; height: 15px; display: grid; place-items: center; border-radius: 4px; border: 1.5px solid var(--border); flex: none; }
+.gitp-check.on { background: var(--text); border-color: var(--text); color: var(--term-bg); }
+.gitp-check .icon { width: 11px; height: 11px; stroke-width: 3; }
+.fs { width: 16px; height: 16px; display: grid; place-items: center; flex: none; border-radius: 4px; background: color-mix(in srgb, var(--ask) 15%, transparent); color: var(--ask); font: 700 10px var(--mono); }
+.fs.A { background: color-mix(in srgb, var(--ok) 16%, transparent); color: var(--ok); }
+.fs.D { background: color-mix(in srgb, var(--err) 16%, transparent); color: var(--err); }
+.gitp-file { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 28px; padding: 0 6px; border-radius: 6px; font: 11.5px var(--mono); text-align: left; }
+.gitp-file .fp { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; direction: rtl; text-align: left; }
+.gitp-file:hover { background: color-mix(in srgb, var(--card) 70%, var(--text) 6%); }
+.gitp-file.on { background: var(--card); }
+.gitp-file.off .fp, .gitp-file.off .add, .gitp-file.off .del { color: var(--text-muted); opacity: 0.7; }
+.gitp-tick { display: grid; place-items: center; width: 18px; height: 22px; }
+.gitp-diff { margin: 0; padding: 8px 0; overflow: auto; font: 12px/1.65 var(--mono); color: var(--text); user-select: text; }
+.gitp-diff .ln { display: block; padding: 0 12px; white-space: pre; font: inherit; }
+.gitp-diff .ln.add { color: var(--ok); background: color-mix(in srgb, var(--ok) 9%, transparent); }
+.gitp-diff .ln.del { color: var(--err); background: color-mix(in srgb, var(--err) 9%, transparent); }
+.gitp-diff .ln.hunk { color: var(--busy); }
+.gitp-diff .dim { display: block; padding: 0 12px; color: var(--text-muted); font-family: var(--font); }
+.gitp-diff-head { display: flex; align-items: center; gap: 8px; padding: 8px 12px; border-bottom: 1px solid var(--border); font: 600 11.5px var(--mono); }
+.gitp-diff-head b { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* Perubahan */
+.gitp-onbase { display: flex; gap: 10px; padding: 10px 12px; border-radius: 9px; background: color-mix(in srgb, var(--ask) 12%, transparent); border: 1px solid color-mix(in srgb, var(--ask) 35%, transparent); }
+.gitp-onbase > .icon { width: 17px; height: 17px; color: var(--ask); flex: none; margin-top: 1px; }
+.gitp-onbase b { display: block; font-size: 12.5px; }
+.gitp-onbase small { display: block; margin-top: 2px; color: var(--text-muted); font-size: 11.5px; line-height: 1.4; }
+.gitp-files { display: flex; flex-direction: column; padding: 4px; border-radius: 9px; border: 1px solid var(--border); background: var(--surface); flex: none; }
+.gitp-files-head { display: flex; align-items: center; gap: 8px; height: 28px; padding: 0 6px; font-size: 12px; text-align: left; }
+.gitp-file-list { display: flex; flex-direction: column; max-height: 210px; overflow-y: auto; }
+.gitp-diffbox { display: flex; flex-direction: column; flex: 1 1 160px; min-height: 140px; border-radius: 9px; border: 1px solid var(--border); background: var(--surface); overflow: hidden; }
+.gitp-diffbox .gitp-diff { flex: 1; }
+.gitp-acts { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) minmax(0, 1fr); gap: 8px; }
+.gitp-acts .btn { justify-content: center; min-height: 32px; }
+.gitp-acts .btn span { overflow: hidden; text-overflow: ellipsis; }
+
+/* Riwayat */
+.gitp-hist { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) minmax(260px, 34%); }
+.gitp-hist-main { display: flex; flex-direction: column; min-width: 0; min-height: 0; border-right: 1px solid var(--border); }
+.gitp-hist-bar { display: flex; gap: 8px; padding: 10px 12px; border-bottom: 1px solid var(--border); }
+.gitp-hist-bar .gitp-input { flex: 1; }
+.gitp-scope { flex: none; }
+.gitp-hist-cols, .gitp-hrow { display: grid; grid-template-columns: auto minmax(0, 1fr) minmax(0, 130px) 44px 62px; align-items: center; gap: 10px; padding: 0 12px; }
+.gitp-hist-cols { height: 26px; color: var(--text-muted); font-size: 10px; font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase; border-bottom: 1px solid var(--border); }
+.gitp-hist-cols span:first-child { width: 40px; }
+.gitp-hist-rows { flex: 1; min-height: 0; overflow-y: auto; }
+.gitp-hist-rows.flat .gitp-hrow .g { display: none; }
+.gitp-hrow { width: 100%; height: 30px; font-size: 12.5px; text-align: left; white-space: nowrap; }
+.gitp-hrow:hover { background: color-mix(in srgb, var(--card) 60%, transparent); }
+.gitp-hrow.on { background: var(--card); box-shadow: inset 2px 0 0 var(--accent); }
+.gitp-hrow .g { height: 30px; min-width: 40px; overflow: hidden; }
+.gitp-graph { display: block; fill: none; stroke-width: 2; }
+.gitp-graph circle.wip { stroke-dasharray: 2 2; }
+.gitp-hrow .m { display: flex; align-items: center; gap: 6px; min-width: 0; overflow: hidden; }
+.gitp-hrow .m .t { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.gitp-hrow.wip .t { color: var(--text-muted); font-style: italic; }
+.gitp-hrow .who { display: flex; align-items: center; gap: 6px; min-width: 0; color: var(--text-muted); font-size: 12px; }
+.gitp-hrow .who span:last-child { overflow: hidden; text-overflow: ellipsis; }
+.gitp-hrow .ago { color: var(--text-muted); font-size: 11.5px; }
+.gitp-hrow .h { color: var(--busy); font: 11px var(--mono); }
+.gitp-ref { display: inline-flex; align-items: center; gap: 4px; max-width: 180px; height: 18px; padding: 0 6px; border-radius: 4px; font: 600 10.5px var(--mono); flex: none; }
+.gitp-ref span { overflow: hidden; text-overflow: ellipsis; }
+.gitp-ref .icon { width: 10px; height: 10px; flex: none; }
+.gitp-ref.head { background: color-mix(in srgb, #a99be0 16%, transparent); color: #a99be0; }
+.gitp-ref.branch { background: color-mix(in srgb, var(--busy) 14%, transparent); color: var(--busy); }
+.gitp-ref.remote { background: color-mix(in srgb, var(--text) 7%, transparent); color: var(--text-muted); }
+.gitp-ref.tag { background: color-mix(in srgb, var(--ok) 15%, transparent); color: var(--ok); }
+.gitp-avatar { width: 16px; height: 16px; display: inline-grid; place-items: center; flex: none; border-radius: 50%; background: var(--accent); color: var(--accent-text); font: 700 8.5px var(--font); }
+.gitp-more { margin: 8px auto; display: block; }
+.gitp-hist-side { min-width: 0; min-height: 0; overflow-y: auto; background: var(--surface); }
+.gitp-detail { display: flex; flex-direction: column; gap: 10px; padding: 14px; }
+.gitp-d-title { font-size: 14px; font-weight: 600; line-height: 1.4; }
+.gitp-d-body { margin: 0; color: var(--text-muted); font: 12px/1.55 var(--font); white-space: pre-wrap; }
+.gitp-meta { display: grid; gap: 6px; color: var(--text-muted); font-size: 12px; }
+.gitp-meta > div { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; min-width: 0; }
+.gitp-meta small { color: var(--text-muted); opacity: 0.8; }
+.gitp-meta code { color: var(--busy); font: 11.5px var(--mono); }
+.gitp-d-files { display: flex; flex-direction: column; }
+.gitp-d-acts { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.gitp-d-acts .btn { justify-content: center; }
+.gitp-d-acts .btn:first-child { grid-column: 1 / -1; }
+.gitp-name-row .gitp-input { flex: 1; }
+.gitp-detail > .gitp-diff-head { padding: 0 0 6px; }
+.gitp-detail .gitp-diff { padding: 0; }
+.gitp-detail .gitp-diff .ln { padding: 0 4px; }
+
+/* Pull request */
+.gitp-pr-form { display: flex; flex-direction: column; gap: 10px; }
+.gitp-flow { flex-wrap: wrap; }
+.gitp-flow .arr { width: 15px; height: 15px; color: var(--text-muted); }
+.gitp-flow select { min-width: 160px; }
+.gitp-bchip { display: inline-flex; align-items: center; height: 24px; padding: 0 8px; border-radius: 6px; background: color-mix(in srgb, #a99be0 15%, transparent); color: #a99be0; font: 500 11.5px var(--mono); }
+.gitp-card { display: flex; flex-direction: column; gap: 6px; padding: 10px 12px; border-radius: 9px; border: 1px solid var(--border); background: var(--surface); }
+.gitp-crow { display: flex; align-items: center; gap: 8px; min-width: 0; font-size: 12px; white-space: nowrap; }
+.gitp-crow .cm { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.gitp-crow code { color: var(--busy); font: 11px var(--mono); }
+.gitp-checks { display: flex; flex-wrap: wrap; gap: 6px 16px; }
+.gitp-check-line { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; }
+.gitp-check-line .icon { width: 14px; height: 14px; color: var(--text-muted); }
+.gitp-check-line.ok .icon { color: var(--ok); }
+.gitp-check-line.busy .icon { color: var(--busy); }
+.gitp-check-line.warn { color: var(--ask); }
+.gitp-check-line.warn .icon { color: var(--ask); }
+.gitp-opt { display: inline-flex; align-items: center; gap: 7px; font-size: 12.5px; }
+.gitp-pr .gitp-main { min-height: 34px; }
+.gitp-done { display: flex; flex-direction: column; gap: 12px; }
+.gitp-done-card { display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 26px 16px 20px; border-radius: 10px; border: 1px solid var(--border); background: var(--surface); }
+.gitp-big { width: 46px; height: 46px; display: grid; place-items: center; border-radius: 50%; background: color-mix(in srgb, var(--ok) 15%, transparent); color: var(--ok); }
+.gitp-big .icon { width: 22px; height: 22px; stroke-width: 2.4; }
+.gitp-done-t { display: flex; flex-direction: column; align-items: center; gap: 3px; text-align: center; }
+.gitp-done-t b { font-size: 17px; }
+.gitp-done-t span { color: var(--text-muted); }
+.gitp-linkbox { display: flex; align-items: center; gap: 10px; max-width: 100%; padding: 5px 5px 5px 12px; border-radius: 8px; border: 1px solid var(--border); background: var(--card); }
+.gitp-linkbox .u { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--busy); font: 12px var(--mono); }
+.gitp-tip { display: flex; gap: 10px; padding: 10px 12px; border-radius: 9px; border: 1px solid var(--border); background: var(--surface); color: var(--text-muted); font-size: 12px; line-height: 1.5; }
+.gitp-tip .icon { color: var(--ok); flex: none; margin-top: 2px; }
+
+/* A narrow pane (split three ways): the history's detail goes under the list. */
+.grp { container-type: inline-size; }
+@container (max-width: 760px) {
+  .gitp-hist { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) minmax(0, 45%); }
+  .gitp-hist-main { border-right: 0; border-bottom: 1px solid var(--border); }
+  .gitp-hist-cols, .gitp-hrow { grid-template-columns: auto minmax(0, 1fr) 44px 62px; }
+  .gitp-hrow .who, .gitp-hist-cols span:nth-child(3) { display: none; }
+}
+@container (max-width: 480px) {
+  .gitp-acts { grid-template-columns: 1fr; }
+}
+
+/* A parent folder (parent-pane.ts): "Semua" and each repo. */
+.gitp-pbar { flex: none; border-bottom: 1px solid var(--border); }
+.gitp-stack { display: inline-flex; align-items: center; gap: 6px; height: 24px; padding: 0 8px; border-radius: 6px; background: color-mix(in srgb, #a99be0 15%, transparent); color: #a99be0; font-size: 11.5px; font-weight: 600; white-space: nowrap; }
+.gitp-stack .icon { width: 13px; height: 13px; }
+.gitp-inner { flex: 1; min-height: 0; }
+.gitp-inner[hidden] { display: none; }
+.gitp-parent { gap: 8px; }
+.gitp-prepos { display: flex; flex-direction: column; gap: 6px; }
+.gitp-prepo { display: flex; align-items: center; gap: 6px; min-height: 34px; padding: 0 8px 0 4px; border-radius: 8px; border: 1px solid var(--border); background: var(--surface); white-space: nowrap; }
+.gitp-prepo .car { width: 12px; height: 12px; transition: transform 0.18s ease; }
+.gitp-prepo .car.open { transform: rotate(90deg); }
+.gitp-prname { display: inline-flex; align-items: center; gap: 6px; min-width: 0; padding: 2px 4px; border-radius: 5px; font-size: 12.5px; }
+.gitp-prname:hover { background: var(--card); }
+.gitp-prname .icon { width: 14px; height: 14px; color: var(--text-muted); }
+.gitp-prname b { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.gitp-prepo .gitp-bchip { height: 20px; font-size: 10.5px; }
+.gitp-pcount { min-width: 22px; padding: 0 6px; border-radius: 99px; background: color-mix(in srgb, var(--ask) 16%, transparent); color: var(--ask); font: 700 10.5px var(--mono); text-align: center; }
+.gitp-clean { padding: 0 7px; border-radius: 99px; background: color-mix(in srgb, var(--ok) 14%, transparent); color: var(--ok); font-size: 10.5px; font-weight: 600; }
+.gitp-perr { min-width: 0; overflow: hidden; color: var(--err-text); font-size: 11px; text-overflow: ellipsis; }
+.gitp-pfiles { display: flex; flex-direction: column; margin: -2px 0 2px 22px; }
+.gitp-acts.two { grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr) auto; align-items: center; }
