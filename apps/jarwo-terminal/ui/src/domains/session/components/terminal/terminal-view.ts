@@ -45,6 +45,8 @@ export class TermView {
   private disposed = false;
   private generation = 0;
   private snapshotTimer?: ReturnType<typeof setTimeout>;
+  /** History is being drawn: what xterm answers meanwhile is not sent (see onData). */
+  private replaying = 0;
   private resizeFrame = 0;
   private notice: HTMLElement;
   /** null until the first state is known (no "dilanjutkan" on open). */
@@ -73,6 +75,11 @@ export class TermView {
     this.term.loadAddon(this.fit);
     this.term.onData((data) => {
       if (!this.alive || this.disposed) return;
+      // xterm answers the queries inside replayed history (Codex asks the
+      // terminal's colours at start: OSC 10/11). The CLI stopped waiting long
+      // ago, so the answer would arrive as typing, and its leading ESC
+      // interrupts the agent's turn. Only live output gets answered.
+      if (this.replaying) return;
       void this.backend.write(this.id, data).catch(() => {
         if (!this.disposed) this.warn("Input gagal dikirim. Periksa sesi dan tunggu terminal merespons sebelum mengetik lagi.");
       });
@@ -146,7 +153,8 @@ export class TermView {
           return;
         }
         if (this.droppedThrough > snap.seq) this.warn("Sebagian output awal terlewat. Buka ulang tab untuk memuat riwayat terbaru.");
-        this.term.write(snap.data);
+        this.replaying++;
+        this.term.write(snap.data, () => { this.replaying--; });
         this.finishAttach(snap.seq);
       },
       fallback,
