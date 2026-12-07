@@ -32,7 +32,7 @@ pub fn orchestrate(root: &Path, name: &str, run: bool, agent: &str, parallel: u3
     let key = (root.to_path_buf(), name.trim().to_string());
     RUNNING.lock().unwrap().retain(|k| k != &key);
     // Stopped, the QA queue and waiting AI reviews still go on.
-    if run || load(root, name).is_ok_and(|p| qa_active(&p)) {
+    if run || load(root, name).is_ok_and(|p| watched(&p)) {
         watch(root, name);
     }
     if run {
@@ -118,6 +118,7 @@ fn review_prompt(root: &Path, p: &Pipeline, c: &Card, reviewer: &str) -> String 
 
 pub(super) fn start(root: &Path, agent: &str, card: &Card, title: &str, prompt: impl FnOnce(&str) -> String) -> Result<sessions::SessionInfo, String> {
     let id = launch::new_id();
+    let file = task_file(root, card, title, &id, &prompt(&id))?;
     launch::start(Start {
         agent: agent.to_string(),
         cwd: root.display().to_string(),
@@ -125,10 +126,36 @@ pub(super) fn start(root: &Path, agent: &str, card: &Card, title: &str, prompt: 
         cols: 120,
         rows: 32,
         resume: None,
-        prompt: Some(prompt(&id)),
+        prompt: Some(task_prompt(&file)),
         chain: Vec::new(),
         id: Some(id),
     })
+}
+
+/// The card's whole prompt in the workspace: `.jarwo/tasks/ISS-002-kerja-<session>.md`.
+/// A card's prompt is long and quotes the blueprint, so it could only be typed
+/// into the CLI, and typed text is lost when the CLI first shows a dialog
+/// (Codex asking to trust a new folder). The file goes on the command line instead.
+pub(super) fn task_file(root: &Path, card: &Card, title: &str, session: &str, text: &str) -> Result<String, String> {
+    let role = match title.trim() {
+        "Review" => "review",
+        "QA" => "qa",
+        _ => "kerja",
+    };
+    let clean = |s: &str| s.chars().filter(|c| c.is_ascii_alphanumeric() || *c == '-').collect::<String>();
+    let rel = format!(".jarwo/tasks/{}-{role}-{}.md", clean(&card.id), clean(session));
+    let path = root.join(&rel);
+    std::fs::create_dir_all(path.parent().unwrap()).map_err(|e| format!("folder tugas: {e}"))?;
+    std::fs::write(&path, text).map_err(|e| format!("menulis tugas: {e}"))?;
+    Ok(rel)
+}
+
+/// The first message: read the task file (plain words and a relative path, safe on any command line).
+pub(super) fn task_prompt(file: &str) -> String {
+    say(
+        format!("Kerjakan tugas di {file} - baca file itu dulu, isinya perintah lengkap dari Jarwo Terminal."),
+        format!("Do the task in {file} - read that file first, it holds the full instructions from Jarwo Terminal."),
+    )
 }
 
 /// An agent session that works on one card, with the card's prompt (and, for
@@ -234,6 +261,36 @@ pub(super) fn advance(root: &Path, p: &mut Pipeline, s: &Orchestration, id: &str
     tell
 }
 
+/// Sessions that ended without a report: a worker counts as blocked, a
+/// reviewer leaves it to the owner. True when a card moved.
+fn recover_ended(root: &Path, p: &mut Pipeline, s: &Orchestration, tell: &mut Vec<String>) -> bool {
+    let dead = |id: &str| !id.is_empty() && !sessions::get(id).is_some_and(|x| x.alive);
+    let ended: Vec<(String, bool)> = p.cards.iter()
+        .filter_map(|c| match c.status.as_str() {
+            "dikerjakan" if dead(&c.session) => Some((c.id.clone(), true)),
+            "review" if dead(&c.reviewer) => Some((c.id.clone(), false)),
+            _ => None,
+        })
+        .collect();
+    let moved = !ended.is_empty();
+    for (id, worker) in ended {
+        let card = p.cards.iter().find(|c| c.id == id).cloned().unwrap();
+        let (next, note) = if worker {
+            (after_worker(s, &card, "terblokir"), "Sesi agen berakhir sebelum melapor selesai.")
+        } else {
+            (Next::Status("terblokir"), "AI reviewer berakhir tanpa laporan.")
+        };
+        tell.extend(advance(root, p, s, &id, next, note));
+    }
+    moved
+}
+
+/// The ticker should serve this blueprint even with the orchestrator stopped:
+/// a session works on a card (it may end without a report), or a card waits after review.
+pub fn watched(p: &Pipeline) -> bool {
+    qa_active(p) || p.cards.iter().any(|c| (c.status == "dikerjakan" && !c.session.is_empty()) || (c.status == "review" && !c.reviewer.is_empty()))
+}
+
 /// One step of a running orchestrator: notices sessions that ended without
 /// reporting, then starts the next ready cards up to `parallel`.
 pub(super) fn tick(root: &Path, name: &str) -> Result<(), String> {
@@ -249,10 +306,12 @@ pub(super) fn tick(root: &Path, name: &str) -> Result<(), String> {
         Ok(())
     };
     if !p.orch.running {
-        // Stopped: only the queues after review go on, while a card waits there.
+        // Stopped: sessions that ended are still noticed (a card moved by hand
+        // stays locked until then), and the queues after review go on.
         let mut tell = Vec::new();
-        let dirty = qa_tick(root, &mut p, &s, &mut tell);
-        if !qa_active(&p) {
+        let mut dirty = recover_ended(root, &mut p, &s, &mut tell);
+        dirty |= qa_tick(root, &mut p, &s, &mut tell);
+        if !watched(&p) {
             RUNNING.lock().unwrap().retain(|(r, n)| !(r == root && n == name.trim()));
         }
         return if dirty { finish(&mut p, tell) } else { Ok(()) };
@@ -262,27 +321,8 @@ pub(super) fn tick(root: &Path, name: &str) -> Result<(), String> {
         p.log(format!("Orchestrator dijeda: {error}"));
         return finish(&mut p, Vec::new());
     }
-    let mut dirty = false;
     let mut tell = Vec::new();
-    // Sessions that ended without a report: a worker counts as blocked, a reviewer leaves it to the owner.
-    let dead = |id: &str| !id.is_empty() && !sessions::get(id).is_some_and(|x| x.alive);
-    let ended: Vec<(String, bool)> = p.cards.iter()
-        .filter_map(|c| match c.status.as_str() {
-            "dikerjakan" if dead(&c.session) => Some((c.id.clone(), true)),
-            "review" if dead(&c.reviewer) => Some((c.id.clone(), false)),
-            _ => None,
-        })
-        .collect();
-    for (id, worker) in ended {
-        let card = p.cards.iter().find(|c| c.id == id).cloned().unwrap();
-        let (next, note) = if worker {
-            (after_worker(&s, &card, "terblokir"), "Sesi agen berakhir sebelum melapor selesai.")
-        } else {
-            (Next::Status("terblokir"), "AI reviewer berakhir tanpa laporan.")
-        };
-        tell.extend(advance(root, &mut p, &s, &id, next, note));
-        dirty = true;
-    }
+    let mut dirty = recover_ended(root, &mut p, &s, &mut tell);
     if s.stop_after_blocked > 0 && p.orch.blocked_run >= s.stop_after_blocked {
         p.orch.running = false;
         let line = format!("Berhenti: {} kartu terblokir berturut-turut. Periksa blueprint atau repo, lalu mulai lagi.", p.orch.blocked_run);

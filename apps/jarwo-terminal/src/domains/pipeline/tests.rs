@@ -404,3 +404,40 @@ fn qa_settings_are_checked_and_kept_in_bounds() {
     assert_eq!((back.qa.parallel, back.qa.ram_gb, back.qa.cpus, back.qa.disk_gb), (MAX_PARALLEL, 32, 1, 5));
     std::fs::remove_dir_all(root).unwrap();
 }
+
+#[test]
+fn a_card_prompt_goes_through_a_file_and_a_short_safe_first_message() {
+    let root = std::env::temp_dir().join(format!("jt-task-{}-{}", std::process::id(), crate::helpers::time::now_ms()));
+    let c = card("ISS-002", "P0", &[], "backlog");
+    let long = "Kerjakan issue ISS-002 dari Kanban blueprint \"Landing Page\" & lapor; ".repeat(20);
+    let rel = task_file(&root, &c, "", "t1a2506fc08f1", &long).unwrap();
+    assert_eq!(rel, ".jarwo/tasks/ISS-002-kerja-t1a2506fc08f1.md");
+    assert_eq!(std::fs::read_to_string(root.join(&rel)).unwrap(), long);
+    assert_eq!(task_file(&root, &c, "QA ", "s/../x", "t").unwrap(), ".jarwo/tasks/ISS-002-qa-sx.md");
+    // What goes on the command line is plain words and the path: never typed into a dialog.
+    assert!(crate::domains::session::adapters::safe_for_argv(&task_prompt(&rel)));
+    assert!(!crate::domains::session::adapters::safe_for_argv(&long));
+    std::fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn a_card_locked_on_an_ended_session_is_freed_with_the_orchestrator_stopped() {
+    let root = std::env::temp_dir().join(format!("jt-recover-{}-{}", std::process::id(), crate::helpers::time::now_ms()));
+    let name = "Recover queue";
+    spec::create(&root, name, "Recover", "").unwrap();
+    edit(&root, name, |p| {
+        let mut task = card("ISS-002", "P0", &[], "dikerjakan");
+        task.session = "ended-before-reporting".into();
+        p.cards = vec![task];
+        Ok(())
+    }).unwrap();
+    let p = load(&root, name).unwrap();
+    assert!(!p.orch.running && watched(&p));
+    tick(&root, name).unwrap();
+    let p = load(&root, name).unwrap();
+    assert_eq!(p.cards[0].status, "terblokir");
+    assert!(!watched(&p));
+    // Freed: the owner can move it back.
+    card_move(&root, name, "ISS-002", "backlog", "").unwrap();
+    std::fs::remove_dir_all(root).unwrap();
+}
