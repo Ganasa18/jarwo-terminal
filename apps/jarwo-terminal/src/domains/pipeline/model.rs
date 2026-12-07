@@ -7,10 +7,11 @@ pub(super) const FILE: &str = "pipeline.json";
 pub const STAGES: [&str; 3] = ["prd", "alur", "ui"];
 pub(super) const VERDICTS: [&str; 3] = ["setuju", "revisi", "tolak"];
 pub(super) const PRIORITIES: [&str; 4] = ["P0", "P1", "P2", "P3"];
-pub(super) const CARD_STATUS: [&str; 5] = ["backlog", "dikerjakan", "review", "selesai", "terblokir"];
+pub(super) const CARD_STATUS: [&str; 6] = ["backlog", "dikerjakan", "review", "qa", "selesai", "terblokir"];
 pub(super) const OWNER: &str = "pemilik";
 pub(super) const MAX_CARDS: usize = 80;
-pub(super) const MAX_PARALLEL: u32 = 4;
+/// The most sessions one queue may run at once (each queue: orchestration.rs).
+pub(super) const MAX_PARALLEL: u32 = 8;
 pub(super) const MAX_REVIEWERS: usize = 5;
 pub(super) const KEEP_LOG: usize = 80;
 pub(super) const TICK: Duration = Duration::from_secs(3);
@@ -83,7 +84,7 @@ pub struct Card {
     pub labels: Vec<String>,
     #[serde(default)]
     pub estimate: String,
-    /// backlog · dikerjakan · review · selesai · terblokir
+    /// backlog · dikerjakan · review · qa · selesai · terblokir
     #[serde(default)]
     pub status: String,
     /// The agent session working on it.
@@ -102,6 +103,21 @@ pub struct Card {
     /// New sessions after it was blocked.
     #[serde(default)]
     pub retries: u32,
+    /// Waits in Review for a free AI reviewer (the review queue was full).
+    #[serde(default)]
+    pub ai_waiting: bool,
+    /// The QA session testing it in a VM (status "qa"); empty while it waits in the QA queue.
+    #[serde(default)]
+    pub tester: String,
+    /// The Docker VM of that QA run.
+    #[serde(default)]
+    pub vm: String,
+    /// Times QA sent it back.
+    #[serde(default)]
+    pub qa_fails: u32,
+    /// The QA runs' recordings, relative to the workspace (.jarwo/qa/…).
+    #[serde(default)]
+    pub recordings: Vec<String>,
 }
 
 #[derive(Serialize, Deserialize, Clone, Default, Debug)]
@@ -118,6 +134,9 @@ pub struct Orchestrator {
     /// Cards blocked in a row since the last one finished.
     #[serde(default)]
     pub blocked_run: u32,
+    /// Why the QA queue waits (Docker not running, the image being built); empty when it runs.
+    #[serde(default)]
+    pub qa_wait: String,
 }
 
 #[derive(Serialize, Deserialize, Clone, Default, Debug)]

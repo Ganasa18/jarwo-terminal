@@ -13,6 +13,8 @@
 //!   3. Execution — the orchestrator starts an agent session per card whose
 //!      dependencies are done, highest priority first, up to `parallel` at a
 //!      time; each agent reports with `kanban_lapor`.
+//!   4. QA: a card that passed review and changed what people see is
+//!      tested by an agent with computer use in a Docker VM (qa_flow.rs).
 //!
 //! The agent's tools arrive from jarwo-terminal-hook mcp-design as
 //! `JarwoFlow`. Everything lives in the project, beside the blueprint:
@@ -43,6 +45,7 @@ mod issues;
 mod kanban;
 mod orchestrator;
 mod orchestration;
+mod qa_flow;
 mod view;
 mod tool;
 #[cfg(test)]
@@ -57,5 +60,6 @@ pub use issues::*;
 pub use kanban::*;
 pub use orchestrator::*;
 pub use orchestration::*;
+pub use qa_flow::*;
 pub use view::*;
 pub use tool::*;

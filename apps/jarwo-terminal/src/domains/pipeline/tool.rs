@@ -4,6 +4,10 @@
 use super::*;
 
 pub async fn handle(payload: &Value) -> String {
+    // The QA tester's computer tools (a screenshot comes back as a picture).
+    if payload["tool"].as_str().is_some_and(|t| t.starts_with("qa_")) {
+        return crate::domains::qa::tool_handle(payload);
+    }
     let reply = match run(payload) {
         Ok(text) => json!({ "ok": true, "text": text }),
         Err(error) => json!({ "ok": false, "error": error }),
@@ -62,6 +66,22 @@ pub(super) fn report(root: &Path, name: &str, session: &str, id: &str, status: &
     let mut tell = None;
     let reply = edit(root, name, |pl| {
         let c = pl.cards.iter().find(|c| c.id == id).cloned().ok_or_else(|| format!("kartu {id} tidak ditemukan"))?;
+        if !c.tester.is_empty() && c.tester == session {
+            if c.status != "qa" {
+                return Err("Kartu ini tidak sedang dites.".into());
+            }
+            if !matches!(status, "selesai" | "revisi" | "terblokir") {
+                return Err("Sebagai penguji QA, lapor selesai (lolos) atau revisi (dengan temuan di catatan).".into());
+            }
+            end_run(root, pl, id);
+            tell = advance(root, pl, &s, id, after_tester(&s, &c, status), note);
+            let now = pl.cards.iter().find(|c| c.id == id).map(|c| c.status.clone()).unwrap_or_default();
+            return Ok(match now.as_str() {
+                "selesai" => "Tercatat lolos QA; kartu selesai dan rekamannya disimpan. Sesi ini boleh berhenti.",
+                "dikerjakan" => "Temuan QA dikirim ke pekerja bersama rekamannya. Sesi ini boleh berhenti.",
+                _ => "Tercatat; pemilik yang memutuskan. Sesi ini boleh berhenti.",
+            }.to_string());
+        }
         if !c.reviewer.is_empty() && c.reviewer == session {
             if c.status != "review" {
                 return Err("Kartu ini tidak sedang direview.".into());
@@ -72,6 +92,7 @@ pub(super) fn report(root: &Path, name: &str, session: &str, id: &str, status: &
             tell = advance(root, pl, &s, id, after_reviewer(&c, status), note);
             let now = pl.cards.iter().find(|c| c.id == id).map(|c| c.status.clone()).unwrap_or_default();
             return Ok(match now.as_str() {
+                "qa" => "Tercatat lolos review; kartu masuk antrean QA. Sesi ini boleh berhenti.",
                 "selesai" => "Tercatat lolos review; kartu selesai. Sesi ini boleh berhenti.",
                 "dikerjakan" => "Temuan dikirim ke sesi pekerja baru. Sesi ini boleh berhenti.",
                 _ => "Tercatat; pemilik yang memutuskan. Sesi ini boleh berhenti.",
@@ -103,6 +124,8 @@ pub(super) fn report(root: &Path, name: &str, session: &str, id: &str, status: &
         let now = pl.cards.iter().find(|c| c.id == id).cloned().unwrap_or_default();
         Ok(match (now.status.as_str(), now.reviewer.is_empty()) {
             ("selesai", _) => "Tercatat selesai. Orchestrator menjalankan issue berikutnya; sesi ini boleh berhenti.",
+            ("qa", _) => "Tercatat selesai; kartu masuk antrean QA. Sesi ini boleh berhenti.",
+            ("review", true) if now.ai_waiting => "Tercatat selesai; menunggu AI reviewer yang kosong. Sesi ini boleh berhenti.",
             ("review", false) => "Tercatat selesai; AI reviewer memeriksanya. Sesi ini boleh berhenti.",
             ("review", true) => "Tercatat selesai; menunggu review pemilik. Sesi ini boleh berhenti.",
             ("dikerjakan", _) => "Tercatat terblokir; dicoba lagi di sesi baru. Sesi ini boleh berhenti.",

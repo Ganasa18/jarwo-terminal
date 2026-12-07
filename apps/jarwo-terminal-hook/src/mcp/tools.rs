@@ -143,7 +143,7 @@ pub fn tools() -> Value {
         },
         {
             "name": "kanban_lapor",
-            "description": "Report on the Kanban card you were given by the orchestrator: dikerjakan when you start, selesai when its acceptance criteria pass (with a short note of what changed), terblokir with the reason when you cannot finish, review when the owner must check it first. As the card's reviewer (your prompt says so): selesai when it passes, revisi with each finding on its own line in catatan.",
+            "description": "Report on the Kanban card you were given by the orchestrator: dikerjakan when you start, selesai when its acceptance criteria pass (with a short note of what changed), terblokir with the reason when you cannot finish, review when the owner must check it first. As the card's reviewer or QA tester (your prompt says so): selesai when it passes, revisi with each finding on its own line in catatan.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -253,6 +253,31 @@ pub fn tools() -> Value {
                 "konteks": { "type": "string" },
             }, "required": ["desain", "pertanyaan", "pilihan"], "additionalProperties": false },
             "annotations": { "readOnlyHint": true },
+        },
+        {
+            "name": "qa_layar",
+            "description": "As a QA tester (or on the QA playground): the screen of your Docker VM as a picture, with its size. Coordinates for qa_aksi are pixels of this picture. Only works for the session given a VM.",
+            "inputSchema": { "type": "object", "properties": {
+                "vm": { "type": "string", "description": "The VM name from your task; only needed when the tool asks for it." },
+            }, "additionalProperties": false },
+            "annotations": { "readOnlyHint": true },
+        },
+        {
+            "name": "qa_aksi",
+            "description": "As a QA tester (or on the QA playground): one action on your Docker VM's screen, then the screen after it as a picture. aksi: klik, klik_kanan, klik_ganda, geser (x, y in screen pixels); ketik (teks); tombol (an xdotool key or chord: Return, Tab, Escape, ctrl+a); gulir (x, y, arah atas|bawah, jumlah); buka (url, in the VM's browser); tunggu (detik, up to 10). Look at the result before the next action.",
+            "inputSchema": { "type": "object", "properties": {
+                "aksi": { "type": "string", "enum": ["klik", "klik_kanan", "klik_ganda", "geser", "ketik", "tombol", "gulir", "buka", "tunggu"] },
+                "x": { "type": "integer" },
+                "y": { "type": "integer" },
+                "teks": { "type": "string" },
+                "tombol": { "type": "string" },
+                "arah": { "type": "string", "enum": ["atas", "bawah"] },
+                "jumlah": { "type": "integer" },
+                "url": { "type": "string" },
+                "detik": { "type": "integer" },
+                "vm": { "type": "string", "description": "The VM name from your task; only needed when the tool asks for it." },
+            }, "required": ["aksi"], "additionalProperties": false },
+            "annotations": { "readOnlyHint": false, "destructiveHint": false },
         },
     ])
 }

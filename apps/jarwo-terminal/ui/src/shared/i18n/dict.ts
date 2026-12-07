@@ -11,9 +11,10 @@ import { EN_WORKTREE } from "./en/worktree";
 import { EN_SPLIT } from "./en/split";
 import { EN_GIT } from "./en/git";
 import { EN_PARENT } from "./en/parent";
+import { EN_QA } from "./en/qa";
 import { ID_KANVAS } from "./id/canvas";
 
-export const EN: Record<string, string> = { ...EN_A, ...EN_B, ...EN_LIBRARY, ...EN_ORCHESTRATION, ...EN_SPLIT, ...EN_CHAT, ...EN_WORKTREE, ...EN_GIT, ...EN_PARENT };
+export const EN: Record<string, string> = { ...EN_QA, ...EN_A, ...EN_B, ...EN_LIBRARY, ...EN_ORCHESTRATION, ...EN_SPLIT, ...EN_CHAT, ...EN_WORKTREE, ...EN_GIT, ...EN_PARENT };
 
 // Design metadata contains interface time and usage labels as well as names.
 // Spell out those labels so placeholder values can preserve people's names.

@@ -9,8 +9,12 @@ pub fn card_move(root: &Path, name: &str, id: &str, status: &str, agent: &str) -
         return Err(format!("status kartu: {}", CARD_STATUS.join(", ")));
     }
     let s = orchestration(root);
+    let mut to_qa = false;
     edit(root, name, |p| {
         let card = p.cards.iter().find(|c| c.id == id).ok_or("kartu tidak ditemukan")?;
+        if card.status == status { return Ok(()); }
+        // The owner approves Review: tested first when it needs QA (qa_flow.rs).
+        let status = if card.status == "review" && status == "selesai" { passed(root, &s, card) } else { status };
         if card.status == status { return Ok(()); }
         if card.status == "dikerjakan" && !card.session.is_empty() {
             return Err("Tugas dikunci selama dikerjakan agen. Tunggu laporan agen atau pemulihan sesi menjadi terblokir.".into());
@@ -32,9 +36,20 @@ pub fn card_move(root: &Path, name: &str, id: &str, status: &str, agent: &str) -
         } else {
             None
         };
+        // Taken out of QA: its VM stops (a tester still running finds it gone).
+        if p.cards.iter().any(|c| c.id == id && c.status == "qa") {
+            end_run(root, p, id);
+        }
         let card = p.cards.iter_mut().find(|c| c.id == id).unwrap();
+        let approved = card.status == "review" && matches!(status, "qa" | "selesai");
         card.status = status.into();
         card.updated = crate::helpers::time::now_ms();
+        card.ai_waiting = false;
+        if status == "qa" {
+            card.tester.clear();
+            card.vm.clear();
+            to_qa = true;
+        }
         if status == "backlog" {
             card.session.clear();
             card.reviewer.clear();
@@ -42,13 +57,14 @@ pub fn card_move(root: &Path, name: &str, id: &str, status: &str, agent: &str) -
             card.retries = 0;
         }
         card.reviewer.clear();
-        card.notes.push(format!("Pemilik memindahkan ke {status}."));
+        card.notes.push(if approved { format!("Pemilik menyetujui review → {status}.") } else { format!("Pemilik memindahkan ke {status}.") });
         if let Some(session) = &session {
             card.session = session.clone();
             card.notes.push(format!("Dijalankan di sesi {session}."));
         }
         let line = match &session {
             Some(s) => format!("{id} dipindahkan pemilik ke {status} dan dijalankan ({s})"),
+            None if approved && status == "qa" => format!("{id} lulus review pemilik → antrean QA"),
             None => format!("{id} dipindahkan pemilik ke {status}"),
         };
         if status == "selesai" {
@@ -57,6 +73,9 @@ pub fn card_move(root: &Path, name: &str, id: &str, status: &str, agent: &str) -
         p.log(line);
         Ok(())
     })?;
+    if to_qa {
+        watch(root, name);
+    }
     open(root, name)
 }
 

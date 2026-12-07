@@ -31,6 +31,7 @@ const ITEMS: Item[] = [
   { key: "spec", label: "Spec", d: "M6 3h9l4 4v14H6z|M14 3v5h5|M9 12h7|M9 16h7" },
   { key: "pipeline", label: "Pipeline", d: "M4 5h5v5H4z|M15 14h5v5h-5z|M6.5 10v6.5H15|M11 5h9|M17 2l3 3-3 3" },
   { key: "orkestrasi", label: "Orkestrasi", d: "M12 3v4|M12 17v4|M3 12h4|M17 12h4|M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z|M5.6 5.6l2.1 2.1|M16.3 16.3l2.1 2.1" },
+  { key: "qa", label: "QA", d: "M9 3h6|M10 3v6l-5 9a2 2 0 0 0 1.8 3h10.4a2 2 0 0 0 1.8-3l-5-9V3|M7.5 14h9" },
   { key: "git", label: "Git", d: "M6 3v12|M6 15a3 3 0 1 0 0 6 3 3 0 0 0 0-6z|M18 9a3 3 0 1 0 0-6 3 3 0 0 0 0 6z|M18 9a9 9 0 0 1-9 9", action: "git" },
   { key: "mcp", label: "MCP", d: "M8 2v5|M16 2v5|M5 7h14v4a7 7 0 0 1-14 0z|M12 18v4" },
   { key: "agen", label: "Agen", d: "M12 8V4H8|M4 8h16v12H4z|M9 13h.01|M15 13h.01" },

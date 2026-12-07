@@ -123,7 +123,8 @@ add one and list it in `ROUTES`), add the name to `route`, implement it in
 | `workspace` | the owner's workspaces, safe paths inside one (`files`), the IDE's file access, designs/diagrams stored in a workspace (`docs`), the import graph, isolated git worktrees per session (`worktrees`: `~/.jarwo/worktrees/<repo>/<branch>`, the base in `branch.<name>.jarwobase`, setup in `<repo>/.jarwo/worktree.json`; merge, pull request, discard), the Git pane's git (`git/`: status, commit of chosen files, push/pull, history for the graph, pull requests with `gh`, blame; only in a listed workspace or a worktree of ours), and parent folders holding several repos (`repos`: what a folder holds; `projects` keeps a parent's `repos`, and `saved()` is the list without asking git, for the path guards) |
 | `design` | the canvas tools the agents call (`draw_tool`), design review (`tool`, `review`, `server`, `capture`), pictures and the reference library |
 | `spec` | blueprints and the writer agent's interview |
-| `pipeline` | review gates, issues, the Kanban and its orchestrator — split into `model`, `store`, `review`, `designs`, `revise`, `issues`, `kanban`, `orchestrator`, `orchestration`, `view`, `tool`. `orchestration` is the workspace's settings (`.jarwo/orchestration.json`: a mode — manual, semi, dark — who works and reviews, what happens after a report, the brakes) and the plain decisions every blueprint's Kanban follows |
+| `pipeline` | review gates, issues, the Kanban and its orchestrator — split into `model`, `store`, `review`, `designs`, `revise`, `issues`, `kanban`, `orchestrator`, `orchestration`, `qa_flow`, `view`, `tool`. `orchestration` is the workspace's settings (`.jarwo/orchestration.json`: a mode — manual, semi, dark — who works and reviews, each queue's sessions at once, QA, what happens after a report, the brakes) and the plain decisions every blueprint's Kanban follows. `qa_flow` sends a card that passed review to the QA queue (by the files it changed and its labels) or to done, and runs that queue |
+| `qa` | QA with computer use in Docker: the desktop image (`image`), one VM per run with capped RAM/CPU/disk and nothing of the PC mounted (`vm`), the tester's screen and hands `qa_layar`/`qa_aksi` (`tool`), the playground and the recordings (`playground`) |
 | `remote` | the phone link: pairing (`config`), Tailscale (`tailnet`), permission cards for the phone |
 | `usage` | Claude Code / Codex plan usage and tokens |
 | `jev`, `settings` | the Jev decision model; the interface language |
@@ -160,7 +161,8 @@ src/
 │                  workspace › repo or branch › session: domains/workspace/model/session-tree.ts)
 ├── shared/        global and domain-free: UI kit, helpers, API client, state, i18n
 ├── domains/       one folder per domain, mirroring the backend (orchestration is
-│                  its own UI domain: the Orkestrasi agen page; its backend lives in pipeline)
+│                  its own UI domain: the Orkestrasi agen page; its backend lives in pipeline;
+│                  qa is the QA page: the playground, the VMs live, the recordings)
 └── dev/           the sample backend for the browser preview (not shipped logic)
 ```
 
@@ -248,7 +250,7 @@ hook.state.subscribe(() => draw());
 
 `shared/state` provides `createState` (an observable state: `value`, `set`,
 `update`, `notify`, `subscribe`) and `latest` (drop replies to replaced
-requests). Hooks today: `use-pipeline`, `use-orchestration`, `use-spec`, `use-design-list`,
+requests). Hooks today: `use-pipeline`, `use-orchestration`, `use-qa`, `use-spec`, `use-design-list`,
 `use-design-files`, `use-side-folds`, `use-library`, `use-diagram-files`,
 `use-transcript`, `use-editor-tabs`, `use-git` (the Git pane), `use-parent-git` (a parent folder's), `use-pr-marks`, `use-attach` (files for an agent), and for the app shell
 `app/hooks/use-chat-modes`, `app/hooks/use-changed-files`.

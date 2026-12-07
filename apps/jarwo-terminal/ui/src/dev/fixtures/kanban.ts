@@ -30,7 +30,7 @@ export class SampleKanban {
   orchestrationSave = async (root: string, s: Orchestration): Promise<Orchestration> => {
     if (s.after_done === "ai" && !s.reviewer.trim()) throw new Error("Pilih AI reviewer kartu untuk mode dark factory.");
     if (Object.values(s.reviewers).some((r) => r && r.length && (r.length < 2 || r.length > 5))) throw new Error("Setiap voting memerlukan 2–5 reviewer.");
-    const saved: Orchestration = { ...s, parallel: Math.min(4, Math.max(1, s.parallel)), labels: s.labels.filter((r) => r.label.trim() && r.agent.trim()).map((r) => ({ ...r, label: r.label.trim().toLowerCase() })) };
+    const saved: Orchestration = { ...s, parallel: Math.min(8, Math.max(1, s.parallel)), labels: s.labels.filter((r) => r.label.trim() && r.agent.trim()).map((r) => ({ ...r, label: r.label.trim().toLowerCase() })) };
     this.settings.set(root, saved);
     return structuredClone(saved);
   };

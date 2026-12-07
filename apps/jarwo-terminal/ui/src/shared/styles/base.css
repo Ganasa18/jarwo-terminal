@@ -93,7 +93,7 @@ kbd { font: 600 10px var(--font); color: var(--text-muted); padding: 1px 5px; bo
 .pane.below { flex: 1; }
 .pane.focus { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 45%, transparent); }
 .pane.empty { align-items: center; justify-content: center; gap: 10px; color: var(--text-muted); }
-.hsplit { height: 1px; flex: none; background: var(--border); }
+.hsplit { height: 1px; flex: none; background: var(--split-line, var(--border)); }
 .term { position: relative; flex: 1; min-height: 0; }
 .term-notice { position: absolute; top: 0; right: 8px; left: 0; z-index: 2; padding: 6px 8px; border: 1px solid var(--border); border-radius: 4px; background: var(--side); color: var(--text); font: 11px/1.4 var(--mono); }
 .term .xterm-viewport { scrollbar-color: var(--scroll-thumb) transparent; }

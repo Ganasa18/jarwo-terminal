@@ -1,6 +1,6 @@
 // The three ways agents run issues and what each sets (the same as
 // domains/pipeline/orchestration.rs preset()). No DOM, no state.
-import type { Orchestration, OrchestrationMode } from "@shared/api/types";
+import type { Orchestration, OrchestrationMode, OrchestrationQa } from "@shared/api/types";
 
 export interface ModeInfo {
   key: OrchestrationMode;
@@ -17,8 +17,18 @@ export const MODES: ModeInfo[] = [
   { key: "dark", name: "Dark factory", you: "Hanya menangani pengecualian", auto: "AI reviewer menyetujui, gagal kembali ke agen" },
 ];
 
+/** Each queue runs this many at once until the owner raises it (orchestration.rs QUEUE_DEFAULT). */
+export const QUEUE_DEFAULT = 3;
+/** The most one queue may run (model.rs MAX_PARALLEL). */
+export const QUEUE_MAX = 8;
+
+export const DEFAULT_QA: OrchestrationQa = {
+  enabled: false, agent: "", route: "auto", parallel: QUEUE_DEFAULT, ram_gb: 4, cpus: 2, disk_gb: 10, screen: "1280x800",
+  app_url: "http://host.docker.internal:3000", max_fails: 2, keep_days: 14,
+};
+
 export const DEFAULT_ORCHESTRATION: Orchestration = {
-  mode: "semi", executor: "", reviewer: "", parallel: 2, labels: [], auto_start: true, after_done: "review", on_blocked: "stop",
+  mode: "semi", executor: "", reviewer: "", parallel: QUEUE_DEFAULT, review_parallel: QUEUE_DEFAULT, max_sessions: 8, qa: DEFAULT_QA, labels: [], auto_start: true, after_done: "review", on_blocked: "stop",
   branch_per_issue: true, tests_required: true, quota_pause: 85, stop_after_blocked: 3, notify: true, reviewers: {}, generator: "",
 };
 
@@ -49,10 +59,17 @@ export function flowSteps(s: Orchestration): { text: string; who: "agent" | "you
   const tail: { text: string; who: "agent" | "you" | "ai" | "" }[] = s.after_done === "ai"
     ? [{ text: "AI review", who: "ai" }, { text: "Selesai", who: "" }]
     : s.after_done === "selesai" ? [{ text: "Selesai", who: "" }] : [{ text: "Review · kamu", who: "you" }, { text: "Selesai", who: "" }];
+  // QA sits between passing review and Selesai, for the cards that need it.
+  if (s.qa?.enabled) tail.splice(tail.length - 1, 0, { text: "QA · agen di VM", who: "ai" });
   return [{ text: "Backlog", who: "" }, { text: "Dikerjakan · agen", who: "agent" }, ...tail];
 }
 
 export function flowNote(s: Orchestration): string {
+  const qa = s.qa?.enabled ? " Lulus review: yang mengubah tampilan app dites dulu di VM QA, sisanya langsung Selesai." : "";
+  return flowNoteBase(s) + qa;
+}
+
+function flowNoteBase(s: Orchestration): string {
   if (s.after_done === "ai") return "Gagal review: temuan dikirim balik ke agen, paling banyak 2 putaran. Masih gagal atau terblokir dua kali: kartu menunggu kamu.";
   if (s.after_done === "selesai") return "Kartu selesai begitu agen melapor; tidak ada yang memeriksa hasilnya.";
   return s.auto_start

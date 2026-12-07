@@ -33,6 +33,7 @@ mod handoff;
 mod integrations;
 mod jev;
 mod pipeline;
+mod qa;
 mod remote;
 mod sessions;
 mod settings;
@@ -74,7 +75,7 @@ pub async fn terminal_call(app: AppHandle, window: WebviewWindow, method: String
 }
 
 fn call(method: &str, p: &Value) -> Result<Value, String> {
-    const ROUTES: [fn(&str, &Value) -> Routed; 15] = [
+    const ROUTES: [fn(&str, &Value) -> Routed; 16] = [
         sessions::route,
         agents::route,
         handoff::route,
@@ -86,6 +87,7 @@ fn call(method: &str, p: &Value) -> Result<Value, String> {
         diagram::route,
         spec::route,
         pipeline::route,
+        qa::route,
         jev::route,
         integrations::route,
         remote::route,

@@ -6,9 +6,12 @@ import { sessionText } from "@domains/session/components/session-picker";
 import type { CardStatus, FlowCard } from "@shared/api/types";
 import { agentFor, locked, type KanbanCtx } from "../context";
 
-/** What the card waits for, in a word: an AI review, a revision, the owner. */
+/** What the card waits for, in a word: an AI review, QA, a revision, the owner. */
 function marker(card: FlowCard): HTMLElement | null {
+  if (card.status === "review" && card.ai_waiting) return el("span", "flow-ai", "antre AI review");
   if (card.status === "review") return card.reviewer ? el("span", "flow-ai busy", "AI review berjalan") : el("span", "flow-ai owner", "menunggu kamu");
+  if (card.status === "qa") return card.tester ? el("span", "flow-ai busy", "dites di VM") : el("span", "flow-ai", "antre QA");
+  if (card.status === "dikerjakan" && card.qa_fails) return el("span", "flow-ai warn", `gagal QA ${card.qa_fails}×`);
   if (card.status === "terblokir") return el("span", "flow-ai err", "butuh kamu");
   if (card.status === "dikerjakan" && card.revisions) return el("span", "flow-ai warn", `revisi ${card.revisions}/2`);
   if (card.status === "dikerjakan" && card.retries) return el("span", "flow-ai warn", "dicoba lagi");

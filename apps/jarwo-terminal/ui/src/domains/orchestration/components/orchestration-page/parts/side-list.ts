@@ -7,7 +7,7 @@ import { workspacePicker } from "@domains/workspace/components/workspace-picker"
 import type { OrchSection } from "../../../hooks/use-orchestration";
 import type { OrchCtx } from "../context";
 
-const SECTIONS: [OrchSection, string][] = [["eksekusi", "Eksekusi issue"], ["reviewer", "Reviewer blueprint"], ["generator", "Issue generator"]];
+const SECTIONS: [OrchSection, string][] = [["eksekusi", "Eksekusi issue"], ["qa", "QA · computer use"], ["reviewer", "Reviewer blueprint"], ["generator", "Issue generator"]];
 
 export function drawSide(ctx: OrchCtx, side: HTMLElement, openPipeline: (name: string) => void): void {
   const { s, hook } = ctx;

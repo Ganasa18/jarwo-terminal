@@ -327,7 +327,7 @@ export interface FlowReview {
   history: { round: number; mode: string; status: string; votes: ReviewVote[] }[];
 }
 
-export type CardStatus = "backlog" | "dikerjakan" | "review" | "terblokir" | "selesai";
+export type CardStatus = "backlog" | "dikerjakan" | "review" | "qa" | "terblokir" | "selesai";
 export type CardPriority = "P0" | "P1" | "P2" | "P3";
 
 export interface FlowCard {
@@ -348,6 +348,16 @@ export interface FlowCard {
   revisions?: number;
   /** New sessions after it was blocked. */
   retries?: number;
+  /** Waits in Review for a free AI reviewer. */
+  ai_waiting?: boolean;
+  /** The QA session testing it in a VM; empty while it waits in the QA queue. */
+  tester?: string;
+  /** The Docker VM of that QA run. */
+  vm?: string;
+  /** Times QA sent it back. */
+  qa_fails?: number;
+  /** Its QA runs' recordings, relative to the workspace. */
+  recordings?: string[];
 }
 
 export interface NewFlowCard {
@@ -367,11 +377,31 @@ export interface FlowSettings {
 
 /** How agents run a workspace's issues (.jarwo/orchestration.json; domains/pipeline/orchestration.rs). */
 export type OrchestrationMode = "manual" | "semi" | "dark";
+/** QA after review: an agent with computer use tests in a Docker VM (domains/qa). */
+export interface OrchestrationQa {
+  enabled: boolean;
+  agent: string;
+  route: "auto" | "all";
+  parallel: number;
+  ram_gb: number;
+  cpus: number;
+  disk_gb: number;
+  screen: "1280x800" | "1440x900" | "390x844";
+  app_url: string;
+  max_fails: number;
+  keep_days: number;
+}
 export interface Orchestration {
   mode: OrchestrationMode;
   executor: string;
   reviewer: string;
+  /** Workers at once (the Dikerjakan queue). */
   parallel: number;
+  /** AI reviewers at once. */
+  review_parallel: number;
+  /** Agent sessions at once over every queue. */
+  max_sessions: number;
+  qa: OrchestrationQa;
   labels: { label: string; agent: string }[];
   auto_start: boolean;
   after_done: "review" | "ai" | "selesai";
@@ -392,7 +422,7 @@ export interface FlowOpened {
     cards: FlowCard[];
     issue_session: string;
     settings: FlowSettings;
-    orch: { running: boolean; agent: string; parallel: number; log: string[]; blocked_run?: number };
+    orch: { running: boolean; agent: string; parallel: number; log: string[]; blocked_run?: number; qa_wait?: string };
   } & Record<ReviewStage, FlowReview>;
   gates: Record<ReviewStage | "issues", string | null>;
   ready: string[];
@@ -507,4 +537,34 @@ export interface GitBlame {
   /** By hash; the all-zero hash is a line not committed yet. */
   commits: Record<string, { author: string; email: string; time: number; summary: string }>;
   lines: string[];
+}
+
+/** QA: Docker, the VMs that run, the playground and the recordings (routes/ipc/qa.rs). */
+export interface QaVm {
+  name: string;
+  since: string;
+  status: string;
+  /** The live view (noVNC, watch only). */
+  view: string | null;
+}
+export interface QaRecording {
+  file: string;
+  path: string;
+  bytes: number;
+  at: number;
+}
+export interface QaPlayground {
+  name: string;
+  running: boolean;
+  view: string | null;
+  /** The live view the owner can click in. */
+  control: string | null;
+}
+export interface QaStatus {
+  /** docker: "jalan" or why not; image: "ada", "dibuat", "belum" or the failure. */
+  vm: { docker: string; image: string };
+  vms: QaVm[];
+  playground: QaPlayground;
+  recordings: QaRecording[];
+  qa: OrchestrationQa;
 }

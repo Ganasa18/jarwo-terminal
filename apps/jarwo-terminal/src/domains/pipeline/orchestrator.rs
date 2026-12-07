@@ -30,28 +30,37 @@ pub fn orchestrate(root: &Path, name: &str, run: bool, agent: &str, parallel: u3
         Ok(())
     })?;
     let key = (root.to_path_buf(), name.trim().to_string());
-    {
-        let mut running = RUNNING.lock().unwrap();
-        running.retain(|k| k != &key);
-        if run {
-            running.push(key);
-        }
+    RUNNING.lock().unwrap().retain(|k| k != &key);
+    // Stopped, the QA queue and waiting AI reviews still go on.
+    if run || load(root, name).is_ok_and(|p| qa_active(&p)) {
+        watch(root, name);
     }
     if run {
-        TICKER.call_once(|| {
-            let _ = std::thread::Builder::new().name("pipeline-orchestrator".into()).spawn(|| loop {
-                std::thread::sleep(TICK);
-                let all = RUNNING.lock().unwrap().clone();
-                for (root, name) in all {
-                    if let Err(e) = tick(&root, &name) {
-                        tracing::warn!(%e, blueprint = %name, "pipeline orchestrator");
-                    }
-                }
-            });
-        });
         let _ = tick(root, name);
     }
     open(root, name)
+}
+
+/// The ticker serves this blueprint (its orchestrator runs, or a card waits in QA).
+pub(super) fn watch(root: &Path, name: &str) {
+    let key = (root.to_path_buf(), name.trim().to_string());
+    {
+        let mut running = RUNNING.lock().unwrap();
+        if !running.contains(&key) {
+            running.push(key);
+        }
+    }
+    TICKER.call_once(|| {
+        let _ = std::thread::Builder::new().name("pipeline-orchestrator".into()).spawn(|| loop {
+            std::thread::sleep(TICK);
+            let all = RUNNING.lock().unwrap().clone();
+            for (root, name) in all {
+                if let Err(e) = tick(&root, &name) {
+                    tracing::warn!(%e, blueprint = %name, "pipeline orchestrator");
+                }
+            }
+        });
+    });
 }
 
 /// Where the worker works and what it checks first (orchestration: branch, tests).
@@ -107,7 +116,7 @@ fn review_prompt(root: &Path, p: &Pipeline, c: &Card, reviewer: &str) -> String 
     )
 }
 
-fn start(root: &Path, agent: &str, card: &Card, title: &str, prompt: impl FnOnce(&str) -> String) -> Result<sessions::SessionInfo, String> {
+pub(super) fn start(root: &Path, agent: &str, card: &Card, title: &str, prompt: impl FnOnce(&str) -> String) -> Result<sessions::SessionInfo, String> {
     let id = launch::new_id();
     launch::start(Start {
         agent: agent.to_string(),
@@ -139,8 +148,20 @@ fn start_reviewer(root: &Path, p: &Pipeline, card: &Card, agent: &str) -> Result
 pub(super) fn advance(root: &Path, p: &mut Pipeline, s: &Orchestration, id: &str, next: Next, note: &str) -> Option<String> {
     let card = p.cards.iter().find(|c| c.id == id)?.clone();
     let mut tell = None;
+    let mut waiting = false;
+    let mut qa_failed = false;
+    let mut via_review = false;
     let (status, session, reviewer, revised, retried) = match next {
         Next::Status(status) => (status, card.session.clone(), String::new(), false, false),
+        Next::Passed => {
+            via_review = true;
+            (passed(root, s, &card), card.session.clone(), String::new(), false, false)
+        }
+        // The review queue is full: the card waits in Review for a free reviewer.
+        Next::AiReview if !review_slot(p, s) => {
+            waiting = true;
+            ("review", card.session.clone(), String::new(), false, false)
+        }
         Next::AiReview => match start_reviewer(root, p, &card, &s.reviewer) {
             Ok(info) => ("review", card.session.clone(), info.id, false, false),
             Err(e) => {
@@ -148,9 +169,13 @@ pub(super) fn advance(root: &Path, p: &mut Pipeline, s: &Orchestration, id: &str
                 ("review", card.session.clone(), String::new(), false, false)
             }
         },
-        Next::Revise | Next::Retry => {
+        Next::Revise | Next::Retry | Next::QaFail => {
             let revise = next == Next::Revise;
-            let extra = if revise {
+            qa_failed = next == Next::QaFail;
+            let extra = if qa_failed {
+                let rec = card.recordings.last().map(|r| format!(" ({r})")).unwrap_or_default();
+                say(format!("QA mencoba hasilnya di VM dan menemukan masalah{rec}. Perbaiki lalu lapor selesai lagi: {note}"), format!("QA tried the result in a VM and found problems{rec}. Fix them, then report selesai again: {note}"))
+            } else if revise {
                 say(format!("Reviewer mengembalikan pekerjaan ini. Perbaiki temuan berikut lalu lapor selesai lagi: {note}"), format!("The reviewer sent this work back. Fix these findings, then report selesai again: {note}"))
             } else {
                 say(format!("Percobaan sebelumnya terblokir: {note}. Cari jalan lain; lapor terblokir lagi hanya bila memang tidak mungkin."), format!("The previous attempt was blocked: {note}. Find another way; report terblokir again only if it really cannot be done."))
@@ -171,11 +196,21 @@ pub(super) fn advance(root: &Path, p: &mut Pipeline, s: &Orchestration, id: &str
     c.reviewer = reviewer;
     c.revisions += u32::from(revised);
     c.retries += u32::from(retried);
+    c.qa_fails += u32::from(qa_failed);
+    c.ai_waiting = waiting;
+    if status == "qa" {
+        c.tester.clear();
+        c.vm.clear();
+    }
     c.updated = now;
     if !note.is_empty() {
         c.notes.push(note.to_string());
     }
     let line = match (status, revised, retried) {
+        _ if qa_failed => format!("{id} dikembalikan QA ({}/{})", c.qa_fails, s.qa.max_fails),
+        _ if waiting => format!("{id} selesai dikerjakan → antre AI review"),
+        ("qa", ..) => format!("{id} lulus review → antrean QA"),
+        ("selesai", ..) if via_review && s.qa.enabled => format!("{id} lulus review → selesai tanpa QA"),
         (_, true, _) => format!("{id} dikembalikan reviewer (revisi {}/{MAX_REVISIONS})", c.revisions),
         (_, _, true) => format!("{id} terblokir, dicoba lagi di sesi baru"),
         ("review", ..) if !c.reviewer.is_empty() => format!("{id} selesai dikerjakan → AI review"),
@@ -193,6 +228,9 @@ pub(super) fn advance(root: &Path, p: &mut Pipeline, s: &Orchestration, id: &str
         _ => {}
     }
     p.log(line);
+    if status == "qa" || waiting {
+        watch(root, &p.name);
+    }
     tell
 }
 
@@ -202,10 +240,6 @@ pub(super) fn tick(root: &Path, name: &str) -> Result<(), String> {
     let s = orchestration(root);
     let _guard = LOCK.lock().unwrap();
     let mut p = load(root, name)?;
-    if !p.orch.running {
-        RUNNING.lock().unwrap().retain(|(r, n)| !(r == root && n == name.trim()));
-        return Ok(());
-    }
     let finish = |p: &mut Pipeline, tell: Vec<String>| -> Result<(), String> {
         save(root, p)?;
         changed(root, name, p.revision);
@@ -214,6 +248,15 @@ pub(super) fn tick(root: &Path, name: &str) -> Result<(), String> {
         }
         Ok(())
     };
+    if !p.orch.running {
+        // Stopped: only the queues after review go on, while a card waits there.
+        let mut tell = Vec::new();
+        let dirty = qa_tick(root, &mut p, &s, &mut tell);
+        if !qa_active(&p) {
+            RUNNING.lock().unwrap().retain(|(r, n)| !(r == root && n == name.trim()));
+        }
+        return if dirty { finish(&mut p, tell) } else { Ok(()) };
+    }
     if let Err(error) = gate(root, &p, "issues") {
         p.orch.running = false;
         p.log(format!("Orchestrator dijeda: {error}"));
@@ -247,8 +290,11 @@ pub(super) fn tick(root: &Path, name: &str) -> Result<(), String> {
         tell.push(line);
         return finish(&mut p, tell);
     }
+    dirty |= qa_tick(root, &mut p, &s, &mut tell);
     let active = p.cards.iter().filter(|c| c.status == "dikerjakan").count() as u32;
-    let mut free = p.orch.parallel.max(1).saturating_sub(active);
+    // The Dikerjakan queue's limit (changed on the Orkestrasi page, it counts at once), under the workspace's sessions at once.
+    let room = s.max_sessions.max(1).saturating_sub(busy(&p));
+    let mut free = s.parallel.max(1).saturating_sub(active).min(room);
     for id in ready(&p.cards) {
         if free == 0 {
             break;
@@ -288,7 +334,7 @@ pub(super) fn tick(root: &Path, name: &str) -> Result<(), String> {
         p.log("Semua issue selesai. Orchestrator berhenti.");
         tell.push("Semua issue selesai.".into());
         dirty = true;
-    } else if left("dikerjakan") == 0 && left("review") == 0 && ready(&p.cards).is_empty() {
+    } else if left("dikerjakan") == 0 && left("review") == 0 && left("qa") == 0 && ready(&p.cards).is_empty() {
         p.orch.running = false;
         let stuck: Vec<String> = p.cards.iter().filter(|c| c.status == "terblokir").map(|c| c.id.clone()).collect();
         let line = format!("Berhenti: tidak ada issue yang bisa dijalankan (terblokir: {}). Pindahkan ke backlog untuk mencoba lagi.", if stuck.is_empty() { "-".into() } else { stuck.join(", ") });

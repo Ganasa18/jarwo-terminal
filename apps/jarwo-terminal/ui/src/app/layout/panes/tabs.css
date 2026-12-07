@@ -2,7 +2,9 @@
    at the strip edges, including when a split leaves little room for tabs. */
 .win { --pane-tabs-height: 40px; --pane-cap-width: 36px; }
 #center > .grp { border-right: 0; container: pane-group / inline-size; }
-#center > .grp + .grp { box-shadow: -1px 0 0 var(--border); }
+/* Split lines at half the border's strength: they part panes without standing out. */
+.win { --split-line: color-mix(in srgb, var(--border) 50%, transparent); }
+#center > .grp + .grp { box-shadow: -1px 0 0 var(--split-line); }
 .pane-tabs {
   --tab-join: 10px;
   position: relative;

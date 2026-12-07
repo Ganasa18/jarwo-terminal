@@ -33,7 +33,14 @@ pub struct Orchestration {
     pub executor: String,
     /// The AI reviewer of finished cards (after_done "ai").
     pub reviewer: String,
+    /// Workers at once (the Dikerjakan queue).
     pub parallel: u32,
+    /// AI reviewers at once (the review queue).
+    pub review_parallel: u32,
+    /// Agent sessions at once over every queue, so the PC stays light.
+    pub max_sessions: u32,
+    /// Testing in a Docker VM after review (the QA queue).
+    pub qa: Qa,
     /// A card with this label goes to this agent instead.
     pub labels: Vec<LabelRule>,
     /// The orchestrator starts by itself once the issues are written.
@@ -56,10 +63,50 @@ pub struct Orchestration {
     pub generator: String,
 }
 
+/// Each queue runs this many sessions at once until the owner raises it.
+pub const QUEUE_DEFAULT: u32 = 3;
+/// How a passed card is sent on: by the files it changed, or every card to QA.
+pub const QA_ROUTES: [&str; 2] = ["auto", "all"];
+pub const QA_SCREENS: [&str; 3] = ["1280x800", "1440x900", "390x844"];
+
+/// QA: an agent with computer use tests a card that passed review in a
+/// Docker VM of its own (domains/qa), apart from the owner's PC.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+#[serde(default)]
+pub struct Qa {
+    /// Passed cards go through QA (by `route`); off, they are done at once.
+    pub enabled: bool,
+    /// The tester; the AI reviewer, then the executor, when empty.
+    pub agent: String,
+    pub route: String,
+    /// VMs (and testers) at once.
+    pub parallel: u32,
+    pub ram_gb: u32,
+    pub cpus: u32,
+    pub disk_gb: u32,
+    pub screen: String,
+    /// Where the app is opened, as the VM sees the PC.
+    pub app_url: String,
+    /// QA sends a card back this many times, then the owner decides.
+    pub max_fails: u32,
+    /// Recordings are kept this many days.
+    pub keep_days: u32,
+}
+
+impl Default for Qa {
+    fn default() -> Self {
+        Qa {
+            enabled: false, agent: String::new(), route: "auto".into(), parallel: QUEUE_DEFAULT, ram_gb: 4, cpus: 2, disk_gb: 10,
+            screen: QA_SCREENS[0].into(), app_url: "http://host.docker.internal:3000".into(), max_fails: 2, keep_days: 14,
+        }
+    }
+}
+
 impl Default for Orchestration {
     fn default() -> Self {
         preset("semi", Orchestration {
-            mode: String::new(), executor: String::new(), reviewer: String::new(), parallel: 2, labels: Vec::new(),
+            mode: String::new(), executor: String::new(), reviewer: String::new(), parallel: QUEUE_DEFAULT,
+            review_parallel: QUEUE_DEFAULT, max_sessions: 8, qa: Qa::default(), labels: Vec::new(),
             auto_start: false, after_done: String::new(), on_blocked: String::new(), branch_per_issue: true, tests_required: true,
             quota_pause: 85, stop_after_blocked: 3, notify: true, reviewers: HashMap::new(), generator: String::new(),
         })
@@ -110,6 +157,20 @@ pub fn orchestration_save(root: &Path, mut s: Orchestration) -> Result<Value, St
         return Err("Pilih AI reviewer kartu untuk mode dark factory.".into());
     }
     s.parallel = s.parallel.clamp(1, MAX_PARALLEL);
+    s.review_parallel = s.review_parallel.clamp(1, MAX_PARALLEL);
+    s.max_sessions = s.max_sessions.clamp(1, 3 * MAX_PARALLEL);
+    if !QA_ROUTES.contains(&s.qa.route.as_str()) { return Err(format!("QA: {}", QA_ROUTES.join(", "))); }
+    if !QA_SCREENS.contains(&s.qa.screen.as_str()) { return Err(format!("layar VM: {}", QA_SCREENS.join(", "))); }
+    s.qa.parallel = s.qa.parallel.clamp(1, MAX_PARALLEL);
+    s.qa.ram_gb = s.qa.ram_gb.clamp(2, 32);
+    s.qa.cpus = s.qa.cpus.clamp(1, 16);
+    s.qa.disk_gb = s.qa.disk_gb.clamp(5, 100);
+    s.qa.max_fails = s.qa.max_fails.min(5);
+    s.qa.keep_days = s.qa.keep_days.clamp(1, 90);
+    s.qa.app_url = s.qa.app_url.trim().to_string();
+    if !(s.qa.app_url.starts_with("http://") || s.qa.app_url.starts_with("https://")) {
+        return Err("Alamat app untuk QA harus diawali http:// atau https://".into());
+    }
     s.quota_pause = s.quota_pause.min(100);
     s.labels.retain(|r| !r.label.trim().is_empty() && !r.agent.trim().is_empty());
     for r in &mut s.labels {
@@ -140,6 +201,10 @@ pub fn agent_for(s: &Orchestration, p: &Pipeline, card: &Card, asked: &str) -> S
 pub enum Next {
     /// To this status, nothing started.
     Status(&'static str),
+    /// Passed review: into the QA queue or done, by the QA route (qa_flow.rs).
+    Passed,
+    /// QA found problems: back to the worker with them (count it as a QA fail).
+    QaFail,
     /// Into Review, with an AI reviewer started on it.
     AiReview,
     /// Back to the worker with what to change (count it as a revision).
@@ -152,7 +217,7 @@ pub enum Next {
 pub fn after_worker(s: &Orchestration, card: &Card, status: &str) -> Next {
     match status {
         "selesai" => match s.after_done.as_str() {
-            "selesai" => Next::Status("selesai"),
+            "selesai" => Next::Passed,
             "ai" if !s.reviewer.trim().is_empty() => Next::AiReview,
             _ => Next::Status("review"),
         },
@@ -166,11 +231,26 @@ pub fn after_worker(s: &Orchestration, card: &Card, status: &str) -> Next {
 /// The AI reviewer reported `status` ("selesai" passes, "revisi" sends it back).
 pub fn after_reviewer(card: &Card, status: &str) -> Next {
     match status {
-        "selesai" => Next::Status("selesai"),
+        "selesai" => Next::Passed,
         "revisi" if card.revisions < MAX_REVISIONS => Next::Revise,
         // Sent back twice already, or the reviewer could not finish: the owner decides.
         _ => Next::Status("terblokir"),
     }
+}
+
+/// The QA tester reported `status` ("selesai" passes, "revisi" sends it back).
+pub fn after_tester(s: &Orchestration, card: &Card, status: &str) -> Next {
+    match status {
+        "selesai" => Next::Status("selesai"),
+        "revisi" if card.qa_fails < s.qa.max_fails => Next::QaFail,
+        // Sent back as often as allowed, or the tester could not finish: the owner decides.
+        _ => Next::Status("terblokir"),
+    }
+}
+
+/// The QA tester: its own, the AI reviewer, the executor.
+pub fn tester_for(s: &Orchestration, p: &Pipeline, card: &Card) -> String {
+    [s.qa.agent.as_str(), s.reviewer.as_str()].into_iter().map(str::trim).find(|a| !a.is_empty()).map(String::from).unwrap_or_else(|| agent_for(s, p, card, ""))
 }
 
 /// The agent's 5-hour usage in percent, when the status bar knows it.

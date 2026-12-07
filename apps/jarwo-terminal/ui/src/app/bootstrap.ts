@@ -14,6 +14,7 @@ import "@domains/pipeline/components/pipeline-page/pipeline.css";
 import "@domains/pipeline/components/review/review.css";
 import "@domains/pipeline/components/kanban/kanban.css";
 import "@domains/orchestration/components/orchestration-page/orchestration.css";
+import "@domains/qa/components/qa-view/qa.css";
 import "@domains/design/components/design-manager/design-manager.css";
 import "@domains/design/components/design-page/design.css";
 import "@domains/design/components/references/refs.css";
@@ -22,6 +23,7 @@ import { agentsView } from "@domains/agent/components/agents-view";
 import { specView } from "@domains/spec/components/spec-page";
 import { openPipelineNext, pipelineView } from "@domains/pipeline/components/pipeline-page";
 import { orchestrationView } from "@domains/orchestration/components/orchestration-page";
+import { qaView } from "@domains/qa/components/qa-view";
 import { diagramView, openDiagramNext } from "@domains/diagram/components/diagram-page";
 import { drawView, openDesignNext } from "@domains/design/components/design-page";
 import { ideView } from "@domains/workspace/components/ide";
@@ -136,6 +138,7 @@ const showView = initRail($("rail"), store, requests, {
     openPipelineNext(name);
     showView("pipeline");
   }, () => showView("mcp")),
+  qa: qaView(store, () => showView("orkestrasi")),
   mcp: mcpView(store),
   agen: agentsView(store, openInSesi),
   pemakaian: usageView(store),

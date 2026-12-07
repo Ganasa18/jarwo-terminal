@@ -5,6 +5,7 @@ pub mod agent;
 pub mod design;
 pub mod jev;
 pub mod pipeline;
+pub mod qa;
 pub mod remote;
 pub mod session;
 pub mod settings;

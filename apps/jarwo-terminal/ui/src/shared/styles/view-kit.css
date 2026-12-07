@@ -63,3 +63,9 @@ button.vrow:hover { background: color-mix(in srgb, var(--card) 60%, transparent)
 .tgl.on::after { left: 16px; background: #fff; }
 .tgl:disabled { opacity: .5; cursor: default; }
 .tgl:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+/* A number with − and + (shared/ui/atoms/stepper). */
+.stp { display: inline-flex; align-items: center; flex: none; border-radius: 7px; border: 1px solid var(--border); background: var(--card); }
+.stp button { width: 26px; height: 26px; display: grid; place-items: center; border-radius: 6px; color: var(--text-muted); background: transparent; font-size: 14px; }
+.stp button:not(:disabled):hover { color: var(--text); background: color-mix(in srgb, var(--text) 8%, transparent); }
+.stp button:disabled { opacity: .35; cursor: default; }
+.stp b { min-width: 24px; text-align: center; font-size: 12.5px; font-weight: 600; }

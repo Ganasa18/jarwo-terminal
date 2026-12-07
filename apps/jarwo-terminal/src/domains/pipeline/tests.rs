@@ -266,7 +266,7 @@ fn each_mode_fills_what_happens_after_a_report() {
     assert_eq!(after_worker(&dark, &c, "selesai"), Next::AiReview);
     // Dark factory without a reviewer chosen falls back to the owner's Review.
     assert_eq!(after_worker(&Orchestration { reviewer: String::new(), ..dark.clone() }, &c, "selesai"), Next::Status("review"));
-    assert_eq!(after_worker(&Orchestration { after_done: "selesai".into(), ..semi.clone() }, &c, "selesai"), Next::Status("selesai"));
+    assert_eq!(after_worker(&Orchestration { after_done: "selesai".into(), ..semi.clone() }, &c, "selesai"), Next::Passed);
     assert_eq!(after_worker(&semi, &c, "terblokir"), Next::Status("terblokir"));
     assert_eq!(after_worker(&dark, &c, "terblokir"), Next::Retry);
     assert_eq!(after_worker(&dark, &Card { retries: MAX_RETRIES, ..c.clone() }, "terblokir"), Next::Status("terblokir"));
@@ -275,7 +275,7 @@ fn each_mode_fills_what_happens_after_a_report() {
 #[test]
 fn the_ai_reviewer_sends_back_twice_then_the_owner_decides() {
     let c = card("ISS-001", "P0", &[], "review");
-    assert_eq!(after_reviewer(&c, "selesai"), Next::Status("selesai"));
+    assert_eq!(after_reviewer(&c, "selesai"), Next::Passed);
     assert_eq!(after_reviewer(&c, "revisi"), Next::Revise);
     assert_eq!(after_reviewer(&Card { revisions: 1, ..c.clone() }, "revisi"), Next::Revise);
     assert_eq!(after_reviewer(&Card { revisions: MAX_REVISIONS, ..c.clone() }, "revisi"), Next::Status("terblokir"));
@@ -311,5 +311,96 @@ fn workspace_orchestration_is_saved_checked_and_read_back() {
     let back = orchestration(&root);
     assert_eq!((back.mode.as_str(), back.parallel, back.labels.len(), back.labels[0].label.as_str()), ("dark", MAX_PARALLEL, 1, "backend"));
     assert!(root.starts_with(std::env::temp_dir()));
+    std::fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn each_queue_runs_three_at_once_until_raised() {
+    let s = Orchestration::default();
+    assert_eq!((s.parallel, s.review_parallel, s.qa.parallel, s.max_sessions), (3, 3, 3, 8));
+    assert!(!s.qa.enabled, "QA needs Docker: the owner turns it on");
+}
+
+#[test]
+fn what_people_see_is_tested_docs_and_tests_are_not() {
+    for path in ["src/pages/cuti.tsx", "web/components/Card.vue", "app/routes/leave.ts", "styles/site.css", "lib/screens/home.dart", "api/leave.rs"] {
+        assert!(shows_in_app(path), "{path}");
+    }
+    for path in ["README.md", "docs/spec/x/PRD.md", "src/pages/cuti.test.tsx", "tests/api.rs", "scripts/build.mjs", "Cargo.toml", "src/db/schema.rs", ""] {
+        assert!(!shows_in_app(path), "{path}");
+    }
+    let on = Qa { enabled: true, ..Qa::default() };
+    let docs = ["docs/guide.md".to_string()];
+    let ui = ["README.md".to_string(), "src/components/Form.tsx".to_string()];
+    assert!(!needs_qa(&on, &[], Some(&docs)));
+    assert!(needs_qa(&on, &[], Some(&ui)));
+    // Files git cannot tell: tested, to be safe.
+    assert!(needs_qa(&on, &[], None));
+    // Labels win over the files; every card with route "all".
+    assert!(needs_qa(&on, &["Perlu-QA".to_string()], Some(&docs)));
+    assert!(!needs_qa(&on, &["tanpa-qa".to_string()], Some(&ui)));
+    assert!(needs_qa(&Qa { route: "all".into(), ..on.clone() }, &[], Some(&docs)));
+    // QA off: done at once, whatever the label.
+    assert!(!needs_qa(&Qa::default(), &["perlu-qa".to_string()], Some(&ui)));
+}
+
+#[test]
+fn qa_sends_back_as_often_as_allowed_then_the_owner_decides() {
+    let s = Orchestration { qa: Qa { enabled: true, max_fails: 2, ..Qa::default() }, ..Orchestration::default() };
+    let c = card("ISS-001", "P0", &[], "qa");
+    assert_eq!(after_tester(&s, &c, "selesai"), Next::Status("selesai"));
+    assert_eq!(after_tester(&s, &c, "revisi"), Next::QaFail);
+    assert_eq!(after_tester(&s, &Card { qa_fails: 2, ..c.clone() }, "revisi"), Next::Status("terblokir"));
+    assert_eq!(after_tester(&s, &c, "terblokir"), Next::Status("terblokir"));
+    // The tester: its own, then the card reviewer, then the executor.
+    let p = Pipeline::default();
+    assert_eq!(tester_for(&Orchestration { executor: "codex".into(), ..s.clone() }, &p, &c), "codex");
+    assert_eq!(tester_for(&Orchestration { executor: "codex".into(), reviewer: "claude".into(), ..s.clone() }, &p, &c), "claude");
+    assert_eq!(tester_for(&Orchestration { qa: Qa { agent: "opencode".into(), ..s.qa.clone() }, reviewer: "claude".into(), ..s.clone() }, &p, &c), "opencode");
+}
+
+#[test]
+fn a_passed_card_waits_in_qa_or_is_done_and_a_full_review_queue_waits() {
+    let root = std::env::temp_dir().join(format!("jt-qa-flow-{}-{}", std::process::id(), crate::helpers::time::now_ms()));
+    std::fs::create_dir_all(&root).unwrap();
+    let mut p = Pipeline { name: "QA uji".into(), ..Pipeline::default() };
+    let mut ui = card("ISS-001", "P0", &[], "review");
+    ui.labels = vec!["perlu-qa".into()];
+    let docs = Card { labels: vec!["tanpa-qa".into()], ..card("ISS-002", "P1", &[], "review") };
+    let reviewing = Card { reviewer: "s-rev".into(), ..card("ISS-003", "P1", &[], "review") };
+    p.cards = vec![ui, docs, reviewing, card("ISS-004", "P2", &[], "dikerjakan")];
+    let s = Orchestration { review_parallel: 1, qa: Qa { enabled: true, ..Qa::default() }, ..Orchestration::default() };
+    assert_eq!(busy(&p), 2);
+    advance(&root, &mut p, &s, "ISS-001", Next::Passed, "");
+    advance(&root, &mut p, &s, "ISS-002", Next::Passed, "");
+    let status = |p: &Pipeline, id: &str| p.cards.iter().find(|c| c.id == id).unwrap().status.clone();
+    assert_eq!(status(&p, "ISS-001"), "qa");
+    assert_eq!(status(&p, "ISS-002"), "selesai");
+    assert!(qa_active(&p));
+    // One reviewer at a time: the next card waits in Review instead of starting one.
+    assert!(!review_slot(&p, &s));
+    advance(&root, &mut p, &s, "ISS-004", Next::AiReview, "");
+    let c = p.cards.iter().find(|c| c.id == "ISS-004").unwrap();
+    assert_eq!((c.status.as_str(), c.ai_waiting, c.reviewer.as_str()), ("review", true, ""));
+    assert!(p.orch.log.iter().any(|l| l.contains("ISS-001 lulus review → antrean QA")));
+    assert!(p.orch.log.iter().any(|l| l.contains("ISS-002 lulus review → selesai tanpa QA")));
+    RUNNING.lock().unwrap().retain(|(r, _)| r != &root);
+    std::fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn qa_settings_are_checked_and_kept_in_bounds() {
+    let root = std::env::temp_dir().join(format!("jt-qa-set-{}-{}", std::process::id(), crate::helpers::time::now_ms()));
+    std::fs::create_dir_all(&root).unwrap();
+    let base = Orchestration::default();
+    let bad = |qa: Qa| orchestration_save(&root, Orchestration { qa, ..base.clone() }).unwrap_err();
+    assert!(bad(Qa { route: "kadang".into(), ..Qa::default() }).starts_with("QA:"));
+    assert!(bad(Qa { screen: "800x600".into(), ..Qa::default() }).starts_with("layar VM"));
+    assert!(bad(Qa { app_url: "localhost:3000".into(), ..Qa::default() }).contains("http"));
+    let big = Qa { enabled: true, parallel: 50, ram_gb: 512, cpus: 0, disk_gb: 1, ..Qa::default() };
+    orchestration_save(&root, Orchestration { parallel: 6, review_parallel: 0, qa: big, ..base.clone() }).unwrap();
+    let back = orchestration(&root);
+    assert_eq!((back.parallel, back.review_parallel), (6, 1));
+    assert_eq!((back.qa.parallel, back.qa.ram_gb, back.qa.cpus, back.qa.disk_gb), (MAX_PARALLEL, 32, 1, 5));
     std::fs::remove_dir_all(root).unwrap();
 }

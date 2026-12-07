@@ -1,8 +1,6 @@
-// Who works: the executor (and what stands in when it is empty), the AI
-// reviewer when cards get an AI review, how many at once, an agent per label.
+// An agent per label: a card with that label goes to that agent instead of
+// its queue's (the queues and their agents: queues-panel.ts).
 import { el } from "@shared/helpers/dom";
-import { segment } from "@shared/ui/atoms/segment/segment";
-import { field } from "@shared/ui/molecules/field/field";
 import { tile } from "@shared/ui/molecules/tile/tile";
 import { agentPicker, type OrchCtx } from "../context";
 
@@ -10,13 +8,8 @@ export function agentsPanel(ctx: OrchCtx): HTMLElement {
   const { hook } = ctx;
   const s = ctx.s.settings!;
   const rows: HTMLElement[] = [
-    field("Agen eksekutor utama", agentPicker(ctx, s.executor, "Agen eksekutor utama", (agent) => hook.change({ executor: agent }), "Belum dipilih")),
-    el("p", "orch-note", "Kalau kosong: agen generator issue, lalu satu-satunya agen yang terpasang."),
+    el("p", "orch-note", "Eksekutor kosong: agen generator issue, lalu satu-satunya agen yang terpasang."),
   ];
-  if (s.after_done === "ai") rows.push(field("AI reviewer kartu", agentPicker(ctx, s.reviewer, "AI reviewer kartu", (agent) => hook.change({ reviewer: agent }))));
-  const parallel = el("div", "orch-inline");
-  parallel.append(segment([1, 2, 3, 4].map((n) => [n, String(n)] as const), s.parallel, "Jalan bersamaan", (n) => hook.change({ parallel: n })), el("small", "", "sesi per blueprint"));
-  rows.push(field("Jalan bersamaan", parallel));
   const labels = el("div", "orch-rules");
   s.labels.forEach((rule, i) => {
     const row = el("div", "orch-rule");
@@ -36,6 +29,6 @@ export function agentsPanel(ctx: OrchCtx): HTMLElement {
   add.type = "button";
   add.addEventListener("click", () => hook.addLabel());
   labels.append(add);
-  rows.push(field("Agen per label", labels));
-  return tile("Agen", rows);
+  rows.push(labels);
+  return tile("Agen per label", rows);
 }
