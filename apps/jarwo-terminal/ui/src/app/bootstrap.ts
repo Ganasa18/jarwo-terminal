@@ -3,6 +3,8 @@
 // in the Kode view, not beside the terminals). Inside Buddy the
 // sessions are real (app/backend.ts); opened in a plain browser the page shows
 // the sample data instead (dev/sample-backend.ts) and says so.
+import { addFolder } from "@domains/workspace/components/add-folder";
+import { openWorktreeReview } from "@domains/workspace/components/worktrees";
 import "@shared/styles/base.css";
 import "@shared/styles/dialogs.css";
 import "@domains/session/components/chat/chat.css";
@@ -13,19 +15,15 @@ import "@domains/pipeline/components/review/review.css";
 import "@domains/pipeline/components/kanban/kanban.css";
 import "@domains/orchestration/components/orchestration-page/orchestration.css";
 import "@domains/design/components/design-manager/design-manager.css";
-import "@domains/agent/components/connector/connector.css";
 import "@domains/design/components/design-page/design.css";
 import "@domains/design/components/references/refs.css";
 import "@domains/design/components/library/library.css";
-import { openAgents } from "@domains/agent/components/agents-dialog";
 import { agentsView } from "@domains/agent/components/agents-view";
-import { connectorView } from "@domains/agent/components/connector";
 import { specView } from "@domains/spec/components/spec-page";
 import { openPipelineNext, pipelineView } from "@domains/pipeline/components/pipeline-page";
 import { orchestrationView } from "@domains/orchestration/components/orchestration-page";
 import { diagramView, openDiagramNext } from "@domains/diagram/components/diagram-page";
 import { drawView, openDesignNext } from "@domains/design/components/design-page";
-import { graphView } from "@domains/workspace/components/import-graph";
 import { ideView } from "@domains/workspace/components/ide";
 import { mcpView } from "@domains/agent/components/mcp";
 import { createTauriBackend, type Backend, type WindowAction } from "./backend";
@@ -92,7 +90,7 @@ const splitPane = (split: Split) => store.canSplit(split) && newSession(split);
 const findSession = () => openFindSession(modal, store);
 
 const requests = new Requests(backend);
-initSidebar($("side"), store, { newSession: () => newSession(), agents: () => openAgents(modal, store), findSession, remote: () => openRemote(modal, store), toast, focusTerminal: () => panes.focusTerminal() });
+initSidebar($("side"), store, { newSession: () => newSession(), findSession, addFolder: () => void addFolder(modal, store, toast), focusTerminal: () => panes.focusTerminal(), worktree: (wt) => openWorktreeReview(modal, store, wt, toast) });
 // Sessions and the views opened from the rail share one row of tabs.
 const viewTabs = new ViewTabs(store, railLabels());
 const panes = new Panes($("center"), store, newSession, requests, {
@@ -100,6 +98,7 @@ const panes = new Panes($("center"), store, newSession, requests, {
     showView("kode");
     kode.openChanged(s.cwd);
   },
+  review: (s) => openWorktreeReview(modal, store, { path: s.cwd, branch: s.branch }, toast),
   handoff: (s) => {
     store.focus(s.id);
     handoff();
@@ -137,11 +136,9 @@ const showView = initRail($("rail"), store, requests, {
     openPipelineNext(name);
     showView("pipeline");
   }, () => showView("mcp")),
-  graph: graphView(store),
   mcp: mcpView(store),
   agen: agentsView(store, openInSesi),
   pemakaian: usageView(store),
-  connector: connectorView(store, () => openAgents(modal, store)),
   remote: remoteView(store, {
     size,
     opened: (s) => {
@@ -160,6 +157,7 @@ const showView = initRail($("rail"), store, requests, {
     if (waiting) openInSesi(waiting.id);
   },
   settings: () => openSettings(modal, store),
+  git: () => openGit(),
 });
 viewTabs.show = showView;
 
@@ -167,14 +165,22 @@ backend.onOutput((o) => panes.output(o));
 backend.onSession((s) => store.upsert(s));
 backend.onForgot((id) => store.removed(id));
 
+/** Ctrl+Shift+G: the focused session's folder in a Git pane beside it. */
+const openGit = () => {
+  const session = store.focused();
+  if (!session) return;
+  showView("sesi");
+  store.openGit(session.cwd);
+};
+
 // Shortcuts win over the terminal (capture phase: xterm would take them).
 // Splits use Windows Terminal's keys.
 document.addEventListener("keydown", (e) => {
   const key = e.key.toLowerCase();
   const run = e.ctrlKey && !e.altKey
-    ? e.shiftKey ? (key === "h" ? handoff : key === "e" ? () => showView("kode") : null) : key === "t" ? () => newSession() : key === "k" ? findSession : null
+    ? e.shiftKey ? (key === "h" ? handoff : key === "e" ? () => showView("kode") : key === "g" ? openGit : null) : key === "t" ? () => newSession() : key === "k" ? findSession : null
     : e.altKey && e.shiftKey && !e.ctrlKey
-      ? e.code === "Equal" ? () => splitPane("right") : e.code === "Minus" ? () => splitPane("down") : null
+      ? e.code === "Equal" ? () => splitPane("right") : e.code === "Minus" ? () => splitPane("down") : e.code === "Digit0" && store.isSplit() ? () => { store.unsplit(); panes.focusTerminal(); } : null
       : null;
   if (!run) return;
   e.preventDefault();

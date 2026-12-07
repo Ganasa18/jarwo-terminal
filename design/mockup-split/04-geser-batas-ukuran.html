@@ -1,0 +1,171 @@
+<!doctype html><html lang="id"><head><meta charset="utf-8"><link rel="stylesheet" href="atomic.css"><style>
+.win { display: grid; grid-template-columns: 46px 250px 1fr; grid-template-rows: 1fr 26px; height: 100vh; }
+.fill { flex: 1; }
+.rail { grid-row: 1; background: var(--side); border-right: 1px solid var(--line); display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 8px 0; color: var(--dim); }
+.rail .ri { width: 32px; height: 32px; border-radius: var(--r-2); display: grid; place-items: center; }
+.rail .ri.on { background: var(--card-2); color: var(--text); }
+.side { background: var(--side); border-right: 1px solid var(--line); padding: 10px; display: flex; flex-direction: column; gap: 4px; overflow: hidden; }
+.side .brand { display: flex; align-items: center; gap: 8px; height: 28px; padding: 0 6px; font-weight: 700; margin-bottom: 4px; }
+.side .logo { width: 20px; height: 20px; border-radius: 6px; background: var(--card-2); display: grid; place-items: center; font-size: 11px; }
+.side .sec { padding: 12px 6px 4px; }
+.sess { display: grid; gap: 3px; padding: 8px 10px; border-radius: var(--r-3); }
+.sess.on { background: var(--card); box-shadow: inset 0 0 0 1px var(--line); }
+.sess.lifted { opacity: .45; box-shadow: inset 0 0 0 1px dashed var(--line-2); outline: 1px dashed var(--line-2); outline-offset: -1px; }
+.sess-t { display: flex; align-items: center; gap: 8px; } .sess-t b { font-size: 12.5px; font-weight: 600; } .sess-t small { margin-left: auto; color: var(--dim); font-size: 11px; }
+.sess-w { display: flex; gap: 6px; font-size: 11px; color: var(--muted); padding-left: 15px; } .sess-w .ws { background: var(--card-2); border-radius: 4px; padding: 0 5px; color: var(--text); }
+.sess-s { font-size: 11px; color: var(--dim); padding-left: 15px; } .sess-s.busy { color: var(--busy); } .sess-s.warn { color: var(--warn); }
+.sess > div:last-child { padding-left: 15px; }
+.t-status { grid-column: 1 / -1; display: flex; align-items: center; gap: 12px; padding: 0 12px; border-top: 1px solid var(--line); background: var(--side); color: var(--muted); font-size: 11px; }
+
+.t-page { position: relative; display: flex; flex-direction: row; min-width: 0; min-height: 0; overflow: hidden; background: var(--bg); }
+.col { position: relative; display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.cell { position: relative; display: flex; flex-direction: column; min-height: 0; }
+.tabs { display: flex; align-items: stretch; height: 36px; flex: none; background: var(--side); border-bottom: 1px solid var(--line); min-width: 0; }
+.tabs.drop { box-shadow: inset 0 -2px 0 var(--accent); background: color-mix(in srgb, var(--side) 80%, var(--accent) 12%); }
+.tab { display: flex; align-items: center; gap: 8px; padding: 0 12px; border-right: 1px solid var(--line); color: var(--muted); font-size: 12.5px; white-space: nowrap; flex: none; }
+.tab.on { background: var(--bg); color: var(--text); font-weight: 600; box-shadow: inset 0 2px 0 var(--accent); }
+.tab .x { color: var(--dim); font-size: 11px; }
+.tab.plus { padding: 0 12px; color: var(--muted); border-right: 0; }
+.tab.gone { opacity: .35; }
+.ins { width: 2px; margin: 6px -1px; background: var(--accent); border-radius: 2px; box-shadow: 0 0 0 3px rgb(135 153 171 / .25); flex: none; }
+.chip { display: inline-flex; align-items: center; gap: 6px; align-self: center; height: 24px; padding: 0 9px; border-radius: 7px; background: var(--card); font-size: 11.5px; white-space: nowrap; box-shadow: inset 0 0 0 1px rgb(127 183 224 / .45); margin-right: 8px; }
+.chip b { color: var(--warn); font: 700 10.5px var(--mono); }
+.tabs .a-seg { align-self: center; margin-right: 6px; flex: none; }
+.splits { display: flex; align-items: center; gap: 2px; padding: 0 6px; flex: none; }
+.sp-btn { width: 26px; height: 26px; border-radius: 6px; display: grid; place-items: center; color: var(--muted); }
+.sp-btn.hot { background: var(--card-2); color: var(--text); box-shadow: inset 0 0 0 1px var(--line-2); }
+.caps { display: flex; align-items: center; gap: 20px; padding: 0 16px 0 10px; color: var(--muted); font-size: 12px; flex: none; }
+.pane { position: relative; flex: 1; min-height: 0; padding: 10px 12px; display: flex; flex-direction: column; }
+.pane.focus { box-shadow: inset 0 0 0 1px rgb(135 153 171 / .45); }
+.pane.dim > .term { opacity: .5; }
+.term { margin: 0; flex: 1; font: 12.5px/1.6 var(--mono); color: #cfcfd6; white-space: pre-wrap; overflow: hidden; }
+.term i { color: var(--dim); font-style: normal; } .term b { font-weight: 500; }
+.term .cc { color: var(--cc); } .term .ok { color: var(--ok); } .term .err { color: var(--err); } .term .warn { color: var(--warn); }
+.foot { display: flex; align-items: center; gap: 8px; height: 30px; flex: none; margin: 0 -12px -10px; padding: 0 12px; border-top: 1px solid var(--line); background: var(--side); font-size: 12px; color: var(--muted); white-space: nowrap; }
+.foot b { color: var(--text); font-weight: 600; }
+
+/* The borders between panes: a thin line, a wide grab area; hovered or dragged it turns accent with a grip. */
+.vbar { position: relative; width: 1px; flex: none; background: var(--line); }
+.hbar { position: relative; height: 1px; flex: none; background: var(--line); }
+.vbar.hot { width: 3px; margin: 0 -1px; background: var(--accent); z-index: 3; }
+.hbar.hot { height: 3px; margin: -1px 0; background: var(--accent); z-index: 3; }
+.vbar.hot i, .hbar.hot i { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); border-radius: 99px; background: var(--text); box-shadow: 0 0 0 3px var(--bg); }
+.vbar.hot i { width: 5px; height: 34px; } .hbar.hot i { width: 34px; height: 5px; }
+.size-tip { position: absolute; z-index: 6; display: flex; align-items: center; gap: 10px; padding: 6px 10px; border-radius: var(--r-3); background: var(--card-2); border: 1px solid var(--line-2); font-size: 12px; white-space: nowrap; box-shadow: 0 8px 24px rgb(0 0 0 / .45); }
+.size-tip b { font: 700 12px var(--mono); } .size-tip small { color: var(--dim); font-size: 11px; }
+
+/* Windows-like snap preview: a frosted rounded area where the tab will land. */
+.snap { position: absolute; z-index: 4; border-radius: 12px; align-content: start; padding-top: 18%; background: rgb(135 153 171 / .16); border: 2px solid rgb(170 186 202 / .85); backdrop-filter: blur(3px); box-shadow: 0 0 0 1px rgb(0 0 0 / .4), 0 18px 50px rgb(0 0 0 / .35); display: grid; place-items: center; }
+.snap-l { display: inline-flex; align-items: center; gap: 8px; padding: 8px 14px; border-radius: 99px; background: rgb(13 13 16 / .85); border: 1px solid var(--line-2); font-weight: 600; font-size: 12.5px; white-space: nowrap; }
+.snap.r { top: 6px; right: 8px; bottom: 8px; width: calc(50% - 12px); }
+.snap.b { left: 6px; right: 8px; bottom: 8px; height: calc(50% - 12px); }
+.snap.c { inset: 6px; background: rgb(135 153 171 / .10); border-style: dashed; }
+
+/* The tab being dragged, under the pointer. */
+.drag-tab { position: absolute; z-index: 8; display: flex; align-items: center; gap: 8px; height: 32px; padding: 0 12px; border-radius: var(--r-3); background: var(--card-2); border: 1px solid var(--line-2); font-weight: 600; font-size: 12.5px; white-space: nowrap; box-shadow: 0 14px 36px rgb(0 0 0 / .55); transform: rotate(-1.5deg); }
+.drag-tab small { color: var(--dim); font-weight: 400; font-size: 11px; }
+.cursor { position: absolute; z-index: 9; width: 18px; height: 22px; }
+.hint { position: absolute; z-index: 7; left: 50%; top: 52px; transform: translateX(-50%); display: flex; align-items: center; gap: 14px; padding: 7px 14px; border-radius: 99px; background: var(--card-2); border: 1px solid var(--line-2); font-size: 12px; color: var(--muted); white-space: nowrap; box-shadow: 0 8px 24px rgb(0 0 0 / .45); }
+.hint b { color: var(--text); font-weight: 600; }
+.hint .sep { width: 1px; height: 14px; background: var(--line-2); }
+
+/* Snap Layouts: the flyout on the split button, like Windows 11's on maximize. */
+.flyout { position: absolute; z-index: 8; width: 372px; padding: 14px; border-radius: 12px; background: var(--card); border: 1px solid var(--line-2); box-shadow: 0 18px 50px rgb(0 0 0 / .55); display: grid; gap: 12px; }
+.flyout .h { display: flex; align-items: baseline; gap: 8px; } .flyout .h b { font-size: 13px; } .flyout .h small { color: var(--dim); font-size: 11.5px; }
+.lays { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+.lay { display: grid; gap: 3px; padding: 4px; height: 62px; border-radius: 8px; background: var(--surface); border: 1px solid var(--line); }
+.lay i { border-radius: 4px; background: var(--card-2); border: 1px solid var(--line-2); }
+.lay i.hot { background: rgb(135 153 171 / .55); border-color: #c4d0dc; }
+.lay.off { opacity: .4; }
+.lay.c2 { grid-template-columns: 1fr 1fr; } .lay.c3 { grid-template-columns: 1fr 1fr 1fr; } .lay.r2 { grid-template-rows: 1fr 1fr; }
+.lay.l12 { grid-template-columns: 1fr 1fr; grid-template-rows: 1fr 1fr; } .lay.l12 i:first-child { grid-row: 1 / 3; }
+.lay.g4 { grid-template-columns: 1fr 1fr; grid-template-rows: 1fr 1fr; }
+.lay.c64 { grid-template-columns: 1.6fr 1fr; }
+.flyout .note { color: var(--dim); font-size: 11.5px; line-height: 1.45; }
+
+/* Snap Assist: the sides left empty after a layout is picked offer the open sessions. */
+.assist { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 10px; padding: 14px; background: color-mix(in srgb, var(--bg) 70%, var(--surface)); border: 2px dashed rgb(135 153 171 / .45); border-radius: 12px; margin: 8px; }
+.assist.hot { border-style: solid; border-color: rgb(170 186 202 / .85); background: rgb(135 153 171 / .08); }
+.assist .h { display: flex; align-items: center; gap: 8px; font-size: 12.5px; } .assist .h b { font-weight: 600; } .assist .h small { color: var(--dim); font-size: 11.5px; margin-left: auto; }
+.picks { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.pick { display: grid; gap: 6px; padding: 8px 10px; border-radius: var(--r-3); background: var(--card); border: 1px solid var(--line); min-width: 0; }
+.pick.on { border-color: var(--text); }
+.pick .top { display: flex; align-items: center; gap: 8px; font-size: 12px; font-weight: 600; white-space: nowrap; }
+.pick .w { color: var(--dim); font-size: 11px; white-space: nowrap; }
+.pick pre { margin: 0; height: 34px; overflow: hidden; font: 10px/1.6 var(--mono); color: var(--dim); background: var(--bg); border-radius: 4px; padding: 2px 6px; white-space: pre; }
+.assist .new { display: flex; gap: 8px; }
+.ribbon { left: 58px; bottom: 40px; max-width: 232px; flex-wrap: wrap; border-radius: 12px; } .ribbon b { white-space: normal; }
+</style></head>
+<body>
+<div class="win">
+  <nav class="rail"><div class="ri on"><svg class="i" viewBox="0 0 24 24"><path d="M4 5h16v14H4z"/><path d="M7 9l3 3-3 3"/><path d="M12 15h5"/></svg></div><div class="ri"><svg class="i" viewBox="0 0 24 24"><path d="M8 6l-6 6 6 6"/><path d="M16 6l6 6-6 6"/></svg></div><div class="ri"><svg class="i" viewBox="0 0 24 24"><path d="M3 4h6v5H3z"/><path d="M15 15h6v5h-6z"/><path d="M6 9v6h9"/></svg></div><div class="ri"><svg class="i" viewBox="0 0 24 24"><path d="M4 4h16v16H4z"/><path d="M4 9h16"/><path d="M9 9v11"/></svg></div><div class="ri"><svg class="i" viewBox="0 0 24 24"><path d="M6 3h9l4 4v14H6z"/><path d="M14 3v5h5"/><path d="M9 12h7"/><path d="M9 16h7"/></svg></div><div class="ri"><svg class="i" viewBox="0 0 24 24"><path d="M4 6h4v4H4z"/><path d="M10 8h4"/><path d="M16 6h4v4h-4z"/><path d="M18 10v4"/><path d="M16 14h4v4h-4z"/><path d="M14 16h-4"/><path d="M4 14h4v4H4z"/></svg></div><div class="ri"><svg class="i" viewBox="0 0 24 24"><path d="M4 4h4v16H4z"/><path d="M10 4h4v10h-4z"/><path d="M16 4h4v7h-4z"/></svg></div><div class="ri"><svg class="i" viewBox="0 0 24 24"><path d="M8 2v5"/><path d="M16 2v5"/><path d="M5 7h14v4a7 7 0 0 1-14 0z"/><path d="M12 18v4"/></svg></div><div class="ri"><svg class="i" viewBox="0 0 24 24"><path d="M12 8V4H8"/><path d="M4 8h16v12H4z"/><path d="M9 13h.01"/><path d="M15 13h.01"/></svg></div><div class="ri"><svg class="i" viewBox="0 0 24 24"><path d="M12 3v4"/><path d="M12 17v4"/><path d="M3 12h4"/><path d="M17 12h4"/><path d="M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z"/></svg></div><div class="ri"><svg class="i" viewBox="0 0 24 24"><path d="M4 19h16"/><path d="M7 16v-5"/><path d="M12 16V7"/><path d="M17 16v-8"/></svg></div><div class="fill"></div><div class="ri"><svg class="i" viewBox="0 0 24 24"><path d="M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z"/><path d="M12 2v3"/><path d="M12 19v3"/><path d="M2 12h3"/><path d="M19 12h3"/></svg></div></nav>
+  <aside class="side">
+  <div class="brand"><span class="logo">J</span>Jarwo Terminal</div>
+  <div class="m-sidebtn">＋ Sesi baru<span class="r"><span class="a-kbd">Ctrl T</span></span></div>
+  <div class="m-sidebtn">Cari sesi<span class="r"><span class="a-kbd">Ctrl K</span></span></div>
+  <div class="sec a-label">Sesi · 5 jalan</div>
+  <div class="sess on">
+    <div class="sess-t"><span class="a-dot busy"></span><b>Native dlmodule</b><small>2m</small></div>
+    <div class="sess-w"><span class="ws">my-app</span><span>feat/dlmodule</span></div>
+    <div class="sess-s busy">bekerja · Edit backup.rs</div>
+    <div><span class="a-agent cc">CC</span></div>
+  </div><div class="sess">
+    <div class="sess-t"><span class="a-dot warn"></span><b>Rapikan batch</b><small>5m</small></div>
+    <div class="sess-w"><span class="ws">my-app</span><span>refactor/batch-io</span></div>
+    <div class="sess-s warn">minta izin · cargo test</div>
+    <div><span class="a-agent cx">CX</span></div>
+  </div><div class="sess">
+    <div class="sess-t"><span class="a-dot "></span><b>Review hook relay</b><small>18m</small></div>
+    <div class="sess-w"><span class="ws">my-app</span><span>main</span></div>
+    <div class="sess-s ">menunggu input</div>
+    <div><span class="a-agent oc">OC</span></div>
+  </div><div class="sess">
+    <div class="sess-t"><span class="a-dot "></span><b>Terminal 3</b><small>20m</small></div>
+    <div class="sess-w"><span class="ws">my-app</span><span>main</span></div>
+    <div class="sess-s ">menunggu input</div>
+    <div><span class="a-agent ps">PS</span></div>
+  </div><div class="sess">
+    <div class="sess-t"><span class="a-dot "></span><b>flutter run</b><small>3j</small></div>
+    <div class="sess-w"><span class="ws">jarwo-mobile</span><span>main</span></div>
+    <div class="sess-s ">menunggu input</div>
+    <div><span class="a-agent ps">PS</span></div>
+  </div>
+</aside>
+  <main class="t-page">
+  <div class="col" style="flex:1.45">
+    <div class="cell" style="flex:1"><div class="tabs"><div class="tab on "><span class="a-agent cc">CC</span><span>Native dlmodule</span><span class="x">✕</span></div><div class="tab "><span class="a-agent oc">OC</span><span>Review hook relay</span><span class="x">✕</span></div><span class="tab plus">+</span><span class="fill"></span><span class="a-seg"><span class="on">Terminal</span><span>Chat</span></span><span class="splits"><span class="sp-btn"><svg class="i" viewBox="0 0 24 24"><path d="M4 4h16v16H4z"/><path d="M12 4v16"/></svg></span><span class="sp-btn"><svg class="i" viewBox="0 0 24 24"><path d="M4 4h16v16H4z"/><path d="M4 12h16"/></svg></span></span></div><div class="pane focus"><pre class="term"><b class="cc">✻ Claude Code</b> <i>v2.4.12</i>
+<i>D:\Dev\my-app (feat/dlmodule)</i>
+
+> lanjutkan backup dlmodule
+
+<b class="ok">●</b> Update(src/backup.rs)
+  <i>└ 24 baris ditambah, 3 dihapus</i>
+  <b class="ok">+ let sum = md5(&bytes);</b>
+  <b class="err">- fs::write(out, bytes)?;</b>
+
+<b class="cc">✻ Menulis manifest</b> <i>(38s)</i></pre></div></div>
+  </div>
+  <div class="vbar hot"><i></i></div>
+  <div class="col" style="flex:1">
+    <div class="cell" style="flex:1.3"><div class="tabs"><div class="tab on "><span class="a-agent cx">CX</span><span>Rapikan batch</span><span class="x">✕</span></div><span class="tab plus">+</span><span class="fill"></span><span class="a-seg"><span class="on">Terminal</span><span>Chat</span></span><span class="splits"><span class="sp-btn"><svg class="i" viewBox="0 0 24 24"><path d="M4 4h16v16H4z"/><path d="M12 4v16"/></svg></span><span class="sp-btn"><svg class="i" viewBox="0 0 24 24"><path d="M4 4h16v16H4z"/><path d="M4 12h16"/></svg></span></span><span class="caps"><span>—</span><span>☐</span><span>✕</span></span></div><div class="pane"><pre class="term"><b>codex</b> <i>gpt-5.5 · high</i>
+<i>D:\Dev\my-app (refactor/batch-io)</i>
+
+> rapikan coding_batch
+
+<b class="ok">●</b> Ran cargo test
+  <i>└ 41 passed, 0 failed</i>
+<b class="warn">? Izinkan cargo fmt --all</b>
+  <i>[y] ya   [n] tidak</i></pre></div></div>
+    <div class="hbar "><i></i></div>
+    <div class="cell" style="flex:1"><div class="pane"><pre class="term"><i>PS D:\Dev\my-app></i> git status
+<i>On branch main</i>
+<i>nothing to commit</i>
+<i>PS D:\Dev\my-app></i> _</pre><div class="foot"><span class="a-agent ps">PS</span><b>Terminal 3</b><span>my-app · main</span><span class="fill"></span><span class="x">✕</span></div></div></div>
+  </div>
+  <div class="size-tip" style="left:652px;top:360px"><b>59%</b><span style="color:var(--dim)">│</span><b>41%</b><small>klik dua kali = sama rata</small></div>
+  <div style="position:absolute;left:728px;top:400px"><svg class="i" viewBox="0 0 24 24"><path d="M8 12h8"/><path d="M5 9l-3 3 3 3"/><path d="M19 9l3 3-3 3"/></svg></div>
+</main>
+  <footer class="t-status"><span class="a-agent cc">CC</span><span>78% 5j</span><span class="a-agent cx">CX</span><span>31% 5j</span><span>5 sesi jalan · 1 bekerja · 1 minta izin</span><span class="fill"></span><span>my-app · feat/dlmodule</span></footer>
+</div>
+<div class="ribbon">Split<b>4 — geser batas untuk ubah ukuran</b></div>
+</body></html>

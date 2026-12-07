@@ -34,6 +34,8 @@ input, textarea, select { font: inherit; color: var(--text); user-select: text; 
 .pr .li { color: var(--ok-text); }
 .pr .lo { color: var(--ask); }
 .pr .rt { padding: 1px 7px; border: 1px solid var(--border); border-radius: 6px; color: var(--text-muted); font-size: 10.5px; white-space: nowrap; }
+.pr .pn { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.pr .old-copy { flex: none; padding: 0 5px; border-radius: 4px; background: color-mix(in srgb, var(--text) 8%, transparent); color: var(--text-muted); font-size: 10px; font-weight: 600; }
 .pr .rt.nvm { color: var(--ok-text); border-color: color-mix(in srgb, var(--ok) 50%, transparent); }
 .pr .st-busy { color: var(--busy); } .pr .st-ask { color: var(--ask); }
 .pempty { padding: 18px 14px; color: var(--text-muted); }
@@ -115,3 +117,15 @@ select.sel-ws { border: 0; max-width: 260px; }
 .rm-dev { display: flex; align-items: center; gap: 10px; padding: 6px 4px; }
 .rm-dev small { color: var(--text-muted); font-size: 11px; }
 .rm-dev .btn { margin-left: auto; }
+
+/* New session in a parent folder: all its repos, or one ("Bekerja di"). */
+.np-repos { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 6px; padding: 10px 14px; border-top: 1px solid var(--border); }
+.np-repos[hidden] { display: none; }
+.np-label { grid-column: 1 / -1; color: var(--text-muted); font-size: 10.5px; font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase; }
+.np-repo { display: grid; grid-template-columns: 15px minmax(0, 1fr); column-gap: 8px; align-items: center; min-width: 0; padding: 7px 10px; border-radius: 8px; border: 1px solid var(--border); text-align: left; }
+.np-repo.on { border-color: var(--text); background: var(--card); }
+.np-repo .radio { grid-row: 1 / 3; width: 14px; height: 14px; border-radius: 50%; border: 1.5px solid var(--border); }
+.np-repo .radio.on { border: 4.5px solid var(--text); }
+.np-repo b { min-width: 0; overflow: hidden; font-size: 12.5px; text-overflow: ellipsis; white-space: nowrap; }
+.np-repo small { min-width: 0; overflow: hidden; color: var(--text-muted); font: 10.5px var(--mono); text-overflow: ellipsis; white-space: nowrap; }
+.np-repo:first-of-type { grid-column: 1 / -1; }

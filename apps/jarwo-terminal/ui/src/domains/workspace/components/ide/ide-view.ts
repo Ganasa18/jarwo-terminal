@@ -21,9 +21,11 @@ import type { IdeCtx, IdeEditor } from "./context";
 import { loadMonaco, themeName } from "./editor/monaco";
 import { Docs, type Doc } from "./editor/open-files";
 import { IdeSide } from "./file-tree/file-tree";
+import { blameLayer } from "./parts/blame";
 import { ChatPane } from "./parts/chat-pane";
 import { paintChrome } from "./parts/chrome";
 import { markChanges, showDiff } from "./parts/diff-view";
+import { fileHistory } from "./parts/file-history";
 import { quickOpen } from "./parts/quick-open";
 import { selectionMenu } from "./parts/selection-menu";
 import { paintTabs } from "./parts/tabs-bar";
@@ -87,6 +89,11 @@ export function ideView(store: Store, requests: Requests): Kode {
     paintChrome: () => paintChrome(ctx),
     toChat: (text) => (chat.current ? chat.current.prefill(text) : toast("Pilih sesi agen di kanan dulu.")),
   };
+  const blame = blameLayer(ctx);
+  const history = fileHistory(ctx);
+  ctx.blame = blame;
+  ctx.history = history;
+  els.hosts.append(history.root);
 
   // Monaco once, however many callers ask at the same time.
   let starting: Promise<void> | null = null;
@@ -99,6 +106,7 @@ export function ideView(store: Store, requests: Requests): Kode {
     const docs = new Docs(monaco, store.backend, () => workspace, (doc) => {
       if (tabs.active?.path === doc.path) {
         ctx.paintChrome();
+        blame.paint();
         window.clearTimeout(decoTimer);
         decoTimer = window.setTimeout(() => ed && markChanges(ed, doc), 300);
       }
@@ -110,7 +118,10 @@ export function ideView(store: Store, requests: Requests): Kode {
     editor.addCommand(K.CtrlCmd | C.KeyS, () => void save());
     editor.addCommand(K.CtrlCmd | C.KeyP, () => void openQuick());
     editor.addCommand(K.CtrlCmd | C.KeyW, () => tabs.active && closeTab(tabs.active));
-    editor.onDidChangeCursorPosition(() => ctx.paintChrome());
+    editor.onDidChangeCursorPosition(() => {
+      ctx.paintChrome();
+      blame.paint();
+    });
     editor.onDidChangeCursorSelection((e) => selectionMenu(ctx, e.selection));
     editor.onDidScrollChange(() => (els.float.hidden = true));
     window.matchMedia("(prefers-color-scheme: light)").addEventListener("change", () => monaco.editor.setTheme(themeName()));
@@ -150,8 +161,10 @@ export function ideView(store: Store, requests: Requests): Kode {
       const v = views.get(tab.path);
       if (v) editor.restoreViewState(v);
       markChanges(ed!, doc);
+      blame.load(tab.path);
       editor.focus();
     } else showDiff(ctx, doc);
+    history.follow(tab.path);
     ctx.paintTabs();
     ctx.paintChrome();
   }
@@ -195,6 +208,7 @@ export function ideView(store: Store, requests: Requests): Kode {
     try {
       await ed!.docs.save(doc, force);
       toast(`${doc.path.split("/").pop()} disimpan.`);
+      blame.load(doc.path);
       void side.reload();
     } catch (e) {
       if (String(e) === "konflik") {

@@ -23,7 +23,7 @@ const ATTRS = ["title", "placeholder", "aria-label", "data-tip"] as const;
 const SKIP = [
   ".xterm", ".dw-world", ".md", ".sp-doc", ".you", ".answer", ".out", ".chat-tool-items", ".ci",
   ".monaco-editor", "pre", "code", "svg", "script", "style", "[contenteditable]", "[data-no-i18n]", "textarea",
-  ".no-i18n", ".wc .tt", ".wc .repo", ".pinned b", ".pinned .chip",
+  ".no-i18n",
   ".dmg-text b", ".dws-name", ".dws-lay-name .l", ".pu-need-name", ".pu-code",
   ".sp-qt", ".sp-chip", ".dw-note > p",
 ].join(",");

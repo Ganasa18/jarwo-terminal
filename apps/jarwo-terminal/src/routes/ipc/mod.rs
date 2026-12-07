@@ -3,11 +3,12 @@
 //! area; each `route` answers the methods it owns and returns `None` for the
 //! rest.
 //!
-//!   window        window (drag/minimize/maximize/close), pick_folder, design_export_pick
-//!   sessions      state, spawn, resume, write, submit, resize, snapshot, stop, forget, rename, transcript
+//!   window        window (drag/minimize/maximize/close), pick_folder, pick_files, design_export_pick
+//!   sessions      state, spawn, resume, write, attach_keep, submit, resize, snapshot, stop, forget, rename, transcript
 //!   agents        agents, agent_enabled, agent_add, local_models
 //!   handoff       handoff_preview, handoff_start
-//!   workspace     workspace_remove, tree, git, import_graph
+//!   workspace     workspace_add, workspace_remove, tree, git, import_graph, worktree_*
+//!   git           git_* (the Git pane, pull requests, blame)
 //!   files         file_read/stat/write/head/list/search, dir_create
 //!   design        designs, design_doc_*, design_*, shot, chat_image, draw_reply, design_present
 //!   design_refs   design_refs, design_ref_*, design_asset_*, design_attach
@@ -27,6 +28,7 @@ mod design;
 mod design_refs;
 mod diagram;
 mod files;
+mod git;
 mod handoff;
 mod integrations;
 mod jev;
@@ -72,11 +74,12 @@ pub async fn terminal_call(app: AppHandle, window: WebviewWindow, method: String
 }
 
 fn call(method: &str, p: &Value) -> Result<Value, String> {
-    const ROUTES: [fn(&str, &Value) -> Routed; 14] = [
+    const ROUTES: [fn(&str, &Value) -> Routed; 15] = [
         sessions::route,
         agents::route,
         handoff::route,
         workspace::route,
+        git::route,
         files::route,
         design::route,
         design_refs::route,

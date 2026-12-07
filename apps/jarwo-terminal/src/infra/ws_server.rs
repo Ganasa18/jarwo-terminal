@@ -106,7 +106,7 @@ async fn connection(stream: TcpStream, mut stop: tokio::sync::watch::Receiver<bo
     };
     let _ = tx.send(text(ws::welcome(&device))).await;
     let mut attached: HashSet<String> = HashSet::new();
-    // Replies to slow requests (Pipeline), sent when they are ready so the
+    // Replies to slow requests, sent when they are ready so the
     // session output and events keep flowing meanwhile.
     let (late_tx, mut late_rx) = tokio::sync::mpsc::unbounded_channel::<Value>();
     loop {
@@ -115,7 +115,7 @@ async fn connection(stream: TcpStream, mut stop: tokio::sync::watch::Receiver<bo
                 let Some(Ok(msg)) = incoming else { break };
                 let Message::Text(body) = msg else { continue };
                 let request: Value = serde_json::from_str(&body).unwrap_or(Value::Null);
-                for reply in ws::handle(&request, &mut attached, &late_tx).await {
+                for reply in ws::handle(&request, &device, &mut attached, &late_tx).await {
                     if tx.send(text(reply)).await.is_err() { return; }
                 }
             }

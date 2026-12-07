@@ -6,19 +6,36 @@
 // be shown as a conversation instead (Chat); the CLI is the same, and the
 // choice is remembered per session (app/hooks/use-chat-modes.ts).
 //
+// Sessions are dragged to split (parts/drag.ts, like Windows Snap), borders
+// resize (parts/resize.ts), and Snap Layouts leave sides waiting for a
+// session (parts/snap-layouts.ts).
+//
+// Files dropped on a terminal (from Explorer, or Kode's tree as "@path") are
+// pasted into its CLI's input as their paths (domains/session/hooks/use-attach.ts).
+//
+// A folder's Git pane is a tab too ("git:<folder>"): it splits and drags the
+// same way, and reads git only while it is on screen.
+//
 // This class keeps the renderers; the tab strip and the pane decorations are parts/.
-import type { Output, Requests } from "@domains/session";
+import { imagePasteKey, useAttach, type Output, type Requests } from "@domains/session";
 import { ChatView } from "@domains/session/components/chat";
 import { themeFromCss, TermView } from "@domains/session/components/terminal";
+import { gitTabFolder, isGitTab, samePath } from "@domains/workspace";
+import { GitPane, ParentGitPane } from "@domains/workspace/components/git-pane";
 import type { PaneGroup, Session, TerminalState } from "@shared/api/types";
 import { el } from "@shared/helpers/dom";
+import { dragsFiles } from "@shared/helpers/file-drag";
+import { toast } from "@shared/ui/organisms/toast/toast";
 import { useChangedFiles } from "../../hooks/use-changed-files";
 import { useChatModes } from "../../hooks/use-chat-modes";
 import type { Split, Store } from "../../state/store";
 import type { ViewTabs } from "../view-tabs/view-tabs";
 import type { PaneActions, PanesCtx } from "./parts/context";
-import { belowFoot, emptyPane, endedBar } from "./parts/pane-overlays";
-import { modeSwitch, plusTab, sessionActions, sessionTab, splitButtons } from "./parts/tab-strip";
+import { sessionDrag } from "./parts/drag";
+import { belowFoot, emptyPane, endedBar, gitFoot } from "./parts/pane-overlays";
+import { columnGrip, rowGrip } from "./parts/resize";
+import { assistPane, layoutHover } from "./parts/snap-layouts";
+import { gitTab, moreButton, plusTab, sessionTab } from "./parts/tab-strip";
 
 export type { PaneActions } from "./parts/context";
 
@@ -40,6 +57,8 @@ export class Panes {
   private groups: GroupView[] = [];
   private focused = "";
   private chats = new Map<string, ChatView>();
+  private gits = new Map<string, { pane: GitPane | ParentGitPane; root: HTMLElement }>();
+  private attach;
   private shown = true;
   private changed;
   private modes;
@@ -50,6 +69,7 @@ export class Panes {
   constructor(private root: HTMLElement, private store: Store, newSession: (split?: Split) => void, private requests: Requests, actions: PaneActions) {
     this.changed = useChangedFiles(store.backend, { known: () => this.render(this.store.state), expired: () => this.render(this.store.state) });
     this.modes = useChatModes();
+    this.attach = useAttach(store.backend, toast);
     this.ctx = {
       store, actions, newSession,
       focusTerminal: () => this.focusTerminal(),
@@ -57,8 +77,21 @@ export class Panes {
       setMode: (id, chat) => this.setMode(id, chat),
       changedCount: (cwd) => this.changed.count(cwd),
       size: () => this.size(),
+      attachFiles: (session) => void this.attach.pick(session.cwd).then((paths) => this.give(session.id, { paths, mentions: [] })),
     };
     store.subscribe((state) => this.render(state));
+    sessionDrag(store, root, () => this.focusTerminal());
+    layoutHover((id, name, zone) => {
+      store.applyLayout(name, zone, id);
+      this.focusTerminal();
+    }, (id) => store.session(id)?.title ?? "");
+    // Esc with sides waiting (not typed into a terminal): they fold away.
+    window.addEventListener("keydown", (e) => {
+      if (e.key !== "Escape" || !this.shown || !store.hasSlots() || document.querySelector(".modal")) return;
+      const at = document.activeElement;
+      if (at && at !== document.body && !at.closest(".assist")) return;
+      store.leaveSlot();
+    });
   }
 
   /** Shown as a conversation: chosen, and the CLI keeps a transcript. */
@@ -72,7 +105,10 @@ export class Panes {
     if (this.shown === on) return;
     this.shown = on;
     if (on) this.render(this.store.state);
-    else for (const chat of this.chats.values()) chat.dispose();
+    else {
+      for (const chat of this.chats.values()) chat.dispose();
+      for (const git of this.gits.values()) git.pane.stop();
+    }
   }
 
   setMode(id: string, chat: boolean): void {
@@ -83,10 +119,36 @@ export class Panes {
     this.focusTerminal();
   }
 
+  /** Files for a session: to its chat box when it shows as chat, else into its CLI's input. */
+  private give(id: string, got: { paths: string[]; mentions: string[] }): void {
+    if (!got.paths.length && !got.mentions.length) return;
+    if (this.isChat(id) && !got.mentions.length) return this.chats.get(id)?.addFiles(got.paths);
+    this.views.get(id)?.paste(this.attach.asText(got));
+  }
+
+  /** A terminal pane takes files dropped on it. */
+  private acceptDrops(pane: HTMLElement, id: string): void {
+    pane.addEventListener("dragover", (e) => {
+      if (this.isChat(id) || !dragsFiles(e.dataTransfer)) return;
+      e.preventDefault();
+      e.dataTransfer!.dropEffect = "copy";
+      pane.classList.add("drop-on");
+    });
+    pane.addEventListener("dragleave", (e) => {
+      if (!pane.contains(e.relatedTarget as Node)) pane.classList.remove("drop-on");
+    });
+    pane.addEventListener("drop", (e) => {
+      pane.classList.remove("drop-on");
+      if (this.isChat(id) || !dragsFiles(e.dataTransfer)) return;
+      e.preventDefault();
+      void this.attach.fromDrop(e.dataTransfer).then((got) => this.give(id, got));
+    });
+  }
+
   private chat(id: string): ChatView {
     let chat = this.chats.get(id);
     if (!chat) {
-      chat = new ChatView(id, this.store, this.requests, () => this.setMode(id, false));
+      chat = new ChatView(id, this.store, this.requests, () => this.setMode(id, false), undefined, { header: true });
       this.chats.set(id, chat);
     }
     return chat;
@@ -101,6 +163,7 @@ export class Panes {
   focusTerminal(): void {
     if (!this.shown) return;
     const id = this.store.state.focused;
+    if (isGitTab(id)) return;
     if (this.isChat(id)) this.chats.get(id)?.focus();
     else this.views.get(id)?.focus();
   }
@@ -118,7 +181,7 @@ export class Panes {
   private view(id: string, className = ""): TermView {
     let view = this.views.get(id);
     if (!view) {
-      view = new TermView(id, this.store.backend, className);
+      view = new TermView(id, this.store.backend, className, () => imagePasteKey(this.store.agent(this.store.session(id)?.agent ?? "")));
       view.host.addEventListener("mousedown", () => this.store.state.focused !== id && this.store.focus(id));
       this.views.set(id, view);
     }
@@ -129,11 +192,13 @@ export class Panes {
     const hadFocus = this.root.contains(document.activeElement);
     const groups = state.groups.map((g, i) => this.group(g, state, i));
     reconcile(this.root, groups);
+    this.root.style.gridTemplateColumns = state.groups.map((g) => `minmax(0, ${g.size ?? 1}fr)`).join(" ");
     this.groups.length = groups.length;
     const shown = new Set(state.groups.flatMap((g) => [g.active, ...(g.below ? [g.below] : [])]));
     const open = new Set(state.groups.flatMap((g) => [...g.tabs, ...(g.below ? [g.below] : [])]));
     this.keepChats(state, shown, open);
     this.keepTerminals(state, shown, open);
+    this.keepGits(shown, open);
     for (const id of this.panes.keys()) {
       if (!shown.has(id) && !this.views.has(id) && !this.chats.has(id)) this.panes.delete(id);
     }
@@ -163,6 +228,38 @@ export class Panes {
         this.chats.delete(id);
       }
     }
+  }
+
+  /** Git panes on screen read git; hidden ones wait; closed ones go. */
+  private keepGits(shown: Set<string>, open: Set<string>): void {
+    for (const [id, git] of [...this.gits]) {
+      if (!open.has(id)) {
+        git.pane.destroy();
+        this.gits.delete(id);
+      } else if (this.shown && shown.has(id)) git.pane.start();
+      else git.pane.stop();
+    }
+  }
+
+  private git(id: string, state: TerminalState, below: boolean): HTMLElement {
+    let git = this.gits.get(id);
+    if (!git) {
+      const folder = gitTabFolder(id);
+      // A parent folder of repos: "Semua" and each repo's own pane.
+      const parent = this.store.state.workspaces.find((w) => w.repos?.length && samePath(w.path, folder));
+      const pane = parent ? new ParentGitPane(this.store, folder, parent.name, parent.repos!, toast) : new GitPane(this.store, folder, toast);
+      const root = el("div");
+      root.append(pane.host);
+      root.addEventListener("mousedown", () => this.store.state.focused !== id && this.store.focus(id));
+      git = { pane, root };
+      this.gits.set(id, git);
+    }
+    git.root.className = `pane git${below ? " below" : ""}${id === state.focused ? " focus" : ""}`;
+    // Below another pane it has no tab strip: its name line sits underneath (drag, ✕).
+    const foot = git.root.querySelector(":scope > .termfoot");
+    if (below && !foot) git.root.append(gitFoot(this.ctx, id));
+    else if (!below) foot?.remove();
+    return git.root;
   }
 
   /** Terminals on screen are mounted (after they are in the document: xterm measures its box). */
@@ -213,18 +310,31 @@ export class Panes {
     for (const id of group.tabs) {
       const session = this.store.session(id);
       if (session) tabs.append(sessionTab(this.ctx, session, id === group.active));
+      else if (isGitTab(id)) tabs.append(gitTab(this.ctx, id, id === group.active));
     }
     if (index === 0 && this.viewTabs) tabs.append(...this.viewTabs.tabs(""));
-    tabs.append(plusTab(this.ctx), splitButtons(this.ctx, group));
+    tabs.append(plusTab(this.ctx), moreButton(this.ctx, index));
     const active = this.store.session(group.active);
-    if (active && this.store.agent(active.agent)?.transcript) tabs.lastElementChild!.prepend(modeSwitch(this.ctx, active.id));
-    if (active) tabs.lastElementChild!.before(sessionActions(this.ctx, active));
+    root.querySelector(":scope > .vgrip")?.remove();
+    if (index < state.groups.length - 1) root.append(columnGrip(this.store, this.root, index));
 
     const children: HTMLElement[] = [];
-    if (active) children.push(this.pane(active, state));
+    if (group.slot) children.push(assistPane(this.ctx, index, false));
+    else if (active) children.push(this.pane(active, state));
+    else if (isGitTab(group.active)) children.push(this.git(group.active, state, false));
     else children.push(emptyPane(this.ctx));
     const below = group.below ? this.store.session(group.below) : undefined;
-    if (below) children.push(view.divider, this.pane(below, state, true));
+    const gitBelow = group.below && isGitTab(group.below) ? group.below : "";
+    if (below || gitBelow || group.belowSlot) {
+      const share = group.split ?? 0.5;
+      children[0].style.flex = `${share} 1 0`;
+      const lower = below ? this.pane(below, state, true) : gitBelow ? this.git(gitBelow, state, true) : assistPane(this.ctx, index, true);
+      lower.style.flex = `${1 - share} 1 0`;
+      rowGrip(this.store, view.divider, index);
+      children.push(view.divider, lower);
+    } else {
+      children[0].style.flex = "";
+    }
     reconcile(stack, children);
     return root;
   }
@@ -234,6 +344,7 @@ export class Panes {
     if (!view) {
       view = { root: el("div"), extras: "" };
       this.panes.set(session.id, view);
+      this.acceptDrops(view.root, session.id);
     }
     const pane = view.root;
     const chat = this.isChat(session.id);

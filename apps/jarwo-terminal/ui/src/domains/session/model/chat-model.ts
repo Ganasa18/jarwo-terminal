@@ -125,3 +125,101 @@ export function tools(items: ChatItem[], kind: Step["kind"]): { item: ToolItem; 
 export function baseName(path: string): string {
   return path.split(/[\\/]/).filter(Boolean).pop() ?? path;
 }
+
+/** Lines a file step added and removed, when its input says (a cut-off input does not). */
+export interface Delta {
+  add: number;
+  del: number;
+}
+
+const lineCount = (s: string): number => (s ? s.replace(/\n$/, "").split("\n").length : 0);
+
+export function delta(item: ToolItem): Delta | null {
+  const name = item.name.toLowerCase();
+  if (!FILE_WRITE.has(name)) return null;
+  if (name === "apply_patch" || name === "patch") {
+    const raw = parseInput(item.text);
+    const body = str(raw?.input ?? raw?.patch) || item.text;
+    let add = 0;
+    let del = 0;
+    for (const line of body.split("\n")) {
+      if (line.startsWith("+") && !line.startsWith("+++")) add++;
+      else if (line.startsWith("-") && !line.startsWith("---")) del++;
+    }
+    return add || del ? { add, del } : null;
+  }
+  const input = parseInput(item.text);
+  if (!input) return null;
+  if (name === "write" || name === "write_file") return { add: lineCount(str(input.content)), del: 0 };
+  const edits = Array.isArray(input.edits) ? (input.edits as Record<string, unknown>[]) : [input];
+  let add = 0;
+  let del = 0;
+  for (const e of edits) {
+    const before = str(e.old_string ?? e.oldString ?? e.old_str);
+    const after = str(e.new_string ?? e.newString ?? e.new_str);
+    if (!before && !after) continue;
+    add += lineCount(after);
+    del += lineCount(before);
+  }
+  return add || del ? { add, del } : null;
+}
+
+/** A run of steps in one line: how many of each kind, and the lines changed. */
+export interface Summary {
+  steps: number;
+  read: number;
+  edited: number;
+  shell: number;
+  search: number;
+  agents: number;
+  looks: number;
+  add: number;
+  del: number;
+}
+
+export function summarize(items: ToolItem[]): Summary {
+  const out: Summary = { steps: items.length, read: 0, edited: 0, shell: 0, search: 0, agents: 0, looks: 0, add: 0, del: 0 };
+  const read = new Set<string>();
+  const edited = new Set<string>();
+  for (const item of items) {
+    const s = step(item);
+    if (s.kind === "file") {
+      const files = s.target.split(", ");
+      if (s.verb === "read") files.forEach((f) => read.add(f));
+      else {
+        files.forEach((f) => edited.add(f));
+        const d = delta(item);
+        if (d) {
+          out.add += d.add;
+          out.del += d.del;
+        }
+      }
+    } else if (s.kind === "shell") out.shell++;
+    else if (s.kind === "search") out.search++;
+    else if (s.kind === "agent") out.agents++;
+    else if (s.kind === "look") out.looks++;
+  }
+  out.read = read.size;
+  out.edited = edited.size;
+  return out;
+}
+
+/** Files the agent wrote with the lines changed in each (as far as the inputs tell), newest last. */
+export function fileDeltas(items: ChatItem[]): { path: string; add: number; del: number }[] {
+  const out = new Map<string, { path: string; add: number; del: number }>();
+  for (const item of items) {
+    if (item.k !== "tool" || !FILE_WRITE.has(item.name.toLowerCase())) continue;
+    const files = step(item).target.split(", ").filter((f) => f && f !== "patch");
+    const d = files.length === 1 ? delta(item) : null;
+    for (const f of files) {
+      const row = out.get(f) ?? { path: f, add: 0, del: 0 };
+      out.delete(f);
+      if (d) {
+        row.add += d.add;
+        row.del += d.del;
+      }
+      out.set(f, row);
+    }
+  }
+  return [...out.values()];
+}

@@ -28,4 +28,5 @@ export const ICONS = {
   node: "M12 2 3 7v10l9 5 9-5V7z",
   splitRight: "M4 5h16v14H4z|M12 5v14",
   splitDown: "M4 5h16v14H4z|M4 12h16",
+  git: "M12 3l9 9-9 9-9-9z|M12 8v5|M12 13l3 3",
 };

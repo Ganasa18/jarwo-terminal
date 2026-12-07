@@ -3,6 +3,7 @@
 // (docs/buddy/mockups/jarwo-terminal/). Nothing here is a real process; the
 // window says so in its status bar. Inside Buddy the real sessions are used.
 import type { AgentProfile, ChatItem, Session, Tailnet, TerminalState } from "@shared/api/types";
+import { SAMPLE_WORKTREE } from "./worktrees";
 
 const ESC = "\x1b[";
 const rgb = (hex: string) => {
@@ -132,15 +133,19 @@ const agents: AgentProfile[] = [
 ];
 
 const ROOT = "D:\\Dev\\my-app";
+/** A parent folder of three repos: one agent works across them. */
+const ACME = "D:\\Dev\\acme";
 const minutesAgo = (m: number) => Date.now() - m * 60_000;
 const base = { cwd: ROOT, turns: 0, alive: true };
 
 const sessions: Session[] = [
   { ...base, id: "s1", title: "Native dlmodule dan backup", agent: "claude", workspace: "my-app", branch: "feat/dlmodule", state: "busy", detail: "Edit backup.rs", started_ms: minutesAgo(90), last_ms: minutesAgo(2), chain: ["pi", "claude"], turns: 34, screen: claudeScreen },
   { ...base, id: "s2", title: "Rapikan coding_batch", agent: "codex", workspace: "my-app", branch: "refactor/batch-io", state: "ask", detail: "cargo test", started_ms: minutesAgo(40), last_ms: minutesAgo(5), chain: ["codex"], turns: 9, screen: codexScreen },
-  { ...base, id: "s3", title: "Review hook relay", agent: "opencode", workspace: "my-app", branch: "main", state: "idle", detail: "menunggu input", started_ms: minutesAgo(50), last_ms: minutesAgo(18), chain: ["claude", "opencode"], turns: 6, screen: opencodeScreen },
+  { ...base, id: "s3", title: "Review hook relay", agent: "opencode", workspace: "my-app", cwd: SAMPLE_WORKTREE, branch: "jarwo/review-relay", state: "idle", detail: "menunggu input", started_ms: minutesAgo(50), last_ms: minutesAgo(18), chain: ["claude", "opencode"], turns: 6, screen: opencodeScreen },
   { ...base, id: "s4", title: "Routing tool Jev", agent: "pi", workspace: "my-app", branch: "feat/jev-routing", state: "done", detail: "selesai", started_ms: minutesAgo(200), last_ms: minutesAgo(60), chain: ["pi"], turns: 21, alive: false, screen: piScreen },
   { ...base, id: "s5", title: "Terminal 3", agent: "pwsh", workspace: "my-app", branch: "main", state: "idle", detail: "menunggu input", started_ms: minutesAgo(25), last_ms: minutesAgo(20), chain: ["pwsh"], screen: shellScreen },
+  { ...base, id: "s7", title: "Tolak PO Box di ekspres", agent: "claude", workspace: "acme", cwd: ACME, branch: "", state: "busy", detail: "Edit validators.ts", started_ms: minutesAgo(30), last_ms: minutesAgo(1), chain: ["claude"], turns: 12, screen: claudeScreen },
+  { ...base, id: "s8", title: "Validasi alamat", agent: "codex", workspace: "acme", cwd: `${ACME}\\web`, branch: "feat/checkout", state: "ask", detail: "pnpm test", started_ms: minutesAgo(15), last_ms: minutesAgo(4), chain: ["codex"], turns: 4, screen: codexScreen },
   { ...base, id: "s6", title: "flutter run -d windows", agent: "pwsh", workspace: "jarwo-mobile", cwd: "D:\\Dev\\jarwo-mobile", branch: "main", state: "idle", detail: "menunggu input", started_ms: minutesAgo(200), last_ms: minutesAgo(180), chain: ["pwsh"], screen: flutterScreen },
 ];
 
@@ -161,6 +166,7 @@ export function sampleState(): TerminalState {
     workspaces: [
       { name: "my-app", path: ROOT, branch: "main" },
       { name: "jarwo-mobile", path: "D:\\Dev\\jarwo-mobile", branch: "main" },
+      { name: "acme", path: ACME, branch: "", repos: ["web|feat/checkout", "api|feat/checkout", "mobile|main"].map((r) => ({ name: r.split("|")[0], path: `${ACME}\\${r.split("|")[0]}`, branch: r.split("|")[1] })) },
     ],
     sessions: sessions.map((s) => ({ ...s, chain: [...s.chain] })),
     // One pane to start with; the owner splits when needed.

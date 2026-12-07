@@ -63,7 +63,7 @@ export function openRemote(modal: Modal, store: Store): void {
       ts.append(step(2, "Tailscale", "belum terpasang — pasang Tailscale di PC dan HP, login dengan akun yang sama"));
     } else {
       ts.append(
-        step(2, "Tailscale serve", t.serving ? `https://${t.dns_name} → 127.0.0.1:${s.port}` : t.dns_name ? `belum diteruskan · ${t.dns_name}` : t.error || "Tailscale belum login"),
+        step(2, "Tailscale serve", t.error || (t.serving ? `${t.https_url} → 127.0.0.1:${s.port}` : t.https_url ? `belum diteruskan · ${t.https_url}` : "Tailscale belum login")),
         act(t.serving ? "Hentikan" : "Aktifkan", () => backend.remoteServe(!t.serving), !t.serving && s.running),
       );
     }
@@ -78,7 +78,7 @@ export function openRemote(modal: Modal, store: Store): void {
     );
     rows.push(pair);
     if (pairing && pairing.until_ms > Date.now()) {
-      const url = t.dns_name ? `wss://${t.dns_name}/` : `ws://127.0.0.1:${s.port}/`;
+      const url = t.https_url ? `${t.https_url.replace(/^https:/, "wss:")}/` : `ws://127.0.0.1:${s.port}/`;
       const card = el("div", "rm-pair");
       card.append(qr(JSON.stringify({ app: "jarwo-terminal", url, code: pairing.code })));
       const info = el("div", "rm-pinfo");

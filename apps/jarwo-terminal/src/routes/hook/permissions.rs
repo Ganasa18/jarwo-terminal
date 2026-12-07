@@ -10,6 +10,10 @@ use crate::domains::remote;
 use crate::infra::hook_pipe::pipe;
 
 pub async fn request(app: &AppHandle, mut payload: Value) -> Option<String> {
+    // The CLI can show its own question immediately when there is no card to answer.
+    if remote::permissions::decisions(payload["tool_name"].as_str().unwrap_or_default()).is_empty() {
+        return None;
+    }
     let (id, mut rx) = pipe::register();
     payload["request_id"] = json!(id);
     remote::permissions::publish(&payload);

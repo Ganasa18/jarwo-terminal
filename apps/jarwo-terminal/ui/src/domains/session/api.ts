@@ -18,6 +18,12 @@ export interface HandoffStart {
   rows: number;
 }
 
+/** Files handed to an agent: the paths it may read, and names left out as secrets. */
+export interface Picked {
+  paths: string[];
+  refused: string[];
+}
+
 export interface SessionApi {
   state(): Promise<{ sessions: Session[]; workspaces: Workspace[]; conpty?: boolean }>;
   spawn(agent: string, cwd: string, cols: number, rows: number): Promise<Session>;
@@ -34,6 +40,10 @@ export interface SessionApi {
   /** The conversation for the Chat view; `after` = the version already shown. */
   transcript(id: string, after: string): Promise<Transcript>;
   chatImage(id: string, path: string): Promise<string>;
+  /** Local files for an agent, from the file dialog (starting in `dir`): their paths; secrets left out. */
+  pickFiles(dir: string): Promise<Picked>;
+  /** A file dropped from Explorer (no path in the window): kept in the temp folder, its path back. */
+  attachKeep(name: string, data: string): Promise<Picked>;
   /** Izinkan / Tolak on a request a CLI in one of our sessions is waiting on. */
   hookAnswer(requestId: string, decision: "allow" | "deny"): Promise<boolean>;
   onHook(f: (r: HookRequest) => void, settled: (requestId: string) => void): void;
@@ -64,6 +74,8 @@ export function createSessionApi(client: ApiClient): SessionApi {
     handoffStart: (h) => call("handoff_start", { ...h }),
     // Polled while the Chat view is open: identical polls share one reply.
     transcript: (id, after) => call("transcript", { id, after }, { dedupe: true }),
+    pickFiles: (dir) => call("pick_files", { dir }),
+    attachKeep: (name, data) => call("attach_keep", { name, data }),
     chatImage: (id, path) => call<{ mime: string; data: string }>("chat_image", { id, path }).then((r) => `data:${r.mime};base64,${r.data}`),
     hookAnswer: (requestId, decision) => client.command("agent_hook_answer", { requestId, decision }),
     onHook(f, settled) {

@@ -53,6 +53,22 @@ export interface Workspace {
   name: string;
   path: string;
   branch: string;
+  /** A parent folder: the repos in it (empty or absent: one project). */
+  repos?: Repo[];
+}
+
+/** A repo inside a parent folder. */
+export interface Repo {
+  name: string;
+  path: string;
+  branch: string;
+}
+
+/** A folder holding several repos, found by the folder dialog (domains/workspace/repos.rs). */
+export interface FolderScan {
+  path: string;
+  name: string;
+  repos: { name: string; path: string; branch: string; changes: number; kind: string; idle_days: number | null }[];
 }
 
 /** One column of panes: tabs on top, optionally a second session below. */
@@ -60,6 +76,14 @@ export interface PaneGroup {
   tabs: string[];
   active: string;
   below?: string;
+  /** The column's width, as a share of the others (fr; 1 when unset). */
+  size?: number;
+  /** How much of the column the upper pane takes when there is one below (0–1). */
+  split?: number;
+  /** A side picked in Snap Layouts that waits for a session (Snap Assist). */
+  slot?: boolean;
+  /** The lower side waits for a session. */
+  belowSlot?: boolean;
 }
 
 export interface Usage {
@@ -379,4 +403,108 @@ export interface FlowOpened {
   design_ready: boolean;
   /** USER_FLOW.md's flows: what screens the design needs. */
   flows?: { code: string; name: string; steps: number }[];
+}
+
+/** What runs after a worktree is made (domains/workspace/worktrees.rs). */
+export interface WorktreeSetup {
+  copy: string[];
+  command: string;
+}
+
+/** What the new-session dialog needs to offer an isolated worktree. */
+export interface WorktreePlan {
+  /** The repo root; "" when the folder is not in a git repo. */
+  root: string;
+  current: string;
+  branches: string[];
+  setup: WorktreeSetup;
+  folder: string;
+}
+
+/** A git worktree Jarwo made for a session: its own folder on its own branch. */
+export interface Worktree {
+  path: string;
+  branch: string;
+  base: string;
+  files: number;
+  add: number;
+  del: number;
+  /** "" ready, "running" (the setup command), or what went wrong. */
+  setup: string;
+}
+
+export interface WorktreeFile {
+  path: string;
+  status: string;
+  add: number;
+  del: number;
+}
+
+export interface WorktreeChanges {
+  branch: string;
+  base: string;
+  commits: number;
+  files: WorktreeFile[];
+}
+
+/** The Git pane's header and its Perubahan tab (domains/workspace/git). */
+export interface GitStatus {
+  root: string;
+  /** "" when HEAD is detached. */
+  branch: string;
+  /** "origin/feat/x", or "" when never pushed. */
+  upstream: string;
+  ahead: number;
+  behind: number;
+  /** The repo's default branch, where a pull request goes. */
+  base: string;
+  files: WorktreeFile[];
+}
+
+export interface GitCommit {
+  hash: string;
+  parents: string[];
+  author: string;
+  email: string;
+  /** Unix seconds. */
+  time: number;
+  subject: string;
+  /** "HEAD -> main", "origin/main", "tag: v1". */
+  refs: string[];
+  /** Co-authored-by trailers, joined. */
+  coauthors: string;
+}
+
+export interface GitCommitDetail extends GitCommit {
+  body: string;
+  files: WorktreeFile[];
+}
+
+export interface GitPr {
+  number: number;
+  url: string;
+  title: string;
+  /** "OPEN", "MERGED", "CLOSED". */
+  state: string;
+}
+
+export interface GitPrInfo {
+  branch: string;
+  base: string;
+  commits: GitCommit[];
+  files: number;
+  add: number;
+  del: number;
+  /** null when this git cannot tell. */
+  conflicts: boolean | null;
+  unpushed: number;
+  /** "ok", "login" or "missing". */
+  gh: string;
+  open: GitPr | null;
+}
+
+export interface GitBlame {
+  /** By hash; the all-zero hash is a line not committed yet. */
+  commits: Record<string, { author: string; email: string; time: number; summary: string }>;
+  lines: string[];
 }

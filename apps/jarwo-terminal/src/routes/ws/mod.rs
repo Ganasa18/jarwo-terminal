@@ -10,7 +10,7 @@
 //!   usage        usage, tokens
 //!   designs      designs
 //!   handoff      handoff_preview, handoff_start
-//!   pipeline     pipeline_*, spec_create, spec_answer (slow: answered later)
+//!   pipeline     pipeline_*, spec_create, spec_answer
 //!
 //! Every error answers its request (`request_id`): without it the phone
 //! only sees a general error and waits for the request until it times out.
@@ -113,9 +113,9 @@ pub fn welcome(device: &str) -> Value {
     })
 }
 
-/// The replies to send now. Slow requests (Pipeline) reply later through `late`,
+/// The replies to send now. Slow requests reply later through `late`,
 /// so the session output and events keep flowing meanwhile.
-pub async fn handle(body: &Value, attached: &mut HashSet<String>, late: &UnboundedSender<Value>) -> Vec<Value> {
+pub async fn handle(body: &Value, device: &str, attached: &mut HashSet<String>, late: &UnboundedSender<Value>) -> Vec<Value> {
     let kind = body["type"].as_str().unwrap_or_default().to_string();
     if pipeline::handles(&kind) {
         let late = late.clone();
@@ -128,8 +128,15 @@ pub async fn handle(body: &Value, attached: &mut HashSet<String>, late: &Unbound
     let req = Request::new(body);
     let kind = kind.as_str();
     let routed = match kind {
+        "sessions" => {
+            let mut snapshot = welcome(device);
+            if !req.request_id.is_empty() {
+                snapshot["request_id"] = json!(req.request_id);
+            }
+            Some(vec![snapshot])
+        }
         "permissions" | "permission_ack" | "permission_answer" => permissions::route(kind, &req),
-        "files" | "file_diff" | "summary" => review::route(&req).await,
+        "files" | "file_diff" | "summary" => return review::dispatch(req, late),
         "transcript" | "image" => transcript::route(kind, &req).await,
         "folders" => folders::route(&req).await,
         "usage" | "tokens" => usage::route(kind, &req).await,
@@ -156,5 +163,28 @@ mod tests {
         for cap in ["pipeline_read_v1", "spec_v1", "pipeline_review_v1", "pipeline_control_v1"] {
             assert!(caps.as_array().unwrap().iter().any(|c| c == cap), "{cap}");
         }
+    }
+
+    #[tokio::test]
+    async fn phone_can_refresh_its_session_snapshot_during_a_review() {
+        let (late, mut replies) = tokio::sync::mpsc::unbounded_channel();
+        let mut attached = HashSet::new();
+        let review = json!({"type": "file_diff", "id": "missing-session", "request_id": "review-1"});
+        assert!(handle(&review, "HP owner", &mut attached, &late).await.is_empty());
+
+        let refresh = json!({"type": "sessions", "request_id": "sync-1"});
+        let frames = handle(&refresh, "HP owner", &mut attached, &late).await;
+        let snapshot = &frames[0];
+        assert_eq!(snapshot["type"], "sessions");
+        assert_eq!(snapshot["device"], "HP owner");
+        assert_eq!(snapshot["request_id"], "sync-1");
+        assert!(snapshot["permissions"].is_array());
+        for cap in ["transcript", "permissions", "files", "file_diff", "summary"] {
+            assert!(snapshot["capabilities"].as_array().unwrap().iter().any(|value| value == cap));
+        }
+
+        let result = tokio::time::timeout(std::time::Duration::from_secs(5), replies.recv()).await.unwrap().unwrap();
+        assert_eq!(result["type"], "error");
+        assert_eq!(result["request_id"], "review-1");
     }
 }

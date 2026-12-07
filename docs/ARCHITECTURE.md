@@ -120,7 +120,7 @@ add one and list it in `ROUTES`), add the name to `route`, implement it in
 |---|---|
 | `session` | the agent CLI sessions: adapters per CLI, ConPTY (`pty`), the session list and output ring (`sessions`), start/resume (`launch`), transcripts, handoff to another CLI |
 | `agent` | which CLIs are installed (`scan`, `host`), the MCP server given to them (`mcp_install`), the hook relay in their config (`hooks/`) |
-| `workspace` | the owner's workspaces, safe paths inside one (`files`), the IDE's file access, designs/diagrams stored in a workspace (`docs`), the import graph |
+| `workspace` | the owner's workspaces, safe paths inside one (`files`), the IDE's file access, designs/diagrams stored in a workspace (`docs`), the import graph, isolated git worktrees per session (`worktrees`: `~/.jarwo/worktrees/<repo>/<branch>`, the base in `branch.<name>.jarwobase`, setup in `<repo>/.jarwo/worktree.json`; merge, pull request, discard), the Git pane's git (`git/`: status, commit of chosen files, push/pull, history for the graph, pull requests with `gh`, blame; only in a listed workspace or a worktree of ours), and parent folders holding several repos (`repos`: what a folder holds; `projects` keeps a parent's `repos`, and `saved()` is the list without asking git, for the path guards) |
 | `design` | the canvas tools the agents call (`draw_tool`), design review (`tool`, `review`, `server`, `capture`), pictures and the reference library |
 | `spec` | blueprints and the writer agent's interview |
 | `pipeline` | review gates, issues, the Kanban and its orchestrator — split into `model`, `store`, `review`, `designs`, `revise`, `issues`, `kanban`, `orchestrator`, `orchestration`, `view`, `tool`. `orchestration` is the workspace's settings (`.jarwo/orchestration.json`: a mode — manual, semi, dark — who works and reviews, what happens after a report, the brakes) and the plain decisions every blueprint's Kanban follows |
@@ -152,6 +152,12 @@ A domain's `mod.rs` is its public face; other code reaches it through that.
 src/
 ├── main.ts        entry: import "./app/bootstrap"
 ├── app/           the window shell: wiring, layout, global state, styles order
+│                  (the pane layout as data, no DOM: app/state/layout.ts; dragging,
+│                  resizing and Snap Layouts on it: app/layout/panes/parts; a pane's
+│                  strip is tabs, "+" and "⋯" (parts/pane-menu.ts); a Git pane is a
+│                  tab "git:<folder>" like a session's, drawn by
+│                  domains/workspace/components/git-pane; the sidebar is one tree,
+│                  workspace › repo or branch › session: domains/workspace/model/session-tree.ts)
 ├── shared/        global and domain-free: UI kit, helpers, API client, state, i18n
 ├── domains/       one folder per domain, mirroring the backend (orchestration is
 │                  its own UI domain: the Orkestrasi agen page; its backend lives in pipeline)
@@ -244,7 +250,7 @@ hook.state.subscribe(() => draw());
 `update`, `notify`, `subscribe`) and `latest` (drop replies to replaced
 requests). Hooks today: `use-pipeline`, `use-orchestration`, `use-spec`, `use-design-list`,
 `use-design-files`, `use-side-folds`, `use-library`, `use-diagram-files`,
-`use-transcript`, `use-editor-tabs`, and for the app shell
+`use-transcript`, `use-editor-tabs`, `use-git` (the Git pane), `use-parent-git` (a parent folder's), `use-pr-marks`, `use-attach` (files for an agent), and for the app shell
 `app/hooks/use-chat-modes`, `app/hooks/use-changed-files`.
 
 A panel made of many sections (the design Inspector, the design side panel)

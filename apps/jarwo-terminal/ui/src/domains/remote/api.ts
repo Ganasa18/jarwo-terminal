@@ -10,7 +10,7 @@ export interface RemoteStatus {
   port: number;
   devices: RemoteDevice[];
   pairing_until_ms: number | null;
-  tailscale: { installed: boolean; dns_name: string; serving: boolean; error: string };
+  tailscale: { installed: boolean; https_url: string; serving: boolean; error: string };
 }
 
 export interface RemoteApi {

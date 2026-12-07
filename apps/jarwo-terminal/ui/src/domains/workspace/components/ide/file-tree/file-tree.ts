@@ -4,6 +4,7 @@
 // workspace: reload, new file, new folder (a name typed in, inside the
 // open file's folder by default). Ctrl+Shift+F goes to the search.
 import { el } from "@shared/helpers/dom";
+import { setFileDrag } from "@shared/helpers/file-drag";
 import type { GitState, TreeNode } from "@shared/api/types";
 import type { Store } from "@app/state/store";
 import { sideHead } from "@shared/ui/molecules/side-list/side-list";
@@ -202,6 +203,11 @@ export class IdeSide {
         row.append(el("span", "ide-caret", n.dir ? (open ? "⌄" : "›") : ""), el("span", "l", n.name));
         const m = n.dir ? (this.changes().some((c) => c.startsWith(`${rel}/`)) ? "•" : "") : this.mark(rel);
         if (m) row.append(el("span", `r ide-mark ${m}`, m));
+        // A file dragged onto a chat (or a terminal) goes as "@path".
+        if (!n.dir) {
+          row.draggable = true;
+          row.addEventListener("dragstart", (e) => e.dataTransfer && setFileDrag(e.dataTransfer, { root: this.act.workspace(), path: rel }));
+        }
         row.addEventListener("click", () => {
           if (!n.dir) return this.act.open(rel);
           if (open) this.expanded.delete(rel);
@@ -258,6 +264,8 @@ export class IdeSide {
       row.type = "button";
       row.title = `${f} — buka perbandingan dengan commit terakhir`;
       row.append(el("span", "l", f.split("/").pop()!), el("span", "ide-dir", f.split("/").slice(0, -1).join("/")), el("span", `r ide-mark ${this.mark(f)}`, this.mark(f)));
+      row.draggable = true;
+      row.addEventListener("dragstart", (e) => e.dataTransfer && setFileDrag(e.dataTransfer, { root: this.act.workspace(), path: f }));
       row.addEventListener("click", () => this.act.diff(f));
       body.append(row);
     }

@@ -8,7 +8,7 @@ use std::path::PathBuf;
 use base64::Engine;
 use serde_json::{json, Value};
 
-use super::{blocking, error, folders, welcome, Request};
+use super::{blocking, error, folders, Request};
 use crate::domains::agent::scan;
 use crate::domains::session::launch::{self, Start};
 use crate::domains::session::sessions;
@@ -17,7 +17,6 @@ pub async fn route(kind: &str, req: &Request, attached: &mut HashSet<String>) ->
     let id = req.id.clone();
     let request_id = req.request_id.clone();
     Some(match kind {
-        "sessions" => vec![welcome("")],
         "agents" => vec![blocking(&request_id, || Ok(json!({ "type": "agents", "agents": scan::scan() }))).await],
         "attach" => {
             attached.insert(id.clone());

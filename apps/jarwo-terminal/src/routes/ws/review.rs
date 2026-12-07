@@ -6,8 +6,10 @@ use std::io::Read;
 use std::path::{Component, Path, PathBuf};
 use std::process::Stdio;
 use std::time::{Duration, Instant};
+use tokio::sync::{mpsc::UnboundedSender, Semaphore};
 
 const LIMIT: usize = 256 * 1024;
+static IN_FLIGHT: Semaphore = Semaphore::const_new(4);
 
 fn relative_path(path: &str) -> Option<PathBuf> {
     if path.is_empty() || path.contains(':') || path.contains('\0') {
@@ -41,6 +43,7 @@ fn status_rows(bytes: &[u8]) -> Result<Vec<Value>, String> {
 fn git(cwd: &Path, args: &[&str], cap: usize) -> Result<(Vec<u8>, bool), String> {
     let exe = crate::domains::agent::host::find_on_path("git").ok_or("Git tidak ditemukan di PC")?;
     let mut all = vec![
+        "--no-optional-locks".to_owned(),
         "--literal-pathspecs".to_owned(),
         "-C".to_owned(),
         cwd.display().to_string(),
@@ -100,8 +103,14 @@ fn inside_target(cwd: &Path, root: &Path, path: &str) -> Result<PathBuf, String>
     let relative = relative_path(path).ok_or("Path file tidak valid")?;
     let target = root.join(relative);
     let mut existing = target.as_path();
-    while !existing.exists() {
-        existing = existing.parent().ok_or("Folder file tidak ditemukan")?;
+    loop {
+        match std::fs::symlink_metadata(existing) {
+            Ok(_) => break,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+                existing = existing.parent().ok_or("Folder file tidak ditemukan")?;
+            }
+            Err(e) => return Err(e.to_string()),
+        }
     }
     let canonical = std::fs::canonicalize(existing).map_err(|e| e.to_string())?;
     if !canonical.starts_with(cwd) {
@@ -124,14 +133,19 @@ fn review(r: &Value) -> Result<Value, String> {
         }
         return Ok(json!({"markdown":&markdown[..end], "truncated":end < markdown.len()}));
     }
-    let root = location(&cwd)?;
+    file_review(&cwd, kind, r["path"].as_str().unwrap_or_default())
+}
+
+fn file_review(cwd: &Path, kind: &str, path: &str) -> Result<Value, String> {
+    let root = location(cwd)?;
     let (status, cut) = git(
-        &cwd,
+        cwd,
         &[
             "-c",
             "status.relativePaths=false",
             "status",
             "--porcelain=v1",
+            "--find-renames",
             "-z",
             "-uall",
             "--",
@@ -146,13 +160,12 @@ fn review(r: &Value) -> Result<Value, String> {
     if kind == "files" {
         return Ok(json!({"root":root, "changes":rows}));
     }
-    let path = r["path"].as_str().unwrap_or_default();
     let row = rows
         .iter()
         .find(|row| row["path"].as_str() == Some(path))
         .ok_or("File tidak lagi berubah. Muat ulang daftar.")?;
-    let target = inside_target(&cwd, &root, path)?;
-    let head = git(&cwd, &["rev-parse", "--verify", "HEAD"], 8192).is_ok();
+    let target = inside_target(cwd, &root, path)?;
+    let head = git(cwd, &["rev-parse", "--verify", "HEAD"], 8192).is_ok();
     let new_file =
         row["status"] == "??" || (!head && row["status"].as_str().is_some_and(|s| s.contains('A')));
     let (bytes, truncated) = if new_file {
@@ -166,42 +179,64 @@ fn review(r: &Value) -> Result<Value, String> {
         (bytes, truncated)
     } else {
         let relative = target
-            .strip_prefix(&cwd)
+            .strip_prefix(cwd)
             .map_err(|_| "File di luar sesi")?
             .to_string_lossy();
-        let mut args = vec!["diff", "--no-ext-diff", "--no-textconv", "--no-color"];
+        let old = row["old_path"].as_str().filter(|path| !path.is_empty())
+            .and_then(|path| inside_target(cwd, &root, path).ok());
+        let old = old.as_deref().and_then(|path| path.strip_prefix(cwd).ok()).and_then(Path::to_str);
+        let mut args = vec!["diff", "--no-ext-diff", "--no-textconv", "--no-color", "--find-renames"];
         if head {
             args.push("HEAD");
         }
         args.extend(["--", relative.as_ref()]);
-        git(&cwd, &args, LIMIT)?
+        args.extend(old);
+        git(cwd, &args, LIMIT)?
     };
+    let decoded = std::str::from_utf8(&bytes);
+    // A capped read can end halfway through a valid UTF-8 character.
     let binary = bytes.contains(&0)
-        || (!truncated && std::str::from_utf8(&bytes).is_err())
-        || bytes.windows(13).any(|w| w == b"Binary files ");
-    let content = String::from_utf8_lossy(&bytes);
-    let patch = if binary {
+        || decoded.is_err_and(|e| !truncated || e.error_len().is_some())
+        || (!new_file && bytes.split(|b| *b == b'\n').any(|line| line.starts_with(b"Binary files ") && line.ends_with(b" differ")));
+    let mut patch = if binary {
         String::new()
-    } else if new_file {
-        format!(
-            "--- /dev/null\n+++ b/{path}\n@@ -0,0 +1,{} @@\n{}",
-            content.lines().count(),
-            content
-                .lines()
-                .map(|l| format!("+{l}\n"))
-                .collect::<String>()
-        )
     } else {
-        content.into_owned()
+        let content = decoded.unwrap_or_else(|e| std::str::from_utf8(&bytes[..e.valid_up_to()]).unwrap());
+        if new_file {
+            format!(
+                "--- /dev/null\n+++ b/{path}\n@@ -0,0 +1,{} @@\n{}",
+                content.lines().count(),
+                content.lines().map(|line| format!("+{line}\n")).collect::<String>()
+            )
+        } else {
+            content.to_string()
+        }
     };
+    let truncated = truncated || patch.len() > LIMIT;
+    let mut end = patch.len().min(LIMIT);
+    while !patch.is_char_boundary(end) {
+        end -= 1;
+    }
+    patch.truncate(end);
     Ok(
         json!({"path":path, "status":row["status"], "old_path":row["old_path"], "patch":patch, "binary":binary, "truncated":truncated}),
     )
 }
 
-pub async fn route(req: &super::Request) -> Option<Vec<Value>> {
-    let body = req.body.clone();
-    Some(vec![super::blocking(&req.request_id, move || Ok(reply(&body))).await])
+/// Git may take seconds. Keep the socket free for permission ACKs and terminal output.
+pub(crate) fn dispatch(req: super::Request, late: &UnboundedSender<Value>) -> Vec<Value> {
+    let Ok(permit) = IN_FLIGHT.try_acquire() else {
+        return vec![super::error(&req.request_id, "Tinjauan lain masih berjalan. Coba lagi.")];
+    };
+    let late = late.clone();
+    tauri::async_runtime::spawn(async move {
+        let result = super::blocking(&req.request_id, move || {
+            let _permit = permit;
+            Ok(reply(&req.body))
+        }).await;
+        let _ = late.send(result);
+    });
+    Vec::new()
 }
 
 pub fn reply(r: &Value) -> Value {
@@ -233,5 +268,48 @@ mod tests {
         assert!(relative_path("C:\\secret").is_none());
         assert!(relative_path("/secret").is_none());
         assert!(relative_path("web/a.css").is_some());
+    }
+
+    #[test]
+    fn staged_rename_is_reviewed_against_its_old_path() {
+        let root = std::env::temp_dir().join(format!("jt-review-{}", rand::random::<u64>()));
+        std::fs::create_dir(&root).unwrap();
+        let root = root.canonicalize().unwrap();
+        git(&root, &["init"], 8192).unwrap();
+        std::fs::write(root.join("old name.txt"), "old content\n").unwrap();
+        git(&root, &["add", "--", "old name.txt"], 8192).unwrap();
+        git(&root, &["-c", "user.email=review@example.com", "-c", "user.name=Review", "-c", "commit.gpgsign=false", "commit", "-m", "fixture"], 8192).unwrap();
+        git(&root, &["mv", "--", "old name.txt", "new name.txt"], 8192).unwrap();
+
+        let reply = file_review(&root, "file_diff", "new name.txt");
+        std::fs::remove_dir_all(&root).unwrap();
+        let reply = reply.unwrap();
+        assert_eq!(reply["old_path"], "old name.txt");
+        let patch = reply["patch"].as_str().unwrap();
+        assert!(patch.contains("rename from old name.txt"), "{patch}");
+        assert!(patch.contains("rename to new name.txt"), "{patch}");
+    }
+
+    #[test]
+    fn untracked_previews_stay_bounded_and_reject_malformed_text() {
+        let root = std::env::temp_dir().join(format!("jt-preview-{}", rand::random::<u64>()));
+        std::fs::create_dir(&root).unwrap();
+        let root = root.canonicalize().unwrap();
+        git(&root, &["init"], 8192).unwrap();
+        let mut bytes = b"x\n".repeat(LIMIT / 2 + 1);
+        std::fs::write(root.join("preview.txt"), &bytes).unwrap();
+        bytes[0] = 0xff;
+        std::fs::write(root.join("binary.dat"), &bytes).unwrap();
+
+        let preview = file_review(&root, "file_diff", "preview.txt");
+        let binary = file_review(&root, "file_diff", "binary.dat");
+        std::fs::remove_dir_all(&root).unwrap();
+        let preview = preview.unwrap();
+        assert_eq!(preview["truncated"], true);
+        assert_eq!(preview["binary"], false);
+        assert!(preview["patch"].as_str().unwrap().len() <= LIMIT);
+        let binary = binary.unwrap();
+        assert_eq!(binary["binary"], true);
+        assert_eq!(binary["patch"], "");
     }
 }

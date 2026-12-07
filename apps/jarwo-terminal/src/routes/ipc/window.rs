@@ -1,5 +1,5 @@
 //! Calls that need the window itself: moving and closing it (the title bar
-//! is drawn by the page) and the folder dialogs modal to it.
+//! is drawn by the page) and the folder and file dialogs modal to it.
 
 use std::path::Path;
 
@@ -7,7 +7,8 @@ use serde_json::Value;
 use tauri::WebviewWindow;
 
 use super::Routed;
-use crate::domains::workspace::projects;
+use crate::domains::session::attach;
+use crate::domains::workspace::{projects, repos};
 use crate::helpers::params::{arg, to_value};
 use crate::infra::folder_picker;
 
@@ -26,8 +27,17 @@ pub async fn route(window: &WebviewWindow, method: &str, p: &Value) -> Routed {
                 Err(e) => Err(e.to_string()),
             }
         }
+        "pick_files" => pick_files(window, p).await,
         _ => return None,
     })
+}
+
+/// Local files for an agent: their paths (secrets left out), from the file dialog.
+async fn pick_files(window: &WebviewWindow, p: &Value) -> Result<Value, String> {
+    let owner = owner(window);
+    let start: String = arg(p, "dir").unwrap_or_default();
+    let picked = tauri::async_runtime::spawn_blocking(move || folder_picker::pick_files(owner, "Lampirkan file ke agen", &start)).await.map_err(|e| e.to_string())??;
+    to_value(attach::sort(picked))
 }
 
 /// The window a dialog is modal to.
@@ -41,14 +51,21 @@ fn owner(window: &WebviewWindow) -> isize {
     }
 }
 
-/// A new workspace from the folder dialog.
+/// A new workspace from the folder dialog: added at once, or — a folder
+/// holding several repos — its repos sent back for the owner to choose how.
 async fn pick_folder(window: &WebviewWindow) -> Result<Value, String> {
     let owner = owner(window);
     let picked = tauri::async_runtime::spawn_blocking(move || folder_picker::pick(owner)).await.map_err(|e| e.to_string())??;
-    match picked {
-        Some(path) => to_value(projects::add(Path::new(&path))?),
-        None => Ok(Value::Null),
-    }
+    let Some(path) = picked else { return Ok(Value::Null) };
+    let found = tauri::async_runtime::spawn_blocking(move || {
+        let scan = repos::scan(Path::new(&path));
+        if scan.repos.len() >= 2 {
+            to_value(serde_json::json!({ "scan": scan }))
+        } else {
+            to_value(serde_json::json!({ "workspaces": projects::add(Path::new(&path))? }))
+        }
+    });
+    found.await.map_err(|e| e.to_string())?
 }
 
 fn window_action(window: &WebviewWindow, action: &str) -> Result<(), String> {

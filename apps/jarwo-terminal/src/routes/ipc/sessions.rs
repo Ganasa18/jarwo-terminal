@@ -22,6 +22,7 @@ pub fn route(method: &str, p: &Value) -> Routed {
         "spawn" => spawn(p),
         "resume" => resume(p),
         "write" => write(p),
+        "attach_keep" => attach_keep(p),
         "submit" => submit(p),
         "resize" => resize(p),
         "snapshot" => snapshot(p),
@@ -52,6 +53,13 @@ fn spawn(p: &Value) -> Result<Value, String> {
 fn resume(p: &Value) -> Result<Value, String> {
     let (cols, rows) = size(p);
     to_value(launch::resume(&arg::<String>(p, "id")?, cols, rows)?)
+}
+
+/// A file dropped onto a pane, its bytes as base64: kept locally, its path back.
+fn attach_keep(p: &Value) -> Result<Value, String> {
+    use base64::Engine as _;
+    let bytes = base64::engine::general_purpose::STANDARD.decode(arg::<String>(p, "data")?).map_err(|e| e.to_string())?;
+    to_value(crate::domains::session::attach::keep(&arg::<String>(p, "name")?, &bytes)?)
 }
 
 fn write(p: &Value) -> Result<Value, String> {

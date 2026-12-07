@@ -2,18 +2,20 @@
 // listeners: the views are few and each redraws its own part. Sessions come
 // from Buddy (backend events); the tab/split layout is the window's own and
 // is remembered per PC.
+import { gitTabId, isGitTab } from "@domains/workspace";
 import type { Backend } from "../backend";
 import type { AgentProfile, PaneGroup, Session, TerminalState } from "@shared/api/types";
+import { applyPreset, DEFAULT_SPLIT, detach, dropSession, dropSlot, dropSlots, evenColumns, fillSlot, isSplit, MAX_COLUMNS, mergeAll, resizeColumns, type DropTarget, type LayoutName } from "./layout";
 
 export type Split = "right" | "down";
-/** Side-by-side panes; more gets too narrow for a terminal. */
-const MAX_COLUMNS = 3;
 const LAYOUT_KEY = "jarwo.terminal.layout";
 
 type Listener = (state: TerminalState) => void;
 
 export class Store {
   private listeners: Listener[] = [];
+  /** A waiting side's "Sesi baru di sini": the next new session fills it. */
+  private slotTarget: { group: PaneGroup; below: boolean } | null = null;
 
   constructor(public state: TerminalState, readonly backend: Backend) {}
 
@@ -68,9 +70,10 @@ export class Store {
       const group = this.groupOf(id);
       if (group?.tabs.includes(id)) group.active = id;
       else if (!group) {
-        const target = this.groupOf(state.focused) ?? state.groups[0];
+        const target = this.groupOf(state.focused) ?? state.groups.find((g) => !g.slot) ?? state.groups[0];
         target.tabs.push(id);
         target.active = id;
+        target.slot = false;
       }
       state.focused = id;
     });
@@ -79,7 +82,7 @@ export class Store {
   /** Whether the focused pane can still be split that way. */
   canSplit(split: Split, group = this.groupOf(this.state.focused)): boolean {
     if (!group) return false;
-    return split === "right" ? this.state.groups.length < MAX_COLUMNS : !group.below;
+    return split === "right" ? this.state.groups.length < MAX_COLUMNS : !group.below && !group.belowSlot;
   }
 
   /** A new session: a tab in the focused pane, or a new pane beside or
@@ -93,11 +96,34 @@ export class Store {
         state.focused = id;
         return;
       }
-      if (split === "right" && this.canSplit("right", group)) {
+      const slot = this.slotTarget;
+      this.slotTarget = null;
+      const at = slot ? state.groups.indexOf(slot.group) : -1;
+      if (slot && at >= 0 && (slot.below ? slot.group.belowSlot : slot.group.slot)) {
+        state.groups = fillSlot(state.groups, at, slot.below, id);
+      } else if (split === "right" && this.canSplit("right", group)) {
         state.groups.splice(state.groups.indexOf(group) + 1, 0, { tabs: [id], active: id });
       } else if (split === "down" && this.canSplit("down", group)) {
         group.below = id;
+        group.split = DEFAULT_SPLIT;
       } else {
+        group.tabs.push(id);
+        group.active = id;
+      }
+      state.focused = id;
+    });
+  }
+
+  /** A folder's Git pane: beside the focused pane when there is room, else a tab
+   *  in it; brought forward when it is open already. */
+  openGit(folder: string): void {
+    const id = gitTabId(folder);
+    if (this.groupOf(id)) return this.focus(id);
+    this.update((state) => {
+      const group = this.groupOf(state.focused) ?? state.groups[0];
+      if (!group) state.groups = [{ tabs: [id], active: id }];
+      else if (this.canSplit("right", group)) state.groups.splice(state.groups.indexOf(group) + 1, 0, { tabs: [id], active: id });
+      else {
         group.tabs.push(id);
         group.active = id;
       }
@@ -108,23 +134,89 @@ export class Store {
   /** Takes a tab or the pane below away; a pane left empty goes away. */
   closeTab(id: string): void {
     this.update((state) => {
-      for (const group of state.groups) {
-        const at = group.tabs.indexOf(id);
-        if (at >= 0) {
-          group.tabs.splice(at, 1);
-          if (group.active === id) group.active = group.tabs[Math.max(0, at - 1)] ?? "";
-        }
-        if (group.below === id) group.below = undefined;
-        // Only the lower pane left: it moves up into the tabs.
-        if (!group.tabs.length && group.below) {
-          group.tabs = [group.below];
-          group.active = group.below;
-          group.below = undefined;
-        }
-      }
-      if (state.groups.length > 1) state.groups = state.groups.filter((g) => g.tabs.length);
+      state.groups = detach(state.groups, id);
       if (state.focused === id) state.focused = state.groups.find((g) => g.active)?.active ?? "";
     });
+  }
+
+  /** A session dragged onto a pane's edge, its middle or a tab strip (app/state/layout.ts). */
+  canDrop(id: string, to: DropTarget): boolean {
+    return dropSession(this.state.groups, id, to) !== null;
+  }
+
+  drop(id: string, to: DropTarget): void {
+    const next = dropSession(this.state.groups, id, to);
+    if (!next) return;
+    this.update((state) => {
+      state.groups = next;
+      if (!state.sessions.some((s) => s.id === id) && !isGitTab(id)) return;
+      state.focused = id;
+    });
+  }
+
+  /** The border right of column `left` dragged to `share` of the pair's width; null = all even. */
+  resize(left: number | null, share = 0.5): void {
+    this.update((state) => {
+      state.groups = left === null ? evenColumns(state.groups) : resizeColumns(state.groups, left, share);
+    });
+  }
+
+  /** The upper pane's share of a split column. */
+  setSplit(group: number, share: number): void {
+    this.update((state) => {
+      const g = state.groups[group];
+      if (g) g.split = share;
+    });
+  }
+
+  /** Snap Layouts: the session goes to the picked side, the others wait (Snap Assist). */
+  applyLayout(name: LayoutName, zone: number, id: string): void {
+    this.slotTarget = null;
+    this.update((state) => {
+      state.groups = applyPreset(name, zone, id);
+      state.focused = id;
+    });
+  }
+
+  /** Snap Assist: a session picked for a waiting side. */
+  fillSlot(group: number, below: boolean, id: string): void {
+    this.update((state) => {
+      state.groups = fillSlot(state.groups, group, below, id);
+      state.focused = id;
+    });
+  }
+
+  /** "Sesi baru di sini": the next new session goes to that side. */
+  targetSlot(group: number, below: boolean): void {
+    const g = this.state.groups[group];
+    this.slotTarget = g ? { group: g, below } : null;
+  }
+
+  /** "Biarkan kosong", or every waiting side (no group given: Esc). */
+  leaveSlot(group?: number, below = false): void {
+    this.slotTarget = null;
+    this.update((state) => {
+      state.groups = group === undefined ? dropSlots(state.groups) : dropSlot(state.groups, group, below);
+      if (!this.groupOf(state.focused)) state.focused = state.groups.find((g) => g.active)?.active ?? "";
+    });
+  }
+
+  /** "Satukan": one full pane again, every session a tab of it. */
+  unsplit(): void {
+    if (!isSplit(this.state.groups)) return;
+    this.slotTarget = null;
+    this.update((state) => {
+      state.groups = mergeAll(state.groups, state.focused);
+      state.focused = state.groups[0].active;
+    });
+  }
+
+  isSplit(): boolean {
+    return isSplit(this.state.groups);
+  }
+
+  hasSlots(): boolean {
+    return this.state.groups.some((g) => g.slot || g.belowSlot);
   }
 
   /** The layout saved last time, kept to the sessions that still exist. */
@@ -135,10 +227,12 @@ export class Store {
     } catch {
       // A fresh layout below.
     }
-    const known = new Set(this.state.sessions.map((s) => s.id));
+    const ids = new Set(this.state.sessions.map((s) => s.id));
+    const known = { has: (id: string) => ids.has(id) || isGitTab(id) };
     const groups: PaneGroup[] = (saved.groups ?? [])
-      .map((g) => ({ tabs: g.tabs.filter((t) => known.has(t)), active: g.active, below: g.below && known.has(g.below) ? g.below : undefined }))
+      .map((g) => ({ tabs: g.tabs.filter((t) => known.has(t)), active: g.active, below: g.below && known.has(g.below) ? g.below : undefined, size: g.size, split: g.split }))
       .map((g) => ({ ...g, active: g.tabs.includes(g.active) ? g.active : g.tabs[0] ?? "" }))
+      .map((g) => (g.tabs.length ? g : g.below ? { ...g, tabs: [g.below], active: g.below, below: undefined, split: undefined } : g))
       .filter((g) => g.tabs.length)
       .slice(0, MAX_COLUMNS);
     if (!groups.length) {

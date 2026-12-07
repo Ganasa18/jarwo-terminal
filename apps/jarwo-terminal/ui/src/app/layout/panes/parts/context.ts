@@ -7,6 +7,8 @@ export interface PaneActions {
   files(session: Session): void;
   /** "Pindah agen": hand the session's work to another CLI. */
   handoff(session: Session): void;
+  /** "Tinjau": a session in its own worktree — review, merge, PR. */
+  review(session: Session): void;
 }
 
 export interface PanesCtx {
@@ -19,6 +21,8 @@ export interface PanesCtx {
   setMode(id: string, chat: boolean): void;
   /** Files git sees changed in a folder (0 until known). */
   changedCount(cwd: string): number;
+  /** "Lampirkan file…": the file dialog, then the paths into the session (its chat box, or its CLI's input). */
+  attachFiles(session: Session): void;
   /** The focused terminal's size, for a resumed session. */
   size(): { cols: number; rows: number };
 }

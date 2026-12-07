@@ -1,8 +1,7 @@
 // The activity rail on the far left (Koma's ActivityBar, aula-id/koma,
 // Apache-2.0): Sesi is the terminal itself; the other items swap the side
 // list and the middle for their own view, and the sessions keep running.
-// Items not built yet are listed, dimmed, with when they come — the order
-// is Koma's so the window grows into it without moving things around.
+// Git is not a view: it opens the focused session's Git pane beside it.
 import type { ViewTabs } from "../view-tabs/view-tabs";
 import { el } from "@shared/helpers/dom";
 import { icon } from "@shared/ui/atoms/icon/icon";
@@ -20,8 +19,8 @@ interface Item {
   key: string;
   label: string;
   d: string;
-  /** Not built yet: which stage brings it. */
-  later?: string;
+  /** An action rather than a view (RailActions[key]). */
+  action?: "git";
 }
 
 const ITEMS: Item[] = [
@@ -32,14 +31,10 @@ const ITEMS: Item[] = [
   { key: "spec", label: "Spec", d: "M6 3h9l4 4v14H6z|M14 3v5h5|M9 12h7|M9 16h7" },
   { key: "pipeline", label: "Pipeline", d: "M4 5h5v5H4z|M15 14h5v5h-5z|M6.5 10v6.5H15|M11 5h9|M17 2l3 3-3 3" },
   { key: "orkestrasi", label: "Orkestrasi", d: "M12 3v4|M12 17v4|M3 12h4|M17 12h4|M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z|M5.6 5.6l2.1 2.1|M16.3 16.3l2.1 2.1" },
-  { key: "git", label: "Git", d: "M6 3v12|M6 15a3 3 0 1 0 0 6 3 3 0 0 0 0-6z|M18 9a3 3 0 1 0 0-6 3 3 0 0 0 0 6z|M18 9a9 9 0 0 1-9 9", later: "Tahap 2" },
+  { key: "git", label: "Git", d: "M6 3v12|M6 15a3 3 0 1 0 0 6 3 3 0 0 0 0-6z|M18 9a3 3 0 1 0 0-6 3 3 0 0 0 0 6z|M18 9a9 9 0 0 1-9 9", action: "git" },
   { key: "mcp", label: "MCP", d: "M8 2v5|M16 2v5|M5 7h14v4a7 7 0 0 1-14 0z|M12 18v4" },
-  { key: "connector", label: "Connector", d: "M9 7H6a5 5 0 0 0 0 10h3|M15 7h3a5 5 0 0 1 0 10h-3|M8 12h8" },
-  { key: "graph", label: "Import Graph", d: "M5 5h4v4H5z|M15 15h4v4h-4z|M15 5h4v4h-4z|M9 7h6|M17 9v6" },
   { key: "agen", label: "Agen", d: "M12 8V4H8|M4 8h16v12H4z|M9 13h.01|M15 13h.01" },
-  { key: "skills", label: "Skills", d: "M12 2l3 6 6 1-4.5 4.5L18 20l-6-3-6 3 1.5-6.5L3 9l6-1z", later: "Tahap 3" },
   { key: "pemakaian", label: "Pemakaian", d: "M4 19h16|M7 16v-5|M12 16V7|M17 16v-8" },
-  { key: "ekstensi", label: "Ekstensi", d: "M4 4h7v7H4z|M13 4h7v7h-7z|M4 13h7v7H4z|M16.5 13v7|M13 16.5h7", later: "Tahap 6" },
   { key: "remote", label: "Remote", d: "M3 5h18v11H3z|M8 20h8|M12 16v4" },
 ];
 
@@ -51,7 +46,7 @@ const PANEL = "M4 4h16v16H4z|M9 4v16";
 
 /** The rail's items' names, by key (app/layout/view-tabs/view-tabs.ts labels its tabs with them). */
 export function railLabels(): Record<string, string> {
-  return Object.fromEntries(ITEMS.filter((i) => !i.later).map((i) => [i.key, i.label]));
+  return Object.fromEntries(ITEMS.filter((i) => !i.action).map((i) => [i.key, i.label]));
 }
 
 interface RailActions {
@@ -60,6 +55,8 @@ interface RailActions {
   /** Bell: bring the first session waiting for the owner forward. */
   waiting(): void;
   settings(): void;
+  /** Git: the focused session's folder in a Git pane (Ctrl+Shift+G). */
+  git(): void;
   viewChanged?(key: string): void;
 }
 
@@ -129,12 +126,12 @@ export function initRail(root: HTMLElement, store: Store, requests: Requests, vi
   };
 
   for (const item of ITEMS) {
-    const b = el("button", `ri${item.later ? " later" : ""}`);
+    const b = el("button", "ri");
     b.type = "button";
-    b.title = item.later ? `${item.label} — menyusul (${item.later})` : item.label;
+    b.title = item.action ? "Git — pane Git sesi ini, di sampingnya (Ctrl+Shift+G)" : item.label;
     b.setAttribute("aria-label", b.title);
     b.append(icon(item.d));
-    if (item.later) b.setAttribute("aria-disabled", "true");
+    if (item.action) b.addEventListener("click", () => actions[item.action!]());
     else b.addEventListener("click", () => {
       if (item.key === current) return setSide(!hidden);
       if (hidden) setSide(false);

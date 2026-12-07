@@ -12,6 +12,13 @@ struct PermissionBook {
     entries: HashMap<String, Value>,
 }
 
+pub fn decisions(tool: &str) -> &'static [&'static str] {
+    match tool {
+        "" | "AskUserQuestion" => &[],
+        _ => &["allow", "deny"],
+    }
+}
+
 impl PermissionBook {
     fn insert(&mut self, permission: &str, session: &str, payload: Value, deadline: u64) -> Value {
         let tool = payload["tool_name"].as_str().unwrap_or_default();
@@ -32,7 +39,7 @@ impl PermissionBook {
             "command": bounded(&command, 8192), "cwd": bounded(payload["cwd"].as_str().unwrap_or_default(), 2048),
             "reason": bounded(payload["permission_prompt"].as_str().or_else(|| input["justification"].as_str()).unwrap_or_default(), 2048),
             "deadline_ms": deadline,
-            "options": if tool == "AskUserQuestion" || tool.is_empty() { json!([]) } else { json!(["allow", "deny"]) },
+            "options": decisions(tool),
         });
         self.entries.insert(permission.to_owned(), value.clone());
         value
@@ -91,7 +98,9 @@ pub fn snapshot() -> Vec<Value> {
 
 pub fn acknowledge(session: &str, permission: &str) -> bool {
     let book = BOOK.lock().unwrap();
-    book.find(session, permission, crate::helpers::time::now_ms()).is_some()
+    book.find(session, permission, crate::helpers::time::now_ms())
+        .and_then(|entry| entry["options"].as_array())
+        .is_some_and(|options| !options.is_empty())
         && pipe::acknowledge_remote(permission)
 }
 

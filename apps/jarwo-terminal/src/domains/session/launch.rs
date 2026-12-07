@@ -69,6 +69,8 @@ pub fn start(mut s: Start) -> Result<SessionInfo, String> {
     let pending: Arc<Mutex<Option<Vec<u8>>>> = Arc::new(Mutex::new(Some(Vec::new())));
     let (out_id, out_pending) = (id.clone(), pending.clone());
     let exit_id = id.clone();
+    // Codex that updated itself is started again (self_update.rs).
+    let (exit_program, exit_cols, exit_rows) = (profile.path.clone(), s.cols, s.rows);
     let pty = Pty::spawn(
         Spawn { program: &profile.path, args: &args, cwd, node_dir: profile.node_dir.as_deref(), env: &env, cols: s.cols, rows: s.rows },
         move |bytes| {
@@ -82,7 +84,10 @@ pub fn start(mut s: Start) -> Result<SessionInfo, String> {
                 sessions::output(&out_id, &live, bytes);
             }
         },
-        move |code| sessions::exited(&exit_id, code),
+        move |code| {
+            sessions::exited(&exit_id, code);
+            super::self_update::after_exit(&exit_id, &exit_program, exit_cols, exit_rows);
+        },
     )?;
 
     let previous = s.id.as_deref().and_then(sessions::get);

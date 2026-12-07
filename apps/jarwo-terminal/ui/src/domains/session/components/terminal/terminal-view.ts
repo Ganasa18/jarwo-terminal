@@ -1,12 +1,15 @@
 // One session's terminal: xterm.js sized to its box, fed from Buddy. On
 // attach it draws the session's last output (snapshot), then appends live
 // output by sequence number so nothing is drawn twice or lost in between.
-// Keys go to the session's pseudo console; the size follows the box.
+// Keys go to the session's pseudo console; the size follows the box. A
+// picture pasted (Ctrl+V with a screenshot on the clipboard) becomes the CLI's
+// own paste-image key: xterm alone pastes only text.
 import "@xterm/xterm/css/xterm.css";
 import { FitAddon } from "@xterm/addon-fit";
 import { Terminal, type ITheme } from "@xterm/xterm";
 import type { Backend } from "@app/backend";
 import type { Output } from "../../api";
+import { onlyPicture } from "../../model/image-paste";
 
 const FONT = '"Cascadia Code", "Cascadia Mono", "JetBrains Mono", Consolas, monospace';
 // UTF-16 units: at most 2 MiB of text, plus bounded per-event overhead.
@@ -47,7 +50,8 @@ export class TermView {
   private alive: boolean | null = null;
   private sentSize = "";
 
-  constructor(private id: string, private backend: Backend, className = "") {
+  /** `imageKey`: the key the session's CLI reads a clipboard picture on (null: a shell). */
+  constructor(private id: string, private backend: Backend, className = "", private imageKey: () => string | null = () => null) {
     this.host = document.createElement("div");
     this.host.className = `term ${className}`.trim();
     this.notice = document.createElement("div");
@@ -73,6 +77,14 @@ export class TermView {
       });
     });
     this.term.onResize(({ cols, rows }) => this.sendSize(cols, rows));
+    // Before xterm's own paste (capture): a picture goes to the CLI as its paste-image key.
+    this.host.addEventListener("paste", (e) => {
+      const key = onlyPicture(e.clipboardData) ? this.imageKey() : null;
+      if (!key) return;
+      e.preventDefault();
+      e.stopPropagation();
+      if (this.alive && !this.disposed) void this.backend.write(this.id, key).catch(() => this.warn("Gambar gagal dikirim ke sesi."));
+    }, true);
     this.observer = new ResizeObserver(() => this.resize());
   }
 
@@ -161,6 +173,13 @@ export class TermView {
       this.sentSize = "";
       this.resize();
     }
+  }
+
+  /** Text put into the CLI's input as a paste (files dropped or picked: their paths). */
+  paste(text: string): void {
+    if (this.disposed || !this.alive || !text) return;
+    this.term.paste(text);
+    this.term.focus();
   }
 
   setTheme(theme: ITheme): void {

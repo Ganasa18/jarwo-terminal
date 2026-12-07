@@ -1,5 +1,7 @@
 // What sits on a pane besides its terminal or chat: the bar of a session
-// that ended, the lower pane's name line, and an empty group.
+// that ended, the lower pane's name line (a session's or a Git pane's), and
+// an empty group.
+import { gitTabFolder, gitTabName } from "@domains/workspace";
 import type { Session } from "@shared/api/types";
 import { el } from "@shared/helpers/dom";
 import { badge } from "@shared/ui/atoms/badge/badge";
@@ -34,13 +36,25 @@ export function endedBar(ctx: PanesCtx, session: Session): HTMLElement {
 
 /** The lower pane has no tab strip: its name and ✕ sit underneath. */
 export function belowFoot(ctx: PanesCtx, session: Session): HTMLElement {
-  const foot = el("div", "termfoot");
+  return foot(ctx, session.id, badge(ctx.store.agent(session.agent), true), session.title, session.detail);
+}
+
+/** A Git pane below: "Git · my-app" and its folder. */
+export function gitFoot(ctx: PanesCtx, id: string): HTMLElement {
+  const folder = gitTabFolder(id);
+  return foot(ctx, id, icon(ICONS.git, "icon gi"), `Git · ${gitTabName(folder, ctx.store.state.workspaces)}`, folder);
+}
+
+function foot(ctx: PanesCtx, id: string, mark: Element, title: string, detail: string): HTMLElement {
+  const bar = el("div", "termfoot");
+  bar.dataset.sessionDrag = id;
+  bar.title = "Seret untuk memindah pane ini";
   const close = el("button", "x", "✕");
   close.type = "button";
   close.title = "Tutup pane bawah";
-  close.addEventListener("click", () => ctx.store.closeTab(session.id));
-  foot.append(badge(ctx.store.agent(session.agent), true), el("span", "", session.title), el("span", "hl", session.detail), close);
-  return foot;
+  close.addEventListener("click", () => ctx.store.closeTab(id));
+  bar.append(mark, el("span", "no-i18n", title), el("span", "hl no-i18n", detail), close);
+  return bar;
 }
 
 export function emptyPane(ctx: PanesCtx): HTMLElement {

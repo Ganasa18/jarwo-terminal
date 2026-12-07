@@ -1,39 +1,71 @@
-// "Aktivitas" beside the thread: the plan, changed files, shell commands,
-// sub-agents, and what the agent looked at.
+// "Aktivitas" beside the thread, as cards: the plan with its progress, the
+// changed files with their lines, shell commands, sub-agents, and what the
+// agent looked at.
 import type { ChatItem } from "@shared/api/types";
 import { el } from "@shared/helpers/dom";
-import { baseName, changedFiles, shotOf, todos, tools } from "../../../model/chat-model";
+import { icon } from "@shared/ui/atoms/icon/icon";
+import { baseName, fileDeltas, shotOf, todos, tools } from "../../../model/chat-model";
+import { CHAT_ICONS } from "./messages";
 
-/** Fills `aside` with the sections that have something in them. */
-export function drawAside(aside: HTMLElement, items: ChatItem[]): void {
-  const sec = (title: string, count: number | string, rows: HTMLElement[]) => {
-    const box = el("section", "cs");
-    box.append(el("h4", "", `${title} · ${count}`));
-    box.append(...(rows.length ? rows : [el("p", "none", "None")]));
-    return box;
-  };
+const CHECK = "M5 12l5 5 9-10";
+
+function card(title: string, count: string | number, rows: HTMLElement[]): HTMLElement {
+  const box = el("section", "ac");
+  const head = el("div", "ah");
+  head.append(el("b", "", title), el("small", "no-i18n", String(count)));
+  box.append(head, ...rows);
+  return box;
+}
+
+/** Fills `aside` with the cards that have something in them; returns how many items in all. */
+export function drawAside(aside: HTMLElement, items: ChatItem[]): number {
+  const cards: HTMLElement[] = [];
+  let total = 0;
   const plan = todos(items);
-  const done = plan.filter((t) => t.state === "done").length;
-  const files = changedFiles(items);
+  if (plan.length) {
+    const done = plan.filter((t) => t.state === "done").length;
+    const bar = el("div", "bar");
+    const fill = el("i");
+    fill.style.width = `${Math.round((done / plan.length) * 100)}%`;
+    bar.append(fill);
+    cards.push(card("Tugas", `${done}/${plan.length}`, [bar, ...plan.map((t) => {
+      const row = el("div", `td ${t.state}`);
+      row.append(t.state === "doing" ? el("span", "spin") : t.state === "done" ? icon(CHECK) : el("span", "dot"), el("span", "no-i18n", t.text));
+      return row;
+    })]));
+    total += plan.length;
+  }
+  const files = fileDeltas(items);
+  if (files.length) {
+    cards.push(card("File berubah", files.length, files.slice(-8).map((f) => {
+      const row = el("div", "fr");
+      row.title = f.path;
+      row.append(el("span", "fp no-i18n", baseName(f.path)));
+      if (f.add || f.del) row.append(el("span", "add no-i18n", `+${f.add}`), el("span", "del no-i18n", `−${f.del}`));
+      return row;
+    })));
+    total += files.length;
+  }
   const shells = tools(items, "shell").slice(-6);
+  if (shells.length) {
+    cards.push(card("Perintah", shells.length, shells.map(({ item, step }) => {
+      const row = el("div", "cmd");
+      row.title = step.target;
+      row.append(icon(CHAT_ICONS.shell), el("code", "no-i18n", step.target), item.result ? el("span", "ok", "✓") : el("span", "spin"));
+      return row;
+    })));
+    total += shells.length;
+  }
   const agents = tools(items, "agent");
+  if (agents.length) {
+    cards.push(card("Sub-agen", agents.length, agents.map(({ item, step }) => {
+      const row = el("div", "td");
+      row.append(item.result ? icon(CHECK) : el("span", "spin"), el("span", "no-i18n", step.target));
+      return row;
+    })));
+    total += agents.length;
+  }
   const looks = tools(items, "look").map(({ item }) => shotOf(item.result)).filter(Boolean);
-  const sections = [
-    sec("Todo", plan.length ? `${done}/${plan.length}` : 0, plan.map((t) => el("div", `ci todo ${t.state}`, `${t.state === "doing" ? "◌ " : ""}${t.text}`))),
-    sec("Changed files", files.length, files.map((f) => {
-      const r = el("div", "ci", baseName(f));
-      r.title = f;
-      return r;
-    })),
-    sec("Terminal", shells.length, shells.map(({ item, step }) => {
-      const r = el("div", "ci mono", `›_ ${step.target}`);
-      r.title = step.target;
-      if (item.result) r.append(el("span", "ok", "✓"));
-      return r;
-    })),
-    sec("Sub-agen", agents.length, agents.map(({ item, step }) => el("div", "ci", `${item.result ? "✓" : "◌"} ${step.target}`))),
-  ].filter((box) => !box.querySelector(".none"));
-  aside.replaceChildren(...sections);
   if (looks.length) {
     const thumbs = el("div", "cthumbs");
     for (const path of looks.slice(-6)) {
@@ -41,6 +73,9 @@ export function drawAside(aside: HTMLElement, items: ChatItem[]): void {
       img.dataset.shot = path;
       thumbs.append(img);
     }
-    aside.prepend(sec("Seen by the agent", looks.length, [thumbs]));
+    cards.push(card("Dilihat agen", looks.length, [thumbs]));
+    total += looks.length;
   }
+  aside.replaceChildren(...cards);
+  return total;
 }

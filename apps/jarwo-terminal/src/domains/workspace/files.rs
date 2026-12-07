@@ -11,7 +11,8 @@ use super::projects::HEAVY;
 /// The workspace folder `path` names, canonical. Anything else is refused.
 pub fn workspace_root(path: &str) -> Result<PathBuf, String> {
     let plain = plain_path(path);
-    let known = projects::workspaces().into_iter().any(|w| w.path.eq_ignore_ascii_case(&plain));
+    // A workspace, or a repo of a parent folder (its worktrees, its files).
+    let known = projects::is_listed(&plain);
     if !known {
         return Err("bukan folder workspace".into());
     }

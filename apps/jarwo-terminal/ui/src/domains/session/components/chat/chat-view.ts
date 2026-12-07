@@ -3,18 +3,32 @@
 // changed files, shell commands and sub-agents beside it, and a box that
 // types into the same CLI. The terminal keeps running underneath; this is
 // only another way to look at it. Answers a permission request the notch
-// is holding; otherwise the terminal is where the CLI asks.
+// is holding; otherwise the terminal is where the CLI asks. A picture pasted
+// into the box goes to the CLI as its paste-image key (model/image-paste.ts):
+// it waits in the CLI's input and is sent with the next message. Files go
+// with a message as their local paths: "Lampirkan" (the file dialog), files
+// dropped from Explorer, Kode's file tree dragged in ("@path"), or "@" typed
+// in the box (parts/mention.ts).
 //
-// Polling: hooks/use-transcript.ts. Rows, pictures, the aside and the ask
-// bar: parts/.
+// Polling: hooks/use-transcript.ts. Rows, pictures, the aside, the header
+// and the ask card: parts/.
 import type { Store } from "@app/state/store";
 import type { Session } from "@shared/api/types";
 import { el } from "@shared/helpers/dom";
+import { badge } from "@shared/ui/atoms/badge/badge";
+import { icon } from "@shared/ui/atoms/icon/icon";
+import { dragsFiles, fileDragOf } from "@shared/helpers/file-drag";
+import { toast } from "@shared/ui/organisms/toast/toast";
+import { useAttach } from "../../hooks/use-attach";
 import { useTranscript, type Transcript } from "../../hooks/use-transcript";
+import { withAttachments } from "../../model/attach";
+import { imagePasteKey, onlyPicture } from "../../model/image-paste";
 import type { Requests } from "../../model/requests";
 import { drawAside } from "./parts/activity-aside";
 import { drawAsk } from "./parts/ask-bar";
-import { threadRows } from "./parts/messages";
+import { BRANCH_ICON, drawHead, SIDE_ICON, whereText } from "./parts/chat-head";
+import { mentionPicker } from "./parts/mention";
+import { drawWorking, threadRows } from "./parts/messages";
 import { ShotLoader } from "./parts/shots";
 
 /** Beside the canvas: what a message is about (the picked screen or element), shown as a chip and sent with it. */
@@ -26,15 +40,34 @@ export interface ChatContext {
   sent?(): void;
 }
 
+export interface ChatOptions {
+  /** A header with the session, its state and the Aktivitas toggle (a session pane; not beside the canvas or the code). */
+  header?: boolean;
+}
+
 export class ChatView {
   readonly host = el("div", "chatv");
+  private head = el("div", "chat-head");
   private thread = el("div", "thread");
+  /** "Sedang bekerja", after the rows; redrawn on status changes without redrawing the rows. */
+  private working = el("div", "working");
   private ask = el("div", "chat-ask");
   private aside = el("aside", "chat-aside");
-  private activity = el("button", "chat-activity", "Aktivitas");
+  private activity = el("button", "chat-activity");
   private input = el("textarea", "chat-in");
-  private send = el("button", "chat-send", "↑");
+  private send = el("button", "chat-send");
   private chips = el("div", "chat-chips");
+  /** What goes with the next message: attached files and pasted pictures, over the box. */
+  private extras = el("div", "chat-chips chat-extras");
+  private count = 0;
+  /** Pictures pasted into the CLI's input since the last message (shown as a chip). */
+  private pasted: string[] = [];
+  /** Local files going with the next message (their paths). */
+  private files: string[] = [];
+  private attach;
+  private clip = el("button", "chat-clip");
+  /** The workspace's files for "@", read once a minute at most. */
+  private fileCache: { root: string; at: number; list: Promise<string[]> } | null = null;
   private open = new Set<number>();
   private openGroups = new Set<number>();
   private showActivity = false;
@@ -42,7 +75,8 @@ export class ChatView {
   private pictures: ShotLoader;
   private unsubscribe: (() => void) | null = null;
 
-  constructor(private id: string, private store: Store, private requests: Requests, private toTerminal: () => void, private context?: ChatContext) {
+  constructor(private id: string, private store: Store, private requests: Requests, private toTerminal: () => void, private context?: ChatContext, private options: ChatOptions = {}) {
+    this.attach = useAttach(store.backend, toast);
     this.transcript = useTranscript(store, id, { isConnected: () => this.host.isConnected, changed: () => this.draw(), gone: () => this.dispose() });
     this.pictures = new ShotLoader(this.host, store, id, () => this.transcript);
     const main = el("div", "chat-main");
@@ -50,7 +84,8 @@ export class ChatView {
     const bar = el("div", "bar");
     this.input.rows = 1;
     this.send.type = "button";
-    this.send.title = "Send (Enter) — Shift+Enter for a new line";
+    this.send.title = "Kirim (Enter) — Shift+Enter untuk baris baru";
+    this.send.append(icon("M12 19V5|M6 11l6-6 6 6"));
     this.activity.type = "button";
     this.activity.hidden = true;
     this.activity.setAttribute("aria-expanded", "false");
@@ -58,11 +93,20 @@ export class ChatView {
       this.showActivity = !this.showActivity;
       this.updateActivity();
     });
-    bar.append(this.chips, this.activity, this.send);
-    compose.append(this.input, bar);
-    // Only while the agent asks; an empty bar otherwise.
+    this.clip.type = "button";
+    this.clip.title = "Lampirkan file dari PC (path lokal, tidak diunggah) — atau seret file ke sini, ketik @ untuk file workspace";
+    this.clip.append(icon("M21 11l-9 9a5 5 0 0 1-7-7l9-9a3.5 3.5 0 0 1 5 5l-9 9a2 2 0 0 1-3-3l8-8"));
+    this.clip.addEventListener("click", () => void this.pickFiles());
+    bar.append(this.clip, this.chips, el("span", "fill"), el("span", "chat-hint", "Enter kirim · @ file · Shift+Enter baris baru"));
+    if (!options.header) bar.append(this.activity);
+    bar.append(this.send);
+    // Only while the agent asks: a card on top of the box.
     this.ask.hidden = true;
-    main.append(this.thread, this.ask, compose);
+    this.working.hidden = true;
+    compose.append(this.ask, this.extras, this.input, bar);
+    if (options.header) main.append(this.head);
+    main.append(this.thread, compose);
+    this.host.classList.toggle("with-head", !!options.header);
     this.host.append(main, this.aside);
     this.input.addEventListener("keydown", (e) => {
       if (e.key === "Enter" && !e.shiftKey && !e.isComposing) {
@@ -71,6 +115,9 @@ export class ChatView {
       }
     });
     this.input.addEventListener("input", () => this.grow());
+    this.input.addEventListener("paste", (e) => this.pastePicture(e));
+    mentionPicker(this.input, compose, () => this.workspaceFiles());
+    this.acceptDrops(compose);
     this.send.addEventListener("click", () => this.submit());
     // The picked element may have changed since: the chip says what goes with the message.
     this.input.addEventListener("focus", () => this.drawChrome());
@@ -103,6 +150,9 @@ export class ChatView {
   refresh(): void {
     this.drawChrome();
     this.drawAsk();
+    const stick = this.atBottom();
+    drawWorking(this.working, this.store, this.session());
+    if (stick) this.thread.scrollTop = this.thread.scrollHeight;
   }
 
   dispose(): void {
@@ -123,14 +173,19 @@ export class ChatView {
     this.thread.replaceChildren();
     this.aside.replaceChildren();
     this.ask.replaceChildren();
+    this.working.replaceChildren();
   }
 
   private session(): Session | undefined {
     return this.store.session(this.id);
   }
 
+  private atBottom(): boolean {
+    return this.thread.scrollHeight - this.thread.scrollTop - this.thread.clientHeight < 40;
+  }
+
   private draw(): void {
-    const stick = this.thread.scrollHeight - this.thread.scrollTop - this.thread.clientHeight < 40;
+    const stick = this.atBottom();
     const t = this.transcript;
     this.thread.replaceChildren(...threadRows({
       store: this.store,
@@ -141,14 +196,16 @@ export class ChatView {
       open: this.open,
       openGroups: this.openGroups,
       toTerminal: this.toTerminal,
-    }));
+    }), this.working);
+    drawWorking(this.working, this.store, this.session());
     if (stick) this.thread.scrollTop = this.thread.scrollHeight;
-    drawAside(this.aside, t.items);
+    this.count = drawAside(this.aside, t.items);
     this.updateActivity();
     this.pictures.watch();
   }
 
   private updateActivity(): void {
+    this.activity.replaceChildren(icon(SIDE_ICON), el("span", "", "Aktivitas"), ...(this.count ? [el("b", "no-i18n", String(this.count))] : []));
     this.activity.hidden = !this.aside.childElementCount;
     const shown = this.showActivity && !this.activity.hidden;
     this.aside.hidden = !shown;
@@ -160,14 +217,115 @@ export class ChatView {
     const session = this.session();
     const agent = this.store.agent(session?.agent ?? "");
     const alive = !!session?.alive;
-    this.input.placeholder = alive ? `Message ${agent?.name ?? "the agent"}…` : "This session has ended — continue from the Terminal";
+    this.input.placeholder = alive ? `Pesan untuk ${agent?.name ?? "agen"}…` : "Sesi ini sudah berakhir — lanjutkan dari Terminal";
     this.input.disabled = !alive;
     this.send.disabled = !alive;
+    if (this.options.header) drawHead(this.head, this.store, session, this.activity);
+    const who = el("span", "chip");
+    who.append(badge(agent, true), el("span", "no-i18n", agent?.name ?? "agen"));
     // The owner could not tell whether the picked element went with the message (2026-11-11).
     const on = this.context?.label() ?? "";
-    const target = on ? el("span", "chip on", on) : null;
-    if (target) target.title = "Sent with your message: the agent changes this";
-    this.chips.replaceChildren(el("span", "chip", agent?.name ?? "agent"), ...(target ? [target] : [el("span", "chip", session?.workspace ?? "")]));
+    let second: HTMLElement;
+    if (on) {
+      second = el("span", "chip on no-i18n", on);
+      second.title = "Dikirim bersama pesanmu: agen mengubah ini";
+    } else {
+      second = el("span", "chip no-i18n");
+      second.append(icon(BRANCH_ICON), el("span", "", whereText(session, this.store.state.workspaces)));
+    }
+    this.chips.replaceChildren(who, second);
+    this.extras.replaceChildren();
+    for (const path of this.files) {
+      const chip = el("span", "chip on file");
+      chip.title = path;
+      const x = el("button", "x", "✕");
+      x.type = "button";
+      x.title = "Lepas";
+      x.addEventListener("click", () => {
+        this.files = this.files.filter((p) => p !== path);
+        this.drawChrome();
+      });
+      // A dropped file is kept as "<time>-<name>": the name is what the owner knows.
+      chip.append(icon("M6 3h9l4 4v14H6z|M14 3v5h5"), el("span", "no-i18n", (path.split(/[\\/]/).pop() ?? path).replace(/^\d{13}-/, "")), x);
+      this.extras.append(chip);
+    }
+    if (this.pasted.length) {
+      const pics = el("span", "chip on pics");
+      pics.title = "Sudah ada di kotak input CLI — terkirim bersama pesanmu berikutnya";
+      for (const url of this.pasted.slice(-3)) pics.append(Object.assign(el("img", "thumb"), { src: url, alt: "" }));
+      pics.append(el("span", "", `${this.pasted.length} gambar`));
+      this.extras.append(pics);
+    }
+    this.extras.hidden = !this.extras.childElementCount;
+  }
+
+  /** Local files to go with the next message (the pane's "⋯" uses it too). */
+  addFiles(paths: string[]): void {
+    if (!paths.length) return;
+    this.files = [...new Set([...this.files, ...paths])];
+    this.drawChrome();
+    this.input.focus();
+  }
+
+  private async pickFiles(): Promise<void> {
+    this.addFiles(await this.attach.pick(this.session()?.cwd ?? ""));
+  }
+
+  private workspaceFiles(): Promise<string[]> {
+    const norm = (p: string) => p.replace(/\\/g, "/").toLowerCase();
+    const cwd = norm(this.session()?.cwd ?? "");
+    const ws = this.store.state.workspaces.find((w) => cwd.startsWith(norm(w.path))) ?? this.store.state.workspaces.find((w) => w.name === this.session()?.workspace);
+    if (!ws) return Promise.resolve([]);
+    if (!this.fileCache || this.fileCache.root !== ws.path || Date.now() - this.fileCache.at > 60_000) {
+      this.fileCache = { root: ws.path, at: Date.now(), list: this.store.backend.fileList(ws.path).catch(() => []) };
+    }
+    return this.fileCache.list;
+  }
+
+  /** Files dropped from Explorer, or dragged from Kode's tree ("@path" at the caret). */
+  private acceptDrops(zone: HTMLElement): void {
+    zone.addEventListener("dragover", (e) => {
+      if (!dragsFiles(e.dataTransfer)) return;
+      e.preventDefault();
+      e.dataTransfer!.dropEffect = "copy";
+      zone.classList.add("drop-on");
+    });
+    zone.addEventListener("dragleave", (e) => {
+      if (!zone.contains(e.relatedTarget as Node)) zone.classList.remove("drop-on");
+    });
+    zone.addEventListener("drop", (e) => {
+      zone.classList.remove("drop-on");
+      if (!dragsFiles(e.dataTransfer)) return;
+      e.preventDefault();
+      const inside = !!fileDragOf(e.dataTransfer);
+      void this.attach.fromDrop(e.dataTransfer).then((got) => {
+        if (!inside) return this.addFiles(got.paths);
+        const at = this.input.selectionStart ?? this.input.value.length;
+        const lead = at && !/\s$/.test(this.input.value.slice(0, at)) ? " " : "";
+        this.input.value = this.input.value.slice(0, at) + lead + this.attach.asText(got) + this.input.value.slice(at);
+        this.grow();
+        this.input.focus();
+      });
+    });
+  }
+
+  /** A screenshot pasted: the CLI takes it from the clipboard on its own key. */
+  private pastePicture(e: ClipboardEvent): void {
+    if (!onlyPicture(e.clipboardData)) return;
+    e.preventDefault();
+    const key = imagePasteKey(this.store.agent(this.session()?.agent ?? ""));
+    if (!key || !this.session()?.alive) return;
+    const file = [...(e.clipboardData?.items ?? [])].find((i) => i.kind === "file" && i.type.startsWith("image/"))?.getAsFile();
+    void this.store.backend.write(this.id, key).then(async () => {
+      // A data: URL (the window's CSP allows no blob: pictures).
+      this.pasted.push(file ? await new Promise<string>((ok) => {
+        const r = new FileReader();
+        r.onload = () => ok(String(r.result));
+        r.onerror = () => ok("");
+        r.readAsDataURL(file);
+      }) : "");
+      this.drawChrome();
+    }, (error) => this.thread.append(el("p", "chat-send-error", `Gambar belum terkirim ke CLI: ${String(error)}`)));
   }
 
   private drawAsk(): void {
@@ -176,10 +334,16 @@ export class ChatView {
 
   private submit(): void {
     const text = this.input.value.replace(/\s*\n\s*/g, " ").trim();
-    if (!text || !this.session()?.alive) return;
+    const pics = this.pasted.length;
+    const files = this.files;
+    if ((!text && !pics && !files.length) || !this.session()?.alive) return;
     this.input.value = "";
     this.grow();
-    const sent = this.context ? this.context.wrap(text).replace(/\s*\n\s*/g, " ") : text;
+    this.pasted = [];
+    this.files = [];
+    this.drawChrome();
+    const said = withAttachments(text, files);
+    const sent = this.context ? this.context.wrap(said).replace(/\s*\n\s*/g, " ") : said;
     this.context?.sent?.();
     // The backend owns paste + Enter as one serialized delivery.
     void this.store.backend.submit(this.id, sent).catch((error) => {
@@ -188,7 +352,7 @@ export class ChatView {
       this.thread.append(notice);
       if (!this.input.value) { this.input.value = text; this.grow(); }
     });
-    this.transcript.addOwn(text);
+    this.transcript.addOwn(pics ? `${said}${said ? " " : ""}[${pics} gambar]` : said);
     this.draw();
     this.thread.scrollTop = this.thread.scrollHeight;
   }

@@ -5,6 +5,8 @@ import type * as Monaco from "monaco-editor";
 import type { EditorTabs, TabItem } from "../../hooks/use-editor-tabs";
 import type { Doc, Docs } from "./editor/open-files";
 import type { MonacoApi } from "./editor/monaco";
+import type { BlameLayer } from "./parts/blame";
+import type { FileHistory } from "./parts/file-history";
 
 export interface IdeElements {
   tabsBar: HTMLElement;
@@ -44,4 +46,7 @@ export interface IdeCtx {
   paintChrome(): void;
   /** Text for the agent's chat box beside the code. */
   toChat(text: string): void;
+  /** Who changed the cursor's line, and the file's history (set once the view is built). */
+  blame?: BlameLayer;
+  history?: FileHistory;
 }

@@ -6,31 +6,32 @@ Windows first. It also builds on Linux (WebKitGTK).
 
 ## Features
 
-- **Sessions**: tabs and splits for agent CLIs and shells, per workspace folder. Sessions keep running in the tray when the window is closed. Each tab shows the agent's state (working, waiting, done) from its hooks.
-- **Chat view**: a Terminal | Chat switch per session. Answer an agent's permission request (Izinkan / Tolak) from the Chat view.
+- **Sessions**: tabs for agent CLIs and shells, per workspace folder. Drag a tab to an edge to split, like Windows Snap (Snap Layouts included); "⋯" holds the rest of a pane's actions. Sessions keep running in the tray when the window is closed. Each tab shows the agent's state (working, waiting, done) from its hooks.
+- **Chat view**: a Terminal | Chat switch per session. Answer an agent's permission request (Izinkan / Tolak) from the Chat view. Paste a screenshot, attach local files (their paths go to the agent, nothing is uploaded), drop files in, or type `@` to point at a workspace file.
 - **Handoff**: carry a session's context to another CLI as a summary file (`.jarwo/handoff/*.md`).
 - **Code**: an IDE view (Monaco) with file tree, diff and project docs.
 - **Canvas (Desain)**: a design canvas that the agent edits through MCP tools (`kanvas_baca`, `kanvas_tulis`, `kanvas_lihat`, `kanvas_ekspor`, …), with a reference library, export to HTML or React, and page captures in headless Edge.
-- **Diagram, Spec and Import Graph**: diagrams, project blueprints the agent writes with `rencana_spec` / `tanya_pengguna`, and a module import graph.
+- **Diagram and Spec**: diagrams, and project blueprints the agent writes with `rencana_spec` / `tanya_pengguna`.
 - **Pipeline**: review the PRD, system flows and canvas design by hand or with votes from two independent agent sessions. Generate technical issues, then manage them in Kanban. The Orchestrator starts tasks in dependency and priority order using the selected agent and parallelism.
-- **Git, MCP, Agents, Usage**: git state, MCP and hook installation into each CLI, the agent list (PATH, npm, nvm versions), and Claude Code / Codex plan usage and tokens per day.
+- **Git**: a Git pane that splits beside a terminal like a session: commit the files you pick, push and pull, the history as a graph (which commits an agent wrote), pull requests with the GitHub CLI, and line blame and file history in the Code view. Isolated worktrees per session.
+- **MCP, Agents, Usage**: MCP and hook installation into each CLI, the agent list (PATH, npm, nvm versions), and Claude Code / Codex plan usage and tokens per day.
 - **Remote**: open sessions from a phone over Tailscale (`tailscale serve` to a loopback server, with pairing). `tailscale ssh` sessions to other machines on your tailnet.
+
+In the **Remote** view, enable the server and Tailscale Serve, then scan the pairing QR from Jarwo Terminal Mobile. On the standalone desktop app, the QR uses `wss://<pc>.<tailnet>.ts.net:8443/` and Serve forwards to `127.0.0.1:47822` by default. Phones that used the desktop app's former address need to scan a new pairing QR. Buddy uses its own pairing QR at the existing address.
 
 The UI text is in Indonesian.
 
 ## Screenshots
 
-The Pipeline proof of concept as built, with the sample backend:
+The app with the sample backend (the browser preview):
 
-| Pipeline · PRD review with AI votes | Kanban and Orchestrator |
+| Terminal · two agents side by side | Chat · a permission request in the conversation |
 |---|---|
-| ![Pipeline: PRD review](design/poc-mockups/review-prd-hasil.png) | ![Kanban](design/poc-mockups/kanban-revisi-hasil.png) |
-| **UI review** | **Issue generator** |
-| ![UI review](design/poc-mockups/review-ui-hasil.png) | ![Issue generator](design/poc-mockups/issue-generator.png) |
-| **Pipeline agent roles** | **Sending a revision to the writer** |
-| ![Agent roles](design/poc-mockups/agents-revisi-hasil.png) | ![Pipeline revision](design/poc-mockups/pipeline-revisi-hasil.png) |
+| ![Terminal split](docs/screenshots/terminal.png) | ![Chat view](docs/screenshots/chat.png) |
+| **Design · the canvas the agent edits** | **Pipeline · PRD review** |
+| ![Design canvas](docs/screenshots/design.png) | ![Pipeline](docs/screenshots/pipeline.png) |
 
-The design variants these were chosen from (Kanban A/B/C, Pipeline A/B, Agents A/B) and the atomic design sheet are in [design/poc-mockups](design/poc-mockups/), with their HTML sources in `src/`.
+More of the Pipeline (Kanban, UI review, issue generator, agent roles) is in [design/poc-mockups](design/poc-mockups/), with the design variants they were chosen from and their HTML sources in `src/`.
 
 ## Layout
 

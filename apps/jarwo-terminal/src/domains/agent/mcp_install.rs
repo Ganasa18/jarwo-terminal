@@ -51,9 +51,13 @@ fn add_args(agent: &str) -> Vec<String> {
 }
 
 fn remove_args(agent: &str) -> Vec<String> {
+    remove_named(agent, NAME)
+}
+
+fn remove_named(agent: &str, name: &str) -> Vec<String> {
     match agent {
-        "claude" => vec!["mcp".into(), "remove".into(), "--scope".into(), "user".into(), NAME.into()],
-        _ => vec!["mcp".into(), "remove".into(), NAME.into()],
+        "claude" => vec!["mcp".into(), "remove".into(), "--scope".into(), "user".into(), name.into()],
+        _ => vec!["mcp".into(), "remove".into(), name.into()],
     }
 }
 
@@ -75,16 +79,20 @@ fn shown(agent: &str, args: &[String]) -> String {
 }
 
 fn installed(agent: &str) -> bool {
+    installed_named(agent, NAME)
+}
+
+fn installed_named(agent: &str, name: &str) -> bool {
     let Some(home) = crate::infra::platform::home() else { return false };
     match agent {
-        "opencode" => opencode_config().and_then(|p| std::fs::read_to_string(p).ok()).is_some_and(|t| t.contains(&format!("\"{NAME}\""))),
+        "opencode" => opencode_config().and_then(|p| std::fs::read_to_string(p).ok()).is_some_and(|t| t.contains(&format!("\"{name}\""))),
         "pi" => pi_extension().is_some_and(|p| p.is_file()),
         "claude" => std::fs::read(home.join(".claude.json"))
             .ok()
             .and_then(|b| serde_json::from_slice::<serde_json::Value>(&b).ok())
-            .is_some_and(|v| v["mcpServers"].get(NAME).is_some()),
+            .is_some_and(|v| v["mcpServers"].get(name).is_some()),
         _ => std::fs::read_to_string(home.join(".codex").join("config.toml"))
-            .is_ok_and(|t| t.contains(&format!("[mcp_servers.{NAME}]")) || t.contains(&format!("[mcp_servers.\"{NAME}\"]"))),
+            .is_ok_and(|t| t.contains(&format!("[mcp_servers.{name}]")) || t.contains(&format!("[mcp_servers.\"{name}\"]"))),
     }
 }
 
@@ -125,9 +133,14 @@ pub fn set(agent: &str, on: bool) -> Result<Status, String> {
         return Err("jarwo-terminal-hook.exe belum ada — jalankan scripts/build-windows.ps1 dulu".into());
     }
     let profile = scan::cached(agent).filter(|p| p.found).ok_or("CLI ini tidak ditemukan di PC")?;
+    if on {
+        // An entry under the old name would give the agent every tool twice.
+        remove_legacy_mcp();
+    }
     match (agent, on) {
         ("pi", true) => write_pi_extension()?,
         ("pi", false) => {
+            remove_legacy_pi();
             if let Some(path) = pi_extension() {
                 std::fs::remove_file(path).map_err(|e| e.to_string())?;
             }
@@ -146,7 +159,55 @@ pub fn set(agent: &str, on: bool) -> Result<Status, String> {
     Ok(status())
 }
 
+/// The name the design tools had before they were jarwo-terminal. Left beside
+/// the new entry, every agent gets each tool twice.
+const LEGACY_NAME: &str = "jarwo-desain";
+
+/// Takes the old-named entry out of each agent that has it, each its own way
+/// (the CLI's `mcp remove`, OpenCode's config); the agents cleaned.
+pub fn remove_legacy_mcp() -> Vec<&'static str> {
+    let mut cleaned = Vec::new();
+    for agent in ["claude", "codex", "opencode"] {
+        if !installed_named(agent, LEGACY_NAME) {
+            continue;
+        }
+        let done = match agent {
+            "opencode" => opencode_config()
+                .and_then(|path| {
+                    let text = std::fs::read_to_string(&path).ok()?;
+                    let next = without_entry(&text, LEGACY_NAME)?;
+                    write_backed_up(&path, &text, &next).ok()
+                })
+                .is_some(),
+            _ => scan::cached(agent).filter(|p| p.found).is_some_and(|p| run(&p.path, &remove_named(agent, LEGACY_NAME)).is_ok()),
+        };
+        if done {
+            cleaned.push(agent);
+        }
+    }
+    cleaned
+}
+
+/// Names the Pi bridge had before it was jarwo-terminal.ts. Left beside the
+/// new one, every tool is registered twice and Pi refuses the extension.
+const LEGACY_PI: &[&str] = &["jarwo-desain.ts"];
+/// How a bridge Jarwo wrote starts: only those are removed.
+const PI_BRIDGE_HEAD: &str = "// Jarwo Buddy's design tools in Pi";
+
+/// Removes bridges left under an old name (only files Jarwo wrote); the names removed.
+pub fn remove_legacy_pi() -> Vec<String> {
+    let Some(dir) = pi_extension().and_then(|p| p.parent().map(Path::to_path_buf)) else { return Vec::new() };
+    LEGACY_PI
+        .iter()
+        .map(|name| dir.join(name))
+        .filter(|path| std::fs::read_to_string(path).is_ok_and(|t| t.starts_with(PI_BRIDGE_HEAD)))
+        .filter(|path| std::fs::remove_file(path).is_ok())
+        .map(|path| path.display().to_string())
+        .collect()
+}
+
 fn write_pi_extension() -> Result<(), String> {
+    remove_legacy_pi();
     let path = pi_extension().ok_or("folder Pi tidak ditemukan")?;
     if let Some(dir) = path.parent() {
         std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
@@ -238,6 +299,22 @@ fn run(program: &std::path::Path, args: &[String]) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_old_bridges_jarwo_wrote_are_removed() {
+        let dir = std::env::temp_dir().join(format!("jarwo-pi-{}", std::process::id()));
+        let ext = dir.join("extensions");
+        std::fs::create_dir_all(&ext).unwrap();
+        std::env::set_var("PI_CODING_AGENT_DIR", &dir);
+        std::fs::write(ext.join("jarwo-desain.ts"), format!("{PI_BRIDGE_HEAD} in Pi\n")).unwrap();
+        assert_eq!(remove_legacy_pi().len(), 1);
+        assert!(!ext.join("jarwo-desain.ts").exists());
+        // A file of the owner's under that name stays.
+        std::fs::write(ext.join("jarwo-desain.ts"), "// my own extension\n").unwrap();
+        assert!(remove_legacy_pi().is_empty());
+        assert!(ext.join("jarwo-desain.ts").exists());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 
     #[test]
     fn taking_an_entry_out_keeps_the_rest_as_written() {

@@ -9,6 +9,8 @@ import type { OpenedFile } from "@domains/workspace";
 import type { RemoteStatus } from "@domains/remote";
 import type { AgentProfile, Diagram, GitState, McpStatus, HandoffChoice, HandoffPreview, HookRequest, HooksPlan, HooksStatus, ReviewStage, Session, Tailnet, Transcript, TreeNode, Usage, Workspace } from "@shared/api/types";
 import { SampleKanban } from "./fixtures/kanban";
+import { SampleGit } from "./fixtures/git";
+import { SampleWorktrees } from "./fixtures/worktrees";
 import { SampleSpec } from "./fixtures/spec";
 import { SAMPLE_FILES, SAMPLE_HEAD } from "./fixtures/files";
 import { SAMPLE_DIAGRAM, SAMPLE_DRAW, SAMPLE_GRAPH } from "./fixtures/design";
@@ -35,6 +37,35 @@ export class SampleBackend implements Backend {
     open: (root, name) => this.flowOpen(root, name),
     changed: (e) => this.spec.flowChanged(e),
   });
+  private trees = new SampleWorktrees(this.data.workspaces[0]?.path ?? "");
+  worktreePlan = (root: string) => this.trees.plan(root);
+  worktreeList = (root: string) => this.trees.worktrees(root);
+  worktreeCreate = (root: string, branch: string, base: string) => this.trees.create(root, branch, base);
+  worktreeSetupSave = (...a: Parameters<SampleWorktrees["setupSave"]>) => this.trees.setupSave(...a);
+  worktreeChanges = (path: string) => this.trees.changes(path);
+  worktreeDiff = (path: string, file: string) => this.trees.diff(path, file);
+  worktreeMerge = (path: string) => this.trees.merge(path);
+  worktreePr = (path: string) => this.trees.pullRequest(path);
+  worktreeRemove = (path: string) => this.trees.remove(path);
+  private gitRepo = new SampleGit();
+  gitStatus = (path: string) => this.gitRepo.status(path);
+  gitDiff = (path: string, file: string) => this.gitRepo.diff(path, file);
+  gitCommit = (path: string, files: string[], message: string, branch?: string) => this.gitRepo.commit(path, files, message, branch);
+  gitPush = () => this.gitRepo.push();
+  gitPull = async () => "a41c9e2 Simpan backup dlmodule dengan checksum md5";
+  gitBranches = () => this.gitRepo.branches();
+  gitSwitch = async () => {};
+  gitLog = (path: string, all: boolean, skip: number) => this.gitRepo.history(path, all, skip);
+  gitShow = (path: string, hash: string) => this.gitRepo.show(path, hash);
+  gitCommitDiff = (path: string, _hash: string, file: string) => this.gitRepo.diff(path, file);
+  gitCherryPick = async () => "b7e1f02 Potong ACK izin setelah 800 ms";
+  gitRevert = async () => "c0ffee1 Revert \"Tes backup\"";
+  gitBranchFrom = async () => {};
+  gitPrInfo = (path: string, base: string) => this.gitRepo.prInfo(path, base);
+  gitPrCreate = (path: string, base: string, title: string) => this.gitRepo.prCreate(path, base, title);
+  gitPrOpen = async () => {};
+  gitBlame = (path: string, file: string) => this.gitRepo.blame(path, file);
+  gitFileLog = () => this.gitRepo.fileLog();
   constructor() {
     // Issues written by the pretend generator may start the orchestrator by themselves.
     this.spec.issuesWritten = (root, name) => this.kanban.issuesWritten(root, name);
@@ -131,7 +162,25 @@ export class SampleBackend implements Backend {
     if (h.source_action === "close") await this.stop(from.id);
     return s;
   };
-  pickFolder = async () => null;
+  /** The folder dialog in the preview: a folder of three repos, so the parent-folder dialog shows. */
+  pickFolder = async () => ({
+    scan: {
+      path: "D:\\Dev\\shop", name: "shop",
+      repos: [
+        { name: "admin", path: "D:\\Dev\\shop\\admin", branch: "main", changes: 0, kind: "Next.js", idle_days: 2 },
+        { name: "server", path: "D:\\Dev\\shop\\server", branch: "feat/stock", changes: 4, kind: "Go", idle_days: 0 },
+        { name: "old-site", path: "D:\\Dev\\shop\\old-site", branch: "main", changes: 0, kind: "", idle_days: 420 },
+      ],
+    },
+  });
+  workspaceAdd = async (path: string, mode: "parent" | "each" | "single", repos: string[]) => {
+    const name = path.split(/[\\/]/).pop() ?? path;
+    const sep = (r: string) => `${path}\\${r}`;
+    if (mode === "parent") this.data.workspaces.push({ name, path, branch: "", repos: repos.map((r) => ({ name: r, path: sep(r), branch: "main" })) });
+    else if (mode === "each") this.data.workspaces.push(...repos.map((r) => ({ name: r, path: sep(r), branch: "main" })));
+    else this.data.workspaces.push({ name, path, branch: "main" });
+    return this.data.workspaces.map((w) => ({ ...w }));
+  };
   removeWorkspace = async (path: string) => {
     this.data.workspaces = this.data.workspaces.filter((w) => w.path !== path);
     return this.data.workspaces;
@@ -140,9 +189,9 @@ export class SampleBackend implements Backend {
   git = async (path: string): Promise<GitState> => ({ branch: "feat/dlmodule", root: path, changes: SAMPLE_CHANGES });
   usage = async (): Promise<Usage[]> => this.data.usage;
   private remote: RemoteStatus = {
-    enabled: true, running: true, port: 47821, pairing_until_ms: null,
+    enabled: true, running: true, port: 47822, pairing_until_ms: null,
     devices: [{ id: "d1", name: "Pixel 8", paired_ms: Date.now() - 86_400_000, last_ms: Date.now() - 600_000, login: "owner@github" }],
-    tailscale: { installed: true, dns_name: "pc-owner.tail1234.ts.net", serving: true, error: "" },
+    tailscale: { installed: true, https_url: "https://pc-owner.tail1234.ts.net:8443", serving: true, error: "" },
   };
   remoteStatus = async () => this.remote;
   remoteEnable = async (enabled: boolean) => ({ ...(this.remote = { ...this.remote, enabled, running: enabled }) });
@@ -348,6 +397,8 @@ export class SampleBackend implements Backend {
     });
     return url.slice(url.indexOf(",") + 1);
   };
+  pickFiles = async (dir: string) => ({ paths: [`${dir}\\design\\poc-mockups\\kanban-a.png`], refused: [] });
+  attachKeep = async (name: string) => ({ paths: [`C:\\Users\\owner\\AppData\\Local\\Temp\\jarwo-attachments\\1700000000000-${name}`], refused: [] });
   chatImage = async (_id: string, _path: string) => `data:image/png;base64,${await this.shot("sample:good")}`;
   private mcp: McpStatus = {
     relay: true,
@@ -401,8 +452,10 @@ export class SampleBackend implements Backend {
     const agent = this.data.agents.find((a) => a.id === agentId) as AgentProfile;
     const now = Date.now();
     const ws = this.data.workspaces.find((w: Workspace) => cwd.startsWith(w.path));
+    // In a worktree: its repo's workspace, on its own branch (as the backend reads it from git).
+    const tree = this.trees.branchOf(cwd);
     const s: Session = {
-      id: `n${this.counter++}`, title: `${agent.name} baru`, agent: agent.id, workspace: ws?.name ?? cwd, cwd, branch: ws?.branch ?? "",
+      id: `n${this.counter++}`, title: `${agent.name} baru`, agent: agent.id, workspace: tree ? "my-app" : ws?.name ?? cwd, cwd, branch: tree ?? ws?.branch ?? "",
       state: "idle", detail: agent.nvm ? `${agent.runtime} (nvm)` : "baru dibuka", started_ms: now, last_ms: now,
       chain: [...chain, agent.id], turns: 0, alive: true, screen: pendingScreen(agent, handoffFile),
     };
