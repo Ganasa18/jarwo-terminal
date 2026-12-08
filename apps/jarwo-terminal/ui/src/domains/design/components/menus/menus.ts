@@ -13,7 +13,7 @@ export const ICONS = {
   export: "M12 15V4M8 8l4-4 4 4M5 14v6h14v-6",
   play: "M8 5.5v13l10.5-6.5z",
   mode: "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 3v18",
-  inspector: "M4 7h10M18 7h2M4 17h2M10 17h10M14 5v4M6 15v4",
+  panel: "M4 5h16v14H4zM15 5v14",
   chat: "M5 5h14v11H9l-4 4z",
   send: "M12 19V5M6 11l6-6 6 6",
   image: "M4 5h16v14H4zM4 16l5-5 4 4 3-3 4 4",

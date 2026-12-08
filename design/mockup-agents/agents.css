@@ -1,0 +1,90 @@
+/* Agen page mockups (G1–G3): one page for the CLIs, the model keys and the sub-agents. */
+.win { grid-template-columns: 46px 250px minmax(0, 1fr); }
+.t-page { flex-direction: column; }
+
+/* Side list: the page's three parts */
+.side .head { padding: 10px 6px 2px; color: var(--dim); font: 600 10.5px var(--font); letter-spacing: .06em; text-transform: uppercase; }
+.srow { display: flex; align-items: center; gap: 8px; height: 30px; padding: 0 8px; border-radius: var(--r-2); color: var(--muted); font-size: 12.5px; white-space: nowrap; }
+.srow svg { width: 15px; height: 15px; flex: none; }
+.srow b { font-weight: 600; color: var(--text); overflow: hidden; text-overflow: ellipsis; }
+.srow .r { margin-left: auto; display: inline-flex; align-items: center; gap: 5px; color: var(--dim); font-size: 11px; }
+.srow.on { background: var(--card); box-shadow: inset 0 0 0 1px var(--line); }
+.side .gone { margin-top: auto; padding: 10px; border: 1px dashed var(--line-2); border-radius: var(--r-3); color: var(--dim); font-size: 11px; line-height: 1.45; }
+.side .gone b { color: var(--muted); }
+
+/* View head */
+.vhead { flex: none; display: flex; align-items: center; gap: 10px; height: 36px; padding: 0 20px; border-bottom: 1px solid var(--line); }
+.vhead b { font-size: 14px; }
+.vhead small { color: var(--dim); font-size: 11.5px; }
+.vbody { flex: 1; min-height: 0; overflow: hidden; padding: 18px 20px; display: flex; flex-direction: column; gap: 14px; }
+
+/* Section title with actions */
+.stitle { display: flex; align-items: center; gap: 12px; }
+.stitle > div { display: grid; gap: 2px; min-width: 0; }
+.stitle b { font-size: 15px; }
+.stitle small { color: var(--dim); font-size: 11.5px; }
+.stitle .fill { flex: 1; }
+.stitle .when { color: var(--dim); font-size: 11px; white-space: nowrap; }
+
+.card { background: var(--card); border: 1px solid var(--line); border-radius: var(--r-4); }
+
+/* G1: the CLI table */
+.ctab { display: grid; grid-template-columns: minmax(150px, 1.3fr) 110px 86px 110px 120px 150px 86px; }
+.ctab > span { display: flex; align-items: center; gap: 8px; min-width: 0; height: 46px; padding: 0 12px; border-top: 1px solid var(--line); font-size: 12.5px; white-space: nowrap; }
+.ctab > .th { height: 34px; border-top: 0; color: var(--dim); font-size: 11px; font-weight: 600; }
+.ctab .nm { font-weight: 600; }
+.ctab .nm small { display: block; color: var(--dim); font-weight: 400; font-size: 11px; }
+.ctab .mono { font: 12px var(--mono); color: var(--muted); }
+.ctab .dimc { color: var(--muted); }
+.ctab .gen { display: inline-grid; place-items: center; width: 18px; height: 18px; border-radius: 5px; background: var(--card-2); color: var(--muted); font: 700 8.5px var(--font); border: 1px solid var(--line-2); }
+.ctab .row-off > * { opacity: .7; }
+.addrow { display: flex; gap: 8px; padding: 12px; border-top: 1px solid var(--line); }
+.addrow .a-input { flex: 1; color: var(--dim); }
+.legend { display: flex; gap: 22px; color: var(--dim); font-size: 11.5px; }
+.legend b { color: var(--muted); }
+
+/* G2: Jev and the local models */
+.jev { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 14px; }
+.jev .card { padding: 16px; display: flex; flex-direction: column; gap: 14px; }
+.ch { display: flex; align-items: center; gap: 10px; }
+.ch b { font-size: 14px; }
+.ch .fill { flex: 1; }
+.card p { margin: 0; color: var(--muted); font-size: 12.5px; line-height: 1.5; }
+.fld { display: grid; gap: 6px; }
+.fld > span { color: var(--muted); font-size: 11.5px; font-weight: 600; }
+.fld .line { display: flex; gap: 8px; }
+.fld .a-input { flex: 1; min-width: 0; }
+.fld .a-input.mono { font-family: var(--mono); font-size: 12px; }
+.fld .a-input.ph { color: var(--dim); }
+.fld small { color: var(--dim); font-size: 11px; }
+.acts { display: flex; gap: 8px; align-items: center; }
+.acts .msg { margin-left: auto; color: var(--ok); font-size: 11.5px; white-space: nowrap; }
+.use { display: flex; gap: 12px; align-items: flex-start; padding: 12px; border-radius: var(--r-3); background: var(--ok-bg); }
+.use .a-switch { margin-top: 2px; }
+.use b { display: block; font-size: 13px; }
+.use small { color: var(--muted); font-size: 11.5px; line-height: 1.45; }
+.meter { display: grid; gap: 6px; }
+.meter small { color: var(--muted); font-size: 11.5px; }
+.bar { height: 6px; border-radius: 99px; background: var(--card-2); overflow: hidden; }
+.bar i { display: block; height: 100%; width: 25%; background: var(--ok); }
+.models { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.model { padding: 12px 14px; display: flex; align-items: center; gap: 12px; }
+.model > div { display: grid; gap: 2px; min-width: 0; }
+.model b { font-size: 13px; }
+.model small { color: var(--dim); font: 11.5px var(--mono); }
+.model .a-pill { margin-left: auto; }
+
+/* G3: sub-agents */
+.subs { flex: 1; min-height: 0; display: grid; grid-template-columns: 330px minmax(0, 1fr); gap: 14px; }
+.slist { padding: 6px; display: flex; flex-direction: column; gap: 2px; overflow: hidden; }
+.sgrp { display: flex; align-items: center; gap: 7px; padding: 10px 8px 4px; color: var(--dim); font-size: 11px; white-space: nowrap; }
+.sgrp .a-agent { width: 15px; height: 15px; font-size: 7px; border-radius: 4px; }
+.sitem { display: flex; align-items: center; gap: 8px; height: 32px; padding: 0 10px; border-radius: var(--r-2); font-size: 12.5px; white-space: nowrap; }
+.sitem b { font-weight: 500; overflow: hidden; text-overflow: ellipsis; }
+.sitem .a-pill { margin-left: auto; }
+.sitem.on { background: var(--card-2); }
+.sdet { padding: 16px; display: flex; flex-direction: column; gap: 10px; }
+.sdet h4 { margin: 6px 0 0; color: var(--muted); font-size: 11.5px; }
+.sdet pre { margin: 0; padding: 10px 12px; border-radius: var(--r-3); background: var(--bg); border: 1px solid var(--line); font: 12px/1.55 var(--mono); white-space: pre-wrap; color: var(--text); }
+.sdet .who { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 12px; }
+.ribbon { left: auto; right: 24px; bottom: 40px; max-width: none; }

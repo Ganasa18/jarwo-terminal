@@ -1,4 +1,4 @@
-//! Jev (TypeSafe System One) from Connector: one API key for the features that
+//! Jev (TypeSafe System One) from the Agen page: one API key for the features that
 //! switch it on, the design canvas's `jev_putuskan` first. Ported from Jarwo
 //! Buddy's domains/jev so the standalone app has it too.
 //!
@@ -32,8 +32,14 @@ struct Settings {
     /// Where the key is sent; https only.
     #[serde(default = "default_url")]
     base_url: String,
+    /// Design agents may ask jev_putuskan (one switch on the Agen page, for every design).
+    #[serde(default = "yes")]
+    use_in_design: bool,
 }
 
+fn yes() -> bool {
+    true
+}
 fn default_url() -> String {
     DEFAULT_URL.into()
 }
@@ -46,7 +52,7 @@ fn untested() -> String {
 
 impl Default for Settings {
     fn default() -> Self {
-        Settings { cap_tokens: DEFAULT_CAP, used_today: 0, day: 0, status: untested(), base_url: default_url() }
+        Settings { cap_tokens: DEFAULT_CAP, used_today: 0, day: 0, status: untested(), base_url: default_url(), use_in_design: true }
     }
 }
 
@@ -58,6 +64,7 @@ pub struct Status {
     used_today: u64,
     status: String,
     base_url: String,
+    use_in_design: bool,
 }
 
 fn settings_file() -> PathBuf {
@@ -95,7 +102,7 @@ fn read_key() -> Option<String> {
 }
 
 fn view(s: &Settings) -> Status {
-    Status { has_key: key_file().is_file(), cap_tokens: s.cap_tokens, used_today: s.used_today, status: s.status.clone(), base_url: s.base_url.clone() }
+    Status { has_key: key_file().is_file(), cap_tokens: s.cap_tokens, used_today: s.used_today, status: s.status.clone(), base_url: s.base_url.clone(), use_in_design: s.use_in_design }
 }
 
 pub fn status() -> Status {
@@ -131,6 +138,14 @@ pub fn remove() -> Result<Status, String> {
     }
     let mut s = load();
     s.status = untested();
+    save(&s)?;
+    Ok(view(&s))
+}
+
+/// Whether design agents may ask Jev (the Agen page's switch).
+pub fn set_use(on: bool) -> Result<Status, String> {
+    let mut s = load();
+    s.use_in_design = on;
     save(&s)?;
     Ok(view(&s))
 }

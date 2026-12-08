@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { toMarkup } from "../src/domains/design/model/markup/markup.ts";
-import { css, emptyDoc, normalize, shape, type DrawNode } from "../src/domains/design/model/document.ts";
+import { css, emptyDoc, shape, type DrawNode } from "../src/domains/design/model/document.ts";
 import { applyOps } from "../src/domains/design/model/ops.ts";
 import { cleanTags, matches, protectedIds, referenceNodes, score, unknownTags, withoutReferences } from "../src/domains/design/references/refs.ts";
 
@@ -160,7 +160,6 @@ test("references the owner marked are read-only to the agent and need a brief be
   const fresh = { ...emptyDoc(), needsBrief: true };
   assert.throws(() => applyOps(fresh, [{ op: "screen", name: "A" }]), /write op brief first/);
   assert.equal(applyOps(fresh, [{ op: "brief", from: [{ ref: "Library 1", take: "density" }], own: "y" }, { op: "screen", name: "A" }]).doc.needsBrief, undefined);
-  assert.equal(normalize({ ...doc, useJev: true }).useJev, true);
 });
 
 test("a whole screen is never replaced to make a version; a copy goes to another page", () => {

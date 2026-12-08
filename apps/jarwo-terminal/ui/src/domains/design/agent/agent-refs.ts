@@ -108,7 +108,8 @@ export async function referencesAnswer(backend: Backend, doc: DrawDoc, a: Record
   const odd = unknownTags(raw);
   const library = await backend.designRefs().catch(() => []);
   const untagged = library.filter((x) => !Object.keys(x.tags ?? {}).length && !Object.keys(x.suggested ?? {}).length);
-  const ask = !wanted.product ? `\n\nPass produk, platform and mood from the lists to pick from the owner's library: ${listsText(["product", "platform", "mood"])}.${doc.useJev ? " If the request is too vague to choose, ask jev_putuskan." : ""}` : "";
+  const jev = await backend.jevStatus().catch(() => null);
+  const ask = !wanted.product ? `\n\nPass produk, platform and mood from the lists to pick from the owner's library: ${listsText(["product", "platform", "mood"])}.${jev?.has_key && jev.use_in_design ? " If the request is too vague to choose, ask jev_putuskan." : ""}` : "";
   const oddText = odd.length ? `\nNot on the lists, ignored: ${odd.join(", ")}.` : "";
   const tagHint = untagged.length ? `\n\n${untagged.length} library pictures need tags (${untagged.slice(0, 6).map((x) => x.id).join(", ")}): suggest them with beri_tag [{id, product, platform, mood, style, density, boldness, archetype}].` : "";
   const picks = wanted.product ? varied(matches(library, wanted, POOL), LIBRARY_PICKS, Math.random) : [];
@@ -152,10 +153,10 @@ function listsText(groups = Object.keys(TAGS) as (keyof typeof TAGS)[]): string 
   return groups.map((g) => `${g}: ${TAGS[g].join(" | ")}`).join("; ");
 }
 
-export async function jevAnswer(backend: Backend, doc: DrawDoc, a: Record<string, unknown>): Promise<DrawAnswer> {
-  if (!doc.useJev) throw new Error("Jev is off for this design (the owner turns it on in the Inspector: Design, Use Jev decisions). Decide yourself.");
+export async function jevAnswer(backend: Backend, a: Record<string, unknown>): Promise<DrawAnswer> {
   const status = await backend.jevStatus();
-  if (!status.has_key) throw new Error("Jev has no key on this PC (Settings → Provider). Decide yourself.");
+  if (!status.has_key) throw new Error("Jev has no key on this PC (Agen → Model & kunci). Decide yourself.");
+  if (!status.use_in_design) throw new Error("Jev is off for design agents (the owner turns it on in Agen → Model & kunci). Decide yourself.");
   const question = String(a.pertanyaan ?? "").trim();
   if (!question) throw new Error("pertanyaan is empty");
   const raw = a.pilihan;

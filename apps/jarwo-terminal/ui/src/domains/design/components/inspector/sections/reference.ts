@@ -175,7 +175,7 @@ function chip(text: string, kind: string, title: string, run: () => void): HTMLB
 export function designSection(h: RefHost): HTMLElement {
   const doc = h.doc();
   if (jev === null || Date.now() - jevAt > JEV_FRESH) {
-    jev ??= { has_key: false, cap_tokens: 0, used_today: 0, status: "untested" };
+    jev ??= { has_key: false, cap_tokens: 0, used_today: 0, status: "untested", use_in_design: false };
     jevAt = Date.now();
     void h.backend().jevStatus().then((s) => {
       const changed = JSON.stringify(s) !== JSON.stringify(jev);
@@ -190,11 +190,8 @@ export function designSection(h: RefHost): HTMLElement {
   pick.disabled = !refs;
   two.append(pick, button("Library", () => h.library()));
   rows.push(two);
-  const hasKey = !!jev?.has_key;
-  rows.push(checkbox("Use Jev decisions", !!doc.useJev && hasKey, (v) => h.change(() => {
-    if (v) doc.useJev = true;
-    else delete doc.useJev;
-  }), !hasKey && !doc.useJev));
-  rows.push(el("span", "dwp-note", hasKey ? "The agent may call jev_putuskan when it cannot decide. Off by default." : "Add the Jev API key in Connector to use it here."));
-  return section("Design", rows, undefined, doc.useJev ? "Jev on" : "");
+  // Jev is one switch for every design, on the Agen page: here it is only said.
+  const on = !!jev?.has_key && !!jev.use_in_design;
+  rows.push(el("span", "dwp-note", !jev?.has_key ? "Jev: no API key yet. Add it in Agents → Models & keys." : on ? "Jev: on for every design. Turn it off in Agents → Models & keys." : "Jev: off. Turn it on in Agents → Models & keys."));
+  return section("Design", rows, undefined, on ? "Jev on" : "");
 }

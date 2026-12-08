@@ -1,13 +1,13 @@
 // Setelan (the gear): Umum holds the interface language and the language the
-// agents are instructed in; Agen di host is the scanned CLIs (domains/agent/components/agents-dialog/agents-dialog.ts).
+// agents are instructed in. The scanned CLIs are on the Agen page
+// (domains/agent/components/agents-page).
 // A choice applies at once. The backend uses it for Pipeline prompts.
-import { agentsPane, AGENTS_HINT } from "@domains/agent/components/agents-dialog";
 import { el } from "@shared/helpers/dom";
 import { getAgentLang, getLang, setAgentLang, setLang, type AgentLang, type Lang } from "@shared/i18n/index";
 import type { Modal } from "@shared/ui/organisms/modal/modal";
 import type { Store } from "@app/state/store";
 
-type Tab = "umum" | "agen";
+type Tab = "umum";
 
 const NS = "http://www.w3.org/2000/svg";
 function glyph(paths: string): SVGSVGElement {
@@ -50,7 +50,7 @@ function radioKeys(group: HTMLElement): void {
   });
 }
 
-export function openSettings(modal: Modal, store: Store, start: Tab = "umum"): void {
+export function openSettings(modal: Modal, store: Store): void {
   const box = el("div", "dlg set-dlg");
   box.setAttribute("aria-label", "Setelan");
   const top = el("div", "set-top");
@@ -66,7 +66,7 @@ export function openSettings(modal: Modal, store: Store, start: Tab = "umum"): v
   const saveStatus = el("small", "", "Tersimpan otomatis");
   saveStatus.setAttribute("role", "status");
   let latestSave = 0;
-  let tab = start;
+  let tab: Tab = "umum";
 
   const save = (group: string) => {
     draw();
@@ -81,11 +81,9 @@ export function openSettings(modal: Modal, store: Store, start: Tab = "umum"): v
 
   const tabs: [Tab, string, string][] = [
     ["umum", "Umum", "M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z|M12 2v3|M12 19v3|M2 12h3|M19 12h3"],
-    ["agen", "Agen di host", "M12 8V4H8|M4 8h16v12H4z|M9 13h.01|M15 13h.01"],
   ];
 
   const draw = () => {
-    box.classList.toggle("wide", tab === "agen");
     nav.replaceChildren(...tabs.map(([key, label, icon]) => {
       const b = el("button", `set-tab${tab === key ? " on" : ""}`);
       b.type = "button";
@@ -95,11 +93,11 @@ export function openSettings(modal: Modal, store: Store, start: Tab = "umum"): v
       b.addEventListener("click", () => { tab = key; draw(); });
       return b;
     }));
-    main.replaceChildren(...(tab === "umum" ? general() : agentsPane(store)));
+    main.replaceChildren(...general());
     const done = el("button", "btn", "Tutup");
     done.type = "button";
     done.addEventListener("click", () => modal.close());
-    foot.replaceChildren(tab === "umum" ? saveStatus : el("small", "", AGENTS_HINT), el("span", "set-sp"), done);
+    foot.replaceChildren(saveStatus, el("span", "set-sp"), done);
   };
 
   const general = (): HTMLElement[] => {

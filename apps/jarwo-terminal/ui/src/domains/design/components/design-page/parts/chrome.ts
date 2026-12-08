@@ -77,7 +77,9 @@ export function pageChrome(ctx: PageCtx, top: HTMLElement, manager: { el: HTMLEl
     face.append(el("span", "", `${Math.round(canvas.view.s * 100)}%`), icon(ICONS.caret));
     face.addEventListener("click", () => menu(zoom, zoomItems));
     zoom.append(face);
-    tabs.append(el("span", "dw-gap"), zoom);
+    // Put away from the panel itself, not only from ☰ and Ctrl+\ (a window may not pass that key on).
+    const hide = iconButton(ICONS.panel, "Hide right panel (Ctrl+\\)", () => ctx.setColumn(false));
+    tabs.append(el("span", "dw-gap"), zoom, hide);
     return [share, tabs];
   }
 
@@ -96,7 +98,7 @@ export function pageChrome(ctx: PageCtx, top: HTMLElement, manager: { el: HTMLEl
       over.push(back);
     }
     over.push(el("span", "dw-gap"));
-    if (!ctx.columnOn()) over.push(iconButton(ICONS.inspector, "Show right panel (Ctrl+\\)", () => ctx.setColumn(true)));
+    if (!ctx.columnOn()) over.push(iconButton(ICONS.panel, "Show right panel (Ctrl+\\)", () => ctx.setColumn(true)));
     top.replaceChildren(...over);
     top.hidden = over.length === 1;
     ctx.panel().paintHead();

@@ -1,5 +1,5 @@
 //! The agent CLIs on this PC (Agen di host) and the model servers on its
-//! loopback (Connector).
+//! loopback (the Agen page).
 
 use std::path::Path;
 
@@ -47,7 +47,7 @@ fn add(p: &Value) -> Result<Value, String> {
     to_value(scan::scan())
 }
 
-/// Model servers on this PC's loopback (Connector view): up or not.
+/// Model servers on this PC's loopback (the Agen page): up or not.
 fn local_models() -> Value {
     use std::net::{SocketAddr, TcpStream};
     use std::time::Duration;

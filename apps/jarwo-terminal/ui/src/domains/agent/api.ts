@@ -11,6 +11,8 @@ export interface JevStatus {
   /** "connected", "invalid_key", "rate_limited", "network_error", "provider_error", "untested". */
   status: string;
   base_url?: string;
+  /** Design agents may ask jev_putuskan (one switch on the Agen page, for every design). */
+  use_in_design: boolean;
 }
 
 export interface AgentApi {
@@ -25,7 +27,7 @@ export interface AgentApi {
   hooksPreview(agent: string, install: boolean): Promise<HooksPlan>;
   /** Writes exactly the previewed change; the backup's path ("" = there was no file). */
   hooksApply(agent: string, install: boolean, fingerprint: string): Promise<string>;
-  /** Jev from Connector: whether it can be called; never the key. */
+  /** Jev, set on the Agen page: whether it can be called; never the key. */
   jevStatus(): Promise<JevStatus>;
   /** Stored encrypted for this Windows user; never read back to the page. */
   jevSaveKey(key: string): Promise<JevStatus>;
@@ -33,6 +35,9 @@ export interface AgentApi {
   /** One small request: is the key accepted. */
   jevTest(): Promise<JevStatus>;
   jevSetCap(cap: number): Promise<JevStatus>;
+  jevSetUse(on: boolean): Promise<JevStatus>;
+  /** Where Jev is asked (https only); a new address is untested. */
+  jevSetUrl(url: string): Promise<JevStatus>;
   /** One Jev choice; null when Jev is off, out of budget or did not answer. */
   jevDecide(question: string, choices: Record<string, string>, context: string): Promise<{ choice: string; confidence: number } | null>;
 }
@@ -55,6 +60,8 @@ export function createAgentApi(client: ApiClient): AgentApi {
     jevRemove: () => call("jev_remove", {}),
     jevTest: () => call("jev_test", {}),
     jevSetCap: (cap) => call("jev_set_cap", { cap }),
+    jevSetUse: (on) => call("jev_set_use", { on }),
+    jevSetUrl: (url) => call("jev_set_url", { url }),
     jevDecide: (question, choices, context) => call("jev_decide", { question, choices, context }),
   };
 }

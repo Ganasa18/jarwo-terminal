@@ -20,7 +20,7 @@ import "@domains/design/components/design-page/design.css";
 import "@domains/design/components/design-page/chrome.css";
 import "@domains/design/components/references/refs.css";
 import "@domains/design/components/library/library.css";
-import { agentsView } from "@domains/agent/components/agents-view";
+import { agentsPage } from "@domains/agent/components/agents-page";
 import { specView } from "@domains/spec/components/spec-page";
 import { openPipelineNext, pipelineView } from "@domains/pipeline/components/pipeline-page";
 import { orchestrationView } from "@domains/orchestration/components/orchestration-page";
@@ -141,7 +141,7 @@ const showView = initRail($("rail"), store, requests, {
   }, () => showView("mcp")),
   qa: qaView(store, requests, () => showView("orkestrasi")),
   mcp: mcpView(store),
-  agen: agentsView(store, openInSesi),
+  agen: agentsPage(store),
   pemakaian: usageView(store),
   remote: remoteView(store, {
     size,

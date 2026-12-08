@@ -81,7 +81,6 @@ export function summary(doc: DrawDoc, name: string): string {
   if (refs.length) lines.push(`References the owner marked (read-only, see kanvas_referensi): ${refs.map((r) => r.node.name).join(", ")}`);
   if (doc.brief) lines.push("", "Brief:", briefText(doc.brief));
   if (doc.concept) lines.push("", conceptLine(doc.concept));
-  if (doc.useJev) lines.push("Jev decisions: on (jev_putuskan).");
   // Copies and redundant components, so an agent tidies instead of adding a fifth button.
   const tidy = tidyText(doc, usage(doc));
   if (tidy) lines.push("", tidy);
@@ -238,10 +237,8 @@ export function bindDrawAgent(store: Store, open: OpenDesign): void {
         });
         return cards && got.text ? { ...got, text: `${got.text}\n\n${cards}` } : got;
       }
-      case "jev_putuskan": {
-        if (!existing) throw new Error(`design "${name}" does not exist yet`);
-        return jevAnswer(backend, existing, a);
-      }
+      case "jev_putuskan":
+        return jevAnswer(backend, a);
       case "kanvas_ekspor": {
         if (!existing) throw new Error(`design "${name}" does not exist yet`);
         if (a.format === "presentasi") {
