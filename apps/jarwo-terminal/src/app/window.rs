@@ -39,6 +39,9 @@ fn build(handle: &AppHandle) -> tauri::Result<()> {
         // Tauri's own drop handler swallows HTML drops on Windows (the canvas showed a "no drop"
         // cursor for library pictures and components): the page handles drops itself.
         .disable_drag_drop_handler()
+        // WebView2 may send no paste event on Ctrl+V when nothing editable has focus (the
+        // design canvas): the page then reads a pasted picture with navigator.clipboard.read().
+        .enable_clipboard_access()
         .build()?;
     Ok(())
 }

@@ -53,7 +53,7 @@ const $ = (id: string) => document.getElementById(id)!;
 // The chosen interface language, from the first paint on (shared/i18n/index.ts).
 startTranslating();
 // In the browser preview: the words on screen that have no translation yet.
-(window as unknown as { jarwoMissing: () => string[] }).jarwoMissing = missing;
+(window as unknown as { jarwoMissing: typeof missing }).jarwoMissing = missing;
 // And a switch of the interface language, for checks that look at both.
 (window as unknown as { jarwoLang: typeof setLang }).jarwoLang = setLang;
 
@@ -138,7 +138,7 @@ const showView = initRail($("rail"), store, requests, {
     openPipelineNext(name);
     showView("pipeline");
   }, () => showView("mcp")),
-  qa: qaView(store, () => showView("orkestrasi")),
+  qa: qaView(store, requests, () => showView("orkestrasi")),
   mcp: mcpView(store),
   agen: agentsView(store, openInSesi),
   pemakaian: usageView(store),

@@ -1,0 +1,51 @@
+<!doctype html><html lang="id"><head><meta charset="utf-8"><link rel="stylesheet" href="atomic.css"><link rel="stylesheet" href="look.css"><link rel="stylesheet" href="qa.css"></head>
+<body>
+<div class="win">
+  <nav class="rail"><div class="ri on"><svg class="i" viewBox="0 0 24 24"><path d="M4 5h16v14H4z"/><path d="M7 9l3 3-3 3"/><path d="M12 15h5"/></svg></div><div class="ri"><svg class="i" viewBox="0 0 24 24"><path d="M8 6l-6 6 6 6"/><path d="M16 6l6 6-6 6"/></svg></div><div class="ri"><svg class="i" viewBox="0 0 24 24"><path d="M3 4h6v5H3z"/><path d="M15 15h6v5h-6z"/><path d="M6 9v6h9"/></svg></div><div class="ri"><svg class="i" viewBox="0 0 24 24"><path d="M4 4h16v16H4z"/><path d="M4 9h16"/><path d="M9 9v11"/></svg></div><div class="ri"><svg class="i" viewBox="0 0 24 24"><path d="M6 3h9l4 4v14H6z"/><path d="M14 3v5h5"/><path d="M9 12h7"/><path d="M9 16h7"/></svg></div><div class="ri"><svg class="i" viewBox="0 0 24 24"><path d="M4 5h5v5H4z"/><path d="M15 14h5v5h-5z"/><path d="M6.5 10v6.5H15"/><path d="M11 5h9"/><path d="M17 2l3 3-3 3"/></svg></div><div class="ri"><svg class="i" viewBox="0 0 24 24"><path d="M9 3h6"/><path d="M10 3v6l-5 9a2 2 0 0 0 1.8 3h10.4a2 2 0 0 0 1.8-3l-5-9V3"/><path d="M7.5 14h9"/></svg></div><div class="ri"><svg class="i" viewBox="0 0 24 24"><path d="M12 3l9 9-9 9-9-9z"/><path d="M12 8v5"/><path d="M12 13l3 3"/></svg></div><div class="ri"><svg class="i" viewBox="0 0 24 24"><path d="M12 8V4H8"/><path d="M4 8h16v12H4z"/><path d="M9 13h.01"/><path d="M15 13h.01"/></svg></div><div class="fill"></div></nav>
+  <aside class="side">
+  <div class="sh-title"><b>Jarwo Terminal</b></div>
+  <div class="sec a-label">Workspace</div>
+  <div class="tn d0"><svg class="i car" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg><b>my-app</b><span class="ch">main</span></div>
+  <div class="tn d1 s on"><span class="a-dot busy"></span><span class="a-agent cc">CC</span><span class="nm">Perbaiki PO Box ekspres</span><small>1m</small></div>
+  <div class="tn d1 s"><span class="qa-dot"></span><svg class="i ico" viewBox="0 0 24 24"><path d="M9 3h6"/><path d="M10 3v6l-5 9a2 2 0 0 0 1.8 3h10.4a2 2 0 0 0 1.8-3l-5-9V3"/><path d="M7.5 14h9"/></svg><span class="nm">QA run #16 · Checkout</span><small class="rec">REC</small></div>
+</aside>
+  <main class="t-page"><div class="col" style="flex:1"><div class="tabs"><div class="tab on "><span class="a-agent cc">CC</span><span>Perbaiki PO Box</span><span class="tx"><svg class="i" viewBox="0 0 24 24"><path d="M6 6l12 12"/><path d="M18 6L6 18"/></svg></span></div><span class="tab plus"><svg class="i" viewBox="0 0 24 24"><path d="M12 5v14"/><path d="M5 12h14"/></svg></span><span class="fill"></span><span class="more"><svg class="i" viewBox="0 0 24 24"><path d="M5 12h.01"/><path d="M12 12h.01"/><path d="M19 12h.01"/></svg></span></div>
+  <div class="pane"><pre class="term"><b class="cc">✻ Claude Code</b> <i>my-app (fix/po-box-express)</i>
+
+> run #15 gagal di kasus 4 (PO Box + ekspres). Perbaiki,
+  lalu jalankan QA Checkout lagi.
+
+<b class="ok">●</b> Read(api/src/shipping/validators.ts)
+<b class="ok">●</b> Update(api/src/shipping/validators.ts)
+  <i>└ +9 −1: tolak PO Box bila kurir = ekspres</i>
+<b class="ok">●</b> qa_jalankan(rencana: "Checkout", kasus: [4])
+  <i>└ run #16 berjalan di qa-run-16 · lihat pane kanan</i>
+
+<span class="warn">*</span> Menunggu hasil QA… <i>(1m 02s · esc)</i></pre></div></div>
+  <div class="vbar"></div>
+  <div class="col" style="flex:1.05"><div class="tabs"><div class="tab on qa"><svg class="i qai" viewBox="0 0 24 24"><path d="M9 3h6"/><path d="M10 3v6l-5 9a2 2 0 0 0 1.8 3h10.4a2 2 0 0 0 1.8-3l-5-9V3"/><path d="M7.5 14h9"/></svg><span>QA #16 · live</span><span class="tx"><svg class="i" viewBox="0 0 24 24"><path d="M6 6l12 12"/><path d="M18 6L6 18"/></svg></span></div><span class="tab plus"><svg class="i" viewBox="0 0 24 24"><path d="M12 5v14"/><path d="M5 12h14"/></svg></span><span class="fill"></span><span class="more"><svg class="i" viewBox="0 0 24 24"><path d="M5 12h.01"/><path d="M12 12h.01"/><path d="M19 12h.01"/></svg></span><span class="caps"><span>—</span><span>☐</span><span>✕</span></span></div>
+    <div class="pane qa-pane">
+      <div class="qa-mini-h"><span class="a-pill live">● LIVE</span><span class="a-pill rec">REC 01:02</span><span class="fill"></span><span class="cs">Ulang kasus 4 saja</span></div>
+      <div class="vm small">
+  <div class="vm-chrome"><span class="dots"><i></i><i></i><i></i></span><span class="url"><svg class="i" viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z"/><path d="M3 12h18"/><path d="M12 3c3 3 3 15 0 18"/><path d="M12 3c-3 3-3 15 0 18"/></svg>localhost:3000/checkout</span></div>
+  <div class="vm-page">
+    <div class="shop-h"><b>Toko Acme</b><span>Keranjang (2)</span></div>
+    <div class="shop-b">
+      <div class="form">
+        <h4>Alamat pengiriman</h4>
+        <label>Nama<span class="inp">Rina Wulandari</span></label>
+        <label>Alamat<span class="inp focus">PO Box 12, Jakarta<i class="caret"></i></span></label>
+        <label>Pengiriman<span class="inp sel">Ekspres (1 hari)</span></label>
+        <p class="err">PO Box tidak bisa untuk ekspres.</p>
+        <span class="pay ">Bayar Rp 248.000</span>
+      </div>
+      <div class="sum"><h4>Ringkasan</h4><p><span>Kaos polos ×2</span><span>Rp 220.000</span></p><p><span>Ekspres</span><span>Rp 28.000</span></p><p class="t"><span>Total</span><span>Rp 248.000</span></p></div>
+    </div>
+  </div>
+</div>
+      <div class="say"><span class="a-agent cc">CC</span><span>Pesan "PO Box tidak bisa untuk ekspres" muncul. Kasus 4 <b class="okt">lulus</b>.</span></div>
+    </div></div></main>
+  <footer class="t-status"><span class="a-agent cc">CC</span><span>78% 5j</span><span class="a-agent cx">CX</span><span>31% 5j</span><span class="dk"><svg class="i" viewBox="0 0 24 24"><path d="M3 12h18c0 5-4 8-9 8s-8-3-9-8z"/><path d="M5 12V9h3v3"/><path d="M8 12V9h3v3"/><path d="M11 12V9h3v3"/><path d="M8 9V6h3v3"/><path d="M11 9V6h3v3"/><path d="M14 12V9h3v3"/></svg>Docker Desktop · jalan</span><span class="fill"></span></footer>
+</div>
+<div class="ribbon">QA<b>Q4 — layar QA live di samping agen</b></div>
+</body></html>

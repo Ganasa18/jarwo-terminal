@@ -152,6 +152,8 @@ pub fn tools() -> Value {
                     "kode": { "type": "string" },
                     "status": { "type": "string", "enum": ["dikerjakan", "review", "selesai", "terblokir", "revisi"] },
                     "catatan": { "type": "string" },
+                    "qa": { "type": "string", "enum": ["vm", "tanpa_vm"], "description": "With status selesai when your prompt asks: vm if someone still has to try it by hand in a browser on the running app, tanpa_vm if your tests already cover the criteria." },
+                    "qa_alasan": { "type": "string", "description": "One line why, for qa." },
                 },
                 "required": ["blueprint", "kode", "status"],
                 "additionalProperties": false,
@@ -277,6 +279,17 @@ pub fn tools() -> Value {
                 "detik": { "type": "integer" },
                 "vm": { "type": "string", "description": "The VM name from your task; only needed when the tool asks for it." },
             }, "required": ["aksi"], "additionalProperties": false },
+            "annotations": { "readOnlyHint": false, "destructiveHint": false },
+        },
+        {
+            "name": "qa_lapor",
+            "description": "On the QA playground, after each try (a variation of the owner's example, or a test the owner asked for): report it, so the owner sees it on the QA page. hasil: sesuai when the app behaved as the example says (a positive example still works, a negative one is still refused), tidak_sesuai when not (a finding). Only for a session the playground started.",
+            "inputSchema": { "type": "object", "properties": {
+                "contoh": { "type": "string", "description": "The example's name this try came from; empty for a test the owner asked for." },
+                "coba": { "type": "string", "description": "What you tried, in a few words (\"end 30 days before the start\")." },
+                "hasil": { "type": "string", "enum": ["sesuai", "tidak_sesuai"] },
+                "catatan": { "type": "string", "description": "What happened on screen; for tidak_sesuai what was expected too." },
+            }, "required": ["coba", "hasil"], "additionalProperties": false },
             "annotations": { "readOnlyHint": false, "destructiveHint": false },
         },
     ])

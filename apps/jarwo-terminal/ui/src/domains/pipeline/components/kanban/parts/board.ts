@@ -2,12 +2,10 @@
 // does not move), the agent question in Dikerjakan when it is open.
 import { el } from "@shared/helpers/dom";
 import { pill } from "@shared/ui/atoms/pill/pill";
-import type { CardStatus } from "@shared/api/types";
-import { locked, type KanbanCtx } from "../context";
+import { LANES, locked, matchingCards, selectCard, type KanbanCtx } from "../context";
 import { agentAsk } from "./agent-ask";
 import { cardRow, moveCard } from "./card";
 
-export const LANES: [CardStatus, string][] = [["backlog", "Backlog"], ["dikerjakan", "Dikerjakan"], ["review", "Review"], ["selesai", "Selesai"], ["terblokir", "Terblokir"]];
 const CARD = "application/x-jarwo-card";
 
 export function board(ctx: KanbanCtx, busy: () => boolean): { root: HTMLElement; draw(): void } {
@@ -15,8 +13,7 @@ export function board(ctx: KanbanCtx, busy: () => boolean): { root: HTMLElement;
   const cards = flow.pipeline.cards;
   const root = el("div", "flow-board");
   const draw = () => {
-    const needle = ui.query.trim().toLowerCase();
-    const visible = cards.filter((card) => `${card.id} ${card.title}`.toLowerCase().includes(needle) && (!ui.priority || card.priority === ui.priority) && (!ui.assignee || (ui.assignee === "unassigned" ? !card.session : ui.assignee === card.session)));
+    const visible = matchingCards(ctx);
     root.replaceChildren(...LANES.map(([status, title]) => {
       const column = el("section", "flow-lane");
       column.dataset.status = status;
@@ -42,7 +39,7 @@ export function board(ctx: KanbanCtx, busy: () => boolean): { root: HTMLElement;
       if (ready) heading.append(pill(`${ready} siap`, "ok"));
       column.append(heading);
       for (const card of items) {
-        const row = cardRow(ctx, card, () => { ui.selected = card.id; ui.revising = false; ctx.redraw(); });
+        const row = cardRow(ctx, card, () => selectCard(ctx, card));
         row.draggable = !busy() && !locked(card);
         row.title = locked(card) ? "Terkunci selama agen mengerjakan tugas" : "Seret ke kolom lain atau klik untuk membuka detail";
         row.addEventListener("dragstart", (event) => {

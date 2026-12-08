@@ -313,6 +313,7 @@ export interface ReviewVote {
   verdict: ReviewVerdict;
   notes: string;
   findings: string[];
+  at?: number;
 }
 
 export interface FlowReview {
@@ -366,6 +367,7 @@ export interface NewFlowCard {
   kriteria: string[];
   prioritas: CardPriority;
   tergantung: string[];
+  perkiraan?: string;
 }
 
 export interface FlowSettings {
@@ -567,4 +569,64 @@ export interface QaStatus {
   playground: QaPlayground;
   recordings: QaRecording[];
   qa: OrchestrationQa;
+  /** The playground's agent sessions and the tries they reported. */
+  log: { sessions: QaSessionLog[]; reports: QaReport[] };
+  /** The Pipeline's testers that hold a VM now. */
+  testers: { session: string; vm: string }[];
+  examples: QaExample[];
+}
+/** An element of the VM's browser as it described itself (domains/qa/cdp.rs). */
+export interface QaElement {
+  tag: string;
+  type?: string;
+  role?: string;
+  label?: string;
+  text?: string;
+  value?: string;
+  id?: string;
+  /** Its box on the VM's screen: x, y, w, h in screen pixels. */
+  box?: [number, number, number, number];
+  url?: string;
+}
+/** One step the owner took while recording. */
+export interface QaStep {
+  /** buka · halaman · klik · ketik · pilih · centang · tombol */
+  kind: string;
+  el?: QaElement;
+  value?: string;
+  url?: string;
+  at?: number;
+}
+export type QaKind = "positif" | "negatif";
+export interface QaMark {
+  el: QaElement;
+  note: string;
+  kind: QaKind;
+  /** How many steps came before it. */
+  step: number;
+}
+export interface QaExample {
+  id: string;
+  name: string;
+  kind: QaKind;
+  steps: QaStep[];
+  marks: QaMark[];
+  at: number;
+}
+export interface QaSessionLog {
+  session: string;
+  /** coba (one thing) · jelajah (from examples) */
+  kind: string;
+  label: string;
+  examples: string[];
+  tries: number;
+  at: number;
+}
+export interface QaReport {
+  session: string;
+  contoh: string;
+  coba: string;
+  hasil: "sesuai" | "tidak_sesuai";
+  catatan: string;
+  at: number;
 }

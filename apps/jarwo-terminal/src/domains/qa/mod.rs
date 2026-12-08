@@ -4,17 +4,25 @@
 //!
 //!   image.rs       the QA desktop image (Chromium, xdotool, noVNC, ffmpeg), built once
 //!   vm.rs          a VM per run: capped RAM, CPUs and disk, nothing of the PC mounted
-//!   tool.rs        qa_layar and qa_aksi, the tester's screen and hands
-//!   playground.rs  one VM on demand to try one thing at a time; the recordings
+//!   tool.rs        qa_layar and qa_aksi, the tester's screen and hands; qa_lapor, a try reported
+//!   cdp.rs         the VM's browser: the element the owner picks, the steps the owner records
+//!   examples.rs    the owner's examples: recorded steps and positive or negative marks
+//!   playground.rs  one VM on demand to try things, explore from examples; the recordings
 //!
 //! When a card is tested, and by whom, is the pipeline's (pipeline/qa_flow.rs).
 
+mod cdp;
 mod docker;
+mod examples;
 mod image;
 mod playground;
 mod tool;
 mod vm;
 
-pub use playground::{ask as playground_ask, open_recording, recordings, start as playground_start, state as playground_state, stop as playground_stop};
-pub use tool::{bind, handle as tool_handle};
+pub use examples::{delete as example_delete, list as examples, save as example_save, Mark};
+pub use playground::{
+    ask as playground_ask, delete_recordings, explore as playground_explore, open_recording, pick as playground_pick, recording_path, record_start, record_steps, record_stop, recordings,
+    sessions as playground_sessions, start as playground_start, state as playground_state, stop as playground_stop,
+};
+pub use tool::{bind, bound, handle as tool_handle};
 pub use vm::{list, live_url, name_for, ready, start, status, stop, VmSpec};

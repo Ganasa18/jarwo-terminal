@@ -26,7 +26,7 @@ try {
   const evaluate = async expression => { const r = await send('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true }); if (r.exceptionDetails) throw new Error(JSON.stringify(r.exceptionDetails)); return r.result.value; };
   const click = async text => {
     for (let i = 0; i < 45; i++) {
-      const found = await evaluate(`(() => { const b = [...document.querySelectorAll('button')].find(b => { const label = b.cloneNode(true); label.querySelectorAll('.flow-step-number').forEach(e => e.remove()); return label.textContent.trim() === ${JSON.stringify(text)} && b.getClientRects().length; }); if (!b || b.disabled) return false; b.click(); return true; })()`);
+      const found = await evaluate(`(() => { const b = [...document.querySelectorAll('button')].find(b => b.textContent.trim() === ${JSON.stringify(text)} && b.getClientRects().length); if (!b || b.disabled) return false; b.click(); return true; })()`);
       if (found) { await sleep(180); return; }
       await sleep(120);
     }
@@ -41,6 +41,7 @@ try {
   const shots = process.env.SHOTS_DIR || 'design/poc-mockups';
   const screenshot = async name => { const r = await send('Page.captureScreenshot', { format: 'png' }); await writeFile(resolve(shots, name), Buffer.from(r.data, 'base64')); };
   await send('Emulation.setDeviceMetricsOverride', { width: 1440, height: 820, deviceScaleFactor: 1, mobile: false });
+  await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'dark' }] });
   await send('Page.enable');
   await send('Page.navigate', { url: 'http://127.0.0.1:5199/terminal.html' });
   await sleep(1300);
@@ -61,6 +62,11 @@ try {
   await click('Lanjut'); await sleep(1100);
   await click('Lanjut'); await sleep(1100);
   await rail('Pipeline');
+  await screenshot('pipeline-spec-review-hasil.png');
+  await click('Workflow');
+  assert.equal(await evaluate(`document.querySelector('.flow-node[aria-current="step"]').dataset.node`), 'blueprint', 'The graph tracks the blueprint before any issues exist');
+  await click('Spec & Review');
+  await click('Buka review PRD');
   await click('Siapkan voting AI');
   await click('Mulai voting AI');
   await sleep(1800);
@@ -84,7 +90,7 @@ try {
   // The design the agent was asked for is linked to the blueprint already: no "use this design" step.
   await click('Setujui UI');
   assert.ok(await evaluate(`document.querySelector('[aria-current="step"]').textContent.includes('Issue Generator')`), 'UI approval must advance to issue generator');
-  assert.equal(await evaluate(`[...document.querySelectorAll('.flow-stages button')].some(b => b.textContent.includes('Pengaturan Agen'))`), false, 'Agent settings left the pipeline for their own page');
+  assert.deepEqual(await evaluate(`[...document.querySelectorAll('.flow-nav button')].map(b => b.textContent)`), ['Spec & Review', 'Pekerjaan', 'Workflow']);
   // Orkestrasi agen, a page of its own: semi-automatic by default; Manual here, so the board waits for the owner.
   await rail('Orkestrasi');
   await sleep(500);
@@ -94,9 +100,20 @@ try {
   assert.ok(await evaluate(`(document.querySelector('.orch-saved')?.textContent ?? '').includes('tersimpan')`), 'A mode is saved as it is picked');
   await screenshot('orkestrasi-hasil.png');
   await rail('Pipeline');
-  await click('Issue Generator');
+  await click('Spec & Review');
+  assert.ok(await evaluate(`document.querySelector('.flow-overview-progress').textContent.includes('Issue Generator')`), 'The overview shows the next stage without another navigation row');
+  await click('Siapkan issue');
   await click('Buat issue'); await sleep(1400);
   await click('Buka Kanban');
+  await click('Tabel');
+  assert.equal(await evaluate(`document.querySelectorAll('.flow-issues-table [data-work-card]').length`), 3);
+  await evaluate(`(() => { const search = document.querySelector('.board-toolbar input'); search.value = 'ISS-002'; search.dispatchEvent(new Event('input')); })()`);
+  await click('Timeline');
+  assert.deepEqual(await evaluate(`[...document.querySelectorAll('.flow-issues-table [data-work-card]')].map(b => b.dataset.workCard)`), ['ISS-002'], 'Views share search and issue IDs');
+  assert.ok(await evaluate(`parseFloat(document.querySelector('.flow-timeline-bar').style.left) > 0`), 'Filtering keeps the dependency offset');
+  await evaluate(`(() => { const search = document.querySelector('.board-toolbar input'); search.value = ''; search.dispatchEvent(new Event('input')); })()`);
+  await screenshot('pipeline-timeline-hasil.png');
+  await click('Kanban');
   // Use the same DataTransfer across native drag events, then verify backend redraw.
   const drag = async (id, status) => {
     await evaluate(`(() => { const row = document.querySelector('.flow-card[data-card-id="${id}"]'); const lane = document.querySelector('.flow-lane[data-status="${status}"]'); const dataTransfer = new DataTransfer(); row.dispatchEvent(new DragEvent('dragstart', { bubbles:true, cancelable:true, dataTransfer })); lane.dispatchEvent(new DragEvent('dragover', { bubbles:true, cancelable:true, dataTransfer })); lane.dispatchEvent(new DragEvent('drop', { bubbles:true, cancelable:true, dataTransfer })); row.dispatchEvent(new DragEvent('dragend', { bubbles:true, dataTransfer })); })()`);
@@ -104,7 +121,12 @@ try {
   };
   const laneOf = id => evaluate(`document.querySelector('.flow-card[data-card-id="${id}"]').closest('.flow-lane').dataset.status`);
   const until = async (id, status, ms = 6000) => { for (let t = 0; t < ms && await laneOf(id) !== status; t += 150) await sleep(150); return laneOf(id); };
-  const orchestrator = async () => { await evaluate(`document.querySelector('.flow-chip [data-orch]').click()`); await sleep(300); };
+  const orchestrator = async () => {
+    await click('Workflow');
+    await evaluate(`document.querySelector('.flow-workflow [data-orch]').click()`);
+    await sleep(200);
+    await click('Pekerjaan');
+  };
   const openCard = async id => { await evaluate(`document.querySelector('.flow-card[data-card-id="${id}"]').click()`); await sleep(150); };
   await drag('ISS-001', 'review');
   assert.equal(await laneOf('ISS-001'), 'review', `Drag must persist the new status: ${await evaluate('document.body.innerText')}`);
@@ -113,11 +135,32 @@ try {
   await drag('ISS-002', 'selesai');
   assert.equal(await laneOf('ISS-002'), 'backlog', 'Unfinished dependencies must prevent completion');
   assert.ok(await evaluate(`document.querySelector('[role="alert"]').textContent.includes('dependensi')`));
-  // The orchestrator panel stays hidden until the owner opens it from the toolbar.
-  assert.equal(await evaluate(`Boolean(document.querySelector('.flow-board-aside'))`), false, 'The orchestrator panel is hidden by default');
-  await evaluate(`document.querySelector('.flow-panel-btn').click()`); await sleep(150);
-  assert.ok(await evaluate(`Boolean(document.querySelector('.flow-board-aside .flow-orch-stats'))`), 'The toggle shows the orchestrator panel');
-  await orchestrator();
+  assert.equal(await evaluate(`Boolean(document.querySelector('.flow-page [data-orch]'))`), false, 'Queue controls live in Workflow');
+  await click('Workflow');
+  assert.equal(await evaluate(`document.querySelector('.flow-node[data-node="blueprint"]').dataset.state`), 'done');
+  const node = id => `document.querySelector('.flow-node[data-node="${id}"]')`;
+  assert.equal(await evaluate(`${node('issue:ISS-001')}.getAttribute('aria-current')`), 'step');
+  await click('Lihat review kode');
+  assert.equal(await evaluate(`document.querySelector('.flow-workflow-inspector').dataset.node`), 'review', 'The inspector follows the next node');
+  await evaluate(`${node('issue:ISS-002')}.click()`);
+  assert.equal(await evaluate(`${node('issue:ISS-002')}.getAttribute('aria-pressed')`), 'true');
+  assert.ok(await evaluate(`document.querySelector('.flow-workflow-inspector').textContent.includes('ISS-001')`), 'Issue inspector shows its actual dependency');
+  await click('Buka detail issue');
+  assert.ok(await evaluate(`document.querySelector('.flow-drawer').textContent.includes('ISS-002')`), 'The inspector opens the matching issue');
+  await click('Workflow');
+  await evaluate(`document.querySelector('.flow-workflow [data-orch="start"]').click()`);
+  await sleep(220);
+  assert.equal(await evaluate(`${node('issue:ISS-001')}.dataset.state`), 'active', 'The live node follows the agent');
+  await evaluate(`${node('issue:ISS-001')}.click()`);
+  await evaluate(`(() => { const filter = document.querySelector('.flow-workflow select'); filter.value = 'ISS-001'; filter.dispatchEvent(new Event('change')); })()`);
+  assert.ok(await evaluate(`[...document.querySelectorAll('.flow-workflow-log tbody tr')].every(row => row.cells[1].textContent === 'ISS-001')`), 'The activity filter only shows events for this issue');
+  await click('Lihat log mentah');
+  assert.ok(await evaluate(`document.querySelector('.flow-workflow-raw pre').textContent.includes('ISS-001 dijalankan')`), 'The original event can still be inspected');
+  await click('Sembunyikan log mentah');
+  await send('Emulation.setDeviceMetricsOverride', { width: 1440, height: 1050, deviceScaleFactor: 1, mobile: false });
+  await screenshot('pipeline-workflow-hasil.png');
+  await send('Emulation.setDeviceMetricsOverride', { width: 1440, height: 820, deviceScaleFactor: 1, mobile: false });
+  await click('Pekerjaan');
   assert.equal(await laneOf('ISS-001'), 'dikerjakan');
   assert.equal(await evaluate(`document.querySelector('.flow-card[data-status="dikerjakan"]').draggable`), false, 'Assigned running card must not be draggable');
   await openCard('ISS-001');
@@ -125,7 +168,25 @@ try {
   await screenshot('kanban-revisi-hasil.png');
   await drag('ISS-001', 'backlog');
   assert.equal(await laneOf('ISS-001'), 'dikerjakan', 'A forged drag cannot move assigned work');
-  await orchestrator();
+  await click('Workflow');
+  await evaluate(`document.querySelector('.flow-workflow [data-orch="pause"]').click()`);
+  let reviewNode;
+  for (let attempt = 0; attempt < 45; attempt++) {
+    reviewNode = await evaluate(`document.querySelector('.flow-node[data-node="review"]').dataset.state`);
+    if (reviewNode === 'active') break;
+    await sleep(120);
+  }
+  assert.equal(reviewNode, 'active', 'The agent report activates Review while Workflow stays open');
+  assert.equal(await evaluate(`document.querySelector('.flow-workflow select').value`), 'ISS-001', 'The selected issue survives live updates');
+  assert.ok(await evaluate(`document.querySelector('.flow-workflow-log').textContent.includes('Masuk review kode')`), 'The live report reaches the readable activity table');
+  assert.equal(await evaluate(`${node('issue:ISS-001')}.getAttribute('aria-pressed')`), 'true', 'The inspected node survives live updates independently of the active step');
+  await send('Emulation.setDeviceMetricsOverride', { width: 760, height: 620, deviceScaleFactor: 1, mobile: false });
+  assert.ok(await evaluate(`(() => {
+    const nodes = [...document.querySelectorAll('.flow-node')];
+    return nodes[0].getBoundingClientRect().top < nodes[1].getBoundingClientRect().top && document.querySelector('.flow-node[data-node="review"]').getAttribute('aria-current') === 'step';
+  })()`), 'The graph stacks in a narrow window and keeps the current issue node');
+  await send('Emulation.setDeviceMetricsOverride', { width: 1440, height: 820, deviceScaleFactor: 1, mobile: false });
+  await click('Pekerjaan');
   assert.equal(await until('ISS-001', 'review'), 'review', 'A finished card waits in Review for the owner');
   assert.equal(await laneOf('ISS-002'), 'backlog', 'Pausing must stop queued work, and a card in Review holds what depends on it');
   // The owner sends it back with what to change; it comes back to Review; then the owner approves it.
@@ -139,6 +200,10 @@ try {
   await screenshot('kanban-review-hasil.png');
   await click('Setujui');
   assert.equal(await laneOf('ISS-001'), 'selesai', 'Approving moves the card to Done');
+  await click('Workflow');
+  await evaluate(`(() => { const filter = document.querySelector('.flow-workflow select'); filter.value = ''; filter.dispatchEvent(new Event('change')); })()`);
+  assert.equal(await evaluate(`document.querySelector('.flow-node[data-node="selesai"]').dataset.state`), 'waiting', 'One completed issue does not complete the aggregate workflow');
+  await click('Pekerjaan');
   // Running again: each card waits for approval, and approving it starts the next.
   await orchestrator();
   for (const id of ['ISS-002', 'ISS-003']) {
@@ -166,11 +231,19 @@ try {
   // Names, codes, sessions and what agents wrote (card titles, estimates, notes) stay as they are.
   const product = /^(Jarwo Terminal|Spec|Pipeline|Kanban|Blueprint|Issue Generator|OfficeHub|Daftar Tugas Harian|Diagram|MCP|Connector|Import Graph|Remote|Terminal|Chat|Tailscale|Workspace|CC|CX|OC|PS|P[0-9]|ISS-[0-9]+.*|Ctrl .|[0-9].*|sample-.*)$|my-app|Native|Rapikan|Review hook|jarwo-mobile|^D:/;
   const written = await evaluate(`[...document.querySelectorAll('.flow-card > b, .flow-card .sp-dim, .flow-label, .flow-code, .flow-drawer h3, .flow-report, .flow-drawer li')].map(e => e.textContent.trim())`);
-  const untranslated = (await evaluate(`window.jarwoMissing()`)).filter(w => !product.test(w) && !written.includes(w));
+  const untranslated = (await evaluate(`window.jarwoMissing(document.querySelector('.pipeline-root'))`)).filter(w => !product.test(w) && !written.includes(w));
   await screenshot('kanban-en-hasil.png');
-  await evaluate(`window.jarwoLang('id')`); await sleep(200);
   assert.deepEqual(untranslated, [], 'The Kanban in English leaves no Indonesian words');
-  console.log(JSON.stringify({ platformSelection: true, blueprintDelete: true, documentWrapping: true, revisionDelivered: true, revisionRequiresNotes: true, identifiableSessions: true, automaticStageAdvance: true, designOpensCanvas: true, orchestrationPage: true, dragDrop: true, dependencyGuard: true, panelHidden: true, activeCardLocked: true, pauseQueue: true, reviewGate: true, ownerRevision: true, allIssuesCompleted: true, manualMoveRuns: true, darkFactory: true }));
+  await click('Workflow');
+  const workflowUntranslated = (await evaluate(`window.jarwoMissing(document.querySelector('.pipeline-root'))`)).filter(w => !product.test(w));
+  assert.deepEqual(workflowUntranslated, [], 'Workflow controls and progress are translated');
+  assert.ok(await evaluate(`document.querySelector('.flow-workflow-activity').textContent.includes('Latest workflow changes')`), 'Activity uses the English UI language');
+  assert.ok(await evaluate(`document.querySelector('.flow-workflow-log').textContent.includes('All issues complete')`), 'Normalized events use the English UI language');
+  assert.ok(await evaluate(`document.querySelector('.flow-workflow-log').textContent.includes('Marked done')`), 'A single issue completion is translated as an event, not a count');
+  await send('Emulation.setDeviceMetricsOverride', { width: 1440, height: 1050, deviceScaleFactor: 1, mobile: false });
+  await screenshot('pipeline-workflow-en-hasil.png');
+  await evaluate(`window.jarwoLang('id')`); await sleep(200);
+  console.log(JSON.stringify({ platformSelection: true, blueprintDelete: true, documentWrapping: true, revisionDelivered: true, revisionRequiresNotes: true, identifiableSessions: true, automaticStageAdvance: true, designOpensCanvas: true, orchestrationPage: true, dragDrop: true, dependencyGuard: true, sharedWorkViews: true, workflowProgress: true, activeCardLocked: true, pauseQueue: true, reviewGate: true, ownerRevision: true, allIssuesCompleted: true, manualMoveRuns: true, darkFactory: true }));
 } finally {
   socket?.close();
   edge.kill();

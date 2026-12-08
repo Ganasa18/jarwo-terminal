@@ -8,7 +8,10 @@ pub async fn handle(payload: &Value) -> String {
     if payload["tool"].as_str().is_some_and(|t| t.starts_with("qa_")) {
         return crate::domains::qa::tool_handle(payload);
     }
-    let reply = match run(payload) {
+    // Off the async threads: a passed card may ask Jev over blocking HTTP (qa_flow.rs).
+    let owned = payload.clone();
+    let done = tauri::async_runtime::spawn_blocking(move || run(&owned)).await.unwrap_or_else(|e| Err(e.to_string()));
+    let reply = match done {
         Ok(text) => json!({ "ok": true, "text": text }),
         Err(error) => json!({ "ok": false, "error": error }),
     };
@@ -53,7 +56,12 @@ pub(super) fn run(p: &Value) -> Result<String, String> {
                 return Err("status: dikerjakan, review, selesai, terblokir atau revisi".into());
             }
             let note = a["catatan"].as_str().unwrap_or_default().trim().to_string();
-            report(&root, &name, session, &id, &status, &note)
+            let qa = a["qa"].as_str().unwrap_or_default().trim();
+            if !qa.is_empty() && !["vm", "tanpa_vm"].contains(&qa) {
+                return Err("qa: vm atau tanpa_vm".into());
+            }
+            let qa_why = a["qa_alasan"].as_str().unwrap_or_default().trim().chars().take(300).collect::<String>();
+            report(&root, &name, session, &id, &status, &note, (qa, &qa_why))
         }
         other => Err(format!("alat tidak dikenal: {other}")),
     }
@@ -61,10 +69,18 @@ pub(super) fn run(p: &Value) -> Result<String, String> {
 
 /// A worker's or a card reviewer's report on a card, and what happens next
 /// (orchestration: the owner's Review, an AI reviewer, a retry).
-pub(super) fn report(root: &Path, name: &str, session: &str, id: &str, status: &str, note: &str) -> Result<String, String> {
+/// `qa`: what the reporting worker or AI reviewer says the card needs ("vm",
+/// "tanpa_vm" or "") and why; it decides QA when Jev is off or unsure.
+pub(super) fn report(root: &Path, name: &str, session: &str, id: &str, status: &str, note: &str, qa: (&str, &str)) -> Result<String, String> {
     let s = orchestration(root);
     let mut tell = None;
     let reply = edit(root, name, |pl| {
+        if !qa.0.is_empty() && status == "selesai" {
+            if let Some(c) = pl.cards.iter_mut().find(|c| c.id == id && (c.session == session || c.reviewer == session)) {
+                c.qa_hint = qa.0.to_string();
+                c.qa_why = qa.1.to_string();
+            }
+        }
         let c = pl.cards.iter().find(|c| c.id == id).cloned().ok_or_else(|| format!("kartu {id} tidak ditemukan"))?;
         if !c.tester.is_empty() && c.tester == session {
             if c.status != "qa" {

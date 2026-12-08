@@ -21,6 +21,11 @@ pub fn bind(session: &str, vm: &str) {
     b.push((session.to_string(), vm.to_string()));
 }
 
+/// The sessions that hold a VM now (the Pipeline's testers, the playground's agents), with it.
+pub fn bound() -> Vec<(String, String)> {
+    BOUND.lock().unwrap().clone()
+}
+
 pub(super) fn unbind_vm(vm: &str) {
     BOUND.lock().unwrap().retain(|(_, v)| v != vm);
 }
@@ -41,6 +46,15 @@ fn vm_of(payload: &Value) -> Result<String, String> {
 }
 
 pub fn handle(payload: &Value) -> String {
+    // A playground agent reports one try (no screen needed).
+    if payload["tool"] == "qa_lapor" {
+        let done = crate::domains::design::tool::session_root(payload).and_then(|(session, root)| super::playground::report(&root, &session, &payload["arguments"]));
+        return match done {
+            Ok(text) => json!({ "ok": true, "text": text }),
+            Err(error) => json!({ "ok": false, "error": error }),
+        }
+        .to_string();
+    }
     let reply = match vm_of(payload).and_then(|vm| run(&vm, payload["tool"].as_str().unwrap_or_default(), &payload["arguments"])) {
         Ok(v) => v,
         Err(error) => json!({ "ok": false, "error": error }),

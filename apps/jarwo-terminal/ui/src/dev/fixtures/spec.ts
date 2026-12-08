@@ -263,7 +263,7 @@ export class SampleSpec {
   flowCardAdd = async (root: string, name: string, issue: NewFlowCard) => {
     const { cards } = this.taskState(name);
     const id = `ISS-${String(cards.length + 1).padStart(3, "0")}`;
-    cards.push({ id, title: issue.judul, body: issue.deskripsi, criteria: issue.kriteria, priority: issue.prioritas, deps: issue.tergantung, labels: [], estimate: "", status: "backlog", session: "", notes: [] });
+    cards.push({ id, title: issue.judul, body: issue.deskripsi, criteria: issue.kriteria, priority: issue.prioritas, deps: issue.tergantung, labels: [], estimate: issue.perkiraan ?? "", status: "backlog", session: "", notes: [] });
     return this.flowOpen(root, name);
   };
 

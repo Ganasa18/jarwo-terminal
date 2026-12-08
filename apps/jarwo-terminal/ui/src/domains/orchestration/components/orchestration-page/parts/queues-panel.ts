@@ -6,7 +6,7 @@ import { el } from "@shared/helpers/dom";
 import { pill } from "@shared/ui/atoms/pill/pill";
 import { stepper } from "@shared/ui/atoms/stepper/stepper";
 import { tile } from "@shared/ui/molecules/tile/tile";
-import { QUEUE_DEFAULT, QUEUE_MAX } from "../../../model/modes";
+import { QA_VMS_DEFAULT, QUEUE_DEFAULT, QUEUE_MAX } from "../../../model/modes";
 import type { QueueCount } from "../../../hooks/use-orchestration";
 import { agentPicker, type OrchCtx } from "../context";
 
@@ -61,7 +61,7 @@ export function queuesPanel(ctx: OrchCtx): HTMLElement {
   }
   if (s.qa.enabled) {
     rows.push(queue("qa", "QA · VM Docker", "kartu yang perlu dites", slots(q.qa, s.qa.parallel),
-      limit(s.qa.parallel, "Paralel QA", (n) => hook.changeQa({ parallel: n })),
+      limit(s.qa.parallel, "Paralel QA", (n) => hook.changeQa({ parallel: n }), QA_VMS_DEFAULT),
       agentPicker(ctx, s.qa.agent, "Agen penguji QA", (agent) => hook.changeQa({ agent }), "Sama dengan reviewer"),
       `${s.qa.ram_gb} GB tiap VM`));
   }

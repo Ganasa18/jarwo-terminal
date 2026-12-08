@@ -5,19 +5,21 @@
 import { el } from "@shared/helpers/dom";
 import type { Store } from "@app/state/store";
 import type { FlowOpened, McpStatus, Orchestration } from "@shared/api/types";
-import type { WorkPage } from "../../model/stages";
+import type { Page, WorkPage } from "../../model/stages";
 import type { BoardUi, Button, KanbanCtx } from "./context";
+import { agentAsk } from "./parts/agent-ask";
 import { board } from "./parts/board";
 import { cardDrawer } from "./parts/card-drawer";
 import { issuesPage } from "./parts/issues-page";
 import { emptyDraft, newCard } from "./parts/new-card";
-import { orchestratorPanel } from "./parts/orch-panel";
-import { PANEL_KEY, toolbar } from "./parts/toolbar";
+import { workflowPage } from "./parts/workflow-page";
+import { toolbar } from "./parts/toolbar";
+import { workList } from "./parts/work-list";
 
 export interface WorkLinks {
   openSession(id: string): void;
   openMcp(): void;
-  openPage(page: WorkPage): void;
+  openPage(page: Page): void;
   openOrchestration(): void;
 }
 
@@ -33,16 +35,8 @@ export interface WorkDraw {
   redraw(): void;
 }
 
-function panelShown(): boolean {
-  try {
-    return localStorage.getItem(PANEL_KEY) === "1";
-  } catch {
-    return false;
-  }
-}
-
 export function pipelineWork(store: Store, button: Button, field: (label: string, input: HTMLElement) => HTMLElement, links: WorkLinks) {
-  const fresh = (): BoardUi => ({ selected: "", adding: false, query: "", priority: "", assignee: "", generator: "", panel: panelShown(), asking: "", askAgent: "", askSave: true, revising: false, revision: "" });
+  const fresh = (): BoardUi => ({ selected: "", adding: false, query: "", priority: "", assignee: "", status: "", view: "kanban", workflowIssue: "", workflowNode: "", workflowRaw: false, generator: "", asking: "", askAgent: "", askSave: true, revising: false, revision: "" });
   const ui = fresh();
   let draft = emptyDraft();
   const reset = () => {
@@ -58,21 +52,25 @@ export function pipelineWork(store: Store, button: Button, field: (label: string
       openSession: links.openSession, openMcp: links.openMcp, openOrchestration: links.openOrchestration,
     };
     if (d.page === "issues") return issuesPage(ctx, links.openPage);
+    if (d.page === "workflow") return workflowPage(ctx, links.openPage, (card) => {
+      Object.assign(ui, { selected: card.id, revising: false, revision: "" });
+      links.openPage("tasks");
+    });
 
     const main = el("div", "flow-stack flow-work flow-work-tasks");
-    const lanes = board(ctx, () => tools.add.disabled || Boolean(d.flow.gates.issues));
-    const tools = toolbar(ctx, lanes.draw);
-    lanes.draw();
+    const current = ui.view === "kanban" ? board(ctx, () => tools.add.disabled) : workList(ctx);
+    const tools = toolbar(ctx, current.draw);
+    current.draw();
     if (d.flow.gates.issues) main.append(el("p", "sp-dim", d.flow.gates.issues));
     main.append(tools.root);
     if (ui.adding) main.append(newCard(ctx, draft, () => { ui.adding = false; draft = emptyDraft(); d.redraw(); }));
+    const asking = ui.view !== "kanban" && d.flow.pipeline.cards.find((card) => card.id === ui.asking);
+    if (asking) main.append(agentAsk(ctx, asking));
     const workspace = el("div", "flow-board-workspace");
-    workspace.append(lanes.root);
-    // A picked card's drawer takes the side; otherwise the panel, when it is open.
+    workspace.append(current.root);
     const picked = d.flow.pipeline.cards.find((card) => card.id === ui.selected);
     if (picked) workspace.append(cardDrawer(ctx, picked));
-    else if (ui.panel) workspace.append(orchestratorPanel(ctx));
-    workspace.classList.toggle("wide", !picked && !ui.panel);
+    workspace.classList.toggle("wide", !picked);
     main.append(workspace);
     return main;
   }

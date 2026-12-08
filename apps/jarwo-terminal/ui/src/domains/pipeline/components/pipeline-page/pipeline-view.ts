@@ -13,14 +13,15 @@ import { viewMain } from "@shared/ui/molecules/view-main/view-main";
 import { field } from "@shared/ui/molecules/field/field";
 import type { FlowOpened } from "@shared/api/types";
 import { usePipeline } from "../../hooks/use-pipeline";
-import { isStage, pageLabels, stages, statusText } from "../../model/stages";
+import { isStage, stages, statusText } from "../../model/stages";
 import { pipelineWork } from "../kanban/kanban";
 import { uiBanner, uiBrief, uiCoverage, uiGallery, uiNext, uiSaved } from "../review/review-ui";
 import { pageCtx, type PageCtx, type PageLinks } from "./context";
 import { aiReview } from "./parts/ai-review";
 import { decisionTiles } from "./parts/decision";
 import { drawSide } from "./parts/side-list";
-import { stageTabs } from "./parts/stage-tabs";
+import { specReview } from "./parts/spec-review";
+import { pipelineTabs } from "./parts/stage-tabs";
 import { uiContext } from "./parts/ui-review";
 import { aiVotes, latestVotes, ownerDecision, reviewHistory } from "./parts/votes";
 
@@ -44,9 +45,19 @@ export function pipelineView(store: Store, openSpec: () => void, openMcp: () => 
   hook.state.subscribe(() => draw());
 
   function draw(): void {
+    const focused = document.activeElement;
+    const key = focused instanceof HTMLElement && root.contains(focused) ? focused.dataset.flowFocus : undefined;
+    drawContent();
+    if (key && !focused?.isConnected) root.querySelector<HTMLElement>(`[data-flow-focus="${CSS.escape(key)}"]`)?.focus({ preventScroll: true });
+  }
+
+  function drawContent(): void {
     const { s } = ctx;
     root.dataset.page = s.page;
     body.dataset.page = s.page;
+    const pageHead = root.querySelector<HTMLElement>(".vmh")!;
+    const title = el("h1", s.flow ? "no-i18n" : "", s.flow?.pipeline.name ?? "Pipeline");
+    pageHead.replaceChildren(...(s.flow ? [el("small", "flow-header-label", "Pipeline"), title] : [title]));
     drawSide(ctx, side);
     body.replaceChildren();
     if (s.error) {
@@ -64,21 +75,20 @@ export function pipelineView(store: Store, openSpec: () => void, openMcp: () => 
 
   function drawPage(flow: FlowOpened): void {
     const { s } = ctx;
-    const pageHead = root.querySelector<HTMLElement>(".vmh")!;
-    pageHead.replaceChildren(el("b", "no-i18n", flow.pipeline.name), el("small", "", s.page === "tasks" ? `${flow.pipeline.cards.length} issue · eksekusi berdasarkan dependensi` : `docs/spec/${flow.pipeline.name} · putaran ${flow.pipeline[s.stage].round || 1}`));
-    pageHead.append(ctx.btn(s.page === "tasks" ? "Buka Spec" : "Buka blueprint", openSpec));
-    body.append(stageTabs(ctx, flow));
-    const heading = el("div", "flow-line flow-heading");
-    const identity = el("div");
-    identity.append(el("h2", "", pageLabels[s.page]), el("p", "sp-dim", ""));
-    if (!isStage(s.page)) {
-      heading.append(identity);
-      body.append(heading, work.draw({ page: s.page, flow, mcp: s.mcp, root: s.workspace, orchestration: s.orchestration, setOrchestration: (o) => hook.state.set({ orchestration: o }), run: hook.run, redraw: draw }));
+    body.append(pipelineTabs(ctx));
+    if (s.page === "spec") {
+      body.append(specReview(ctx, flow));
       return;
     }
+    if (!isStage(s.page)) {
+      if (s.page === "issues") body.append(detailHeader(ctx, "Issue Generator"));
+      body.append(work.draw({ page: s.page, flow, mcp: s.mcp, root: s.workspace, orchestration: s.orchestration, setOrchestration: (o) => hook.state.set({ orchestration: o }), run: hook.run, redraw: draw }));
+      return;
+    }
+    const heading = detailHeader(ctx, stages[s.page].label);
     const review = flow.pipeline[s.stage];
     const noScreens = s.stage === "ui" && !flow.design_ready && !review.status;
-    heading.append(identity, pill(noScreens ? "Belum ada layar" : statusText[review.status] ?? "Belum direview", review.status === "disetujui" ? "ok" : review.status ? "warn" : "off"));
+    heading.append(pill(noScreens ? "Belum ada layar" : statusText[review.status] ?? "Belum direview", review.status === "disetujui" ? "ok" : review.status ? "warn" : "off"));
     if (s.stage === "ui") {
       heading.classList.add("pu-heading");
       if (review.status !== "dilewati" && !flow.gates.ui) {
@@ -104,6 +114,18 @@ export function pipelineView(store: Store, openSpec: () => void, openMcp: () => 
     },
     leave: () => hook.leave(),
   };
+}
+
+function detailHeader(ctx: PageCtx, label: string): HTMLElement {
+  const header = el("div", "flow-line flow-heading");
+  const identity = el("div", "flow-detail-identity");
+  const back = ctx.btn("Kembali ke review blueprint", () => ctx.hook.go("spec"));
+  back.classList.add("ghost");
+  const title = el("h2", "", label);
+  title.setAttribute("aria-current", "step");
+  identity.append(back, title);
+  header.append(identity);
+  return header;
 }
 
 /** A gate's review: the votes and material on the left, the decision on the right. */
@@ -147,7 +169,7 @@ function reviewGrid(ctx: PageCtx, flow: FlowOpened): HTMLElement {
   if (decision) controls.append(decision);
   if (!review.votes.length && review.mode !== "ai") {
     const empty = el("div", "flow-review-intro");
-    empty.append(el("span", "flow-intro-number", String(Object.keys(stages).indexOf(s.stage) + 1)), el("h3", "", current.label), el("p", "sp-dim", "Periksa bahan blueprint, beri keputusan sendiri atau minta pendapat dua reviewer independen."));
+    empty.append(el("p", "sp-dim", "Periksa bahan blueprint, beri keputusan sendiri atau minta pendapat dua reviewer independen."));
     main.append(empty);
   }
   if (s.preview !== null || s.stage === "alur") main.append(materials);

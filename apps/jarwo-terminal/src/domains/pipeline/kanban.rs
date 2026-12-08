@@ -14,7 +14,7 @@ pub fn card_move(root: &Path, name: &str, id: &str, status: &str, agent: &str) -
         let card = p.cards.iter().find(|c| c.id == id).ok_or("kartu tidak ditemukan")?;
         if card.status == status { return Ok(()); }
         // The owner approves Review: tested first when it needs QA (qa_flow.rs).
-        let status = if card.status == "review" && status == "selesai" { passed(root, &s, card) } else { status };
+        let (status, why_qa) = if card.status == "review" && status == "selesai" { passed(root, &s, card) } else { (status, String::new()) };
         if card.status == status { return Ok(()); }
         if card.status == "dikerjakan" && !card.session.is_empty() {
             return Err("Tugas dikunci selama dikerjakan agen. Tunggu laporan agen atau pemulihan sesi menjadi terblokir.".into());
@@ -69,6 +69,9 @@ pub fn card_move(root: &Path, name: &str, id: &str, status: &str, agent: &str) -
         }
         card.reviewer.clear();
         card.notes.push(if approved { format!("Pemilik menyetujui review → {status}.") } else { format!("Pemilik memindahkan ke {status}.") });
+        if !why_qa.is_empty() {
+            card.notes.push(why_qa);
+        }
         if let Some(session) = &session {
             card.session = session.clone();
             card.notes.push(format!("Dijalankan di sesi {session}."));

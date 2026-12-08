@@ -315,9 +315,9 @@ fn workspace_orchestration_is_saved_checked_and_read_back() {
 }
 
 #[test]
-fn each_queue_runs_three_at_once_until_raised() {
+fn queues_run_three_at_once_and_qa_one_until_raised() {
     let s = Orchestration::default();
-    assert_eq!((s.parallel, s.review_parallel, s.qa.parallel, s.max_sessions), (3, 3, 3, 8));
+    assert_eq!((s.parallel, s.review_parallel, s.qa.parallel, s.max_sessions), (3, 3, 1, 8));
     assert!(!s.qa.enabled, "QA needs Docker: the owner turns it on");
 }
 
@@ -342,6 +342,23 @@ fn what_people_see_is_tested_docs_and_tests_are_not() {
     assert!(needs_qa(&Qa { route: "all".into(), ..on.clone() }, &[], Some(&docs)));
     // QA off: done at once, whatever the label.
     assert!(!needs_qa(&Qa::default(), &["perlu-qa".to_string()], Some(&ui)));
+}
+
+#[test]
+fn a_card_the_rules_leave_open_follows_the_agent_that_passed_it() {
+    let on = Qa { enabled: true, ..Qa::default() };
+    let ui = ["src/components/ShopLink.astro".to_string()];
+    // Screens changed, or files unknown on a shared branch: judged (Jev, then the agent).
+    assert!(rule(&on, &[], Some(&ui)).is_none());
+    assert!(rule(&on, &[], None).is_none());
+    assert_eq!(rule(&on, &[], Some(&["docs/guide.md".to_string()])).map(|r| r.0), Some(false));
+    let mut c = Card { qa_hint: "tanpa_vm".into(), qa_why: "18 browser tests cover it".into(), ..Card::default() };
+    assert_eq!(agent_call(&c), Some((false, "menurut agen: 18 browser tests cover it".to_string())));
+    c.qa_hint = "vm".into();
+    c.qa_why.clear();
+    assert!(agent_call(&c).is_some_and(|(vm, why)| vm && !why.is_empty()));
+    c.qa_hint.clear();
+    assert!(agent_call(&c).is_none(), "nobody said: tested to be safe");
 }
 
 #[test]

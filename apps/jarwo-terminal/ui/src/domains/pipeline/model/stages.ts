@@ -8,14 +8,11 @@ export const stages = {
   ui: { label: "Review UI", document: "", approve: "Setujui UI" },
 } as const;
 
-export type WorkPage = "issues" | "tasks";
-export const workLabels: Record<WorkPage, string> = { issues: "Issue Generator", tasks: "Kanban" };
-
-/** Every page of the pipeline, in the order of its tabs. */
-export const pageLabels = { prd: stages.prd.label, alur: stages.alur.label, ui: stages.ui.label, ...workLabels };
-export type Page = keyof typeof pageLabels;
-
-export const isStage = (page: Page): page is ReviewStage => page in stages;
+export type WorkPage = "issues" | "tasks" | "workflow";
+export type Page = "spec" | ReviewStage | WorkPage;
+export const reviewStages: ReviewStage[] = ["prd", "alur", "ui"];
+export const isStage = (page: Page): page is ReviewStage => reviewStages.includes(page as ReviewStage);
+export const reviewComplete = (status: string): boolean => status === "disetujui" || status === "dilewati";
 
 /** What comes after approving a gate. */
 export const nextAfterApproval: Record<ReviewStage, Page> = { prd: "alur", alur: "ui", ui: "issues" };

@@ -62,7 +62,13 @@ fn plain(err: &str) -> String {
     if e.contains("docker_engine") || e.contains("Cannot connect to the Docker daemon") || e.contains("daemon is not running") {
         return "Docker belum jalan. Buka Docker Desktop, lalu tunggu sampai siap.".into();
     }
-    e.lines().rev().find(|l| !l.trim().is_empty()).unwrap_or(e).trim().to_string()
+    // The last line that says something: "See 'docker run --help'." only points at the help,
+    // and the line before it is what went wrong (the disk-cap fallback looks for its words).
+    let hint = |l: &str| {
+        let l = l.trim();
+        l.is_empty() || ((l.starts_with("See '") || l.starts_with("Run '")) && l.contains("--help"))
+    };
+    e.lines().rev().find(|l| !hint(l)).unwrap_or(e).trim().to_string()
 }
 
 #[cfg(test)]
@@ -74,5 +80,13 @@ mod tests {
         let raw = "error during connect: this error may indicate that the docker daemon is not running: Get \"http://%2F%2F.%2Fpipe%2Fdocker_engine/v1.24/version\": open //./pipe/docker_engine: The system cannot find the file specified.";
         assert!(plain(raw).starts_with("Docker belum jalan"));
         assert_eq!(plain("warning\nError: No such container: x\n"), "Error: No such container: x");
+    }
+
+    #[test]
+    fn the_help_pointer_is_not_the_error() {
+        // Docker Desktop on a disk cap: the VM then starts without one, which needs these words.
+        let raw = "docker: Error response from daemon: --storage-opt is supported only for overlay over xfs with 'pquota' mount option.\nSee 'docker run --help'.\n";
+        assert!(plain(raw).contains("--storage-opt is supported only"), "{}", plain(raw));
+        assert_eq!(plain("docker: unknown flag: --x\nRun 'docker run --help' for more information\n"), "docker: unknown flag: --x");
     }
 }
