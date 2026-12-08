@@ -17,6 +17,7 @@ import "@domains/orchestration/components/orchestration-page/orchestration.css";
 import "@domains/qa/components/qa-view/qa.css";
 import "@domains/design/components/design-manager/design-manager.css";
 import "@domains/design/components/design-page/design.css";
+import "@domains/design/components/design-page/chrome.css";
 import "@domains/design/components/references/refs.css";
 import "@domains/design/components/library/library.css";
 import { agentsView } from "@domains/agent/components/agents-view";

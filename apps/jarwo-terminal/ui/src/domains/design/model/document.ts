@@ -138,6 +138,7 @@ export interface DrawNode {
   fontFamily?: string;
   italic?: boolean;
   underline?: boolean;
+  strike?: boolean;
   textCase?: "upper" | "lower" | "title";
   /** A named text style: it decides what it sets. */
   textStyle?: string;
@@ -641,7 +642,7 @@ export function css(source: DrawNode, parent: DrawNode | null, doc?: DrawDoc): R
       ...(n.letterSpacing ? { "letter-spacing": px(n.letterSpacing) } : {}),
       ...(n.fontFamily ? { "font-family": fontStack(n.fontFamily) } : {}),
       ...(n.italic ? { "font-style": "italic" } : {}),
-      ...(n.underline ? { "text-decoration": "underline" } : {}),
+      ...(n.underline || n.strike ? { "text-decoration": [n.underline && "underline", n.strike && "line-through"].filter(Boolean).join(" ") } : {}),
       ...(n.textCase ? { "text-transform": n.textCase === "upper" ? "uppercase" : n.textCase === "lower" ? "lowercase" : "capitalize" } : {}),
       "text-align": n.textAlign ?? "left",
       // Hugging text in a layout wraps at its parent's width instead of running out.

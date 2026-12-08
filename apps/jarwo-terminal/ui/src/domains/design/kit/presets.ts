@@ -1,5 +1,6 @@
 // Frame sizes (owner 2026-11-07: "setting frame dan bisa di tambah"): devices by
 // group, in logical points, plus sizes the owner adds, kept for this viewer.
+// As in Figma, the Frame tool shows them with a search and the sizes used last.
 import { el } from "@shared/helpers/dom";
 
 interface FramePreset { name: string; w: number; h: number }
@@ -29,6 +30,36 @@ const PRESET_GROUPS: [string, FramePreset[]][] = [
 
 const KEY = "jarwo.terminal.frame-presets";
 const OPEN_KEY = "jarwo.terminal.frame-groups";
+const RECENT_KEY = "jarwo.terminal.frame-recent";
+const RECENT_MAX = 3;
+/** What the search box holds, across redraws. */
+let query = "";
+
+function recent(): FramePreset[] {
+  try {
+    const list = JSON.parse(localStorage.getItem(RECENT_KEY) ?? "[]");
+    return Array.isArray(list) ? list.filter((p) => p && typeof p.name === "string" && p.w > 0 && p.h > 0).slice(0, RECENT_MAX) : [];
+  } catch {
+    return [];
+  }
+}
+
+function used(p: FramePreset): void {
+  const same = (x: FramePreset) => x.name === p.name && x.w === p.w && x.h === p.h;
+  try {
+    localStorage.setItem(RECENT_KEY, JSON.stringify([p, ...recent().filter((x) => !same(x))].slice(0, RECENT_MAX)));
+  } catch {
+    // Only the Recent list is lost.
+  }
+}
+
+function sizeRow(p: FramePreset, add: (p: FramePreset) => void): HTMLButtonElement {
+  const row = el("button", "dfp-row");
+  row.type = "button";
+  row.append(el("span", "", p.name), el("em", "", `${p.w}×${p.h}`));
+  row.addEventListener("click", () => add(p));
+  return row;
+}
 
 function customPresets(): FramePreset[] {
   try {
@@ -56,10 +87,38 @@ function openGroups(): string[] {
 }
 
 /** The frame sizes, grouped, each a button that makes a screen; Custom takes new sizes. */
-export function presetList(add: (p: FramePreset) => void, redraw: () => void): HTMLElement {
+export function presetList(make: (p: FramePreset) => void, redraw: () => void): HTMLElement {
+  const add = (p: FramePreset) => {
+    used(p);
+    make(p);
+  };
   const box = el("div", "dfp");
+  const find = el("input", "vin dfp-find");
+  find.placeholder = "Search sizes";
+  find.setAttribute("aria-label", "Search sizes");
+  find.value = query;
+  find.addEventListener("input", () => {
+    query = find.value;
+    const at = find.selectionStart;
+    redraw();
+    // The list was drawn again.
+    const again = document.querySelector<HTMLInputElement>(".dfp-find");
+    again?.focus();
+    again?.setSelectionRange(at, at);
+  });
+  find.addEventListener("keydown", (e) => e.stopPropagation());
+  box.append(find);
   const open = new Set(openGroups());
   const groups: [string, FramePreset[]][] = [...PRESET_GROUPS, ["Custom", customPresets()]];
+  const word = query.trim().toLowerCase();
+  if (word) {
+    const hits = groups.flatMap(([, list]) => list).filter((p) => `${p.name} ${p.w}×${p.h}`.toLowerCase().includes(word));
+    box.append(...hits.map((p) => sizeRow(p, add)));
+    if (!hits.length) box.append(el("p", "none", "No size has that name."));
+    return box;
+  }
+  const last = recent();
+  if (last.length) box.append(el("div", "dfp-cap", "Recent"), ...last.map((p) => sizeRow(p, add)));
   for (const [group, list] of groups) {
     const head = el("button", `dfp-h${open.has(group) ? " on" : ""}`);
     head.type = "button";
@@ -77,10 +136,7 @@ export function presetList(add: (p: FramePreset) => void, redraw: () => void): H
     box.append(head);
     if (!open.has(group)) continue;
     for (const p of list) {
-      const row = el("button", "dfp-row");
-      row.type = "button";
-      row.append(el("span", "", p.name), el("em", "", `${p.w}×${p.h}`));
-      row.addEventListener("click", () => add(p));
+      const row = sizeRow(p, add);
       if (group === "Custom") {
         row.title = "Right-click to remove";
         row.addEventListener("contextmenu", (e) => {

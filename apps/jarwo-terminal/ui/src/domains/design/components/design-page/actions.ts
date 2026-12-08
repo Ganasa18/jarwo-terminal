@@ -24,7 +24,16 @@ function moveTo(c: DrawCanvas, places: Map<string, { x: number; y: number }>): v
   c.commit();
 }
 
-export const alignSelected = (c: DrawCanvas, how: Align) => moveTo(c, alignBoxes(c.free(), how));
+/** Several line up with each other; one lines up inside its parent, as in Figma. */
+export function alignSelected(c: DrawCanvas, how: Align): void {
+  const free = c.free();
+  const parent = c.parentOf();
+  const inside = free.length === 1 && parent ? c.box(parent.id) : null;
+  if (!inside) return moveTo(c, alignBoxes(free, how));
+  const placed = alignBoxes([{ ...inside, id: "" }, free[0]], how);
+  placed.delete("");
+  moveTo(c, placed);
+}
 export const distributeSelected = (c: DrawCanvas, axis: "h" | "v") => moveTo(c, distributeBoxes(c.free(), axis));
 
 export function groupSelected(c: DrawCanvas): void {

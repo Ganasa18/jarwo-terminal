@@ -21,6 +21,5 @@ import "@domains/design/components/inspector/inspector.css";
 import "@domains/design/components/agent-chat/agent-work.css";
 import "@shared/styles/select.css";
 import "@domains/design/components/canvas/follow.css";
-import "@domains/design/components/agent-chat/composer.css";
 import "@domains/diagram/components/sequence/sequence.css";
 import "@domains/workspace/components/ide/file-tree/file-tree.css";

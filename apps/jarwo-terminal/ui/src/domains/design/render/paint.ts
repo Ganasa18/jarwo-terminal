@@ -7,6 +7,7 @@
 import type { DrawNode, Gradient } from "../model/document";
 import { parsePattern, patternLayer, patternText, type PatternSpec } from "./pattern/pattern";
 import { fitLayer } from "../model/adjust";
+import { shaderBehind, shaderImage } from "./effects";
 
 /** One fill over the base fill. */
 export interface Paint extends PatternSpec {
@@ -190,7 +191,9 @@ function paintLayer(p: Paint, colour: Colour): Layer | null {
 /** The background of a layer that is not text: what is on top first, the base fill last. */
 export function backgroundCss(n: DrawNode, colour: Colour): Css {
   const glass = n.effects?.find((e) => e.type === "glass");
+  const shader = shaderBehind(n);
   const top: Layer[] = [
+    ...(shader ? [layer(shaderImage(shader, n.w, n.h), shader.blendMode ?? "normal")] : []),
     ...(n.texture ? textureLayers(n.texture, colour) : []),
     ...((n.fills ?? []).map((p) => paintLayer(p, colour)).filter(Boolean) as Layer[]),
     ...(glass ? [layer(noiseUrl(0.06), "overlay", "160px 160px", "0 0", "repeat"), layer("linear-gradient(160deg, rgb(255 255 255 / 0.18), rgb(255 255 255 / 0.06))")] : []),

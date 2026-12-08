@@ -4,7 +4,7 @@ import { el } from "@shared/helpers/dom";
 import { icon } from "../../menus/menus";
 
 /** Sections open at first; the rest show one line until opened. Remembered. */
-const OPEN_FIRST = ["Component", "Properties", "Size", "Text", "Align", "New screen", "Reference", "Design", "Keyframe", "Carousel helper"];
+const OPEN_FIRST = ["Component", "Properties", "Position", "Layout", "Typography", "Appearance", "Align", "Page", "Variables", "Frame", "Reference", "Design", "Keyframe", "Carousel helper"];
 const FOLD_KEY = "jarwo.terminal.draw-folds";
 let redraw = () => {};
 /** The Inspector draws itself again: set by DrawProps. */
@@ -66,6 +66,29 @@ export function section(title: string, rows: HTMLElement[], action?: { label: st
   box.classList.toggle("off", !open);
   box.append(head, ...(open ? rows : []));
   return box;
+}
+
+/** A small grey label over a row of fields (Figma's "Alignment", "Dimensions"). */
+export function caption(text: string): HTMLElement {
+  return el("span", "dwp-cap", text);
+}
+
+/** A row of icon buttons; `on` marks the ones pressed. */
+export function iconRow(items: { label: string; d?: string; text?: string; cls?: string; on?: boolean; off?: boolean; run(): void }[]): HTMLElement {
+  const row = el("div", "dwp-icons");
+  for (const it of items) {
+    const b = el("button", it.on ? "on" : "");
+    b.type = "button";
+    b.title = it.label;
+    b.setAttribute("aria-label", it.label);
+    b.setAttribute("aria-pressed", String(!!it.on));
+    b.disabled = !!it.off;
+    if (it.d) b.append(icon(it.d));
+    else b.append(el("span", it.cls ?? "", it.text ?? ""));
+    b.addEventListener("click", it.run);
+    row.append(b);
+  }
+  return row;
 }
 
 export function pair(a: HTMLElement, b: HTMLElement): HTMLElement {

@@ -1,6 +1,6 @@
 // The Inspector's Appearance section: opacity, radius, a bar's cut ends, ambient light,
 // hover/press and visibility (motion: domains/design/components/inspector/sections/motion.ts). Split out of domains/design/components/inspector/inspector.ts.
-import { num, pair, section, select, type Binding } from "../fields/fields";
+import { caption, num, pair, section, select, type Binding } from "../fields/fields";
 import type { DrawNode } from "../../../model/document";
 import type { EndKind } from "../../../render/ends";
 import { HOVERS, PRESSES, type Hover, type Press } from "../../../model/motion/anim";
@@ -13,14 +13,8 @@ export interface LookHost {
 
 export function lookSection(h: LookHost, n: DrawNode, shown: DrawNode): HTMLElement {
   const radius = shown.type === "frame" || shown.type === "rect"
-    ? num("Radius", shown.radius ?? 0, "radius", (v) => h.change(() => (n.radius = Math.max(0, v))), h.binder(n, shown, "radius"))
+    ? num("◜", shown.radius ?? 0, "radius", (v) => h.change(() => (n.radius = Math.max(0, v))), h.binder(n, shown, "radius"))
     : el("span");
-  const seen = el("label", "dwp-chk");
-  const box = el("input");
-  box.type = "checkbox";
-  box.checked = !shown.hidden;
-  box.addEventListener("change", () => h.change(() => (n.hidden = box.checked ? undefined : true)));
-  seen.append(box, el("span", "", "Visible"));
   // Ends: a ribbon's notched tails, a pointed button, a flag (domains/design/render/ends.ts).
   const ends = shown.type === "frame" || shown.type === "rect"
     ? [pair(
@@ -46,5 +40,6 @@ export function lookSection(h: LookHost, n: DrawNode, shown: DrawNode): HTMLElem
     select([["none", "No hover"], ...HOVERS.map((k): [string, string] => [k, `Hover: ${cap(k)}`])], shown.hover ?? "none", (v) => h.change(() => (n.hover = v === "none" ? undefined : (v as Hover)))),
     select([["none", "No press"], ...PRESSES.map((k): [string, string] => [k, `Press: ${cap(k)}`])], shown.press ?? "none", (v) => h.change(() => (n.press = v === "none" ? undefined : (v as Press)))),
   );
-  return section("Appearance", [pair(num("Opacity", Math.round((shown.opacity ?? 1) * 100), "opacity", (v) => h.change(() => (n.opacity = Math.min(100, Math.max(0, v)) / 100))), radius), ...ends, ...light, interaction, seen], undefined, `${shown.vars?.radius ? `Radius $${shown.vars.radius}` : shown.radius ? `Radius ${shown.radius}` : `${Math.round((shown.opacity ?? 1) * 100)}%`}`);
+  // Hide and show: the layer's ⋯ (inspector/head.ts).
+  return section("Appearance", [pair(caption("Opacity"), caption(radius.tagName === "SPAN" ? "" : "Corner radius")), pair(num("%", Math.round((shown.opacity ?? 1) * 100), "opacity", (v) => h.change(() => (n.opacity = Math.min(100, Math.max(0, v)) / 100))), radius), ...ends, ...light, interaction], undefined, `${shown.vars?.radius ? `Radius $${shown.vars.radius}` : shown.radius ? `Radius ${shown.radius}` : `${Math.round((shown.opacity ?? 1) * 100)}%`}`);
 }

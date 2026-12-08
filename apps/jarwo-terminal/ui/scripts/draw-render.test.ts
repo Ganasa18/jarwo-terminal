@@ -77,6 +77,18 @@ test("shaders: flowing colour and halftone dots read and write back", () => {
   assert.match(vectorHtml(vec), /stroke-linejoin="bevel"/);
 });
 
+test("a liquid frame keeps its label: the shader is a background under the children, not a filter over them", () => {
+  const doc = emptyDoc();
+  const [tab] = parseMarkup(doc, '<Row name="Graph" w="120" h="34" radius="8" fill="#1a1530" shader="liquid #7c5cff #4b2fd6 #a78bfa"><Text color="#ffffff">Graph</Text></Row>');
+  const s = css(tab, null, doc);
+  assert.equal(s.filter ?? "", "", "a filter would paint over the label");
+  assert.match(s["background-image"] ?? "", /^url\("data:image\/svg\+xml,.*feTurbulence/);
+  assert.equal(s["background-color"], "#1a1530");
+  // A shape with nothing in it keeps the filter, so its blend mixes with the fill.
+  const [rect] = parseMarkup(doc, '<Rect w="100" h="100" shader="liquid #ff6b6b #845ef7"/>');
+  assert.match(css(rect, null, doc).filter ?? "", /url\("data:image\/svg\+xml,/);
+});
+
 test("a picture's mode and adjustments: crop, tile, exposure … shadows", () => {
   const doc = emptyDoc();
   const png = "data:image/png;base64,iVBORw0KGgo=";

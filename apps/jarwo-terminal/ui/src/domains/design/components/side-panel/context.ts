@@ -6,7 +6,7 @@ import type { SideFolds } from "../../hooks/use-side-folds";
 
 /** Kept between redraws of the panel. */
 export interface SideUi {
-  tab: "layers" | "components";
+  tab: "layers" | "assets";
   filter: string;
   /** Layers: all screens or only copies; components: all, look-alike or unused. */
   screenView: "all" | "copies";
@@ -24,8 +24,6 @@ export interface SideCtx {
   readonly ui: SideUi;
   /** Draw the panel again. */
   changed(): void;
-  /** The variables table. */
-  variables(): void;
   timeline(): MotionTimeline | undefined;
   /** Pictures of components, by what they looked like. */
   readonly pictures: Map<string, { key: string; url: string }>;

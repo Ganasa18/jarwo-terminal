@@ -292,6 +292,7 @@ export function setAttr(n: DrawNode, key: string, v: string): boolean {
       break;
     case "italic": n.italic = v !== "false"; break;
     case "underline": n.underline = v !== "false"; break;
+    case "strike": n.strike = v !== "false"; break;
     case "case": n.textCase = v === "none" ? undefined : oneOf(key, v, ["upper", "lower", "title"] as const); break;
     case "style": // what an agent writes first
     case "textStyle": n.textStyle = v === "none" ? undefined : v; break;
@@ -313,4 +314,4 @@ export function shadowOf(v: string): Effect {
   return { type: "shadow", x, y, blur, spread, color };
 }
 
-export const ATTRS = "name x y w h absolute path viewBox fill fills gradient image src art focus fit texture noise shader adjust brush dynamic profile join reverse blend smooth mask glass layoutGrid strokes stroke strokeW strokeSides strokeStyle dash ends light animate motion delay plays start role sprite onPath link transition stagger hover press export strokeAlign radius opacity rotation hidden clip mode shadow blur bgblur sides minW maxW minH maxH constraints dir cols gap pad align justify wrap size weight color textAlign lineHeight letterSpacing family italic underline case textStyle";
+export const ATTRS = "name x y w h absolute path viewBox fill fills gradient image src art focus fit texture noise shader adjust brush dynamic profile join reverse blend smooth mask glass layoutGrid strokes stroke strokeW strokeSides strokeStyle dash ends light animate motion delay plays start role sprite onPath link transition stagger hover press export strokeAlign radius opacity rotation hidden clip mode shadow blur bgblur sides minW maxW minH maxH constraints dir cols gap pad align justify wrap size weight color textAlign lineHeight letterSpacing family italic underline strike case textStyle";

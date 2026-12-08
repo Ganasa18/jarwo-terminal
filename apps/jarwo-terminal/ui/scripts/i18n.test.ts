@@ -30,10 +30,10 @@ test("template values preserve names that are also dictionary words", () => {
 test("switching repeatedly translates both source languages", () => {
   for (let i = 0; i < 3; i++) {
     setLang("id");
-    assert.equal(t("New screen"), "Layar baru");
+    assert.equal(t("Search sizes"), "Cari ukuran");
     assert.equal(t("Tutup"), "Tutup");
     setLang("en");
-    assert.equal(t("New screen"), "New screen");
+    assert.equal(t("Search sizes"), "Search sizes");
     assert.equal(t("Tutup"), "Close");
   }
 });

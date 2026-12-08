@@ -1,0 +1,72 @@
+/* The design editor laid out as in Figma (mockup design/mockup-editor-figma, parts/chrome.ts):
+   the file row on top of the left column, the right column docked with its head and tabs. */
+
+/* Left column: the file row stays put, the rest scrolls. */
+.dw-side.vside { padding: 0; overflow: visible; }
+.dw-file { position: relative; z-index: 30; display: flex; align-items: center; gap: 2px; flex: none; height: 44px; padding: 0 8px; border-bottom: 1px solid var(--border); }
+.dw-file .dw-dd { min-width: 0; }
+.dw-file .dw-dd-face { max-width: 100%; }
+.dw-file .dw-dd-face b, .dw-file .dw-dd-face em { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dw-mainmenu { position: relative; flex: none; }
+.dw-side-body { flex: 1; min-height: 0; overflow-y: auto; padding: 0 8px 10px; display: flex; flex-direction: column; }
+.dw-side-body > * { flex-shrink: 0; }
+
+/* Scroll areas without a scrollbar: an edge fades while there is more (helpers/scroll-fade.ts). */
+.dw-fade { scrollbar-width: none; }
+.dw-fade::-webkit-scrollbar { display: none; }
+.dw-fade.fade-bottom { mask-image: linear-gradient(to bottom, #000 calc(100% - 32px), transparent); }
+.dw-fade.fade-top { mask-image: linear-gradient(to top, #000 calc(100% - 32px), transparent); }
+.dw-fade.fade-top.fade-bottom { mask-image: linear-gradient(to bottom, transparent, #000 32px, #000 calc(100% - 32px), transparent); }
+
+/* Right column, docked: session, Preview and Export; then Design | Agent and the zoom. */
+.dw-design > .dpanel { top: 0; right: 0; bottom: 0; width: 272px; border-radius: 0; border-left: 1px solid var(--border); box-shadow: none; }
+.dw-design.chat-on > .dpanel { width: 340px; }
+.dw-design:not(.dw-nocol) > .dstage { right: 272px; }
+.dw-design.chat-on:not(.dw-nocol) > .dstage { right: 340px; }
+.dpanel-head { flex: none; border-bottom: 1px solid var(--border); }
+.dpanel-share { display: flex; align-items: center; gap: 4px; height: 48px; padding: 0 10px; }
+.dpanel-share .dw-chip-face { background: transparent; padding: 0 6px; }
+.dpanel-share .dw-chip-face:hover { background: var(--card); }
+.dpanel-export { flex: none; height: 30px; padding: 0 14px; border-radius: 7px; background: #3d8bfd; color: #fff; font-size: 12.5px; font-weight: 600; }
+.dpanel-export:hover { background: #2f7cf0; }
+.dpanel-export:disabled { opacity: 0.5; }
+.dpanel-head .dw-menu-list.dw-up { top: calc(100% + 4px); bottom: auto; }
+.dpanel-tabs { display: flex; align-items: center; gap: 2px; height: 40px; padding: 0 10px; }
+.dpanel-tabs > button[role="tab"] { height: 28px; padding: 0 10px; border-radius: 6px; color: var(--text-muted); font-size: 12.5px; font-weight: 600; }
+.dpanel-tabs > button[role="tab"]:hover { color: var(--text); }
+.dpanel-tabs > button.on { background: var(--card); color: var(--text); }
+.dw-zoomwrap { position: relative; }
+.dw-zoom { display: flex; align-items: center; gap: 4px; }
+.dw-zoom svg { width: 10px; height: 10px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.dw-zoomwrap .dw-menu-list { left: auto; right: 0; width: 210px; }
+.dchat-head:empty { display: none; }
+
+/* Action lists (main menu, zoom, a layer's ⋯) */
+.dw-acts hr { width: 100%; margin: 4px 0; border: 0; border-top: 1px solid var(--border); }
+.dw-acts > button:disabled { opacity: 0.45; }
+.dw-acts > button.danger .l { color: #e5736d; }
+
+/* Over the canvas: only Back to canvas and Show right panel. */
+.dw-main > .dw-top[hidden] { display: none; }
+.dw-main > .dw-top > button { pointer-events: auto; }
+.dw-main > .dw-top > .dw-ic { background: var(--side); box-shadow: 0 6px 20px rgb(0 0 0 / 0.3); }
+
+/* Tool bar: each list shows its icons; the agent at the end. */
+.dw-menu button { justify-content: flex-start; align-items: center; gap: 9px; }
+.dw-menu button em { margin-left: auto; }
+.dw-menu svg { flex: none; width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.dw-ask { position: relative; display: flex; align-items: center; gap: 6px; height: 32px; min-width: 34px; justify-content: center; padding: 0 8px; border-radius: 8px; color: var(--text-muted); font-size: 12.5px; font-weight: 600; white-space: nowrap; }
+.dw-ask svg { flex: none; width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.dw-ask:hover { background: var(--card); color: var(--text); }
+.dw-ask.named { padding: 0 11px 0 9px; background: color-mix(in srgb, #3d8bfd 20%, transparent); color: var(--text); }
+.dw-ask.named span { max-width: 200px; overflow: hidden; text-overflow: ellipsis; }
+.dw-ask:not(.named):hover::after { content: attr(data-tip); position: absolute; bottom: 42px; left: 50%; transform: translateX(-50%); padding: 4px 8px; border-radius: 6px; background: #000; color: #fff; font: 11px var(--font); white-space: nowrap; pointer-events: none; }
+
+/* The session in the head: shrinks with an ellipsis before it meets Preview. */
+.dpanel-share .dw-chip { flex: 1 1 auto; min-width: 0; }
+.dpanel-share .dw-chip + .dw-gap { flex: 0 0 4px; }
+.dpanel-share .dw-chip-face { max-width: 100%; min-width: 0; }
+.dpanel-share .sess-label { display: flex; align-items: center; gap: 6px; min-width: 0; overflow: hidden; }
+.dpanel-share .sess-label > b, .dpanel-share .sess-label > small { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dpanel-share .sess-label > b { flex: none; max-width: 110px; }
+.dpanel-share .dw-ic { flex: none; }

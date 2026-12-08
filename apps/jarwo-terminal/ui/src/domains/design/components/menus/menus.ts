@@ -22,6 +22,9 @@ export const ICONS = {
   collapse: "M9 6l6 6-6 6",
   back: "M15 6l-6 6 6 6",
   map: "M9 4L3 6v14l6-2 6 2 6-2V4l-6 2zM9 4v14M15 6v14",
+  menu: "M4 7h16M4 12h16M4 17h16",
+  more: "M5 12h1M11.5 12h1M18 12h1",
+  plus: "M12 5v14M5 12h14",
 } as const;
 
 export function icon(d: string): SVGSVGElement {
@@ -61,6 +64,31 @@ export function popup(host: HTMLElement, build: (close: () => void) => HTMLEleme
   pop.addEventListener("click", (e) => e.stopPropagation());
   host.append(pop);
   document.addEventListener("pointerdown", away, true);
+}
+
+export type MenuItem = { label: string; hint?: string; run: () => void; off?: boolean; danger?: boolean } | "-";
+
+/** A list of actions under `host` (the main menu, the zoom, a layer's ⋯), closed once one runs. */
+export function actionMenu(host: HTMLElement, items: () => MenuItem[]): void {
+  popup(host, (close) => {
+    const list = el("div", "dw-menu-list dw-acts");
+    for (const it of items()) {
+      if (it === "-") {
+        list.append(el("hr"));
+        continue;
+      }
+      const b = el("button", it.danger ? "danger" : "");
+      b.type = "button";
+      b.disabled = !!it.off;
+      b.append(el("span", "l", it.label), el("em", "", it.hint ?? ""));
+      b.addEventListener("click", () => {
+        close();
+        it.run();
+      });
+      list.append(b);
+    }
+    return list;
+  });
 }
 
 /** The session picker as a chip: the <select> stays the state (hidden), the list is ours. */

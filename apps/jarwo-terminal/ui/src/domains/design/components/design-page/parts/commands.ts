@@ -31,7 +31,7 @@ export function commands(ctx: PageCtx): Command[] {
     { label: "Manage variables", run: ctx.openVariables },
     { label: "Preview in browser", hint: "Ctrl+Alt+P", run: ctx.preview },
     { label: "Export", run: () => exportDesign(ctx.store, ctx.s.workspace, ctx.s.name, canvas.doc, ctx.host, toast) },
-    { label: "Ask an agent about this…", run: () => ctx.send().openNow() },
+    { label: "Ask the agent about this", run: ctx.askAgent },
   ];
   for (const p of doc.pages ?? []) list.push({ label: `Go to page: ${p}`, run: () => {
     canvas.setPage(p);

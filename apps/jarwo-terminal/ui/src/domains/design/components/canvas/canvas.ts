@@ -2,8 +2,7 @@
 // (auto layout is the browser's own flexbox), a selection layer on top, and what
 // the pointer and keyboard do (domains/design/components/canvas/interaction/pointer.ts, domains/design/components/canvas/interaction/keys.ts; select picks the
 // deepest under the pointer, Esc its parent, Shift adds), write text in place,
-// zoom, pan, undo, copy. Instances are
-// drawn expanded; a click takes the instance, a double click the layer in it.
+// zoom, pan, undo, copy. Instances are drawn expanded; a click takes the instance, a double click the layer in it.
 // A component being edited shows all its variants (domains/design/model/variants.ts). Which
 // screens are built: domains/design/components/canvas/screens.ts. An agent's work shown: domains/design/components/canvas/turns.ts.
 import { PENCIL_SMOOTHING } from "./tools/pencil";
@@ -96,6 +95,7 @@ export class DrawCanvas {
   past: string[] = [];
   private future: string[] = [];
   clip: DrawNode[] = [];
+  pastePicture: (() => Promise<boolean>) | null = null; // Ctrl+V with no paste event: a clipboard picture placed, or false.
   space = false;
   editing = "";
   /** A component being edited: only it and its variants are on the canvas. */
@@ -577,17 +577,12 @@ export class DrawCanvas {
   fitBox(x0: number, y0: number, x1: number, y1: number): void {
     const r = this.root.getBoundingClientRect();
     if (!r.width || !r.height) return;
-    // Around the floating panels: the column on the right, the top row.
-    const free = r.width - this.insetRight();
+    // The right column is docked beside the canvas: the whole width is free.
+    const free = r.width;
     const k = Math.min(2, Math.max(0.02, Math.min((free - 100) / (x1 - x0), (r.height - 150) / (y1 - y0))));
     this.view = { s: k, x: (free - (x1 - x0) * k) / 2 - x0 * k, y: (r.height + 30 - (y1 - y0) * k) / 2 - y0 * k };
     this.place();
     this.hooks.changed(false);
-  }
-
-  private insetRight(): number {
-    const panel = this.root.closest(".dw-design")?.querySelector<HTMLElement>(":scope > .dpanel");
-    return panel?.offsetWidth ? panel.offsetWidth + 20 : 0;
   }
 
   place(): void {

@@ -48,6 +48,24 @@ export function acceptDrops(ctx: PageCtx): void {
     const at = pointer;
     void pictureFromFile(file).then((p) => placePicture(canvas, p, at?.x, at?.y), (err: Error) => toast(err.message));
   });
+  // No paste event came (WebView2 with nothing editable focused): read the clipboard itself.
+  canvas.pastePicture = async () => {
+    const file = await clipboardPicture();
+    if (!file) return false;
+    const at = pointer;
+    await pictureFromFile(file).then((p) => placePicture(canvas, p, at?.x, at?.y), (err: Error) => toast(err.message));
+    return true;
+  };
+}
+
+/** The first picture on the system clipboard, or null (none, or reading it is not allowed). */
+async function clipboardPicture(): Promise<File | null> {
+  if (!navigator.clipboard?.read) return null;
+  for (const item of await navigator.clipboard.read()) {
+    const type = item.types.find((t) => /^image\/(png|jpe?g|webp|gif)$/.test(t));
+    if (type) return new File([await item.getType(type)], "Pasted image", { type });
+  }
+  return null;
 }
 
 /** A picture from the PC, as a data: URL (the window's CSP allows no other), not too big. */

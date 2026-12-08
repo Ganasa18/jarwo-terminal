@@ -1,13 +1,14 @@
-// The Layers tab: who is working where, the screens by page (copies under
-// what they copy), then the layers of the screen or component open.
+// The Layers tab, as in Figma: who is working where, then the screens of the
+// page shown (copies under what they copy), the open screen's layers nested
+// under its row; in a component, its layers.
 import { el } from "@shared/helpers/dom";
 import { sideRow, sideSection } from "@shared/ui/molecules/side-list/side-list";
-import { pageOf, walk, type DrawNode } from "../../../model/document";
+import { pageOf, type DrawNode } from "../../../model/document";
 import { screenGroups } from "../../../model/side-groups";
 import { referenceNodes } from "../../../references/refs";
 import { selectReferences } from "../../references/refs-panel";
 import type { SideCtx } from "../context";
-import { chips, foldHeading, refFlag, searchBox } from "./controls";
+import { chips, refFlag, searchBox } from "./controls";
 
 const LIST_MAX = 300;
 
@@ -33,11 +34,16 @@ export function agentRows(ctx: SideCtx): HTMLElement[] {
 export function layerList(ctx: SideCtx): HTMLElement[] {
   const c = ctx.canvas;
   const ui = ctx.ui;
-  const screens = c.doc.screens;
+  // The pages are listed above: only the page shown.
+  const screens = c.doc.screens.filter((s) => pageOf(c.doc, s) === c.page);
   const word = ui.filter.toLowerCase();
   const found = screens.filter((s) => s.name.toLowerCase().includes(word));
-  const out: HTMLElement[] = [];
-  if (screens.length > 8) out.push(searchBox(ctx, "Find a screen…"));
+  const out: HTMLElement[] = [sideSection(c.scope ? "Component layers" : "Layers")];
+  if (c.scope) {
+    const comp = c.doc.components?.find((x) => x.id === c.scope)?.root;
+    return comp ? [...out, layerTree(ctx, comp, 0)] : out;
+  }
+  if (screens.length > 8) out.push(searchBox(ctx, "Find a screen"));
   const refs = referenceNodes(c.doc).length;
   if (refs) {
     const r = sideRow("References", String(refs), false, () => selectReferences(c));
@@ -45,9 +51,8 @@ export function layerList(ctx: SideCtx): HTMLElement[] {
     r.title = "Select every reference and go to them";
     out.push(r);
   }
-  // By page, copies under what they copy (mockup kanvas-sidebar-rapi.png).
+  // Copies under what they copy (mockup kanvas-sidebar-rapi.png).
   const current = c.currentScreen();
-  const pages = c.doc.pages?.length ? c.doc.pages : ["Page 1"];
   const copies = screenGroups(screens).reduce((n, g) => n + g.copies.length, 0);
   if (copies) out.push(chips<"all" | "copies">([["all", `All ${screens.length}`], ["copies", `Copies ${copies}`, true]], ui.screenView, (v) => {
     ui.screenView = v;
@@ -60,52 +65,34 @@ export function layerList(ctx: SideCtx): HTMLElement[] {
       c.focus(s.id);
     });
     r.querySelector(".l")?.setAttribute("data-no-i18n", "");
-    r.classList.add(copy ? "dws-in2" : "dws-in");
+    r.classList.add(copy ? "dws-in2" : "dws-scr");
     if (s.ref) r.prepend(refFlag(ctx, s));
     shown++;
     return r;
   };
-  for (const page of pages) {
-    const mine = found.filter((s) => pageOf(c.doc, s) === page);
-    if (!mine.length) continue;
-    const groups = screenGroups(mine);
-    const nCopies = groups.reduce((n, g) => n + g.copies.length, 0);
-    // The page being looked at is open; the others start folded.
-    const byDefault = page !== c.page && !word;
-    const shut = ctx.folds.isFolded(`page:${page}`, byDefault);
-    out.push(foldHeading(ctx, `page:${page}`, page, `${mine.length}${nCopies ? ` · ${nCopies} ${nCopies === 1 ? "copy" : "copies"}` : ""}`, shut, byDefault));
-    if (shut) continue;
-    for (const g of groups) {
-      if (shown >= LIST_MAX) break;
-      // Copies only: just the copies, to delete or keep.
-      if (ui.screenView === "all") out.push(row(g.screen, false));
-      for (const k of g.copies) out.push(row(k, true));
+  for (const g of screenGroups(found)) {
+    if (shown >= LIST_MAX) break;
+    // Copies only: just the copies, to delete or keep.
+    if (ui.screenView === "all") out.push(row(g.screen, false));
+    if (ui.screenView === "all" && g.screen.id === current?.id) out.push(layerTree(ctx, g.screen, 1));
+    for (const k of g.copies) {
+      out.push(row(k, true));
+      if (k.id === current?.id) out.push(layerTree(ctx, k, 2));
     }
   }
   if (found.length > LIST_MAX) out.push(el("p", "none", `${found.length - LIST_MAX} more: search for the name.`));
-  const root = c.scope ? c.doc.components?.find((x) => x.id === c.scope)?.root : current;
-  if (!root) return out;
-  out.push(...layerTree(ctx, root));
+  if (!found.length) out.push(el("p", "none", word ? "No screen has that name." : "No screens on this page yet. Press F for the Frame tool."));
   return out;
 }
 
-/** A frame with layers in it folds (its arrow); what holds the selected layer stays open. */
-function layerTree(ctx: SideCtx, root: DrawNode): HTMLElement[] {
+/** A frame with layers in it folds (its arrow); what holds the selected layer stays open. `depth`: where its rows start. */
+function layerTree(ctx: SideCtx, root: DrawNode, depth: number): HTMLElement {
   const c = ctx.canvas;
   const folding = (n: DrawNode) => (n.children?.length ?? 0) > 0;
   const open = new Set<string>();
   const mark = (list: DrawNode[], path: string[]): boolean => list.some((n) => (n.id === c.selected ? (path.forEach((id) => open.add(id)), true) : mark(n.children ?? [], [...path, n.id])));
   mark(root.children ?? [], []);
   const shut = (n: DrawNode) => folding(n) && !open.has(n.id) && ctx.folds.isFolded(`layer:${n.id}`);
-  const all: DrawNode[] = [];
-  walk(root.children ?? [], (n) => void (folding(n) && all.push(n)));
-  const head = el("div", "dws-head");
-  const anyOpen = all.some((n) => !shut(n));
-  const toggleAll = el("button", "dws-lay-all", anyOpen ? "Collapse all" : "Expand all");
-  toggleAll.type = "button";
-  toggleAll.hidden = !all.length;
-  toggleAll.addEventListener("click", () => ctx.folds.setFolds(all.map((n) => `layer:${n.id}`), anyOpen));
-  head.append(sideSection(c.scope ? "Component layers" : `Layers · ${root.name}`), toggleAll);
   const tree = el("div", "dlayers");
   const add = (list: DrawNode[], depth: number) => {
     for (const n of list) {
@@ -133,8 +120,8 @@ function layerTree(ctx: SideCtx, root: DrawNode): HTMLElement[] {
       if (!closed && n.children?.length) add(n.children, depth + 1);
     }
   };
-  add(root.children ?? [], 0);
-  return [head, tree];
+  add(root.children ?? [], depth);
+  return tree;
 }
 
 function glyph(n: DrawNode): string {

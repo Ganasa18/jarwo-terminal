@@ -1,8 +1,8 @@
-// The Kanvas inspector (mockup kanvas-komponen.png): everything about what is
-// selected can be changed here by hand, one undo step per change — a
-// component's properties, size and how it sizes, auto layout, look, colour
-// mode, fill, stroke, effects, text. On an instance's layer the change stays on
-// that instance. With nothing selected: new screens.
+// The Kanvas inspector, laid out as Figma's Design panel (mockup
+// design/mockup-editor-figma): the name row with ⋯, then Position, Layout,
+// auto layout, Typography, Appearance, Fill, Stroke, Effects, Motion and
+// Export, one undo step per change. On an instance's layer the change stays on
+// that instance. With nothing selected: the page, variables, references.
 //
 // This container keeps the panel's state, picks the sections and keeps the
 // keyboard in place across redraws; each section is in sections/ (what they
@@ -17,6 +17,7 @@ import { selectReferences } from "../references/refs-panel";
 import type { InspectorCtx, InspectorUi, PropsHooks } from "./context";
 import { closePicker, colorField, type ColorHost } from "./fields/color-field";
 import { num, onRedraw, section, type Binding } from "./fields/fields";
+import { headRow } from "./head";
 import { arrangeSection } from "./sections/arrange";
 import { canvasSections } from "./sections/canvas-empty";
 import { instanceSection, mainComponentSection, makeComponentSection } from "./sections/component";
@@ -29,7 +30,7 @@ import { lookSection, type LookHost } from "./sections/look";
 import { motionSections, type MotionHost } from "./sections/motion";
 import { exportSection, gridSection, layerSection, pictureSection, sliceSection, type PaintHost } from "./sections/paint";
 import { referenceSection, type RefHost } from "./sections/reference";
-import { limitsSection, sizeSection } from "./sections/size";
+import { limitsSection, positionSection, sizeSection } from "./sections/size";
 import { modeSection, textSection } from "./sections/text";
 
 export type { PropsHooks } from "./context";
@@ -163,7 +164,7 @@ export class DrawProps {
     if ((n?.id ?? "") !== this.shownId) closePicker();
     this.shownId = n?.id ?? "";
     if ((n?.id ?? "") !== this.shownId || !n?.stroke) this.ui.strokeTab = null;
-    const out = n ? this.selected(n) : [...motionSections(this.motionHost, null, null), ...canvasSections(this.ctx, this.refHost)];
+    const out = n ? this.selected(n) : [...canvasSections(this.ctx, this.refHost), ...motionSections(this.motionHost, null, null)];
     this.root.replaceChildren(...out);
     this.paintStrokePop(n);
     if (!inside) return;
@@ -213,15 +214,11 @@ export class DrawProps {
       out.push(strokeSection(ctx, this.paintHost, n, shown), effectsSection(ctx, this.effectHost, n, shown));
       return out;
     }
-    const name = el("input", "vin dwp-name");
-    name.value = n.name;
-    name.dataset.k = "name";
-    name.addEventListener("change", () => this.change(() => (n.name = name.value.trim() || n.name)));
     const cell = cellValues(id);
     const target = cell ? doc.components?.find((c) => c.id === cell.component) : undefined;
     const stored = target && cell ? changeTarget(target, cell.values) : null;
     const kind = stored ? `Saved on variant ${stored.prop} = ${stored.value}` : instance ? `${componentOf(doc, n)?.name ?? "Missing component"} · instance` : inner ? "Layer · on this instance only" : !parent && !this.canvas.scope ? "Screen" : this.canvas.scope && !parent ? "Main component" : TYPE[n.type];
-    out.push(name, el("span", `dwp-kind${instance || inner || stored ? " comp" : ""}`, n.slice ? "Slice · exported as a picture" : kind));
+    out.push(headRow(ctx, n, n.slice ? "Slice" : kind, instance || inner || !!stored));
     // What the screen is for, or what the layer is for (docs/buddy/PERANCANGAN-UX.md).
     if (!parent && !this.canvas.scope) out.push(intentSection({ change: (run) => this.change(run) }, n));
     else if (!inner) out.push(roleRow({ change: (run) => this.change(run) }, n));
@@ -229,6 +226,7 @@ export class DrawProps {
     else if (this.canvas.scope && !isCell(id)) out.push(mainComponentSection(ctx, n, inner));
     else if (parent && !inner && n.type === "frame") out.push(makeComponentSection(ctx, n));
     // A layer inside an instance: only how big it is, on this instance.
+    if (!inner) out.push(positionSection(ctx, n, shown, flow));
     out.push(sizeSection(ctx, n, shown, !inner && !!parent, flow || inner));
     // A slice is only an area to export: its size above, its picture here.
     if (n.slice) {
@@ -236,16 +234,16 @@ export class DrawProps {
       return out;
     }
     if (shown.type === "frame") out.push(layoutSection(this.layoutHost, n, shown));
-    out.push(lookSection(this.lookHost, n, shown));
-    out.push(...motionSections(this.motionHost, n, shown));
-    if (shown.type === "frame") out.push(modeSection(ctx, n));
     if (shown.type === "text") out.push(textSection(ctx, n, shown));
+    out.push(lookSection(this.lookHost, n, shown));
     if (shown.type !== "text" && shown.type !== "line" && shown.type !== "arrow") out.push(fillSection(ctx, this.paintHost, n, shown));
     if (shown.type === "arrow") out.push(section("Colour", [this.color(shown.fill ?? "#1d1f27", "fill", (v) => this.change(() => (n.fill = v || undefined)))]));
     // A pencil stroke: smoothed again from what was drawn (the toolbar stays clean).
     if (n.pencil) out.push(section("Pencil", [num("Smoothing %", n.pencil.smooth, "pencilSmooth", (v) => this.change(() => resmooth(n, Math.max(0, Math.min(100, Math.round(v))))))], undefined, `${n.pencil.smooth}%`));
     out.push(strokeSection(ctx, this.paintHost, n, shown));
     if (shown.type !== "line") out.push(effectsSection(ctx, this.effectHost, n, shown));
+    out.push(...motionSections(this.motionHost, n, shown));
+    if (shown.type === "frame") out.push(modeSection(ctx, n));
     out.push(layerSection(this.paintHost, n, shown));
     const extra = [pictureSection(this.paintHost, n, shown), gridSection(this.paintHost, n, shown)].filter((x): x is HTMLElement => !!x);
     out.push(...extra, exportSection(this.paintHost, n));

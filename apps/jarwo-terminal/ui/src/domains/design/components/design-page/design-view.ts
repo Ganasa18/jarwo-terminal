@@ -2,8 +2,8 @@
 // an agent (domains/design/agent/agent.ts), exported to HTML or React
 // (components/share). Left: the designs, then layers or components
 // (components/side-panel). Middle: the canvas with its tools in a floating bar
-// at the bottom. Right: the inspector, or by its small toggle the agent's
-// chat; Send to agent as a small icon on the canvas.
+// at the bottom. Right, docked as in Figma: Export on top, then the Design tab
+// (the inspector) or the Agent tab (the chat about the selection).
 //
 // Files and saving: hooks/use-design-files.ts. The canvas, inspector, side
 // panel, timeline and chat are their own components; this container puts them
@@ -16,17 +16,16 @@ import { currentWorkspace, workspacePicker } from "@domains/workspace/components
 import { el } from "@shared/helpers/dom";
 import { viewMain } from "@shared/ui/molecules/view-main/view-main";
 import { toast } from "@shared/ui/organisms/toast/toast";
+import { scrollFade } from "../../helpers/scroll-fade";
 import { useDesignFiles } from "../../hooks/use-design-files";
 import { emptyDoc, normalize, PRESETS } from "../../model/document";
 import { ownerAsked } from "../../review/review";
-import { DrawComposer } from "../agent-chat/composer";
 import { DesignChat, DesignPanel } from "../agent-chat/design-chat";
 import { DrawCanvas } from "../canvas/canvas";
 import { designManager } from "../design-manager/design-manager";
 import { DrawProps } from "../inspector/inspector";
 import { openLibrary } from "../library/library";
 import { openCommands } from "../menus/command-menu";
-import { iconButton, ICONS, sessionChip } from "../menus/menus";
 import { previewDesign } from "../share/share-dialog";
 import { variablesDialog } from "../side-panel/sections/variables";
 import { DrawSide } from "../side-panel/side-panel";
@@ -37,16 +36,18 @@ import { commands } from "./parts/commands";
 import { commentCard } from "./parts/comment-card";
 import { acceptDrops, pickImage, useReference } from "./parts/drop-paste";
 import { exportLayer } from "./parts/layer-export";
-import { aboutSelection, chatLabel, wrapMessage } from "./parts/message-context";
+import { chatLabel, wrapMessage } from "./parts/message-context";
 import { toolBar } from "./parts/tool-bar";
-import { topBar } from "./parts/top-bar";
+import { exportAll, pageChrome } from "./parts/chrome";
 
 export { openDesignNext } from "../../hooks/use-design-files";
 
 const COLUMN_KEY = "jarwo.terminal.draw-column";
 
 export function drawView(store: Store, requests: Requests): View {
-  const side = el("div");
+  const side = el("div", "dw-side");
+  const sideBody = el("div", "dw-side-body");
+  scrollFade(sideBody);
   const { root, body } = viewMain("Design · Canvas", "Screens and components in one document — .jarwo/designs");
   const top = el("div", "dtools");
   const design = el("div", "design dw-design");
@@ -85,10 +86,15 @@ export function drawView(store: Store, requests: Requests): View {
     selection: () => {
       props.paint();
       drawSide();
+      drawBar();
       // The chat's chip names what goes with the next message.
       panel.refresh();
     },
-    tool: () => drawBar(),
+    tool: () => {
+      drawBar();
+      // The Frame tool shows the sizes in the Design tab.
+      props.paint();
+    },
     comment: (at, existing, place) => commentCard(canvas, host, at, existing, place),
     agents: () => {
       const now = JSON.stringify(canvas.working().map((w) => [w.name, w.screen, w.left]));
@@ -99,7 +105,7 @@ export function drawView(store: Store, requests: Requests): View {
     },
   });
   const openVariables = () => variablesDialog(canvas, host);
-  const left = new DrawSide(canvas, () => drawSide(), openVariables, () => files.state.value.name, () => timeline);
+  const left = new DrawSide(canvas, () => drawSide(), () => files.state.value.name, () => timeline);
   let chosen = "";
   const picker = () => {
     const next = sessionPicker(store, files.state.value.workspace);
@@ -107,22 +113,18 @@ export function drawView(store: Store, requests: Requests): View {
     next.addEventListener("change", () => {
       chosen = next.value;
       panel.paint();
-      send.refresh();
     });
     return next;
   };
-  const send = new DrawComposer(store, {
-    picker,
-    workspace: () => files.state.value.workspace,
-    toast,
-    sent: () => ownerAsked(files.state.value.name),
-    context: () => aboutSelection(canvas, files.state.value.name),
-  });
 
   const ctx: PageCtx = {
     store, files, s: files.state.value, canvas, host, design,
     panel: () => panel,
-    send: () => send,
+    picker,
+    askAgent: () => {
+      panel.choose(true);
+      if (!columnOn) setColumn(true);
+    },
     drawSide: () => drawSide(),
     drawTop: () => drawTop(),
     drawBar: () => drawBar(),
@@ -142,6 +144,7 @@ export function drawView(store: Store, requests: Requests): View {
   });
   const props = new DrawProps(canvas, {
     variables: openVariables, pickImage, toast,
+    exportDesign: () => exportAll(ctx),
     exportLayer: (layer, format, scale) => exportLayer(ctx, layer, format, scale),
     backend: store.backend,
     library: () => openLibrary(store.backend, design, toast, { use: (d) => useReference(ctx, d) }),
@@ -151,11 +154,11 @@ export function drawView(store: Store, requests: Requests): View {
     label: () => chatLabel(canvas),
     wrap: (text) => wrapMessage(canvas, files.state.value.name, text),
     sent: () => ownerAsked(files.state.value.name),
-  }, (pick) => [sessionChip(store, pick), el("span", "dw-gap"), iconButton(ICONS.collapse, "Hide this column", () => setColumn(false))]), design, () => {
+  }, () => []), design, () => {
     const p = picker();
     return p.disabled ? "" : p.value;
   });
-  host.append(canvas.root, timeline.root, bar, send.root);
+  host.append(canvas.root, timeline.root, bar);
   top.classList.add("dw-top");
   top.dataset.drag = "";
   stage.append(host);
@@ -167,7 +170,7 @@ export function drawView(store: Store, requests: Requests): View {
   acceptDrops(ctx);
 
   function drawSide(): void {
-    side.replaceChildren(...(ctx.s.name ? left.paint() : [el("p", "none", "No designs yet. Create one from the dropdown above.")]));
+    sideBody.replaceChildren(...(ctx.s.name ? left.paint() : [el("p", "none", "No designs yet. Create one from the list above.")]));
   }
   /** The right column can be put away for a full canvas. */
   function setColumn(on: boolean): void {
@@ -198,7 +201,10 @@ export function drawView(store: Store, requests: Requests): View {
     toast,
     changed: (change) => files.listChanged(change),
   }));
-  const drawTop = topBar(ctx, top, manager).draw;
+  const chrome = pageChrome(ctx, top, manager);
+  const drawTop = chrome.draw;
+  panel.header = chrome.head;
+  side.append(chrome.file, sideBody);
   const drawBar = toolBar(ctx, bar).draw;
   function refresh(): void {
     drawSide();
@@ -210,9 +216,14 @@ export function drawView(store: Store, requests: Requests): View {
   files.state.subscribe(refresh);
   files.status.subscribe(drawTop);
 
-  // Ctrl+K: before the window's own, while the canvas is on screen.
+  // Ctrl+K: before the window's own, while the canvas is on screen. Ctrl+: the right column.
   window.addEventListener("keydown", (e) => {
-    if (!shownNow || !ctx.s.name || !(e.ctrlKey || e.metaKey) || e.key.toLowerCase() !== "k" || e.altKey || e.shiftKey) return;
+    if (!shownNow || !ctx.s.name || !(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey) return;
+    if (e.key === "\\") {
+      e.preventDefault();
+      return setColumn(!columnOn);
+    }
+    if (e.key.toLowerCase() !== "k") return;
     e.preventDefault();
     e.stopImmediatePropagation();
     openCommands(host, () => commands(ctx));
@@ -222,7 +233,7 @@ export function drawView(store: Store, requests: Requests): View {
   store.subscribe(() => {
     if (!shownNow) return;
     panel.refresh();
-    send.refresh();
+    panel.paintHead();
   });
   return {
     side,
