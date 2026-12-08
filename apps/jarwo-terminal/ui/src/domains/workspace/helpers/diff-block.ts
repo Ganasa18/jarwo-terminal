@@ -1,5 +1,6 @@
-// A unified diff as lines (added, removed, hunk heads; long ones are cut)
-// and a changed file's row: the Git pane and the editor's file history.
+// A unified diff as plain lines (added, removed, hunk heads; long ones are cut)
+// for the editor's file history, and a changed file's row for a commit in the
+// Git pane. The Git pane's own diffs go through components/diff-viewer.
 import { el } from "@shared/helpers/dom";
 
 const MAX_LINES = 1500;

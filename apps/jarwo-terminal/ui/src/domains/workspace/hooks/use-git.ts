@@ -93,7 +93,7 @@ export function useGit(store: Store, folder: string, notify: (text: string) => v
 
   async function loadDiff(): Promise<void> {
     const ticket = diffs.next();
-    const diff = v.file ? await backend.gitDiff(folder, v.file).catch((e) => `! ${errorMessage(e)}`) : "";
+    const diff = v.file ? await backend.gitDiff(folder, v.file, true).catch((e) => `! ${errorMessage(e)}`) : "";
     if (diffs.is(ticket)) state.set({ diff });
   }
 
@@ -208,7 +208,7 @@ export function useGit(store: Store, folder: string, notify: (text: string) => v
     pick,
     async pickDetailFile(file: string): Promise<void> {
       state.set({ detailFile: file, detailDiff: "" });
-      const detailDiff = await backend.gitCommitDiff(folder, v.hash, file).catch((e) => `! ${errorMessage(e)}`);
+      const detailDiff = await backend.gitCommitDiff(folder, v.hash, file, true).catch((e) => `! ${errorMessage(e)}`);
       if (v.detailFile === file) state.set({ detailDiff });
     },
     cherryPick: (hash: string) => run("Cherry-pick…", async () => `Diambil: ${await backend.gitCherryPick(folder, hash)}`).then(async (ok) => {

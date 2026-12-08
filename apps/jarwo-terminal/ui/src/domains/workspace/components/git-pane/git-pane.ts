@@ -5,6 +5,7 @@
 // the focus back.
 import type { Store } from "@app/state/store";
 import { el } from "@shared/helpers/dom";
+import { useDiffView } from "../../hooks/use-diff-view";
 import { useGit, type GitHook, type GitTabName, type GitView } from "../../hooks/use-git";
 import type { GitCtx } from "./context";
 import { changesPart } from "./parts/changes";
@@ -32,10 +33,10 @@ export class GitPane {
 
   constructor(store: Store, readonly folder: string, notify: (text: string) => void) {
     this.hook = useGit(store, folder, notify);
-    this.ctx = { store, hook: this.hook, folder };
+    this.ctx = { store, hook: this.hook, folder, view: useDiffView(store), detailView: useDiffView(store) };
     this.parts = { changes: changesPart(this.ctx), history: historyPart(this.ctx), pr: pullRequestPart(this.ctx) };
     this.host.append(this.head, ...Object.values(this.parts).map((p) => p.root));
-    this.hook.state.subscribe(() => this.draw());
+    for (const s of [this.hook.state, this.ctx.view.state, this.ctx.detailView.state]) s.subscribe(() => this.draw());
     this.draw();
     window.addEventListener("focus", this.onFocus);
   }

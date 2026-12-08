@@ -68,8 +68,12 @@ fn a_repo_is_committed_branched_and_read_back() {
     assert_eq!(s.files.len(), 3);
     let b = s.files.iter().find(|f| f.path == "b.txt").unwrap();
     assert_eq!((b.status.as_str(), b.add), ("A", 1));
-    assert!(diff(&at, "a.txt").unwrap().contains("+two"));
-    assert!(diff(&at, "../x").is_err());
+    assert!(diff(&at, "a.txt", false).unwrap().contains("+two"));
+    // The whole file around the change, for the pane's viewer.
+    assert!(diff(&at, "a.txt", true).unwrap().contains("@@ -1 +1,2 @@
+ one
++two"));
+    assert!(diff(&at, "../x", false).is_err());
 
     assert!(commit(&at, &["a.txt".into()], " ", "").is_err(), "a message is needed");
     // Two of three files, on a new branch: the third stays uncommitted.
@@ -99,7 +103,7 @@ fn a_repo_is_committed_branched_and_read_back() {
     let d = history::show(&at, &log[0].hash).unwrap();
     assert_eq!(d.body, "Isi pesan");
     assert_eq!(d.files.len(), 2);
-    assert!(history::commit_diff(&at, &log[0].hash, "b.txt").unwrap().contains("+new"));
+    assert!(history::commit_diff(&at, &log[0].hash, "b.txt", false).unwrap().contains("+new"));
     assert_eq!(history::show(&at, &log[1].hash).unwrap().files.len(), 1, "the first commit, against nothing");
 
     let bl = blame::blame(&at, "a.txt").unwrap();

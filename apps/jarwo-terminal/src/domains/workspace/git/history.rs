@@ -55,14 +55,14 @@ pub fn show(path: &str, at: &str) -> Result<Detail, String> {
 }
 
 /// One file's change in a commit.
-pub fn commit_diff(path: &str, at: &str, file: &str) -> Result<String, String> {
+pub fn commit_diff(path: &str, at: &str, file: &str, full: bool) -> Result<String, String> {
     let root = repo(path)?;
     let at = hash(at)?;
     let file = plain_file(file)?;
     let parent = git_ok(&root, &["rev-parse", "-q", "--verify", &format!("{at}^1")]);
     let text = match parent {
-        Some(parent) => git(&root, &["diff", "-M", &parent, at, "--", file], 30)?,
-        None => git(&root, &["show", "--format=", at, "--", file], 30)?,
+        Some(parent) => git(&root, &["diff", "-M", super::context(full), &parent, at, "--", file], 30)?,
+        None => git(&root, &["show", "--format=", super::context(full), at, "--", file], 30)?,
     };
     Ok(text.chars().take(200_000).collect())
 }

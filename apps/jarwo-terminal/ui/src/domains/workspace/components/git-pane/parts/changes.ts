@@ -1,12 +1,15 @@
-// The Perubahan tab: the changed files (each can be left out), the picked
-// file's diff, the commit message (or the agent's words) and the buttons.
+// The Perubahan tab: the changed files (each can be left out) and the commit
+// on the left, the picked file in the diff viewer on the right (stacked when
+// the pane is narrow). History of the file takes the left column's place.
 // On the default branch a new branch is offered, for a pull request later.
 // The text boxes are made once and kept: redraws never steal the caret.
 import type { GitView } from "../../../hooks/use-git";
 import { el } from "@shared/helpers/dom";
 import { icon, ICONS } from "@shared/ui/atoms/icon/icon";
+import { badge } from "@shared/ui/atoms/badge/badge";
+import { samePath } from "../../../model/worktree";
 import type { GitCtx } from "../context";
-import { diffBlock } from "../../../helpers/diff-block";
+import { diffViewer, fileLog } from "../../diff-viewer";
 
 const CHECK = "M5 12l5 5 9-10";
 const COMMIT = "M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8z|M2 12h6|M16 12h6";
@@ -14,6 +17,8 @@ const SPARK = "M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z";
 const UP = "M12 19V5|M6 11l6-6 6 6";
 const PR = "M6 3v12|M6 21a3 3 0 1 0 0-6 3 3 0 0 0 0 6z|M18 21a3 3 0 1 0 0-6 3 3 0 0 0 0 6z|M18 15V8a3 3 0 0 0-3-3h-4|M13 2l-2 3 2 3";
 const WARN = "M12 3l10 18H2z|M12 10v5|M12 18h.01";
+/** New, deleted or untracked: git has no blame or history of it yet. */
+const NO_HISTORY = new Set(["A", "D", "?"]);
 
 function check(on: boolean, partly = false): HTMLElement {
   const box = el("span", `gitp-check${on ? " on" : ""}${partly ? " part" : ""}`);
@@ -30,8 +35,9 @@ function btn(path: string, text: string, run: () => void, cls = "btn"): HTMLButt
 }
 
 export function changesPart(ctx: GitCtx) {
-  const { hook } = ctx;
+  const { hook, view } = ctx;
   const root = el("div", "gitp-body gitp-changes");
+  const left = el("div", "gitp-left");
   const banner = el("div", "gitp-onbase");
   const branchField = el("label", "gitp-field");
   const branchInput = el("input", "gitp-input mono no-i18n");
@@ -40,9 +46,10 @@ export function changesPart(ctx: GitCtx) {
   branchInput.addEventListener("input", () => hook.setNewBranch(branchInput.value));
   branchField.append(el("span", "gitp-label", "Branch baru"), branchInput, el("small", "gitp-hint", "Ditebak dari pesan commit · kosongkan untuk commit langsung ke branch ini"));
   const files = el("div", "gitp-files");
-  const diff = el("div", "gitp-diffbox");
-  const msgHead = el("div", "gitp-row");
-  const fromAgent = btn(SPARK, "Tulis dari ringkasan agen", () => void hook.writeFromAgent(), "gitp-link");
+  const msgHead = el("div", "gitp-row gitp-msg-head");
+  // Short: it sits beside the label in a 300 px column.
+  const fromAgent = btn(SPARK, "Dari ringkasan agen", () => void hook.writeFromAgent(), "gitp-link");
+  fromAgent.title = "Tulis pesan commit dari ringkasan agen";
   msgHead.append(el("span", "gitp-label", "Pesan commit"), el("span", "fill"), fromAgent);
   const message = el("textarea", "gitp-msg no-i18n");
   message.placeholder = "Baris pertama: ringkas apa yang berubah";
@@ -57,26 +64,25 @@ export function changesPart(ctx: GitCtx) {
   });
   const acts = el("div", "gitp-acts");
   const empty = el("div", "gitp-empty");
-  root.append(banner, branchField, files, diff, msgHead, message, acts, empty);
+  const viewer = diffViewer({ store: ctx.store, view });
+  const logHost = el("div", "gitp-log-host");
+  left.append(banner, branchField, files, el("span", "gitp-push"), msgHead, message, acts);
+  root.append(left, logHost, viewer.root, empty);
+  let lastDiff = "";
+  /** What the History list was drawn from: redrawn only when that changes (its scroll stays). */
+  let logKey = "";
 
-  function update(v: GitView): void {
-    const s = v.status;
-    const list = s?.files ?? [];
-    const onBase = !!s?.branch && s.branch === s.base;
-    const has = list.length > 0;
-    for (const n of [files, diff, msgHead, message, acts]) n.hidden = !has;
-    empty.hidden = has;
-    empty.replaceChildren(el("b", "", s ? "Tidak ada perubahan" : v.error || "Memuat…"), el("span", "", s ? "Semua sudah di-commit. Riwayatnya ada di tab Riwayat." : ""));
-    banner.hidden = !(has && onBase);
-    branchField.hidden = banner.hidden;
-    if (!banner.hidden) {
-      banner.replaceChildren(icon(WARN), el("div", "", ""));
-      (banner.lastElementChild as HTMLElement).append(el("b", "", `Kamu sedang di ${s!.branch}`), el("small", "", "Untuk pull request, commit ke branch baru. Perubahan yang belum di-commit ikut pindah."));
-      if (document.activeElement !== branchInput && branchInput.value !== v.newBranch) branchInput.value = v.newBranch;
-    }
-    if (document.activeElement !== message && message.value !== v.message) message.value = v.message;
-    if (!has) return;
+  /** Who made the change: the agent of the newest session working here. */
+  function maker(rootDir: string): HTMLElement | null {
+    const session = [...ctx.store.state.sessions].filter((s) => samePath(s.cwd, ctx.folder) || samePath(s.cwd, rootDir)).sort((a, b) => b.last_ms - a.last_ms)[0];
+    if (!session) return null;
+    const mark = badge(ctx.store.agent(session.agent), true);
+    mark.title = ctx.store.agent(session.agent)?.name ?? session.agent;
+    return mark;
+  }
 
+  function fileList(v: GitView): void {
+    const list = v.status?.files ?? [];
     const chosen = list.filter((f) => !v.skipped.has(f.path));
     const head = el("button", "gitp-files-head");
     head.type = "button";
@@ -101,18 +107,12 @@ export function changesPart(ctx: GitCtx) {
       rows.append(row);
     }
     files.replaceChildren(head, rows);
+  }
 
-    const dh = el("div", "gitp-diff-head");
-    const picked = list.find((f) => f.path === v.file);
-    dh.append(el("b", "no-i18n", v.file), el("span", "fill"));
-    if (picked) dh.append(el("span", "add no-i18n", `+${picked.add}`), el("span", "del no-i18n", `−${picked.del}`));
-    diff.replaceChildren(dh, v.diff ? diffBlock(v.diff) : el("div", "gitp-loading", "Memuat diff…"));
-
-    const busy = !!v.busy;
-    const ready = !busy && chosen.length > 0 && !!v.message.trim();
-    const why = !chosen.length ? "Pilih file dulu" : !v.message.trim() ? "Tulis pesan commit dulu" : "";
-    const onNew = onBase && !!v.newBranch.trim();
-    const main = btn(onNew ? ICONS.branch : COMMIT, onNew ? "Buat branch & commit" : `Commit ${chosen.length} file`, () => void hook.commit(""), "btn pri gitp-main");
+  function actions(v: GitView, chosen: number, onNew: boolean): void {
+    const ready = !v.busy && chosen > 0 && !!v.message.trim();
+    const why = !chosen ? "Pilih file dulu" : !v.message.trim() ? "Tulis pesan commit dulu" : "";
+    const main = btn(onNew ? ICONS.branch : COMMIT, onNew ? "Buat branch & commit" : `Commit ${chosen} file`, () => void hook.commit(""), "btn pri gitp-main");
     main.append(el("kbd", "", "Ctrl ↵"));
     const push = btn(UP, "Commit & push", () => void hook.commit("push"));
     const pr = btn(PR, onNew ? "Branch, commit, lalu PR" : "Commit lalu PR", () => void hook.commit("pr"));
@@ -121,6 +121,41 @@ export function changesPart(ctx: GitCtx) {
       b.title = why;
     }
     acts.replaceChildren(main, push, pr);
+  }
+
+  function update(v: GitView): void {
+    const s = v.status;
+    const list = s?.files ?? [];
+    const onBase = !!s?.branch && s.branch === s.base;
+    const has = list.length > 0;
+    for (const n of [left, logHost, viewer.root]) n.hidden = !has;
+    empty.hidden = has;
+    empty.replaceChildren(el("b", "", s ? "Tidak ada perubahan" : v.error || "Memuat…"), el("span", "", s ? "Semua sudah di-commit. Riwayatnya ada di tab Riwayat." : ""));
+    banner.hidden = !(has && onBase);
+    branchField.hidden = banner.hidden;
+    if (!banner.hidden) {
+      banner.replaceChildren(icon(WARN), el("div", "", ""));
+      (banner.lastElementChild as HTMLElement).append(el("b", "", `Kamu sedang di ${s!.branch}`), el("small", "", "Untuk pull request, commit ke branch baru. Perubahan yang belum di-commit ikut pindah."));
+      if (document.activeElement !== branchInput && branchInput.value !== v.newBranch) branchInput.value = v.newBranch;
+    }
+    if (document.activeElement !== message && message.value !== v.message) message.value = v.message;
+    if (!has || !s) return;
+
+    fileList(v);
+    const picked = list.find((f) => f.path === v.file);
+    const tools = !!picked && !NO_HISTORY.has(picked.status);
+    view.show(s.root, v.file, v.diff !== lastDiff);
+    lastDiff = v.diff;
+    const dv = view.state.value;
+    root.classList.toggle("hist", tools && dv.history);
+    const key = tools && dv.history ? JSON.stringify([dv.file, dv.past, dv.log?.map((c) => c.hash)]) : "";
+    if (key !== logKey) logHost.replaceChildren(...(key ? [fileLog(ctx.store, view)] : []));
+    logKey = key;
+    viewer.update({
+      root: s.root, path: v.file, diff: v.diff, loading: !v.diff, badge: "Belum di-commit", commit: false, who: maker(s.root), tools,
+      include: { on: !v.skipped.has(v.file), toggle: () => hook.toggleFile(v.file) },
+    });
+    actions(v, list.filter((f) => !v.skipped.has(f.path)).length, onBase && !!v.newBranch.trim());
   }
 
   return { root, update };

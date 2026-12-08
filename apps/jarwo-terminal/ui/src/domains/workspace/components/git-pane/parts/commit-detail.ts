@@ -6,7 +6,8 @@ import { el } from "@shared/helpers/dom";
 import { icon, ICONS } from "@shared/ui/atoms/icon/icon";
 import type { GitCtx } from "../context";
 import { authorMark } from "../../../helpers/author-mark";
-import { diffBlock, fileRow } from "../../../helpers/diff-block";
+import { fileRow } from "../../../helpers/diff-block";
+import { diffViewer } from "../../diff-viewer";
 
 const COPY = "M8 8h12v12H8z|M4 16V4h12";
 const CHERRY = "M7 17a3 3 0 1 0 0 .1z|M17 17a3 3 0 1 0 0 .1z|M7 14c1-6 4-9 8-10|M17 14c0-5-1-8-2-10";
@@ -36,6 +37,8 @@ export function commitDetail(ctx: GitCtx) {
     }
   });
   let drawn = "";
+  const viewer = diffViewer({ store: ctx.store, view: ctx.detailView });
+  const back = action(BACK, "Kembali ke commit", () => void hook.pick(hook.state.value.hash), "gitp-link gitp-back");
 
   function arm(key: string, run: () => void, b: HTMLButtonElement, label: string): void {
     if (armed === key) {
@@ -63,18 +66,21 @@ export function commitDetail(ctx: GitCtx) {
 
   function update(v: GitView): void {
     const d = v.detail;
+    root.classList.toggle("file", !!(d && v.detailFile));
+    if (d && v.detailFile) {
+      // A file of the commit: the viewer (it keeps its scroll across redraws).
+      if (root.lastElementChild !== viewer.root) root.replaceChildren(back, viewer.root);
+      const repo = v.status?.root ?? ctx.folder;
+      ctx.detailView.show(repo, v.detailFile, false);
+      viewer.update({ root: repo, path: v.detailFile, diff: v.detailDiff, loading: !v.detailDiff, badge: d.hash.slice(0, 7), commit: true, who: authorMark(ctx.store, d), tools: false });
+      drawn = "";
+      return;
+    }
     const key = JSON.stringify([v.hash, !!d, v.detailFile, v.detailDiff.length, naming, v.busy]);
     if (key === drawn) return;
     drawn = key;
     if (!v.hash) return void root.replaceChildren(el("div", "gitp-loading", "Pilih commit di kiri."));
     if (!d) return void root.replaceChildren(el("div", "gitp-loading", "Memuat commit…"));
-    if (v.detailFile) {
-      const back = action(BACK, "Kembali ke commit", () => void hook.pick(v.hash), "gitp-link");
-      const head = el("div", "gitp-diff-head");
-      head.append(el("b", "no-i18n", v.detailFile));
-      root.replaceChildren(back, head, v.detailDiff ? diffBlock(v.detailDiff) : el("div", "gitp-loading", "Memuat diff…"));
-      return;
-    }
     const title = el("div", "gitp-d-title no-i18n", d.subject);
     const body = d.body ? el("pre", "gitp-d-body no-i18n", d.body) : null;
     const meta = el("div", "gitp-meta");

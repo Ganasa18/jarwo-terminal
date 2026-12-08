@@ -3,7 +3,7 @@
 .pane.git { display: flex; flex-direction: column; padding: 0; background: var(--term-bg); }
 .pane.git > .termfoot { flex: none; padding: 5px 8px 6px 12px; border-top: 1px solid var(--border); }
 .pane.git > .termfoot .gi { width: 13px; height: 13px; flex: none; color: #e08a5a; }
-.gitp { flex: 1; min-height: 0; display: flex; flex-direction: column; color: var(--text); font-size: 12.5px; user-select: text; -webkit-user-select: text; }
+.gitp { container: gitp / inline-size; flex: 1; min-height: 0; display: flex; flex-direction: column; color: var(--text); font-size: 12.5px; user-select: text; -webkit-user-select: text; }
 .gitp [hidden] { display: none !important; }
 .gitp .fill { flex: 1; }
 .gitp .add { color: var(--ok); font: 600 11px var(--mono); }
@@ -74,10 +74,34 @@ button.gitp-pill:hover { color: var(--text); box-shadow: inset 0 0 0 1px var(--b
 .gitp-diff .ln.del { color: var(--err); background: color-mix(in srgb, var(--err) 9%, transparent); }
 .gitp-diff .ln.hunk { color: var(--busy); }
 .gitp-diff .dim { display: block; padding: 0 12px; color: var(--text-muted); font-family: var(--font); }
-.gitp-diff-head { display: flex; align-items: center; gap: 8px; padding: 8px 12px; border-bottom: 1px solid var(--border); font: 600 11.5px var(--mono); }
-.gitp-diff-head b { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
-/* Perubahan */
+/* Perubahan: stacked when narrow (files, history, viewer, commit) … */
+.gitp-changes { padding: 12px; }
+.gitp-left { display: contents; }
+.gitp-onbase { order: 1; } .gitp-changes .gitp-field { order: 2; } .gitp-files { order: 3; } .gitp-log-host { order: 4; }
+.gitp-changes > .dv { order: 5; flex: 1 0 340px; border: 1px solid var(--border); border-radius: 9px; overflow: hidden; }
+.gitp-msg-head { order: 6; } .gitp-changes .gitp-msg { order: 7; } .gitp-acts { order: 8; } .gitp-changes .gitp-empty { order: 9; }
+.gitp-push { display: none; }
+.gitp-log-host:empty { display: none; }
+.gitp-log-host .dv-log { max-height: 240px; border: 1px solid var(--border); border-radius: 9px; overflow: hidden; }
+.gitp-changes.hist .gitp-left { display: none; }
+/* … two columns when wide: files and commit | the viewer (History in place of the left). */
+@container gitp (min-width: 860px) {
+  .gitp-changes { display: grid; grid-template-columns: 300px minmax(0, 1fr); padding: 0; gap: 0; overflow: hidden; }
+  .gitp-changes.hist { grid-template-columns: minmax(0, 1fr) 270px; }
+  .gitp-left { display: flex; flex-direction: column; gap: 10px; min-height: 0; padding: 10px; overflow-y: auto; scrollbar-width: none; border-right: 1px solid var(--border); background: var(--surface); }
+  .gitp-left .gitp-files { background: var(--term-bg); }
+  .gitp-left .gitp-file-list { max-height: none; }
+  .gitp-push { display: block; flex: 1; order: 5; }
+  .gitp-left .gitp-msg-head .gitp-label { white-space: nowrap; }
+  .gitp-left .gitp-acts { grid-template-columns: 1fr 1fr; }
+  .gitp-left .gitp-main { grid-column: 1 / -1; }
+  .gitp-changes > .dv { grid-column: auto; border: 0; border-radius: 0; min-height: 0; }
+  .gitp-changes.hist > .dv { grid-row: 1; grid-column: 1; }
+  .gitp-log-host { grid-column: 2; grid-row: 1; display: flex; min-height: 0; border-left: 1px solid var(--border); }
+  .gitp-log-host .dv-log { flex: 1; max-height: none; border: 0; border-radius: 0; }
+  .gitp-changes .gitp-empty { grid-column: 1 / -1; }
+}
 .gitp-onbase { display: flex; gap: 10px; padding: 10px 12px; border-radius: 9px; background: color-mix(in srgb, var(--ask) 12%, transparent); border: 1px solid color-mix(in srgb, var(--ask) 35%, transparent); }
 .gitp-onbase > .icon { width: 17px; height: 17px; color: var(--ask); flex: none; margin-top: 1px; }
 .gitp-onbase b { display: block; font-size: 12.5px; }
@@ -85,8 +109,6 @@ button.gitp-pill:hover { color: var(--text); box-shadow: inset 0 0 0 1px var(--b
 .gitp-files { display: flex; flex-direction: column; padding: 4px; border-radius: 9px; border: 1px solid var(--border); background: var(--surface); flex: none; }
 .gitp-files-head { display: flex; align-items: center; gap: 8px; height: 28px; padding: 0 6px; font-size: 12px; text-align: left; }
 .gitp-file-list { display: flex; flex-direction: column; max-height: 210px; overflow-y: auto; }
-.gitp-diffbox { display: flex; flex-direction: column; flex: 1 1 160px; min-height: 140px; border-radius: 9px; border: 1px solid var(--border); background: var(--surface); overflow: hidden; }
-.gitp-diffbox .gitp-diff { flex: 1; }
 .gitp-acts { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) minmax(0, 1fr); gap: 8px; }
 .gitp-acts .btn { justify-content: center; min-height: 32px; }
 .gitp-acts .btn span { overflow: hidden; text-overflow: ellipsis; }
@@ -137,9 +159,10 @@ button.gitp-pill:hover { color: var(--text); box-shadow: inset 0 0 0 1px var(--b
 .gitp-d-acts .btn { justify-content: center; }
 .gitp-d-acts .btn:first-child { grid-column: 1 / -1; }
 .gitp-name-row .gitp-input { flex: 1; }
-.gitp-detail > .gitp-diff-head { padding: 0 0 6px; }
-.gitp-detail .gitp-diff { padding: 0; }
-.gitp-detail .gitp-diff .ln { padding: 0 4px; }
+/* A commit's file in the viewer: it fills the side, scrolls inside. */
+.gitp-detail.file { height: 100%; padding: 0; gap: 0; }
+.gitp-detail.file .gitp-back { flex: none; padding: 10px 14px; }
+.gitp-detail.file .dv { flex: 1; border-top: 1px solid var(--border); }
 
 /* Pull request */
 .gitp-pr-form { display: flex; flex-direction: column; gap: 10px; }
