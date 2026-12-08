@@ -262,7 +262,13 @@ export function ideView(store: Store, requests: Requests): Kode {
       chat.dispose();
     },
     open(path, line) {
-      void open(side.fromAny(path), line);
+      // A file of another workspace (the Git pane's "Edit di Kode"): that workspace first.
+      const norm = (p: string) => p.replace(/\\/g, "/").replace(/\/+$/, "").toLowerCase();
+      const ws = store.state.workspaces.find((w) => norm(path).startsWith(`${norm(w.path)}/`));
+      if (!ws || norm(ws.path) === norm(workspace)) return void open(side.fromAny(path), line);
+      workspace = ws.path;
+      closeAll();
+      void side.reload().then(() => open(side.fromAny(path), line));
     },
     openChanged(cwd) {
       const ws = store.state.workspaces.find((w) => cwd.toLowerCase().startsWith(w.path.toLowerCase()));

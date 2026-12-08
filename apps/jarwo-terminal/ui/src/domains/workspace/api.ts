@@ -49,7 +49,8 @@ export interface WorkspaceApi {
   worktreeRemove(path: string): Promise<void>;
   /** The Git pane (routes/ipc/git.rs → domains/workspace/git). `path` is a session's folder. */
   gitStatus(path: string): Promise<GitStatus>;
-  gitDiff(path: string, file: string): Promise<string>;
+  /** `full`: the whole file as context (the pane's viewer folds it itself). */
+  gitDiff(path: string, file: string, full?: boolean): Promise<string>;
   /** Only the chosen files; on a new branch first when `branch` is given. "hash subject". */
   gitCommit(path: string, files: string[], message: string, branch?: string): Promise<string>;
   /** The branch pushed. */
@@ -60,7 +61,7 @@ export interface WorkspaceApi {
   gitSwitch(path: string, branch: string): Promise<void>;
   gitLog(path: string, all: boolean, skip: number, limit: number): Promise<GitCommit[]>;
   gitShow(path: string, hash: string): Promise<GitCommitDetail>;
-  gitCommitDiff(path: string, hash: string, file: string): Promise<string>;
+  gitCommitDiff(path: string, hash: string, file: string, full?: boolean): Promise<string>;
   gitCherryPick(path: string, hash: string): Promise<string>;
   gitRevert(path: string, hash: string): Promise<string>;
   gitBranchFrom(path: string, hash: string, name: string): Promise<void>;
@@ -92,7 +93,7 @@ export function createWorkspaceApi(client: ApiClient): WorkspaceApi {
     worktreePr: (path, title) => call("worktree_pr", { path, title }),
     worktreeRemove: (path) => call("worktree_remove", { path }),
     gitStatus: (path) => call("git_status", { path }),
-    gitDiff: (path, file) => call("git_diff", { path, file }),
+    gitDiff: (path, file, full = false) => call("git_diff", { path, file, full }),
     gitCommit: (path, files, message, branch = "") => call("git_commit", { path, files, message, branch }),
     gitPush: (path) => call("git_push", { path }),
     gitPull: (path) => call("git_pull", { path }),
@@ -100,7 +101,7 @@ export function createWorkspaceApi(client: ApiClient): WorkspaceApi {
     gitSwitch: (path, branch) => call("git_switch", { path, branch }),
     gitLog: (path, all, skip, limit) => call("git_log", { path, all, skip, limit }),
     gitShow: (path, hash) => call("git_show", { path, hash }),
-    gitCommitDiff: (path, hash, file) => call("git_commit_diff", { path, hash, file }),
+    gitCommitDiff: (path, hash, file, full = false) => call("git_commit_diff", { path, hash, file, full }),
     gitCherryPick: (path, hash) => call("git_cherry_pick", { path, hash }),
     gitRevert: (path, hash) => call("git_revert", { path, hash }),
     gitBranchFrom: (path, hash, name) => call("git_branch_from", { path, hash, name }),

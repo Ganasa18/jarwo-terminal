@@ -16,7 +16,7 @@ fn call(method: &str, p: &Value) -> Result<Value, String> {
     let text = |key: &str| arg::<String>(p, key).unwrap_or_default();
     match method {
         "git_status" => to_value(git::status(&path)?),
-        "git_diff" => to_value(git::diff(&path, &arg::<String>(p, "file")?)?),
+        "git_diff" => to_value(git::diff(&path, &arg::<String>(p, "file")?, arg(p, "full").unwrap_or(false))?),
         "git_commit" => to_value(git::commit(&path, &arg::<Vec<String>>(p, "files")?, &text("message"), &text("branch"))?),
         "git_push" => to_value(git::push(&path)?),
         "git_pull" => to_value(git::pull(&path)?),
@@ -24,7 +24,7 @@ fn call(method: &str, p: &Value) -> Result<Value, String> {
         "git_switch" => to_value(git::switch(&path, &arg::<String>(p, "branch")?)?),
         "git_log" => to_value(history::log(&path, arg(p, "all").unwrap_or(true), arg(p, "skip").unwrap_or(0), arg(p, "limit").unwrap_or(300))?),
         "git_show" => to_value(history::show(&path, &arg::<String>(p, "hash")?)?),
-        "git_commit_diff" => to_value(history::commit_diff(&path, &arg::<String>(p, "hash")?, &arg::<String>(p, "file")?)?),
+        "git_commit_diff" => to_value(history::commit_diff(&path, &arg::<String>(p, "hash")?, &arg::<String>(p, "file")?, arg(p, "full").unwrap_or(false))?),
         "git_cherry_pick" => to_value(history::cherry_pick(&path, &arg::<String>(p, "hash")?)?),
         "git_revert" => to_value(history::revert(&path, &arg::<String>(p, "hash")?)?),
         "git_branch_from" => to_value(history::branch_from(&path, &arg::<String>(p, "hash")?, &arg::<String>(p, "name")?)?),

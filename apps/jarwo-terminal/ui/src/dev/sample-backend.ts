@@ -66,7 +66,7 @@ export class SampleBackend implements Backend {
   qaRecordingDelete = (root: string, file: string) => this.qa.recordingDelete(root, file);
   private gitRepo = new SampleGit();
   gitStatus = (path: string) => this.gitRepo.status(path);
-  gitDiff = (path: string, file: string) => this.gitRepo.diff(path, file);
+  gitDiff = (path: string, file: string, full?: boolean) => this.gitRepo.diff(path, file, full);
   gitCommit = (path: string, files: string[], message: string, branch?: string) => this.gitRepo.commit(path, files, message, branch);
   gitPush = () => this.gitRepo.push();
   gitPull = async () => "a41c9e2 Simpan backup dlmodule dengan checksum md5";
@@ -74,7 +74,7 @@ export class SampleBackend implements Backend {
   gitSwitch = async () => {};
   gitLog = (path: string, all: boolean, skip: number) => this.gitRepo.history(path, all, skip);
   gitShow = (path: string, hash: string) => this.gitRepo.show(path, hash);
-  gitCommitDiff = (path: string, _hash: string, file: string) => this.gitRepo.diff(path, file);
+  gitCommitDiff = (path: string, _hash: string, file: string, full?: boolean) => this.gitRepo.diff(path, file, full);
   gitCherryPick = async () => "b7e1f02 Potong ACK izin setelah 800 ms";
   gitRevert = async () => "c0ffee1 Revert \"Tes backup\"";
   gitBranchFrom = async () => {};

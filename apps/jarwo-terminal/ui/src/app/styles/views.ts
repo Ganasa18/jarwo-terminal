@@ -16,6 +16,7 @@ import "@app/layout/panes/tabs.css";
 import "@domains/workspace/components/worktrees/worktrees.css";
 import "@domains/workspace/components/add-folder/add-folder.css";
 import "@domains/workspace/components/git-pane/git-pane.css";
+import "@domains/workspace/components/diff-viewer/diff-viewer.css";
 import "@domains/workspace/components/ide/ide.css";
 import "@domains/design/components/inspector/inspector.css";
 import "@domains/design/components/agent-chat/agent-work.css";

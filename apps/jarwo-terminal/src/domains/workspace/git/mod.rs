@@ -102,17 +102,23 @@ pub fn default_branch(root: &Path) -> String {
 }
 
 /// One changed file against HEAD (a new file: all its lines added).
-pub fn diff(path: &str, file: &str) -> Result<String, String> {
+pub fn diff(path: &str, file: &str, full: bool) -> Result<String, String> {
     let root = repo(path)?;
     let file = plain_file(file)?;
     let tracked = git(&root, &["cat-file", "-e", &format!("HEAD:{file}")], 15).is_ok();
     let text = if tracked {
-        git(&root, &["diff", "HEAD", "-M", "--", file], 30)?
+        git(&root, &["diff", "HEAD", "-M", context(full), "--", file], 30)?
     } else {
         let body = std::fs::read(root.join(file)).map(|b| String::from_utf8_lossy(&b).to_string()).map_err(|e| e.to_string())?;
         body.lines().map(|l| format!("+{l}")).collect::<Vec<_>>().join("\n")
     };
     Ok(text.chars().take(200_000).collect())
+}
+
+/// The lines kept around each change: the whole file when `full` (the Git
+/// pane's viewer folds it itself), else git's three.
+pub(crate) fn context(full: bool) -> &'static str {
+    if full { "-U100000" } else { "-U3" }
 }
 
 /// Commits the chosen files (only those), on a new branch first when one is named.

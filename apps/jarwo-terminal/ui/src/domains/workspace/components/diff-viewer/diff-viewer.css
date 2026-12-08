@@ -1,0 +1,127 @@
+/* The diff viewer (domains/workspace/components/diff-viewer): GitKraken's
+   layout in the app's theme. */
+.dv { display: flex; flex-direction: column; min-width: 0; min-height: 0; background: var(--term-bg); }
+.dv .fill { flex: 1; }
+.dv .icon { width: 13px; height: 13px; flex: none; }
+.dv .add { color: var(--ok); font: 600 11px var(--mono); }
+.dv .del { color: var(--err); font: 600 11px var(--mono); }
+
+/* Top: the file, Edit, the badge | File / Diff, Blame, History, ✓ */
+.dv-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; min-height: 46px; flex: none; padding: 7px 12px; border-bottom: 1px solid var(--border); }
+.dv-file { display: flex; align-items: center; gap: 8px; flex: 1 1 auto; min-width: 0; }
+.dv-path { display: flex; align-items: center; gap: 6px; min-width: 0; font: 12.5px var(--mono); white-space: nowrap; }
+.dv-path > .icon { width: 15px; height: 15px; color: var(--text-muted); }
+.dv-path .dir { min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--text-muted); opacity: 0.8; direction: rtl; }
+.dv-path b { font-weight: 600; flex: none; }
+.dv-path .ag, .dv-path .gitp-avatar { width: 20px; height: 20px; border-radius: 50%; margin-left: 2px; }
+.dv-edit { margin-left: auto; }
+.dv-badge { display: inline-flex; align-items: center; gap: 5px; height: 22px; padding: 0 9px; border-radius: 99px; background: color-mix(in srgb, var(--ask) 15%, transparent); color: var(--ask); font-size: 11.5px; font-weight: 600; white-space: nowrap; flex: none; }
+.dv-badge.commit { background: color-mix(in srgb, #a99be0 15%, transparent); color: #a99be0; font: 500 11.5px var(--mono); }
+.dv-tools { display: flex; align-items: center; gap: 6px; flex: none; }
+.dv-tool { display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 9px; border-radius: 6px; border: 1px solid var(--border); color: var(--text-muted); font-size: 12px; font-weight: 600; white-space: nowrap; flex: none; }
+.dv-tool:hover:not(:disabled) { color: var(--text); background: var(--card); }
+.dv-tool.on { background: var(--card); color: var(--text); }
+.dv-tool:disabled { opacity: 0.45; cursor: default; }
+.dv-include { width: 26px; padding: 0; justify-content: center; }
+.dv-include.on { background: color-mix(in srgb, var(--ok) 14%, transparent); color: var(--ok); border-color: color-mix(in srgb, var(--ok) 40%, transparent); }
+.dv-seg { display: inline-flex; padding: 2px; border-radius: 7px; border: 1px solid var(--border); background: var(--surface); flex: none; }
+.dv-seg button { display: inline-flex; align-items: center; gap: 6px; height: 22px; padding: 0 9px; border-radius: 5px; color: var(--text-muted); font-size: 12px; font-weight: 600; white-space: nowrap; }
+.dv-seg button:hover:not(:disabled) { color: var(--text); }
+.dv-seg button.on { background: var(--card); color: var(--text); }
+.dv-seg button:disabled { opacity: 0.4; cursor: default; }
+.dv-seg .icon { width: 13px; height: 13px; }
+.dv.narrow .dv-edit span { display: none; }
+.dv.narrow .dv-edit { width: 26px; padding: 0; justify-content: center; }
+
+/* Bar: Hunk / Split / Inline, ↑ ↓, +N −N */
+.dv-bar { display: flex; align-items: center; gap: 10px; min-height: 38px; flex: none; padding: 0 12px; border-bottom: 1px solid var(--border); background: var(--surface); white-space: nowrap; overflow: hidden; }
+.dv-modes button { height: 20px; font-size: 11.5px; }
+.dv-nav { display: inline-flex; align-items: center; gap: 2px; min-width: 0; color: var(--text-muted); font-size: 11.5px; }
+.dv-nav span { margin-left: 4px; overflow: hidden; text-overflow: ellipsis; }
+.dv-nav-b { width: 22px; height: 22px; display: grid; place-items: center; border-radius: 5px; color: var(--text-muted); }
+.dv-nav-b:hover:not(:disabled) { background: var(--card); color: var(--text); }
+.dv-nav-b:disabled { opacity: 0.35; }
+.dv-note { min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--text-muted); font-size: 11.5px; }
+
+/* The lines: scroll with no bar, a fade at the bottom says there is more */
+.dv-body { flex: 1; min-height: 0; container-type: size; overflow: auto; scrollbar-width: none; user-select: text; -webkit-user-select: text; }
+.dv-body::-webkit-scrollbar { display: none; }
+.dv-body { -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 22px), transparent); mask-image: linear-gradient(to bottom, #000 calc(100% - 22px), transparent); }
+.dv-msg { padding: 16px; color: var(--text-muted); font-size: 12px; }
+.dv-msg.err { color: var(--err); }
+.dv-more { padding: 8px 16px; color: var(--text-muted); font-size: 11.5px; }
+.dv code { flex: 1; min-width: 0; padding-right: 12px; font: 12px/20px var(--mono); color: var(--text); white-space: pre-wrap; overflow-wrap: anywhere; }
+.dv mark { color: inherit; border-radius: 3px; padding: 0 1px; }
+.dv-no { width: 40px; padding-right: 8px; text-align: right; flex: none; color: var(--text-muted); opacity: 0.7; font: 11px/20px var(--mono); user-select: none; }
+.dv-sg { width: 14px; flex: none; font: 600 12px/20px var(--mono); user-select: none; }
+.dv-l, .dv-s, .dv-f { display: flex; align-items: flex-start; min-width: 0; }
+.dv-l.add, .dv-s.add { background: color-mix(in srgb, var(--ok) 11%, transparent); box-shadow: inset 2px 0 0 var(--ok); }
+.dv-l.del, .dv-s.del { background: color-mix(in srgb, var(--err) 11%, transparent); box-shadow: inset 2px 0 0 var(--err); }
+.dv .add > .dv-sg, .dv .add > .dv-no { color: var(--ok); opacity: 1; }
+.dv .del > .dv-sg, .dv .del > .dv-no { color: var(--err); opacity: 1; }
+.dv .add mark { background: color-mix(in srgb, var(--ok) 38%, transparent); }
+.dv .del mark { background: color-mix(in srgb, var(--err) 40%, transparent); }
+.dv-hunk { display: flex; align-items: center; gap: 10px; padding: 4px 12px 4px 54px; background: color-mix(in srgb, var(--busy) 10%, transparent); color: var(--busy); font: 11.5px/20px var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; }
+.dv-hunk .h { flex: 1; min-width: 0; }
+.dv-hunk .n { color: var(--text-muted); font: 600 11px var(--mono); flex: none; }
+.dv-fold { display: flex; align-items: center; gap: 8px; width: 100%; height: 26px; padding-left: 20px; background: var(--surface); border-block: 1px solid var(--border); color: var(--text-muted); font-size: 11.5px; text-align: left; }
+button.dv-fold:hover { color: var(--text); }
+.dv-fold .ic { width: 14px; text-align: center; }
+.dv-fold.between { justify-content: center; padding: 0; background: none; border: 0; }
+
+/* Split */
+.dv-cols { position: sticky; top: 0; z-index: 1; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); background: var(--term-bg); border-bottom: 1px solid var(--border); }
+.dv-cols span { padding: 5px 12px 5px 54px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-muted); font-size: 11px; font-weight: 600; }
+.dv-cols span + span { border-left: 1px solid var(--border); }
+.dv-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-content: start; padding-bottom: 16px; }
+.dv-grid .wide { grid-column: 1 / -1; }
+.dv-grid > .dv-s:nth-child(even of .dv-s) { border-left: 1px solid var(--border); }
+.dv-s.none { background: repeating-linear-gradient(135deg, transparent 0 5px, color-mix(in srgb, var(--text) 6%, transparent) 5px 6px); }
+
+/* Hunk */
+.dv-hunks { display: flex; flex-direction: column; gap: 10px; padding: 12px; }
+.dv-card { border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
+.dv-card .dv-hunk { padding-left: 12px; border-bottom: 1px solid var(--border); }
+.dv-uni { padding: 4px 0; }
+.dv-card .dv-uni { padding: 0; }
+
+/* Inline: the whole file, where the changes are along the right */
+.dv-inline { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) 10px; min-height: 100%; }
+.dv-map { position: sticky; top: 0; align-self: start; height: 100cqh; border-left: 1px solid var(--border); }
+.dv-mark { position: absolute; left: 2px; right: 2px; min-height: 3px; border-radius: 2px; background: var(--ok); }
+.dv-mark.del { background: var(--err); }
+.dv-mark.mod { background: var(--busy); }
+
+/* File view (+ Blame) */
+.dv-fileview { padding: 4px 0 16px; }
+.dv-gm { width: 3px; height: 20px; margin-right: 10px; flex: none; }
+.dv-gm.add { background: var(--ok); }
+.dv-gm.mod { background: var(--busy); }
+.dv-bl { display: flex; align-items: center; gap: 7px; width: 230px; height: 20px; padding: 0 10px 0 12px; flex: none; border-right: 1px solid var(--border); color: var(--text-muted); font-size: 11.5px; white-space: nowrap; overflow: hidden; }
+.dv-bl.first { box-shadow: inset 0 1px 0 var(--border); }
+.dv-bl b { min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--text); font-weight: 600; }
+.dv-bl small { margin-left: auto; flex: none; color: var(--text-muted); font-size: 11px; }
+.dv-bl .ag, .dv-bl .gitp-avatar { width: 15px; height: 15px; border-radius: 50%; }
+.dv-bl.now { background: color-mix(in srgb, var(--ask) 10%, transparent); }
+.dv-bl.now b { color: var(--ask); }
+.dv-now-mark { width: 15px; height: 15px; display: grid; place-items: center; flex: none; border-radius: 50%; background: color-mix(in srgb, var(--ask) 16%, transparent); color: var(--ask); }
+.dv-now-mark .icon { width: 9px; height: 9px; }
+.dv.narrow .dv-bl { width: 150px; }
+.dv.narrow .dv-bl small { display: none; }
+
+/* History of the file */
+.dv-log { display: flex; flex-direction: column; min-width: 0; min-height: 0; background: var(--surface); }
+.dv-log-head { display: flex; align-items: center; gap: 8px; height: 40px; flex: none; padding: 0 8px 0 12px; border-bottom: 1px solid var(--border); font-size: 12px; white-space: nowrap; }
+.dv-log-head b { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.dv-log-x { width: 24px; height: 24px; display: grid; place-items: center; border-radius: 5px; color: var(--text-muted); flex: none; }
+.dv-log-x:hover { background: var(--card); color: var(--text); }
+.dv-log-x .icon { width: 13px; height: 13px; }
+.dv-log-rows { flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: none; padding: 6px; }
+.dv-log-row { display: grid; grid-template-columns: 18px minmax(0, 1fr); gap: 8px; align-items: start; width: 100%; padding: 8px 6px; border-radius: 7px; text-align: left; }
+.dv-log-row:hover { background: var(--card); }
+.dv-log-row.on { background: var(--card); box-shadow: inset 0 0 0 1px var(--border); }
+.dv-log-row b { display: block; font-size: 12px; font-weight: 600; line-height: 1.35; overflow-wrap: anywhere; }
+.dv-log-row small { display: block; margin-top: 2px; color: var(--text-muted); font-size: 11px; overflow-wrap: anywhere; }
+.dv-log-row code { color: #a99be0; font: 10.5px var(--mono); }
+.dv-log-row .ag, .dv-log-row .gitp-avatar, .dv-log-row .dv-now-mark { width: 18px; height: 18px; border-radius: 50%; }
+.dv-log-wait { padding: 10px 8px; color: var(--text-muted); font-size: 11.5px; }
