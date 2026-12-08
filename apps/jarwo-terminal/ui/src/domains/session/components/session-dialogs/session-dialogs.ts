@@ -130,7 +130,7 @@ export function openNewSession(o: NewSessionOptions): void {
     items,
     options: extra,
     hints: split ? [["↑↓", "pilih"], ["↵", split === "right" ? "pane kanan" : "pane bawah"], ["Esc", "tutup"]] : [["↑↓", "pilih"], ["↵", "tab baru"], ["Ctrl ↵", "bagi kanan"], ["Esc", "tutup"]],
-    note: store.state.agents.some((a) => a.found && a.enabled) ? "Login memakai akun host" : "Belum ada agen aktif — buka Agen di host",
+    note: store.state.agents.some((a) => a.found && a.enabled) ? "Login memakai akun host" : "Belum ada agen aktif — buka Agen → CLI di PC",
   });
 }
 

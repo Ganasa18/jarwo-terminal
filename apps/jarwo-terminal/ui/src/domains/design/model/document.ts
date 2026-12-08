@@ -375,8 +375,6 @@ export interface DrawDoc {
   brief?: Brief;
   /** kanvas_referensi gave pictures from outside the design: a brief is needed. */
   needsBrief?: boolean;
-  /** The agent may call jev_putuskan for this design. */
-  useJev?: boolean;
   /** Small pictures of the references kanvas_referensi gave last, for the brief's A, B, C. */
   refThumbs?: RefThumb[];
   /** A golden scale: type steps of φ, spacing on Fibonacci (domains/design/model/scale.ts). */
@@ -402,7 +400,7 @@ export const emptyDoc = (): DrawDoc => ({ version: 2, screens: [], components: [
 
 /** As saved, older ones included. */
 export function normalize(doc: Partial<DrawDoc>): DrawDoc {
-  return { version: 2, screens: doc.screens ?? [], components: doc.components ?? [], tokens: doc.tokens ?? {}, numbers: doc.numbers ?? {}, styles: doc.styles ?? {}, modes: doc.modes ?? [], comments: doc.comments ?? [], pages: doc.pages?.length ? doc.pages : ["Page 1"], sections: doc.sections ?? [], ...(doc.preview ? { preview: doc.preview } : {}), ...(doc.guides?.length ? { guides: doc.guides } : {}), ...(doc.brief ? { brief: doc.brief } : {}), ...(doc.needsBrief ? { needsBrief: true } : {}), ...(doc.useJev ? { useJev: true } : {}), ...(doc.refThumbs?.length ? { refThumbs: doc.refThumbs } : {}), ...(doc.refsChecked ? { refsChecked: true } : {}), ...(doc.scale ? { scale: doc.scale } : {}), ...(doc.concept ? { concept: doc.concept } : {}), ...(doc.conceptOffer ? { conceptOffer: doc.conceptOffer } : {}) };
+  return { version: 2, screens: doc.screens ?? [], components: doc.components ?? [], tokens: doc.tokens ?? {}, numbers: doc.numbers ?? {}, styles: doc.styles ?? {}, modes: doc.modes ?? [], comments: doc.comments ?? [], pages: doc.pages?.length ? doc.pages : ["Page 1"], sections: doc.sections ?? [], ...(doc.preview ? { preview: doc.preview } : {}), ...(doc.guides?.length ? { guides: doc.guides } : {}), ...(doc.brief ? { brief: doc.brief } : {}), ...(doc.needsBrief ? { needsBrief: true } : {}), ...(doc.refThumbs?.length ? { refThumbs: doc.refThumbs } : {}), ...(doc.refsChecked ? { refsChecked: true } : {}), ...(doc.scale ? { scale: doc.scale } : {}), ...(doc.concept ? { concept: doc.concept } : {}), ...(doc.conceptOffer ? { conceptOffer: doc.conceptOffer } : {}) };
 }
 
 export function newId(): string {

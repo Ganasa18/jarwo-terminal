@@ -355,13 +355,15 @@ export class SampleBackend implements Backend {
   /** Set by a test: what Jev answers, or null for no key. */
   jev: { choice: string; confidence: number } | null = null;
   jevAsked: { question: string; choices: Record<string, string>; context: string }[] = [];
-  /** Connector's Jev card: a key set there (never shown again). */
+  /** The Agen page's Jev card: a key set there (never shown again). */
   uiLanguage = { ui: "id", agent: "follow" };
   uiLanguageSet = async (ui: string, agent: string) => { this.uiLanguage = { ui, agent }; };
   jevKey = "";
   jevCap = 20000;
+  jevUse = true;
+  jevUrl = "https://api.typesafe.ai/v1/systemone";
   jevState = "untested";
-  jevStatus = async (): Promise<JevStatus> => ({ has_key: !!this.jev || !!this.jevKey, cap_tokens: this.jevCap, used_today: this.jevKey ? 1240 : 0, status: this.jev ? "connected" : this.jevState, base_url: "https://api.typesafe.ai/v1/systemone" });
+  jevStatus = async (): Promise<JevStatus> => ({ has_key: !!this.jev || !!this.jevKey, cap_tokens: this.jevCap, used_today: this.jevKey ? 1240 : 0, status: this.jev ? "connected" : this.jevState, base_url: this.jevUrl, use_in_design: this.jevUse });
   jevSaveKey = async (key: string) => {
     if (key.trim().length < 8 || /\s/.test(key.trim())) throw new Error("API key tidak valid");
     this.jevKey = key.trim();
@@ -375,6 +377,16 @@ export class SampleBackend implements Backend {
   };
   jevTest = async () => {
     this.jevState = this.jevKey ? "connected" : "untested";
+    return this.jevStatus();
+  };
+  jevSetUse = async (on: boolean) => {
+    this.jevUse = on;
+    return this.jevStatus();
+  };
+  jevSetUrl = async (url: string) => {
+    if (!/^https:\/\/[^/\s]+/.test(url.trim())) throw new Error("Alamat harus https://…");
+    this.jevUrl = url.trim().replace(/\/+$/, "");
+    this.jevState = "untested";
     return this.jevStatus();
   };
   jevSetCap = async (cap: number) => {
