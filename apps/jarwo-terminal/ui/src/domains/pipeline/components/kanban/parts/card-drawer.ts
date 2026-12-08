@@ -5,8 +5,7 @@
 import { el } from "@shared/helpers/dom";
 import { pill } from "@shared/ui/atoms/pill/pill";
 import type { CardStatus, FlowCard } from "@shared/api/types";
-import { dependents, locked, type KanbanCtx } from "../context";
-import { LANES } from "./board";
+import { dependents, LANES, locked, type KanbanCtx } from "../context";
 import { moveCard } from "./card";
 import { dropdown } from "./toolbar";
 
@@ -73,6 +72,14 @@ function details(ctx: KanbanCtx, card: FlowCard): HTMLElement[] {
   // The description is the agent's words: never translated.
   const out: HTMLElement[] = [card.body ? el("p", "sp-dim no-i18n", card.body) : el("p", "sp-dim", "Deskripsi kosong"), el("p", "sp-dim", `Dependensi · ${card.deps.join(", ") || "Tidak ada"}`)];
   if (locked(card)) out.unshift(el("p", "flow-lock-note", "Terkunci · menunggu laporan agen. Menjeda antrean tetap membiarkan tugas ini selesai."));
+  // Why it is tested in a VM, or went to Done without one (qa_flow.rs).
+  const qaWhy = card.notes.filter((n) => /^(QA di VM|Tanpa VM QA): /.test(n)).at(-1);
+  if (qaWhy && (card.status === "qa" || card.status === "selesai")) {
+    const why = el("div", "flow-report flow-qa-why");
+    why.append(el("b", "", card.status === "qa" ? (card.tester ? "Dites di VM" : "Antre QA") : "Selesai"), el("p", "no-i18n", qaWhy.replace(/^(QA di VM|Tanpa VM QA): /, "")));
+    if (card.tester && ctx.store.session(card.tester)) why.append(ctx.button("Buka sesi penguji", () => ctx.openSession(card.tester!)));
+    out.unshift(why);
+  }
   if (card.criteria.length) out.push(list("Kriteria penerimaan", card.criteria));
   if (card.notes.length) out.push(list("Aktivitas tugas", card.notes));
   if (card.status === "terblokir") {

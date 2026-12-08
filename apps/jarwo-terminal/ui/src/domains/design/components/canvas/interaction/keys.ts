@@ -47,11 +47,21 @@ export function keyDown(c: DrawCanvas, e: KeyboardEvent): void {
   else if (e.shiftKey && k === "p") c.setTool("pencil");
   else if (e.shiftKey && k === "r") c.precision.toggleRulers();
   else if (e.shiftKey && k === "g" && !mod) c.precision.toggleGrids();
-  else if (mod && k === "c") c.copy();
-  else if (mod && k === "v") {
-    // The browser's paste event must still come: a picture from outside wins.
+  else if (mod && k === "c") {
+    c.copy();
+    // The system clipboard gets the layers' names: an older screenshot there would
+    // otherwise win the next Ctrl+V over the layers just copied.
+    const names = c.clip.map((n) => n.name ?? n.type).join("\n");
+    if (names) void navigator.clipboard?.writeText(names).catch(() => {});
+  } else if (mod && k === "v") {
+    // The browser's paste event must still come: a picture from outside wins. WebView2
+    // does not always send one when no text field has focus: then the clipboard is read.
     window.clearTimeout(pasting);
-    pasting = window.setTimeout(() => c.paste(), PASTE_WAIT);
+    pasting = window.setTimeout(() => {
+      const read = c.pastePicture;
+      if (!read) return c.paste();
+      void read().then((placed) => placed || c.paste(), () => c.paste());
+    }, PASTE_WAIT);
     return;
   } else if (mod && e.shiftKey && k === "f") toggleReference(c);
   else if (mod && k === "d") {

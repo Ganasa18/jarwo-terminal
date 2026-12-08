@@ -11,6 +11,8 @@ import type { StrokeTab } from "./sections/effects";
 export interface PropsHooks {
   /** The variables table. */
   variables(): void;
+  /** The whole design as one HTML file or React components. */
+  exportDesign(): void;
   /** Writes a picture or an SVG of a layer to jarwo-export/. */
   exportLayer(n: DrawNode, format: "png" | "jpg" | "webp" | "svg", scale: number): void;
   /** Choose a picture; it comes back as a data: URL with its size. */

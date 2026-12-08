@@ -1,24 +1,31 @@
 //! The QA desktop image: a small Linux desktop (Xvfb, fluxbox) with Chromium,
 //! xdotool to drive it, x11vnc and noVNC for the live view, ffmpeg recording
-//! the screen from the start. Built once, in the background, from the files
-//! below; nothing of the PC goes into it.
+//! the screen from the start, and the browser's DevTools port inside the VM
+//! only (cdp.rs: the element the owner picks, the steps the owner records).
+//! Built once, in the background, from the files below; nothing of the PC
+//! goes into it. Changed files are a new tag, built when first needed.
 
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
+use super::cdp::SCRIPT as CDP_SCRIPT;
 use super::docker::{docker, text};
 
-pub const IMAGE: &str = "jarwo/qa-desktop:1";
+pub const IMAGE: &str = "jarwo/qa-desktop:2";
+/// The image's name without its tag: every older tag of it is ours to remove.
+const REPO: &str = "jarwo/qa-desktop";
 
 const DOCKERFILE: &str = r#"FROM debian:bookworm-slim
+LABEL jarwo.qa=1
 ENV DEBIAN_FRONTEND=noninteractive
 RUN apt-get update && apt-get install -y --no-install-recommends \
-      xvfb x11vnc fluxbox novnc websockify chromium xdotool imagemagick ffmpeg procps \
+      xvfb x11vnc fluxbox novnc websockify chromium xdotool imagemagick ffmpeg procps python3 python3-websocket \
       fonts-noto-core fonts-noto-color-emoji ca-certificates \
  && rm -rf /var/lib/apt/lists/*
 RUN useradd -m -s /bin/sh qa
 COPY start.sh /usr/local/bin/start.sh
-RUN chmod 755 /usr/local/bin/start.sh
+COPY qa-cdp.py /usr/local/bin/qa-cdp.py
+RUN chmod 755 /usr/local/bin/start.sh /usr/local/bin/qa-cdp.py
 USER qa
 WORKDIR /home/qa
 ENV DISPLAY=:0
@@ -28,7 +35,7 @@ CMD ["/usr/local/bin/start.sh"]
 
 /// The desktop, the live view (noVNC on 6080, the VNC server only inside),
 /// the recording (fragmented MP4, playable even when stopped hard) and the
-/// browser on the app.
+/// browser on the app, its DevTools port on 127.0.0.1 inside the VM (never published).
 const START: &str = r#"#!/bin/sh
 SCREEN="${SCREEN:-1280x800}"
 Xvfb :0 -screen 0 "${SCREEN}x24" -nolisten tcp >/dev/null 2>&1 &
@@ -40,7 +47,9 @@ mkdir -p /home/qa/rec
 ffmpeg -loglevel error -f x11grab -video_size "$SCREEN" -framerate 8 -i :0 -c:v libx264 -preset ultrafast -crf 30 -pix_fmt yuv420p -movflags +frag_keyframe+empty_moov /home/qa/rec/run.mp4 >/dev/null 2>&1 &
 W="${SCREEN%x*}"; H="${SCREEN#*x}"
 chromium --no-sandbox --no-first-run --no-default-browser-check --disable-dev-shm-usage --password-store=basic \
-  --window-position=0,0 --window-size="$W,$H" --user-data-dir=/home/qa/.chromium "${START_URL:-about:blank}" >/dev/null 2>&1 &
+  --window-position=0,0 --window-size="$W,$H" --user-data-dir=/home/qa/.chromium \
+  --remote-debugging-address=127.0.0.1 --remote-debugging-port=9222 --remote-allow-origins=http://127.0.0.1:9222 \
+  "${START_URL:-about:blank}" >/dev/null 2>&1 &
 wait
 "#;
 
@@ -63,6 +72,8 @@ pub fn ensure() -> Result<(), String> {
     }
     if docker(&["image", "inspect", IMAGE, "--format", "{{.Id}}"], 20).is_ok() {
         *PRESENT.lock().unwrap() = true;
+        // Once per run of the app: what an update or a crash left behind.
+        let _ = std::thread::Builder::new().name("qa-image-clean".into()).spawn(clean);
         return Ok(());
     }
     let mut build = BUILD.lock().unwrap();
@@ -78,6 +89,7 @@ pub fn ensure() -> Result<(), String> {
         *BUILD.lock().unwrap() = match result {
             Ok(()) => {
                 *PRESENT.lock().unwrap() = true;
+                clean();
                 Build::Idle
             }
             Err(e) => {
@@ -101,12 +113,36 @@ pub fn state() -> String {
     }
 }
 
+/// Older tags of the image (`IMAGE` changes when its files do).
+fn old_tags(listed: &str) -> Vec<String> {
+    listed.lines().map(str::trim).filter(|t| t.starts_with(&format!("{REPO}:")) && *t != IMAGE && !t.ends_with(":<none>")).map(String::from).collect()
+}
+
+/// Frees what QA no longer uses, only what is ours: older tags of the image,
+/// the untagged images a rebuild left (labelled jarwo.qa), and QA VMs that
+/// stopped without being removed (the app closed under them). A tag still
+/// used by a running VM stays; Docker refuses it.
+fn clean() {
+    if let Ok(listed) = text(&["images", REPO, "--format", "{{.Repository}}:{{.Tag}}"], 20) {
+        for tag in old_tags(&listed) {
+            match docker(&["rmi", &tag], 120) {
+                Ok(_) => tracing::info!(%tag, "qa: old image removed"),
+                Err(e) => tracing::debug!(%tag, %e, "qa: old image kept"),
+            }
+        }
+    }
+    let label = format!("label={}", super::vm::LABEL);
+    let _ = docker(&["image", "prune", "-f", "--filter", &label], 120);
+    let _ = docker(&["container", "prune", "-f", "--filter", &label], 60);
+}
+
 fn build_now() -> Result<(), String> {
     let dir = std::env::temp_dir().join("jarwo-qa-image");
     std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
     // Unix line ends whatever the source checkout has.
     std::fs::write(dir.join("Dockerfile"), DOCKERFILE.replace('\r', "")).map_err(|e| e.to_string())?;
     std::fs::write(dir.join("start.sh"), START.replace('\r', "")).map_err(|e| e.to_string())?;
+    std::fs::write(dir.join("qa-cdp.py"), CDP_SCRIPT.replace('\r', "")).map_err(|e| e.to_string())?;
     let path = dir.to_string_lossy().to_string();
     text(&["build", "--pull", "-t", IMAGE, &path], 45 * 60).map(|_| ())
 }
@@ -122,5 +158,16 @@ mod tests {
         // The VNC server listens inside the VM only; noVNC is what is published.
         assert!(START.contains("-localhost") && START.contains("websockify"));
         assert!(START.contains("x11grab") && START.contains("frag_keyframe"));
+        // The browser's DevTools port answers inside the VM only, and is not exposed.
+        assert!(START.contains("--remote-debugging-address=127.0.0.1") && !DOCKERFILE.contains("9222"));
+        assert!(DOCKERFILE.contains("qa-cdp.py") && DOCKERFILE.contains("python3-websocket"));
+    }
+
+    #[test]
+    fn only_older_tags_of_our_image_are_removed() {
+        assert!(DOCKERFILE.contains(&format!("LABEL {}", crate::domains::qa::vm::LABEL)), "untagged rebuilds are found by the label");
+        let listed = format!("{REPO}:1\n{IMAGE}\n{REPO}:<none>\n");
+        assert_eq!(old_tags(&listed), vec![format!("{REPO}:1")]);
+        assert!(old_tags("postgres:16\nartex:local\n").is_empty());
     }
 }

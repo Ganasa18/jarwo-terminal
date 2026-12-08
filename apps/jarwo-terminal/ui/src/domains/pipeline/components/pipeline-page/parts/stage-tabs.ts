@@ -1,17 +1,17 @@
-// The pipeline's steps as tabs, numbered, a tick on an approved gate.
 import { el } from "@shared/helpers/dom";
-import type { FlowOpened } from "@shared/api/types";
-import { isStage, pageLabels, type Page } from "../../../model/stages";
 import type { PageCtx } from "../context";
 
-export function stageTabs(ctx: PageCtx, flow: FlowOpened): HTMLElement {
-  const tabs = el("nav", "flow-actions flow-stages");
-  tabs.setAttribute("aria-label", "Tahapan pipeline");
-  for (const [index, key] of (Object.keys(pageLabels) as Page[]).entries()) {
-    const tab = ctx.btn(pageLabels[key], () => ctx.hook.go(key));
-    const approved = isStage(key) && ["disetujui", "dilewati"].includes(flow.pipeline[key].status);
-    tab.prepend(el("span", `flow-step-number${approved ? " complete" : ""}`, approved ? "✓" : String(index + 1)));
-    tab.setAttribute("aria-current", ctx.s.page === key ? "step" : "false");
+const sections = [["spec", "Spec & Review"], ["tasks", "Pekerjaan"], ["workflow", "Workflow"]] as const;
+
+export function pipelineTabs(ctx: PageCtx): HTMLElement {
+  const tabs = el("nav", "flow-nav");
+  tabs.setAttribute("aria-label", "Pipeline");
+  const section = ctx.s.page === "tasks" || ctx.s.page === "workflow" ? ctx.s.page : "spec";
+  for (const [key, label] of sections) {
+    const tab = ctx.btn(label, () => { if (ctx.s.page !== key) ctx.hook.go(key); });
+    tab.dataset.section = key;
+    tab.dataset.flowFocus = key;
+    if (section === key) tab.setAttribute("aria-current", "page");
     tabs.append(tab);
   }
   return tabs;

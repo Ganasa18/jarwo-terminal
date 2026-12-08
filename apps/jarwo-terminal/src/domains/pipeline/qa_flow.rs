@@ -9,7 +9,8 @@
 //! every queue together stays under the workspace's `max_sessions`.
 
 use super::*;
-use crate::domains::qa;
+use crate::domains::{jev, qa};
+use serde_json::Map;
 
 /// A card with this label is always tested; with `NO_QA_LABEL`, never.
 pub const QA_LABEL: &str = "perlu-qa";
@@ -30,17 +31,72 @@ pub fn shows_in_app(path: &str) -> bool {
     EXT.iter().any(|e| name.ends_with(&format!(".{e}"))) || parts.iter().any(|d| DIRS.contains(d))
 }
 
-/// Whether a passed card is tested. Labels win; then the route: every card,
-/// or the files it changed (unknown files: tested, to be safe).
-pub fn needs_qa(q: &Qa, labels: &[String], files: Option<&[String]>) -> bool {
+/// What settles QA without asking anyone: QA off, the labels, the route, or
+/// changed files none of which show in the app. `None`: it has to be judged.
+pub(super) fn rule(q: &Qa, labels: &[String], files: Option<&[String]>) -> Option<(bool, &'static str)> {
     let has = |l: &str| labels.iter().any(|x| x.trim().eq_ignore_ascii_case(l));
-    if !q.enabled || has(NO_QA_LABEL) {
-        return false;
+    if !q.enabled {
+        return Some((false, ""));
     }
-    if has(QA_LABEL) || q.route == "all" {
-        return true;
+    if has(NO_QA_LABEL) {
+        return Some((false, "label tanpa-qa."));
     }
-    files.is_none_or(|f| f.iter().any(|p| shows_in_app(p)))
+    if has(QA_LABEL) {
+        return Some((true, "label perlu-qa."));
+    }
+    if q.route == "all" {
+        return Some((true, "Orkestrasi › QA menguji semua kartu."));
+    }
+    match files {
+        Some(f) if !f.iter().any(|p| shows_in_app(p)) => Some((false, "tidak ada file yang tampil di app yang berubah.")),
+        _ => None,
+    }
+}
+
+/// Whether a passed card is tested by the rules alone (undecided: tested, to be safe).
+pub fn needs_qa(q: &Qa, labels: &[String], files: Option<&[String]>) -> bool {
+    rule(q, labels, files).is_none_or(|(vm, _)| vm)
+}
+
+/// Jev's answer counts from this confidence; below it the agent's word decides.
+const JEV_SURE: f64 = 0.7;
+
+/// What the agent that passed the card said ("vm", "tanpa_vm"), as a decision.
+pub(super) fn agent_call(c: &Card) -> Option<(bool, String)> {
+    let why = c.qa_why.trim();
+    let because = |fallback: &str| if why.is_empty() { fallback.to_string() } else { why.to_string() };
+    match c.qa_hint.as_str() {
+        "vm" => Some((true, format!("menurut agen: {}", because("perlu dicoba di browser.")))),
+        "tanpa_vm" => Some((false, format!("menurut agen: {}", because("tesnya sudah mencakup perubahan ini.")))),
+        _ => None,
+    }
+}
+
+/// A card the rules leave open: Jev when its key is set and it is sure enough,
+/// else the agent that passed the card (an LLM), else tested to be safe.
+fn judge(c: &Card, files: Option<&[String]>) -> (bool, String) {
+    let mut choices = Map::new();
+    choices.insert("vm".into(), json!("An agent still has to try it by hand in a real browser on the running app: new or changed screens, forms, navigation or interactions that no browser test in the report covers."));
+    choices.insert("tanpa_vm".into(), json!("No VM needed: the report's unit or browser tests already cover the acceptance criteria, or the change is config, content, types, build tooling, styles checked by tests, or docs."));
+    let report = c.notes.iter().rev().find(|n| !n.starts_with("Pemilik ") && !n.starts_with("Dijalankan ") && !n.starts_with("QA")).map(String::as_str).unwrap_or("-");
+    let files = files.map(|f| f.iter().take(40).cloned().collect::<Vec<_>>().join(", ")).unwrap_or_else(|| "unknown (shared branch)".into());
+    let context = format!(
+        "Card {}: {}\nDescription: {}\nAcceptance criteria: {}\nLabels: {}\nChanged files: {files}\nWorker/reviewer report: {report}",
+        c.id, c.title, c.body.chars().take(1200).collect::<String>(), c.criteria.join("; "), c.labels.join(", ")
+    );
+    let jev = jev::decide("This card passed review. Does it still need an agent to test it in a browser inside a QA VM before it counts as done?", &choices, &context);
+    let unsure = match jev.as_ref().map(|v| (v["choice"].as_str().unwrap_or_default().to_string(), v["confidence"].as_f64().unwrap_or(0.0))) {
+        Some((choice, sure)) if sure >= JEV_SURE => {
+            let what = if choice == "vm" { "perlu dicoba di browser" } else { "tes yang ada sudah cukup" };
+            return (choice == "vm", format!("Jev ({:.0}% yakin): {what}.", sure * 100.0));
+        }
+        Some((_, sure)) => format!(" Jev ragu ({:.0}%).", sure * 100.0),
+        None => String::new(),
+    };
+    match agent_call(c) {
+        Some((vm, why)) => (vm, format!("{why}{unsure}")),
+        None => (true, format!("belum ada yang memutuskan; dites agar aman.{unsure}")),
+    }
 }
 
 /// What the card's branch changed against the branch it came from; `None`
@@ -54,12 +110,18 @@ fn changed_files(root: &Path, s: &Orchestration, card: &Card) -> Option<Vec<Stri
     Some(out.lines().map(str::trim).filter(|l| !l.is_empty()).map(String::from).collect())
 }
 
-/// Where a card that passed review goes: "qa" or "selesai".
-pub(super) fn passed(root: &Path, s: &Orchestration, card: &Card) -> &'static str {
+/// Where a card that passed review goes ("qa" or "selesai"), and the note
+/// that says why, for the card's activity (empty when QA is off).
+pub(super) fn passed(root: &Path, s: &Orchestration, card: &Card) -> (&'static str, String) {
     if !s.qa.enabled {
-        return "selesai";
+        return ("selesai", String::new());
     }
-    if needs_qa(&s.qa, &card.labels, changed_files(root, s, card).as_deref()) { "qa" } else { "selesai" }
+    let files = changed_files(root, s, card);
+    let (vm, why) = match rule(&s.qa, &card.labels, files.as_deref()) {
+        Some((vm, why)) => (vm, why.to_string()),
+        None => judge(card, files.as_deref()),
+    };
+    if vm { ("qa", format!("QA di VM: {why}")) } else { ("selesai", format!("Tanpa VM QA: {why}")) }
 }
 
 fn live(id: &str) -> bool {
@@ -69,7 +131,7 @@ fn live(id: &str) -> bool {
 /// Sessions the pipeline runs now: workers, AI reviewers, testers.
 pub(super) fn busy(p: &Pipeline) -> u32 {
     p.cards.iter().filter(|c| {
-        c.status == "dikerjakan" || (c.status == "review" && !c.reviewer.is_empty()) || (c.status == "qa" && !c.tester.is_empty())
+        (c.status == "dikerjakan" && !c.session.is_empty()) || (c.status == "review" && !c.reviewer.is_empty()) || (c.status == "qa" && !c.tester.is_empty())
     }).count() as u32
 }
 
@@ -92,9 +154,9 @@ pub(super) fn end_run(root: &Path, p: &mut Pipeline, id: &str) {
     if c.vm.is_empty() {
         return;
     }
-    let rel = format!(".jarwo/qa/recordings/{}-{}.mp4", c.id, crate::helpers::time::now_ms());
-    if qa::stop(&c.vm, Some(&root.join(&rel))) {
-        c.recordings.push(rel);
+    let to = qa::recording_path(root, &c.id);
+    if qa::stop(&c.vm, Some(&to)) {
+        c.recordings.push(to.strip_prefix(root).map(|r| r.to_string_lossy().replace('\\', "/")).unwrap_or_default());
     }
     c.vm.clear();
 }

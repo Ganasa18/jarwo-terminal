@@ -40,7 +40,7 @@ function testing(ctx: OrchCtx, q: OrchestrationQa): HTMLElement {
   const routes = el("div", "orch-choices");
   routes.setAttribute("role", "radiogroup");
   routes.append(
-    choice("Otomatis dari file yang diubah", "Halaman, komponen, style dan API → QA; docs dan tes → Selesai", q.route === "auto", () => hook.changeQa({ route: "auto" })),
+    choice("Otomatis", "Docs dan tes → Selesai. Yang mengubah tampilan diputuskan Jev (bila API key terpasang dan yakin), selain itu agen yang meluluskan kartu: cukup dengan tesnya → Selesai, perlu dicoba di browser → VM", q.route === "auto", () => hook.changeQa({ route: "auto" })),
     choice("Semua kartu", "Setiap kartu yang lulus review dites", q.route === "all", () => hook.changeQa({ route: "all" })),
   );
   rows.push(field("Masuk QA atau langsung Selesai", routes));
@@ -62,7 +62,9 @@ function vm(ctx: OrchCtx, q: OrchestrationQa): HTMLElement {
   url.addEventListener("change", () => hook.changeQa({ app_url: url.value.trim() }));
   const iso = el("div", "orch-iso");
   iso.append(el("b", "", "Terpisah dari PC kamu"), el("small", "", "Container Docker sendiri dengan user qa tanpa hak root. Tidak ada folder, akun, atau kunci PC yang dipasang; app dibuka lewat host.docker.internal saja, dan live view hanya di PC ini."));
+  const many = q.parallel > 1 ? `Sampai ${q.parallel} VM jalan bersamaan: ${q.parallel * q.ram_gb} GB RAM.` : "Satu per satu: kartu lain menunggu di antrean QA.";
   return tile("VM uji", [
+    optionRow("VM sekaligus", many, stepper(q.parallel, 1, 8, "VM sekaligus", (n) => hook.changeQa({ parallel: n }))),
     size("RAM", [2, 4, 8, 16], q.ram_gb, " GB", (n) => hook.changeQa({ ram_gb: n })),
     size("CPU", [1, 2, 4], q.cpus, "", (n) => hook.changeQa({ cpus: n })),
     size("Disk", [10, 20, 40], q.disk_gb, " GB", (n) => hook.changeQa({ disk_gb: n })),
@@ -87,9 +89,9 @@ export function qaSection(ctx: OrchCtx): HTMLElement {
   const left = el("div", "orch-col");
   const right = el("div", "orch-col");
   left.append(testing(ctx, q));
-  if (q.enabled) {
-    right.append(vm(ctx, q), failing(ctx, q));
-  }
+  // The VM's size also sizes the QA page's playground, which runs without Pipeline QA.
+  right.append(vm(ctx, q));
+  if (q.enabled) right.append(failing(ctx, q));
   cols.append(left, right);
   return cols;
 }

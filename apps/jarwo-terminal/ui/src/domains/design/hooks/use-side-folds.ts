@@ -6,8 +6,6 @@
 export interface SideFolds {
   isFolded(key: string, byDefault?: boolean): boolean;
   toggle(key: string, byDefault?: boolean): void;
-  /** Fold or open many headings at once (Collapse all / Expand all). */
-  setFolds(keys: string[], fold: boolean): void;
 }
 
 /** `design`: the open design's name; `changed`: draw the panel again. */
@@ -43,15 +41,5 @@ export function useSideFolds(design: () => string, changed: () => void): SideFol
     changed();
   }
 
-  function setFolds(keys: string[], fold: boolean): void {
-    isFolded("");
-    for (const k of keys) {
-      if (fold) folded.add(k);
-      else folded.delete(k);
-    }
-    store();
-    changed();
-  }
-
-  return { isFolded, toggle, setFolds };
+  return { isFolded, toggle };
 }

@@ -8,7 +8,7 @@ import type { InspectorCtx } from "../context";
 import { button, section, select } from "../fields/fields";
 
 /** Line-ups, as the bar shows them; each icon is the control. */
-const ALIGN: [Align, string, string][] = [
+export const ALIGN: [Align, string, string][] = [
   ["left", "Align left", "M4 3v18M8 7h12M8 15h7"], ["hcenter", "Align horizontal centres", "M12 3v18M6 7h12M8 15h8"], ["right", "Align right", "M20 3v18M4 7h12M9 15h7"],
   ["top", "Align top", "M3 4h18M7 8v12M15 8v7"], ["vcenter", "Align vertical centres", "M3 12h18M7 6v12M15 8v8"], ["bottom", "Align bottom", "M3 20h18M7 4v12M15 9v7"],
 ];

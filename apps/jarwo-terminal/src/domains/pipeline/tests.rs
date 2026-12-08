@@ -315,9 +315,9 @@ fn workspace_orchestration_is_saved_checked_and_read_back() {
 }
 
 #[test]
-fn each_queue_runs_three_at_once_until_raised() {
+fn queues_run_three_at_once_and_qa_one_until_raised() {
     let s = Orchestration::default();
-    assert_eq!((s.parallel, s.review_parallel, s.qa.parallel, s.max_sessions), (3, 3, 3, 8));
+    assert_eq!((s.parallel, s.review_parallel, s.qa.parallel, s.max_sessions), (3, 3, 1, 8));
     assert!(!s.qa.enabled, "QA needs Docker: the owner turns it on");
 }
 
@@ -345,6 +345,23 @@ fn what_people_see_is_tested_docs_and_tests_are_not() {
 }
 
 #[test]
+fn a_card_the_rules_leave_open_follows_the_agent_that_passed_it() {
+    let on = Qa { enabled: true, ..Qa::default() };
+    let ui = ["src/components/ShopLink.astro".to_string()];
+    // Screens changed, or files unknown on a shared branch: judged (Jev, then the agent).
+    assert!(rule(&on, &[], Some(&ui)).is_none());
+    assert!(rule(&on, &[], None).is_none());
+    assert_eq!(rule(&on, &[], Some(&["docs/guide.md".to_string()])).map(|r| r.0), Some(false));
+    let mut c = Card { qa_hint: "tanpa_vm".into(), qa_why: "18 browser tests cover it".into(), ..Card::default() };
+    assert_eq!(agent_call(&c), Some((false, "menurut agen: 18 browser tests cover it".to_string())));
+    c.qa_hint = "vm".into();
+    c.qa_why.clear();
+    assert!(agent_call(&c).is_some_and(|(vm, why)| vm && !why.is_empty()));
+    c.qa_hint.clear();
+    assert!(agent_call(&c).is_none(), "nobody said: tested to be safe");
+}
+
+#[test]
 fn qa_sends_back_as_often_as_allowed_then_the_owner_decides() {
     let s = Orchestration { qa: Qa { enabled: true, max_fails: 2, ..Qa::default() }, ..Orchestration::default() };
     let c = card("ISS-001", "P0", &[], "qa");
@@ -368,7 +385,7 @@ fn a_passed_card_waits_in_qa_or_is_done_and_a_full_review_queue_waits() {
     ui.labels = vec!["perlu-qa".into()];
     let docs = Card { labels: vec!["tanpa-qa".into()], ..card("ISS-002", "P1", &[], "review") };
     let reviewing = Card { reviewer: "s-rev".into(), ..card("ISS-003", "P1", &[], "review") };
-    p.cards = vec![ui, docs, reviewing, card("ISS-004", "P2", &[], "dikerjakan")];
+    p.cards = vec![ui, docs, reviewing, Card { session: "s-work".into(), ..card("ISS-004", "P2", &[], "dikerjakan") }];
     let s = Orchestration { review_parallel: 1, qa: Qa { enabled: true, ..Qa::default() }, ..Orchestration::default() };
     assert_eq!(busy(&p), 2);
     advance(&root, &mut p, &s, "ISS-001", Next::Passed, "");
@@ -439,5 +456,44 @@ fn a_card_locked_on_an_ended_session_is_freed_with_the_orchestrator_stopped() {
     assert!(!watched(&p));
     // Freed: the owner can move it back.
     card_move(&root, name, "ISS-002", "backlog", "").unwrap();
+    std::fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn cards_put_in_progress_early_wait_for_their_dependencies_up_to_the_queue_limit() {
+    let root = std::env::temp_dir().join(format!("jt-wait-{}-{}", std::process::id(), crate::helpers::time::now_ms()));
+    let name = "Wait queue";
+    spec::create(&root, name, "Waiting", "").unwrap();
+    orchestration_save(&root, Orchestration { executor: "codex".into(), parallel: 2, ..Orchestration::default() }).unwrap();
+    edit(&root, name, |p| {
+        p.cards = vec![
+            Card { session: "s-scaffold".into(), ..card("ISS-001", "P0", &[], "dikerjakan") },
+            card("ISS-002", "P0", &["ISS-001"], "backlog"),
+            card("ISS-003", "P1", &["ISS-001"], "backlog"),
+        ];
+        Ok(())
+    }).unwrap();
+    // ISS-001 is not done: ISS-002 goes in and waits, no agent is started.
+    card_move(&root, name, "ISS-002", "dikerjakan", "").unwrap();
+    let p = load(&root, name).unwrap();
+    let c = &p.cards[1];
+    assert_eq!((c.status.as_str(), c.session.as_str()), ("dikerjakan", ""));
+    assert!(p.orch.log.last().unwrap().contains("menunggu ISS-001"));
+    assert!(watched(&p) && waiting_ready(&p).is_empty());
+    // In progress holds two (the queue's limit), waiting cards included.
+    let full = card_move(&root, name, "ISS-003", "dikerjakan", "").unwrap_err();
+    assert!(full.contains("penuh (2/2)"), "{full}");
+    // A waiting card is not locked: it can go back.
+    card_move(&root, name, "ISS-002", "backlog", "").unwrap();
+    // Done is still refused while a dependency is open, and says which.
+    assert_eq!(card_move(&root, name, "ISS-002", "selesai", "").unwrap_err(), "Tunggu ISS-001 selesai dulu.");
+    // Once ISS-001 is done, a waiting card is ready to start.
+    edit(&root, name, |p| {
+        p.cards[0].status = "selesai".into();
+        p.cards[1].status = "dikerjakan".into();
+        Ok(())
+    }).unwrap();
+    assert_eq!(waiting_ready(&load(&root, name).unwrap()), vec!["ISS-002".to_string()]);
+    RUNNING.lock().unwrap().retain(|(r, _)| r != &root);
     std::fs::remove_dir_all(root).unwrap();
 }

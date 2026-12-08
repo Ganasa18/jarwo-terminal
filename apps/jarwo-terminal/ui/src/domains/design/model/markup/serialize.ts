@@ -120,6 +120,7 @@ export function toMarkup(doc: DrawDoc, n: DrawNode, depth = 12, indent = ""): st
     keep("family", n.fontFamily);
     keep("italic", n.italic);
     keep("underline", n.underline);
+    keep("strike", n.strike);
     keep("case", n.textCase);
     keep("size", n.vars?.fontSize ? `$${n.vars.fontSize}` : n.fontSize);
     keep("weight", n.fontWeight);

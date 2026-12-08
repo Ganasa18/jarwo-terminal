@@ -3,7 +3,6 @@
 import type { Store } from "@app/state/store";
 import type { DesignFiles, DesignFilesState } from "../../hooks/use-design-files";
 import type { DesignPanel } from "../agent-chat/design-chat";
-import type { DrawComposer } from "../agent-chat/composer";
 import type { DrawCanvas } from "../canvas/canvas";
 
 export interface PageCtx {
@@ -13,10 +12,13 @@ export interface PageCtx {
   canvas: DrawCanvas;
   /** The canvas's host (the timeline, the tool bar, notes and dialogs sit in it). */
   host: HTMLElement;
-  /** The page under the top bar (canvas + right column). */
+  /** The page: canvas + right column. */
   design: HTMLElement;
   panel(): DesignPanel;
-  send(): DrawComposer;
+  /** The session picker the chat and the panel's head share. */
+  picker(): HTMLSelectElement;
+  /** The right column on its Agent tab, about the selection. */
+  askAgent(): void;
   drawSide(): void;
   drawTop(): void;
   drawBar(): void;

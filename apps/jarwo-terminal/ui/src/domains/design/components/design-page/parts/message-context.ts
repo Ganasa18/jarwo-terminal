@@ -1,4 +1,4 @@
-// What a message from the canvas is about (the composer and the side chat):
+// What a message from the canvas is about (the Agent tab's chat):
 // where — the design, the screen, the element — and how far the agent looks.
 import { toMarkup } from "../../../model/markup/markup";
 import type { DrawCanvas } from "../../canvas/canvas";
@@ -6,7 +6,7 @@ import type { DrawCanvas } from "../../canvas/canvas";
 /** How much of the selection's markup goes with a message. */
 const MARKUP_MAX = 2500;
 
-export function aboutSelection(canvas: DrawCanvas, name: string): { where: string; scope: string } {
+function aboutSelection(canvas: DrawCanvas, name: string): { where: string; scope: string } {
   const picked = canvas.node();
   const on = canvas.currentScreen();
   const element = picked && picked.id !== on?.id ? picked : null;

@@ -38,3 +38,49 @@
 .dpe-edit { display: flex; gap: 6px; font: 10.5px var(--mono); color: var(--text-muted); }
 .dpe-edit .n { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .dpe-edit .v { flex: none; color: var(--text); }
+
+/* The Design tab laid out as Figma's (mockup design/mockup-editor-figma): a name row,
+   then sections split by full-width lines, grey captions over their fields. */
+.dprops.dwp { gap: 0; padding: 0; }
+.dprops.dwp > .dwp-sec, .dprops.dwp > .dwp-group > .dwp-sec, .dprops.dwp > .dwp-head { padding: 12px 12px 14px; border-bottom: 1px solid var(--border); }
+.dprops.dwp > :not(.dwp-sec):not(.dwp-group):not(.dwp-head) { margin: 8px 12px 0; }
+.dprops.dwp .dwp-sec { gap: 8px; }
+.dprops.dwp .dwp-h b { font-size: 12.5px; font-weight: 600; }
+.dprops.dwp .dwp-sec.off .dwp-h b { font-weight: 600; color: var(--text-muted); }
+.dwp-head { display: flex; align-items: center; gap: 2px; padding: 10px 8px 10px 12px !important; }
+.dwp-head .dwp-name { flex: 1; min-width: 0; height: 26px; font-size: 13.5px; font-weight: 600; text-overflow: ellipsis; }
+.dwp-head .dwp-kind { flex: none; max-width: 92px; margin: 0 4px 0 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11.5px; }
+.dwp-more { position: relative; flex: none; }
+.dwp-more .dw-menu-list { left: auto; right: 0; width: 230px; }
+.dwp-cap { margin: 2px 0 -3px; color: var(--text-muted); font-size: 11px; }
+.dwp-two > .dwp-cap { margin: 2px 0 -3px; }
+.dwp-icons { display: flex; min-width: 0; height: 32px; padding: 2px; border-radius: 7px; background: var(--card); }
+.dwp-icons button { flex: 1; min-width: 0; display: grid; place-items: center; border-radius: 5px; color: var(--text-muted); font-size: 12.5px; font-weight: 700; }
+.dwp-icons button:hover:not(:disabled) { color: var(--text); }
+.dwp-icons button.on { background: var(--surface); color: var(--text); box-shadow: 0 0 0 1px var(--border); }
+.dwp-icons button:disabled { opacity: 0.4; }
+.dwp-icons svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.dwp-icons span.i { font-family: Georgia, serif; font-style: italic; }
+.dwp-icons span.u { text-decoration: underline; }
+.dwp-icons span.s { text-decoration: line-through; }
+.dwp-line { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 28px; color: var(--text-muted); font-size: 12px; }
+.dwp-mini { min-height: 26px; padding: 0 10px; border-radius: 7px; background: var(--card); font-size: 12px; }
+.dwp-link { display: flex; align-items: center; gap: 8px; width: 100%; height: 32px; padding: 0 10px; border-radius: 7px; background: var(--card); color: var(--text); font-size: 12px; text-align: left; }
+.dwp-link:hover { background: var(--surface); box-shadow: 0 0 0 1px var(--border); }
+.dwp-link .l { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dwp-link em { color: var(--text-muted); font-style: normal; font-size: 11px; }
+.dwp-link > svg { width: 14px; height: 14px; fill: none; stroke: var(--text-muted); stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.dwp-swatches { display: flex; flex: none; }
+.dwp-swatches i { width: 12px; height: 12px; margin-left: -3px; border-radius: 50%; box-shadow: 0 0 0 1.5px var(--card); }
+.dwp-swatches i:first-child { margin-left: 0; }
+.dfp-find { width: 100%; margin-bottom: 4px; }
+.dfp-cap { padding: 6px 8px 2px; color: var(--text-muted); font-size: 11px; }
+
+/* The left column's tabs (side-panel.ts) and the screens with their layers nested. */
+.dws-tabs { display: flex; gap: 2px; margin: 0 -8px 2px; padding: 8px 8px 8px; border-bottom: 1px solid var(--border); }
+.dws-tabs button { height: 28px; padding: 0 10px; border-radius: 6px; color: var(--text-muted); font-size: 12.5px; font-weight: 600; }
+.dws-tabs button:hover { color: var(--text); }
+.dws-tabs button.on { background: var(--card); color: var(--text); }
+.dws-line { height: 1px; margin: 6px -8px 2px; background: var(--border); }
+.vrow.dws-scr .l { color: var(--text); }
+.dw-side-body .dlayers .vrow.lay .l { font-family: var(--font); font-size: 12.5px; }

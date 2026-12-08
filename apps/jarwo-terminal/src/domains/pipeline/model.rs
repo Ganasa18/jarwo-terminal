@@ -118,6 +118,12 @@ pub struct Card {
     /// The QA runs' recordings, relative to the workspace (.jarwo/qa/…).
     #[serde(default)]
     pub recordings: Vec<String>,
+    /// What the agent that passed it (worker or AI reviewer) said QA needs:
+    /// "vm", "tanpa_vm", or empty. Used when Jev is off or unsure.
+    #[serde(default)]
+    pub qa_hint: String,
+    #[serde(default)]
+    pub qa_why: String,
 }
 
 #[derive(Serialize, Deserialize, Clone, Default, Debug)]

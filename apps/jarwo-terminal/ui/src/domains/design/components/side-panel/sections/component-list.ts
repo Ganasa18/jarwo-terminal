@@ -1,5 +1,6 @@
-// The Components tab: the components by family (look-alikes marked, merged on
-// request), each with a small picture; then the motions and the variables.
+// The Assets tab: the components by family (look-alikes marked, merged on
+// request), each with a small picture; then the motions. The variables open
+// from the Design tab and the main menu.
 import { el } from "@shared/helpers/dom";
 import { t } from "@shared/i18n/index";
 import { sideSection } from "@shared/ui/molecules/side-list/side-list";
@@ -29,7 +30,7 @@ export function componentList(ctx: SideCtx): HTMLElement[] {
   if (all.length > 6) out.push(searchBox(ctx, "Find a component…"));
   if (!all.length) {
     out.push(sideSection("In this document · 0"), el("p", "none", "None yet. Select a frame and press Ctrl+Alt+K, or ask an agent."));
-    return [...out, ...motions(ctx), ...tokenRows(ctx)];
+    return [...out, ...motions(ctx)];
   }
   // By family, redundant ones marked (mockup kanvas-sidebar-rapi.png).
   const { groups, others } = families(all, uses);
@@ -64,7 +65,7 @@ export function componentList(ctx: SideCtx): HTMLElement[] {
       out.push(merge);
     }
   }
-  out.push(...motions(ctx), ...tokenRows(ctx));
+  out.push(...motions(ctx));
   return out;
 }
 
@@ -115,19 +116,3 @@ function picture(ctx: SideCtx, id: string, root: DrawNode, into: HTMLElement): v
   }).catch(() => undefined);
 }
 
-function tokenRows(ctx: SideCtx): HTMLElement[] {
-  const doc = ctx.canvas.doc;
-  const out: HTMLElement[] = [sideSection("Variables")];
-  const sw = el("div", "dws-swatches");
-  for (const x of Object.values(doc.tokens ?? {}).slice(0, 14)) {
-    const i = el("i");
-    i.style.background = x.light ?? "#888";
-    sw.append(i);
-  }
-  const counts = `${Object.keys(doc.tokens ?? {}).length} colours · ${Object.keys(doc.numbers ?? {}).length} numbers · ${Object.keys(doc.styles ?? {}).length} text styles`;
-  const open = el("button", "btn dwp-btn", "Manage variables");
-  open.type = "button";
-  open.addEventListener("click", () => ctx.variables());
-  out.push(sw, el("p", "none", counts), open);
-  return out;
-}

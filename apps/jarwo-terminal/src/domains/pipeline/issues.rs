@@ -160,6 +160,22 @@ pub(super) fn parse_issues(list: &[Value]) -> Result<Vec<Card>, String> {
     Ok(cards)
 }
 
+/// The dependencies of `card` that are not done yet.
+pub fn waiting_on(p: &Pipeline, card: &Card) -> Vec<String> {
+    card.deps.iter().filter(|dep| !p.cards.iter().any(|c| &c.id == *dep && c.status == "selesai")).cloned().collect()
+}
+
+/// Cards waiting in progress (moved there before their dependencies were
+/// done, or with no session free) that can start now, in start order.
+pub fn waiting_ready(p: &Pipeline) -> Vec<String> {
+    let mut out: Vec<(usize, usize, String)> = p.cards.iter().enumerate()
+        .filter(|(_, c)| c.status == "dikerjakan" && c.session.is_empty() && waiting_on(p, c).is_empty())
+        .map(|(i, c)| (PRIORITIES.iter().position(|x| *x == c.priority).unwrap_or(2), i, c.id.clone()))
+        .collect();
+    out.sort();
+    out.into_iter().map(|(_, _, id)| id).collect()
+}
+
 /// Cards whose dependencies are all done, in the order they should start:
 /// priority, then the order the generator gave (foundations first).
 pub fn ready(cards: &[Card]) -> Vec<String> {

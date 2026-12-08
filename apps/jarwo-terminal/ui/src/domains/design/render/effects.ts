@@ -163,8 +163,8 @@ function halftoneFilter(e: Effect, w: number, h: number): string {
   return enc(`<filter id="f" x="0" y="0" width="1" height="1" color-interpolation-filters="sRGB"><feImage href="data:image/svg+xml,${tile}" preserveAspectRatio="none" result="t"/>${dark}<feComposite in="d" in2="t" operator="arithmetic" k2="4" k3="-4" k4="1" result="diff"/><feComponentTransfer in="diff" result="m"><feFuncR type="discrete" tableValues="0 0 0 0 0 0 0 0 0 1"/></feComponentTransfer><feColorMatrix in="m" type="matrix" values="0 0 0 0 ${dr}  0 0 0 0 ${dg}  0 0 0 0 ${db}  1 0 0 0 0" result="c"/><feComposite in="c" in2="SourceAlpha" operator="in" result="dots"/>${bg}</filter>`);
 }
 
-/** A shader over the layer's shape: flowing colour from 2-3 colours, mapped through noise. */
-function shaderFilter(e: Effect): string {
+/** The flowing colour itself: noise mapped through 2-3 colours, opaque. */
+function shaderCore(e: Effect): string {
   const kind = e.kind ?? "liquid";
   const cols = (e.colors?.length ? e.colors : ["#ff6b6b", "#845ef7", "#339af0"]).map(rgb);
   const table = (ch: 0 | 1 | 2) => cols.map((c) => c[ch]).join(" ");
@@ -173,7 +173,27 @@ function shaderFilter(e: Effect): string {
     : kind === "plasma" ? `type="turbulence" baseFrequency="${n2(0.008 / k)}" numOctaves="3"`
     : kind === "waves" ? `type="fractalNoise" baseFrequency="${n2(0.002 / k)} ${n2(0.03 / k)}" numOctaves="1"`
     : `type="fractalNoise" baseFrequency="${n2(0.005 / k)}" numOctaves="2"`;
-  return enc(`<filter id="f" color-interpolation-filters="sRGB"><feTurbulence ${noise} seed="${seedOf(e.seed)}"/><feColorMatrix type="matrix" values="0.33 0.33 0.33 0 0  0.33 0.33 0.33 0 0  0.33 0.33 0.33 0 0  0 0 0 0 1"/><feComponentTransfer><feFuncR type="linear" slope="3.2" intercept="-1.1"/><feFuncG type="linear" slope="3.2" intercept="-1.1"/><feFuncB type="linear" slope="3.2" intercept="-1.1"/></feComponentTransfer><feComponentTransfer><feFuncR type="table" tableValues="${table(0)}"/><feFuncG type="table" tableValues="${table(1)}"/><feFuncB type="table" tableValues="${table(2)}"/></feComponentTransfer><feComposite in2="SourceAlpha" operator="in"/><feBlend in2="SourceGraphic" mode="${e.blendMode ?? "normal"}"/></filter>`);
+  return `<feTurbulence ${noise} seed="${seedOf(e.seed)}"/><feColorMatrix type="matrix" values="0.33 0.33 0.33 0 0  0.33 0.33 0.33 0 0  0.33 0.33 0.33 0 0  0 0 0 0 1"/><feComponentTransfer><feFuncR type="linear" slope="3.2" intercept="-1.1"/><feFuncG type="linear" slope="3.2" intercept="-1.1"/><feFuncB type="linear" slope="3.2" intercept="-1.1"/></feComponentTransfer><feComponentTransfer><feFuncR type="table" tableValues="${table(0)}"/><feFuncG type="table" tableValues="${table(1)}"/><feFuncB type="table" tableValues="${table(2)}"/></feComponentTransfer>`;
+}
+
+/** A shader over the layer's shape: flowing colour from 2-3 colours, mapped through noise. */
+function shaderFilter(e: Effect): string {
+  return enc(`<filter id="f" color-interpolation-filters="sRGB">${shaderCore(e)}<feComposite in2="SourceAlpha" operator="in"/><feBlend in2="SourceGraphic" mode="${e.blendMode ?? "normal"}"/></filter>`);
+}
+
+/** A frame with layers in it: its shader is a background under them. A filter on the
+ *  frame would paint over its children too (a liquid tab hid its own label). */
+export function shaderBehind(n: DrawNode): Effect | undefined {
+  if (n.type !== "frame" || !n.children?.length) return undefined;
+  return n.effects?.find((e) => e.type === "shader" && e.kind !== "halftone");
+}
+
+/** The shader as a picture the size of the layer, for a background layer. */
+export function shaderImage(e: Effect, w: number, h: number): string {
+  const W = Math.max(1, Math.round(w));
+  const H = Math.max(1, Math.round(h));
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none"><filter id="f" filterUnits="userSpaceOnUse" x="0" y="0" width="${W}" height="${H}" color-interpolation-filters="sRGB">${shaderCore(e)}</filter><rect width="${W}" height="${H}" filter="url(#f)"/></svg>`;
+  return `url("data:image/svg+xml,${encodeURIComponent(svg)}")`;
 }
 
 /** "liquid #a #b #c scale 1 seed 2". */
@@ -234,7 +254,7 @@ export function effectCss(n: DrawNode, px: (v: number) => string): { filter: str
     else if (e.type === "texture") filter.push(textureFilter(e));
     else if (e.type === "noise") filter.push(noiseFilter(e));
     else if (e.type === "shader" && e.kind === "halftone") filter.push(halftoneFilter(e, n.w, n.h));
-    else if (e.type === "shader") filter.push(shaderFilter(e));
+    else if (e.type === "shader" && !shaderBehind(n)) filter.push(shaderFilter(e));
     else if (e.type === "bgblur") backdrop = `blur(${px(e.blur)})`;
     else if (e.type === "glass") {
       const frost = e.frost ?? e.blur;

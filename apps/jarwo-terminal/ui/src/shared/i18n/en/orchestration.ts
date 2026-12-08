@@ -159,7 +159,7 @@ export const EN_ORCHESTRATION: Record<string, string> = {
   "Jalankan lagi dengan catatan": "Run again with a note",
   "Status": "Status",
   "Setelah issue dibuat, orkestrator mulai sendiri (Orkestrasi agen).": "Once the issues exist, the orchestrator starts by itself (Agent orchestration).",
-  "Setelah issue dibuat, mulai orkestrator dari Kanban.": "Once the issues exist, start the orchestrator from the Kanban.",
+  "Setelah issue dibuat, mulai orkestrator dari Workflow.": "Once the issues exist, start the orchestrator from Workflow.",
 
   // From the backend: errors
   "Pilih agen eksekutor di halaman Orkestrasi agen dulu, lalu pindahkan lagi.": "Choose an executor agent on the Agent orchestration page first, then move it again.",

@@ -1,0 +1,40 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><link rel="stylesheet" href="atomic.css"><link rel="stylesheet" href="look.css"><link rel="stylesheet" href="qa.css"><link rel="stylesheet" href="flow.css"><link rel="stylesheet" href="pipeline.css"><link rel="stylesheet" href="playground.css"></head>
+<body>
+<div class="win qa-win">
+  <nav class="rail"><div class="ri"><svg class="i" viewBox="0 0 24 24"><path d="M4 5h16v14H4z"/><path d="M7 9l3 3-3 3"/><path d="M12 15h5"/></svg></div><div class="ri"><svg class="i" viewBox="0 0 24 24"><path d="M8 6l-6 6 6 6"/><path d="M16 6l6 6-6 6"/></svg></div><div class="ri"><svg class="i" viewBox="0 0 24 24"><path d="M3 4h6v5H3z"/><path d="M15 15h6v5h-6z"/><path d="M6 9v6h9"/></svg></div><div class="ri"><svg class="i" viewBox="0 0 24 24"><path d="M4 4h16v16H4z"/><path d="M4 9h16"/><path d="M9 9v11"/></svg></div><div class="ri"><svg class="i" viewBox="0 0 24 24"><path d="M6 3h9l4 4v14H6z"/><path d="M14 3v5h5"/><path d="M9 12h7"/><path d="M9 16h7"/></svg></div><div class="ri"><svg class="i" viewBox="0 0 24 24"><path d="M4 5h5v5H4z"/><path d="M15 14h5v5h-5z"/><path d="M6.5 10v6.5H15"/><path d="M11 5h9"/><path d="M17 2l3 3-3 3"/></svg></div><div class="ri"><svg class="i" viewBox="0 0 24 24"><path d="M12 3v4"/><path d="M12 17v4"/><path d="M3 12h4"/><path d="M17 12h4"/><path d="M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z"/></svg></div><div class="ri"><svg class="i" viewBox="0 0 24 24"><path d="M12 3l9 9-9 9-9-9z"/><path d="M12 8v5"/><path d="M12 13l3 3"/></svg></div><div class="ri on"><svg class="i" viewBox="0 0 24 24"><path d="M9 3h6"/><path d="M10 3v6l-5 9a2 2 0 0 0 1.8 3h10.4a2 2 0 0 0 1.8-3l-5-9V3"/><path d="M7.5 14h9"/></svg></div><div class="ri"><svg class="i" viewBox="0 0 24 24"><path d="M12 8V4H8"/><path d="M4 8h16v12H4z"/><path d="M9 13h.01"/><path d="M15 13h.01"/></svg></div><div class="fill"></div></nav>
+  <aside class="qchat">
+  <div class="qc-top"><b>QA sessions</b><span class="fill"></span><span class="qc-new"><svg class="i" viewBox="0 0 24 24"><path d="M12 5v14"/><path d="M5 12h14"/></svg></span></div>
+  <div class="qc-list"><div class="qs on"><span class="a-agent cc">CC</span><div><b>my-app <span>· main</span></b><small>Playground</small></div><span class="st off">VM off</span></div><div class="qs"><span class="a-agent cx">CX</span><div><b>my-app <span>· iss-004-leave-dates</span></b><small>Automation · Pipeline</small></div><span class="st ok">passed 5/5</span></div></div>
+  <div class="qc-body"><div class="qc-empty"><svg class="i" viewBox="0 0 24 24"><path d="M9 3h6"/><path d="M10 3v6l-5 9a2 2 0 0 0 1.8 3h10.4a2 2 0 0 0 1.8-3l-5-9V3"/><path d="M7.5 14h9"/></svg><b>Nothing tried yet</b><span>Start the VM, then tell the agent what to try, or drive it yourself and record examples for it.</span></div></div>
+  <div class="qc-in"><span class="ph">Start the VM to ask the agent</span><span class="send off"><svg class="i" viewBox="0 0 24 24"><path d="M12 19V5"/><path d="M5 12l7-7 7 7"/></svg></span></div>
+</aside>
+  <main class="t-page"><div class="col" style="flex:1"><div class="tabs now-tabs"><div class="tab"><span class="a-agent cc">CC</span><span>Leave calendar</span></div><div class="tab"><span class="a-agent cx">CX</span><span>Leave notifications</span></div><div class="tab v"><span>Pipeline</span></div><div class="tab v"><span>Orchestration</span></div><div class="tab v on"><span>QA</span><span class="tx"><svg class="i" viewBox="0 0 24 24"><path d="M6 6l12 12"/><path d="M18 6L6 18"/></svg></span></div><span class="plus"><svg class="i" viewBox="0 0 24 24"><path d="M12 5v14"/><path d="M5 12h14"/></svg></span><span class="fill"></span><span class="more"><svg class="i" viewBox="0 0 24 24"><path d="M5 12h.01"/><path d="M12 12h.01"/><path d="M19 12h.01"/></svg></span><span class="caps"><span>—</span><span>☐</span><span>✕</span></span></div><div class="pg">
+  <div class="pg-h"><div><b>Playground</b><small>One VM to try things, by you or an agent</small></div><span class="fill"></span><span class="pg-mode"><i class="on">Agent</i><i class="">I drive</i></span><span class="gbtn p"><svg class="i" viewBox="0 0 24 24"><path d="M12 3v8"/><path d="M6.3 6.3a8 8 0 1 0 11.4 0"/></svg>Start VM</span></div>
+  <div class="pg-b">
+    <div class="pg-screen">
+      <div class="off-screen"><div class="msg"><svg class="i" viewBox="0 0 24 24"><path d="M12 3v8"/><path d="M6.3 6.3a8 8 0 1 0 11.4 0"/></svg><b>The VM is off</b>Start it to try things: drive it yourself, or ask the agent in the chat. It starts with the size on the right.</div></div>
+    </div>
+    <div class="pg-side">
+      <div class="card">
+      <div class="card-h"><svg class="i" viewBox="0 0 24 24"><path d="M3 12h18c0 5-4 8-9 8s-8-3-9-8z"/><path d="M5 12V9h3v3"/><path d="M8 12V9h3v3"/><path d="M11 12V9h3v3"/><path d="M8 9V6h3v3"/><path d="M11 9V6h3v3"/><path d="M14 12V9h3v3"/></svg><b>Playground VM</b><span class="a-pill off">off</span></div>
+      <div class="vmopt"><span>RAM</span><div class="segs"><i class="">2 GB</i><i class="">4 GB</i><i class="on">8 GB</i><i class="">16 GB</i></div></div>
+      <div class="vmopt"><span>CPU</span><div class="segs"><i class="">1</i><i class="">2</i><i class="on">4</i></div></div>
+      <div class="vmopt"><span>Disk</span><div class="segs"><i class="on">10 GB</i><i class="">20 GB</i><i class="">40 GB</i></div></div>
+      <div class="vmopt"><span>Screen</span><div class="segs"><i class="on">1280×800</i><i class="">1440×900</i><i class="">390×844</i></div></div>
+      <div class="vmurl"><span>App</span><span class="box">http://host.docker.internal:3000</span></div>
+      <p class="hint">Used when the VM starts, and on Reset VM. This PC has <b>32 GB RAM, 12 CPUs</b>. Docker Desktop has no disk limit: the VM runs without one.</p>
+    </div>
+      <div class="card">
+        <div class="card-h"><svg class="i" viewBox="0 0 24 24"><path d="M4 4h16v12H8l-4 4z"/><path d="M8 9h8"/><path d="M8 12h5"/></svg><b>Examples</b><small>none yet</small></div>
+        <ol class="how">
+          <li><i>1</i><span>Choose <b>I drive</b> and press <b>Record example</b>.</span></li>
+          <li><i>2</i><span>Pick an element, say what should happen: <b>positive</b> (it works) or <b>negative</b> (it must be refused).</span></li>
+          <li><i>3</i><span>The agent explores from your examples: other values, other paths.</span></li>
+        </ol>
+      </div>
+    </div>
+  </div></div></div></main>
+  <footer class="t-status"><span class="a-agent cc">CC</span><span>43% 5h</span><span class="a-agent cx">CX</span><span>34% 5h</span><span>3 sessions running</span><span class="dk"><svg class="i" viewBox="0 0 24 24"><path d="M3 12h18c0 5-4 8-9 8s-8-3-9-8z"/><path d="M5 12V9h3v3"/><path d="M8 12V9h3v3"/><path d="M11 12V9h3v3"/><path d="M8 9V6h3v3"/><path d="M11 9V6h3v3"/><path d="M14 12V9h3v3"/></svg>Docker Desktop · running</span><span class="fill"></span></footer>
+</div>
+<div class="ribbon">QA<b>QA chat on the left; size the VM on its own card</b></div>
+</body></html>

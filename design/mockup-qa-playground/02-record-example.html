@@ -1,0 +1,54 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><link rel="stylesheet" href="atomic.css"><link rel="stylesheet" href="look.css"><link rel="stylesheet" href="qa.css"><link rel="stylesheet" href="flow.css"><link rel="stylesheet" href="pipeline.css"><link rel="stylesheet" href="playground.css"></head>
+<body>
+<div class="win qa-win">
+  <nav class="rail"><div class="ri"><svg class="i" viewBox="0 0 24 24"><path d="M4 5h16v14H4z"/><path d="M7 9l3 3-3 3"/><path d="M12 15h5"/></svg></div><div class="ri"><svg class="i" viewBox="0 0 24 24"><path d="M8 6l-6 6 6 6"/><path d="M16 6l6 6-6 6"/></svg></div><div class="ri"><svg class="i" viewBox="0 0 24 24"><path d="M3 4h6v5H3z"/><path d="M15 15h6v5h-6z"/><path d="M6 9v6h9"/></svg></div><div class="ri"><svg class="i" viewBox="0 0 24 24"><path d="M4 4h16v16H4z"/><path d="M4 9h16"/><path d="M9 9v11"/></svg></div><div class="ri"><svg class="i" viewBox="0 0 24 24"><path d="M6 3h9l4 4v14H6z"/><path d="M14 3v5h5"/><path d="M9 12h7"/><path d="M9 16h7"/></svg></div><div class="ri"><svg class="i" viewBox="0 0 24 24"><path d="M4 5h5v5H4z"/><path d="M15 14h5v5h-5z"/><path d="M6.5 10v6.5H15"/><path d="M11 5h9"/><path d="M17 2l3 3-3 3"/></svg></div><div class="ri"><svg class="i" viewBox="0 0 24 24"><path d="M12 3v4"/><path d="M12 17v4"/><path d="M3 12h4"/><path d="M17 12h4"/><path d="M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z"/></svg></div><div class="ri"><svg class="i" viewBox="0 0 24 24"><path d="M12 3l9 9-9 9-9-9z"/><path d="M12 8v5"/><path d="M12 13l3 3"/></svg></div><div class="ri on"><svg class="i" viewBox="0 0 24 24"><path d="M9 3h6"/><path d="M10 3v6l-5 9a2 2 0 0 0 1.8 3h10.4a2 2 0 0 0 1.8-3l-5-9V3"/><path d="M7.5 14h9"/></svg></div><div class="ri"><svg class="i" viewBox="0 0 24 24"><path d="M12 8V4H8"/><path d="M4 8h16v12H4z"/><path d="M9 13h.01"/><path d="M15 13h.01"/></svg></div><div class="fill"></div></nav>
+  <aside class="qchat">
+  <div class="qc-top"><b>QA sessions</b><span class="fill"></span><span class="qc-new"><svg class="i" viewBox="0 0 24 24"><path d="M12 5v14"/><path d="M5 12h14"/></svg></span></div>
+  <div class="qc-list"><div class="qs on"><span class="a-agent cc">CC</span><div><b>my-app <span>· main</span></b><small>Playground · you drive</small></div><span class="st busy">recording</span></div><div class="qs"><span class="a-agent cx">CX</span><div><b>my-app <span>· iss-004-leave-dates</span></b><small>Automation · Pipeline</small></div><span class="st ok">passed 5/5</span></div></div>
+  <div class="qc-body"><div class="m-me">Try sick leave without a doctor's letter</div><div class="m-ai">Chose Sick leave, 2 days, no attachment, and sent it.</div><div class="m-step"><span class="n">1</span><span>Sent without a letter</span><span class="r ok">refused ✓</span></div><div class="m-ai">Refused with <i>“A doctor’s letter is needed for sick leave”</i>. Saved as a negative example.</div><div class="m-sys"><svg class="i" viewBox="0 0 24 24"><path d="M7 11V5a2 2 0 0 1 4 0v5"/><path d="M11 10V4a2 2 0 0 1 4 0v6"/><path d="M15 10V6a2 2 0 0 1 4 0v8a7 7 0 0 1-7 7h-1a7 7 0 0 1-6-3.5L3 13a2 2 0 0 1 3.4-2L8 13"/></svg>You took the VM · recording example 3</div></div>
+  <div class="qc-in"><span class="ph">Ask the agent… it waits while you drive</span><span class="send"><svg class="i" viewBox="0 0 24 24"><path d="M12 19V5"/><path d="M5 12l7-7 7 7"/></svg></span></div>
+</aside>
+  <main class="t-page"><div class="col" style="flex:1"><div class="tabs now-tabs"><div class="tab"><span class="a-agent cc">CC</span><span>Leave calendar</span></div><div class="tab"><span class="a-agent cx">CX</span><span>Leave notifications</span></div><div class="tab v"><span>Pipeline</span></div><div class="tab v"><span>Orchestration</span></div><div class="tab v on"><span>QA</span><span class="tx"><svg class="i" viewBox="0 0 24 24"><path d="M6 6l12 12"/><path d="M18 6L6 18"/></svg></span></div><span class="plus"><svg class="i" viewBox="0 0 24 24"><path d="M12 5v14"/><path d="M5 12h14"/></svg></span><span class="fill"></span><span class="more"><svg class="i" viewBox="0 0 24 24"><path d="M5 12h.01"/><path d="M12 12h.01"/><path d="M19 12h.01"/></svg></span><span class="caps"><span>—</span><span>☐</span><span>✕</span></span></div><div class="pg">
+  <div class="pg-h"><div><b>Playground</b><small>One VM to try things, by you or an agent</small></div><span class="fill"></span><span class="a-pill live">● LIVE</span><span class="a-pill recx">● Recording 00:38</span><span class="pg-mode"><i class="">Agent</i><i class="on">I drive</i></span><span class="gbtn d">Reset VM</span><span class="gbtn d">Stop</span></div>
+  <div class="pg-b">
+    <div class="pg-screen">
+      <div class="vm pg-vm">
+        <div class="vm-chrome"><span class="dots"><i></i><i></i><i></i></span><span class="url">localhost:3000/leave/new</span><span class="vm-tools"><i class="on" title="Pick an element"><svg class="i" viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z"/><path d="M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8z"/><path d="M12 1v4"/><path d="M12 19v4"/><path d="M1 12h4"/><path d="M19 12h4"/></svg></i></span></div>
+        <div class="vm-rec"><span class="rdot"></span><span>Recording · your clicks and typing are steps. Pick an element to say what should happen.</span><span class="fill"></span><span class="x">Cancel</span></div>
+        <div class="vm-page"><div class="shop-h"><b>OfficeHub</b><span>Rina · Employee</span></div>
+          <div class="pg-form"><h4>Request leave</h4><label>Type<span class="inp sel">Annual leave</span></label><div class="two"><label>Start<span class="inp">12 Dec 2026</span></label><label>End<span class="inp focus picked">10 Dec 2026</span></label></div><span class="pay">Send request</span></div>
+          <div class="pop" style="left: 150px; top: 186px">
+            <div class="pop-h"><code>input</code>End "10 Dec 2026"</div>
+            <div class="pop-t">Must be refused: the end is before the start. Expect "End date must be after the start date".</div>
+            <div class="pop-seg"><span class="pos"><svg class="i" viewBox="0 0 24 24"><path d="M5 12l5 5 9-10"/></svg>Positive</span><span class="on neg"><svg class="i" viewBox="0 0 24 24"><path d="M6 6l12 12"/><path d="M18 6L6 18"/></svg>Negative</span></div>
+            <div class="pop-a"><span>Cancel</span><span class="add"><svg class="i" viewBox="0 0 24 24"><path d="M12 5v14"/><path d="M5 12h14"/></svg>Add mark<kbd>Ctrl ↵</kbd></span></div>
+          </div>
+        </div>
+      </div>
+      <div class="rec-bar"><span class="name"><span class="kind neg">−</span><b>End before start</b><small>4 steps · 1 mark</small></span><span class="gbtn ghost">Discard</span><span class="gbtn p"><svg class="i" viewBox="0 0 24 24"><path d="M5 12l5 5 9-10"/></svg>Save example</span></div>
+    </div>
+    <div class="pg-side">
+      <div class="card">
+        <div class="card-h"><svg class="i" viewBox="0 0 24 24"><path d="M12 7a5 5 0 1 0 0 10 5 5 0 0 0 0-10z"/></svg><b>Steps recorded</b><small>example 3</small></div>
+        <ol class="steps">
+          <li><div><span>Open</span> <code>/leave/new</code></div></li>
+          <li><div><span>Choose Type →</span> Annual leave</div></li>
+          <li><div><span>Type Start</span> <code>12 Dec 2026</code></div></li>
+          <li class="mark"><div><span>Type End</span> <code>10 Dec 2026</code><span class="note">Negative · must be refused, with the end-date message</span></div></li>
+        </ol>
+      </div>
+      <div class="card">
+        <div class="card-h"><svg class="i" viewBox="0 0 24 24"><path d="M4 4h16v12H8l-4 4z"/><path d="M8 9h8"/><path d="M8 12h5"/></svg><b>Examples</b><small>2 saved</small></div>
+        <div class="ex"><span class="kind pos">+</span><div><b>Annual leave, 3 days</b><small>5 steps · request is sent</small></div><span></span></div>
+        <div class="ex"><span class="kind neg">−</span><div><b>Sick leave without a letter</b><small>2 steps · refused</small></div><span></span></div>
+      </div>
+      <div class="card">
+      <div class="card-h"><svg class="i" viewBox="0 0 24 24"><path d="M3 12h18c0 5-4 8-9 8s-8-3-9-8z"/><path d="M5 12V9h3v3"/><path d="M8 12V9h3v3"/><path d="M11 12V9h3v3"/><path d="M8 9V6h3v3"/><path d="M11 9V6h3v3"/><path d="M14 12V9h3v3"/></svg><b>Playground VM</b><span class="a-pill ok">running</span></div>
+      <div class="sizes"><span><b>4 GB</b> RAM</span>·<span><b>2</b> CPU</span>·<span><b>10 GB</b> disk</span><span class="link">Change</span></div>
+    </div>
+    </div>
+  </div></div></div></main>
+  <footer class="t-status"><span class="a-agent cc">CC</span><span>43% 5h</span><span class="a-agent cx">CX</span><span>34% 5h</span><span>3 sessions running</span><span class="dk"><svg class="i" viewBox="0 0 24 24"><path d="M3 12h18c0 5-4 8-9 8s-8-3-9-8z"/><path d="M5 12V9h3v3"/><path d="M8 12V9h3v3"/><path d="M11 12V9h3v3"/><path d="M8 9V6h3v3"/><path d="M11 9V6h3v3"/><path d="M14 12V9h3v3"/></svg>1 QA VM running</span><span class="fill"></span></footer>
+</div>
+<div class="ribbon">QA<b>Record an example: pick an element, mark it positive or negative</b></div>
+</body></html>

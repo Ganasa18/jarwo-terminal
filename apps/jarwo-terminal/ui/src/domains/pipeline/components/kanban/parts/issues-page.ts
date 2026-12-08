@@ -30,7 +30,7 @@ export function issuesPage(ctx: KanbanCtx, openPage: (page: WorkPage) => void): 
     const auto = ctx.orchestration?.auto_start && ctx.orchestration.mode !== "manual";
     main.append(tile("Buat technical issues", [
       ctx.field("Agen generator", agent),
-      el("p", "sp-dim", auto ? "Setelah issue dibuat, orkestrator mulai sendiri (Orkestrasi agen)." : "Setelah issue dibuat, mulai orkestrator dari Kanban."),
+      el("p", "sp-dim", auto ? "Setelah issue dibuat, orkestrator mulai sendiri (Orkestrasi agen)." : "Setelah issue dibuat, mulai orkestrator dari Workflow."),
       ctx.button("Buat issue", () => void ctx.run(() => store.backend.flowIssuesStart(ctx.root, ctx.name, agent.value)), true),
     ]));
     if (issueSession) main.append(el("p", "sp-dim", "Sesi generator sebelumnya berakhir tanpa membuat issue."));

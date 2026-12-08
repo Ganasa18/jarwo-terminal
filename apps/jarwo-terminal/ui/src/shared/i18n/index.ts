@@ -200,14 +200,14 @@ export function setAgentLang(next: AgentLang): void {
 // ── Words that are missing, for filling the dictionary ────────────────
 
 /** Strings on the page with no translation (in the browser preview: window.jarwoMissing()). */
-export function missing(): string[] {
+export function missing(root: Node = document.body): string[] {
   const out = new Set<string>();
   const words = table();
   const check = (s: string | null) => {
     const v = s?.trim();
     if (v && /[A-Za-z]{2}/.test(v) && own(words, v) === undefined && t(v) === v) out.add(v);
   };
-  const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT, {
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT, {
     acceptNode: (n) => (n instanceof Element && n.matches(SKIP) ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT),
   });
   for (let n = walker.nextNode(); n; n = walker.nextNode()) {

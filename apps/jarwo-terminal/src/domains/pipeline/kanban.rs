@@ -14,25 +14,36 @@ pub fn card_move(root: &Path, name: &str, id: &str, status: &str, agent: &str) -
         let card = p.cards.iter().find(|c| c.id == id).ok_or("kartu tidak ditemukan")?;
         if card.status == status { return Ok(()); }
         // The owner approves Review: tested first when it needs QA (qa_flow.rs).
-        let status = if card.status == "review" && status == "selesai" { passed(root, &s, card) } else { status };
+        let (status, why_qa) = if card.status == "review" && status == "selesai" { passed(root, &s, card) } else { (status, String::new()) };
         if card.status == status { return Ok(()); }
         if card.status == "dikerjakan" && !card.session.is_empty() {
             return Err("Tugas dikunci selama dikerjakan agen. Tunggu laporan agen atau pemulihan sesi menjadi terblokir.".into());
         }
-        if matches!(status, "dikerjakan" | "selesai") && !card.deps.iter().all(|dep| p.cards.iter().any(|c| &c.id == dep && c.status == "selesai")) {
-            return Err("Selesaikan dependensi tugas ini terlebih dahulu.".into());
+        let open_deps = waiting_on(p, card);
+        if status == "selesai" && !open_deps.is_empty() {
+            return Err(format!("Tunggu {} selesai dulu.", open_deps.join(", ")));
+        }
+        // In progress holds as many cards as the Dikerjakan queue runs at once, waiting ones too.
+        let in_progress = p.cards.iter().filter(|c| c.status == "dikerjakan" && c.id != id).count() as u32;
+        if status == "dikerjakan" && in_progress >= s.parallel.max(1) {
+            return Err(format!("In progress penuh ({in_progress}/{}). Naikkan Paralel maks di Orkestrasi, atau tunggu satu selesai.", s.parallel.max(1)));
         }
         if card.status == "selesai" && p.cards.iter().any(|c| c.deps.iter().any(|dep| dep == id) && c.status != "backlog") {
             return Err("Tugas lain sudah memakai hasil tugas ini.".into());
         }
-        // Moved into progress: an agent starts on it right away, as the orchestrator would.
+        // Moved into progress: an agent starts on it right away, as the orchestrator would;
+        // while its dependencies are open or no session is free it waits there and starts by itself.
+        let waits = status == "dikerjakan" && (!open_deps.is_empty() || busy(p) >= s.max_sessions.max(1));
         let session = if status == "dikerjakan" {
             let card = p.cards.iter().find(|c| c.id == id).cloned().unwrap();
             let agent = agent_for(&s, p, &card, agent);
             if agent.is_empty() {
                 return Err(NO_AGENT.into());
             }
-            Some(start_card(root, p, &card, &agent, "").map_err(|e| format!("Agen tidak bisa dijalankan: {e}"))?.id)
+            if waits && agent_for(&s, p, &card, "").is_empty() {
+                return Err("Pilih agen eksekutor di halaman Orkestrasi agen dulu: tugas yang menunggu dijalankan sendiri nanti.".into());
+            }
+            if waits { None } else { Some(start_card(root, p, &card, &agent, "").map_err(|e| format!("Agen tidak bisa dijalankan: {e}"))?.id) }
         } else {
             None
         };
@@ -58,11 +69,20 @@ pub fn card_move(root: &Path, name: &str, id: &str, status: &str, agent: &str) -
         }
         card.reviewer.clear();
         card.notes.push(if approved { format!("Pemilik menyetujui review → {status}.") } else { format!("Pemilik memindahkan ke {status}.") });
+        if !why_qa.is_empty() {
+            card.notes.push(why_qa);
+        }
         if let Some(session) = &session {
             card.session = session.clone();
             card.notes.push(format!("Dijalankan di sesi {session}."));
         }
+        let wait_for = if open_deps.is_empty() { "sesi kosong".to_string() } else { open_deps.join(", ") };
+        if waits {
+            card.session.clear();
+            card.notes.push(format!("Menunggu {wait_for}; dijalankan sendiri setelah itu."));
+        }
         let line = match &session {
+            None if waits => format!("{id} dipindahkan pemilik ke {status}, menunggu {wait_for}"),
             Some(s) => format!("{id} dipindahkan pemilik ke {status} dan dijalankan ({s})"),
             None if approved && status == "qa" => format!("{id} lulus review pemilik → antrean QA"),
             None => format!("{id} dipindahkan pemilik ke {status}"),

@@ -45,7 +45,7 @@ export class SampleKanban {
   }
 
   private log(name: string, line: string): void {
-    this.host.tasks(name).orch.log.push(line);
+    this.host.tasks(name).orch.log.push(`${new Date().toISOString().slice(11, 19)} ${line}`);
   }
 
   /** A pretend agent works on the card, then reports done. */

@@ -65,6 +65,8 @@ pub struct Orchestration {
 
 /// Each queue runs this many sessions at once until the owner raises it.
 pub const QUEUE_DEFAULT: u32 = 3;
+/// QA VMs at once: one, so the PC is not filled with VMs until the owner raises it.
+pub const QA_VMS_DEFAULT: u32 = 1;
 /// How a passed card is sent on: by the files it changed, or every card to QA.
 pub const QA_ROUTES: [&str; 2] = ["auto", "all"];
 pub const QA_SCREENS: [&str; 3] = ["1280x800", "1440x900", "390x844"];
@@ -96,7 +98,7 @@ pub struct Qa {
 impl Default for Qa {
     fn default() -> Self {
         Qa {
-            enabled: false, agent: String::new(), route: "auto".into(), parallel: QUEUE_DEFAULT, ram_gb: 4, cpus: 2, disk_gb: 10,
+            enabled: false, agent: String::new(), route: "auto".into(), parallel: QA_VMS_DEFAULT, ram_gb: 4, cpus: 2, disk_gb: 10,
             screen: QA_SCREENS[0].into(), app_url: "http://host.docker.internal:3000".into(), max_fails: 2, keep_days: 14,
         }
     }

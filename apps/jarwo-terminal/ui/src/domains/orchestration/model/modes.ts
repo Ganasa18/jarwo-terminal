@@ -19,11 +19,13 @@ export const MODES: ModeInfo[] = [
 
 /** Each queue runs this many at once until the owner raises it (orchestration.rs QUEUE_DEFAULT). */
 export const QUEUE_DEFAULT = 3;
+/** QA VMs at once until the owner raises it (orchestration.rs QA_VMS_DEFAULT). */
+export const QA_VMS_DEFAULT = 1;
 /** The most one queue may run (model.rs MAX_PARALLEL). */
 export const QUEUE_MAX = 8;
 
 export const DEFAULT_QA: OrchestrationQa = {
-  enabled: false, agent: "", route: "auto", parallel: QUEUE_DEFAULT, ram_gb: 4, cpus: 2, disk_gb: 10, screen: "1280x800",
+  enabled: false, agent: "", route: "auto", parallel: QA_VMS_DEFAULT, ram_gb: 4, cpus: 2, disk_gb: 10, screen: "1280x800",
   app_url: "http://host.docker.internal:3000", max_fails: 2, keep_days: 14,
 };
 

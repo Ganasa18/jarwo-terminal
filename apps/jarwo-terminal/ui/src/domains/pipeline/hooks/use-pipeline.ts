@@ -47,12 +47,14 @@ export interface PipelineState {
 export function usePipeline(store: Store, options: { onReset(): void }) {
   const backend = store.backend;
   const state = createState<PipelineState>({
-    workspace: "", name: "", stage: "prd", page: "prd", blueprints: [], flow: null, mcp: null, active: false, busy: false, loading: true,
+    workspace: "", name: "", stage: "prd", page: "spec", blueprints: [], flow: null, mcp: null, active: false, busy: false, loading: true,
     error: "", info: "", notes: "", revisionSession: "", showAi: false, agents: [], preview: null, designs: [], designDoc: null,
     galleryFilter: "all", brief: { blueprint: "", design: "", platform: "", session: "" }, orchestration: null,
   });
   const s = state.value;
   const requests = latest();
+  const uiRequests = latest();
+  const detailRequests = latest();
   let mcpChecked = false;
 
   /** Sends one change; the pipeline as the backend saved it comes back. */
@@ -77,8 +79,9 @@ export function usePipeline(store: Store, options: { onReset(): void }) {
     const ticket = requests.next();
     s.name = next;
     if (reset) {
+      detailRequests.next();
       options.onReset();
-      state.set({ flow: null, stage: "prd", page: "prd", notes: "", preview: null, showAi: false, agents: [], error: "", loading: Boolean(next) });
+      state.set({ flow: null, stage: "prd", page: "spec", notes: "", revisionSession: "", preview: null, showAi: false, agents: [], error: "", info: "", loading: Boolean(next) });
     }
     try {
       const opened = next ? await backend.flowOpen(s.workspace, next) : null;
@@ -94,11 +97,12 @@ export function usePipeline(store: Store, options: { onReset(): void }) {
   /** Review UI's extras: the saved designs, and the linked one's screens. */
   async function loadUi(opened: FlowOpened, ticket?: number): Promise<void> {
     const path = s.workspace;
+    const uiTicket = uiRequests.next();
     const [list, doc] = await Promise.all([
       backend.designOverview(path).catch(() => s.designs),
       opened.design_ready ? backend.designDocLoad(path, opened.design).catch(() => null) : Promise.resolve(null),
     ]);
-    if ((ticket !== undefined && !requests.is(ticket)) || path !== s.workspace) return;
+    if (!uiRequests.is(uiTicket) || (ticket !== undefined && !requests.is(ticket)) || path !== s.workspace || s.page !== "ui" || opened.pipeline.name !== s.name) return;
     s.designs = list;
     s.designDoc = doc ? { name: opened.design, doc } : null;
   }
@@ -115,8 +119,9 @@ export function usePipeline(store: Store, options: { onReset(): void }) {
   }
 
   function go(page: Page): void {
+    detailRequests.next();
     state.set({ page, ...(isStage(page) ? { stage: page } : {}), notes: "", revisionSession: "", preview: null, agents: [], showAi: false, error: "", info: "" });
-    if (!isStage(page) && !mcpChecked) loadMcp();
+    if ((page === "issues" || page === "tasks") && !mcpChecked) loadMcp();
     if (page === "ui" && s.flow) void loadUi(s.flow).then(() => { if (s.active) state.notify(); });
   }
 
@@ -142,7 +147,8 @@ export function usePipeline(store: Store, options: { onReset(): void }) {
   /** The gate's document, or none when it is open already. */
   async function togglePreview(file: string): Promise<void> {
     const [name, path, stage] = [s.name, s.workspace, s.stage];
-    const still = () => s.name === name && s.workspace === path && s.stage === stage;
+    const ticket = detailRequests.next();
+    const still = () => detailRequests.is(ticket) && s.active && s.name === name && s.workspace === path && s.page === stage;
     try {
       const text = s.preview === null ? await backend.specDoc(path, name, file) : null;
       if (still()) state.set({ preview: text });
@@ -154,12 +160,14 @@ export function usePipeline(store: Store, options: { onReset(): void }) {
   /** USER_FLOW.md's flowcharts as diagrams; the first one opens. */
   async function prepareDiagrams(open: (diagram: string) => void): Promise<void> {
     const [name, path] = [s.name, s.workspace];
+    const ticket = detailRequests.next();
+    const still = () => detailRequests.is(ticket) && s.active && s.name === name && s.workspace === path && s.page === "alur";
     try {
       const diagrams = await prepareFlowDiagrams(backend, path, name, await backend.specDoc(path, name, stages.alur.document));
       if (!diagrams.length) throw new Error("USER_FLOW.md belum berisi blok Mermaid flowchart.");
-      if (s.active && name === s.name && path === s.workspace && s.stage === "alur") open(diagrams[0]);
+      if (still()) open(diagrams[0]);
     } catch (e) {
-      state.set({ error: errorMessage(e) });
+      if (still()) state.set({ error: errorMessage(e) });
     }
   }
 
@@ -203,7 +211,7 @@ export function usePipeline(store: Store, options: { onReset(): void }) {
     /** `wanted`: a blueprint to open on its Kanban (from the Orkestrasi agen page). */
     enter(path: string, wanted = "") {
       s.active = true;
-      if (!isStage(s.page)) loadMcp();
+      if (s.page === "issues" || s.page === "tasks") loadMcp();
       loadOrchestration(path);
       if (wanted && path === s.workspace && s.blueprints.some((b) => b.name === wanted)) void select(wanted, true).then(() => go("tasks"));
       else if (wanted) {
@@ -214,6 +222,7 @@ export function usePipeline(store: Store, options: { onReset(): void }) {
     },
     leave() {
       s.active = false;
+      detailRequests.next();
     },
   };
 }
