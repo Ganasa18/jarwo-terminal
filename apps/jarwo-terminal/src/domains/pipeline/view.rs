@@ -13,6 +13,11 @@ pub fn open(root: &Path, name: &str) -> Result<Value, String> {
     let mut p = p;
     // A pipeline.json saying "running" from before a restart: nothing runs it.
     p.orch.running = p.orch.running && running;
+    // Cards locked on sessions from before a restart: the ticker notices they ended.
+    #[cfg(not(test))]
+    if !running && watched(&p) {
+        watch(root, name);
+    }
     Ok(json!({
         "revision": p.revision,
         "pipeline": p,

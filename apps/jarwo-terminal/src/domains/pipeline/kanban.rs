@@ -73,7 +73,8 @@ pub fn card_move(root: &Path, name: &str, id: &str, status: &str, agent: &str) -
         p.log(line);
         Ok(())
     })?;
-    if to_qa {
+    // A session started on the card (or QA waiting): noticed when it ends, orchestrator or not.
+    if to_qa || status == "dikerjakan" {
         watch(root, name);
     }
     open(root, name)
