@@ -12,7 +12,7 @@
 //!   files         file_read/stat/write/head/list/search, dir_create
 //!   design        designs, design_doc_*, design_*, shot, chat_image, draw_reply, design_present
 //!   design_refs   design_refs, design_ref_*, design_asset_*, design_attach
-//!   diagram       diagrams, diagram_load/save/export/remove
+//!   diagram       diagrams, diagram_load/save/export/remove, diagram_reply
 //!   spec          spec_list/open/create/delete/doc/answer
 //!   pipeline      flow_*
 //!   jev           jev_*

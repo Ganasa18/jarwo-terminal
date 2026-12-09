@@ -4,7 +4,7 @@
 use serde_json::{json, Value};
 
 pub fn tools() -> Value {
-    json!([
+    let mut list = json!([
         {
             "name": "tampilkan_desain",
             "description": "Show the owner a UI design as PNG images on their phone and PC (Jarwo), like sending them screenshots. Use it EVERY time you work on UI: first jenis \"rancangan\" with each screen from the canvas BEFORE implementing (then stop and wait for the owner's approval or revision request in their next message), and jenis \"hasil\" with screenshots AFTER implementing so the owner can compare. Each screen is the page kanvas_lihat names (rendered by Jarwo at lebar px) or a .png file you made. Follow the project's existing design.",
@@ -292,5 +292,37 @@ pub fn tools() -> Value {
             }, "required": ["coba", "hasil"], "additionalProperties": false },
             "annotations": { "readOnlyHint": false, "destructiveHint": false },
         },
-    ])
+    ]);
+    // Apart: one json! of every tool is past the macro's recursion limit.
+    if let Some(all) = list.as_array_mut() {
+        all.extend(diagram_tools());
+    }
+    list
+}
+
+/// diagram_baca and diagram_tulis: the Diagram view's flows and sequence diagrams.
+fn diagram_tools() -> Vec<Value> {
+    vec![
+        json!({
+            "name": "diagram_baca",
+            "description": "Read the workspace's diagrams (the Diagram view, .jarwo/diagrams). Without nama: their names and kinds. With nama: that diagram as text you can change and write back with diagram_tulis: a flow as a Mermaid flowchart (with its notes), a sequence diagram as its sequence text.",
+            "inputSchema": { "type": "object", "properties": {
+                "nama": { "type": "string", "description": "The diagram's name as diagram_baca lists it." },
+            }, "additionalProperties": false },
+            "annotations": { "readOnlyHint": true },
+        }),
+        json!({
+            "name": "diagram_tulis",
+            "description": "Write a diagram in the Diagram view; the owner sees it change and can undo it. Give exactly one of mermaid (a flow: one `flowchart TD` block, shapes A[step] A(round) A([start/end]) A{choice} A[(data)], edges --> and -->|label|; it is laid out top to bottom) or urutan (a sequence diagram in websequencediagrams.com syntax: title, participant \"Name\" as Id, actor/database, A->B: message, A-->B: reply, alt/else/opt/loop … end, note right of A: text). Rewriting a diagram replaces it whole: read it first with diagram_baca. To turn a flow into a sequence diagram, write a NEW diagram (e.g. \"<flow name> - sequence\") with dari set to the flow, and leave the flow as it is. catatan is shown to the owner beside the diagram: one or two sentences on what changed; asumsi says what you had to guess (who the participants are), for the owner to check. Ask nothing in chat; the owner answers by asking for another change.",
+            "inputSchema": { "type": "object", "properties": {
+                "nama": { "type": "string", "description": "Letters, digits, spaces, - and _; an existing name rewrites that diagram." },
+                "mermaid": { "type": "string" },
+                "urutan": { "type": "string" },
+                "dari": { "type": "string", "description": "The diagram this one was made from (a new diagram only)." },
+                "catatan": { "type": "string" },
+                "asumsi": { "type": "string" },
+            }, "required": ["nama"], "additionalProperties": false },
+            "annotations": { "readOnlyHint": false, "destructiveHint": false },
+        }),
+    ]
 }

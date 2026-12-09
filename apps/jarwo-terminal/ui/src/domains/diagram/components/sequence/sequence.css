@@ -1,7 +1,7 @@
 /* Diagram → Urutan (domains/diagram/components/sequence/sequence-view.ts): text left, picture right, in the canvas's place. */
-.gseq > :not(.seq):not(.gsql) { display: none !important; }
+.gseq > :not(.seq):not(.gsql):not(.gright) { display: none !important; }
 .gstage:not(.gseq) > .seq { display: none; }
-.gseq { grid-template-columns: minmax(0, 1fr) !important; }
+.gseq { grid-template-columns: minmax(0, 1fr) 300px !important; }
 .gkind { margin: 0 6px 8px; }
 .seq { display: grid; grid-template-columns: minmax(300px, 40%) minmax(0, 1fr); min-height: 0; min-width: 0; height: 100%; }
 .seq-ed { display: grid; grid-template-columns: 44px minmax(0, 1fr); min-height: 0; background: #0f0f13; }

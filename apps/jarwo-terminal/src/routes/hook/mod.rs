@@ -10,7 +10,7 @@ use serde_json::Value;
 use tauri::AppHandle;
 
 use crate::app::lifecycle::ensure_started;
-use crate::domains::{design, pipeline, session, spec};
+use crate::domains::{design, diagram, pipeline, session, spec};
 
 /// An MCP tool call: one request, one reply line. `None` when `event` is not a tool.
 pub async fn tool(app: &AppHandle, event: &str, payload: &Value) -> Option<String> {
@@ -19,6 +19,8 @@ pub async fn tool(app: &AppHandle, event: &str, payload: &Value) -> Option<Strin
         "JarwoSpec" => spec::handle(app, payload).await,
         // kanvas_*
         "JarwoDraw" => design::draw_tool::handle(app, payload).await,
+        // diagram_baca, diagram_tulis
+        "JarwoDiagram" => diagram::handle(app, payload).await,
         // kanban_*, issue_tulis
         "JarwoFlow" => {
             ensure_started(app);

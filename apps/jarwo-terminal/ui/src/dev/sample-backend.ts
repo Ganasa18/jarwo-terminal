@@ -6,6 +6,7 @@ import type { Backend, WindowAction } from "@app/backend";
 import type { HandoffStart, Output, Snapshot } from "@domains/session";
 import type { JevStatus } from "@domains/agent";
 import type { OpenedFile } from "@domains/workspace";
+import type { DiagramAnswer, DiagramRequest } from "@domains/diagram";
 import type { RemoteStatus } from "@domains/remote";
 import type { AgentProfile, Diagram, GitState, McpStatus, HandoffChoice, HandoffPreview, HookRequest, HooksPlan, OrchestrationQa, QaMark, QaStep, HooksStatus, ReviewStage, Session, Tailnet, Transcript, TreeNode, Usage, Workspace } from "@shared/api/types";
 import { SampleKanban } from "./fixtures/kanban";
@@ -15,6 +16,7 @@ import { SampleWorktrees } from "./fixtures/worktrees";
 import { SampleSpec } from "./fixtures/spec";
 import { SAMPLE_FILES, SAMPLE_HEAD } from "./fixtures/files";
 import { SAMPLE_DIAGRAM, SAMPLE_DRAW, SAMPLE_GRAPH } from "./fixtures/design";
+import { sampleDiagramCalls } from "./fixtures/diagram-agent";
 import { pendingScreen, SAMPLE_CHANGES, SAMPLE_CHAT, SAMPLE_TAILNET, SAMPLE_TREE, sampleState } from "./fixtures/sample";
 
 async function toDataUrl(r: Response): Promise<string> {
@@ -145,7 +147,19 @@ export class SampleBackend implements Backend {
     return s;
   };
   write = async () => undefined;
-  submit = async (_id: string, _text: string) => undefined;
+  /** A diagram request typed in: the stand-in agent answers it with diagram tools. */
+  submit = async (_id: string, text: string) => {
+    const calls = sampleDiagramCalls(text);
+    if (!calls || !this.diagramRequest) return;
+    const ask = this.diagramRequest;
+    const root = this.data.sessions.find((x) => x.id === _id)?.cwd ?? "";
+    void (async () => {
+      for (const [i, c] of calls.entries()) {
+        await new Promise((ok) => setTimeout(ok, 700));
+        ask({ id: Date.now() + i, root, session: _id, tool: c.tool, args: c.args });
+      }
+    })();
+  };
   resize = async () => undefined;
   snapshot = async (id: string): Promise<Snapshot> => ({ seq: 1, data: this.data.sessions.find((s) => s.id === id)?.screen ?? "" });
   stop = async (id: string) => {
@@ -240,6 +254,12 @@ export class SampleBackend implements Backend {
   diagramSave = async (_root: string, name: string, diagram: Diagram) => void this.diagramStore.set(name, structuredClone(diagram));
   diagramRemove = async (_root: string, name: string) => void this.diagramStore.delete(name);
   diagramExport = async (_root: string, name: string) => ({ mermaid: `.jarwo/diagrams/${name}.md`, png: `.jarwo/diagrams/${name}.png` });
+  diagramRequest: ((r: DiagramRequest) => void) | null = null;
+  diagramAnswers = new Map<number, DiagramAnswer>();
+  onDiagramRequest(f: (r: DiagramRequest) => void): void {
+    this.diagramRequest = f;
+  }
+  diagramReply = async (id: number, answer: DiagramAnswer) => void this.diagramAnswers.set(id, answer);
   importGraph = async () => SAMPLE_GRAPH;
   private drawStore = new Map<string, DrawDoc>([["aplikasi", SAMPLE_DRAW]]);
   designs = async () => [...this.drawStore.keys()].map((name) => ({ name, modified_ms: Date.now() }));

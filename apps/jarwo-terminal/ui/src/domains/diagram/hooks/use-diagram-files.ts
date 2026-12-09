@@ -38,11 +38,19 @@ export interface DiagramFilesState {
   makeSequence: boolean;
   /** "menyimpan…", "tersimpan", "gagal: …". */
   status: string;
+  /** The flow the open diagram was made from by an agent ("" for none). */
+  from: string;
+}
+
+/** The same folder, however the backend and the picker spell it. */
+export function sameRoot(a: string, b: string): boolean {
+  const n = (p: string) => p.replace(/^\\\\\?\\/, "").replaceAll("\\", "/").replace(/\/+$/, "").toLowerCase();
+  return n(a) === n(b);
 }
 
 export function useDiagramFiles(store: Store, editor: DiagramEditor, options: { notify(text: string): void; workspace(): string }) {
   const backend = store.backend;
-  const state = createState<DiagramFilesState>({ workspace: options.workspace(), names: [], name: "", naming: false, sequence: false, makeSequence: false, status: "" });
+  const state = createState<DiagramFilesState>({ workspace: options.workspace(), names: [], name: "", naming: false, sequence: false, makeSequence: false, status: "", from: "" });
   /** Only the save status changed (the toolbar shows it). */
   const status = createState({});
   /** Only the side column changed (the name box opened or closed). */
@@ -68,6 +76,7 @@ export function useDiagramFiles(store: Store, editor: DiagramEditor, options: { 
       s.name = name;
       s.status = "";
       s.sequence = typeof doc.sequence === "string";
+      s.from = doc.from ?? "";
       editor.show(s.sequence, doc, true);
     } catch (e) {
       options.notify(errorMessage(e));
@@ -100,6 +109,7 @@ export function useDiagramFiles(store: Store, editor: DiagramEditor, options: { 
       s.name = typed;
       s.names = [typed, ...s.names];
       s.sequence = s.makeSequence;
+      s.from = "";
       editor.show(s.sequence, s.sequence ? { nodes: [], edges: [], sequence: STARTER } : empty(), false);
       save();
       state.notify();
@@ -109,6 +119,31 @@ export function useDiagramFiles(store: Store, editor: DiagramEditor, options: { 
         await backend.diagramRemove(s.workspace, s.name);
         s.name = "";
         await loadList();
+      } catch (e) {
+        options.notify(errorMessage(e));
+      }
+    },
+    /** Written by an agent: the list again, and the diagram shown when it is open or `show`. */
+    async written(name: string, show: boolean) {
+      // The agent read the canvas as it was, edits not yet saved included.
+      if (s.name === name) window.clearTimeout(saveTimer);
+      s.names = (await backend.diagrams(s.workspace).catch(() => [])).map((d) => d.name);
+      if (show || s.name === name) await open(name);
+      else state.notify();
+    },
+    /** An agent's change taken back: the diagram as it was, or gone when the agent made it. */
+    async restore(name: string, before: Diagram | null, origin?: string) {
+      try {
+        if (s.name === name) window.clearTimeout(saveTimer);
+        if (before) await backend.diagramSave(s.workspace, name, before);
+        else await backend.diagramRemove(s.workspace, name);
+        s.names = (await backend.diagrams(s.workspace).catch(() => [])).map((d) => d.name);
+        if (before && s.name === name) await open(name);
+        else if (!before && s.name === name) {
+          s.name = "";
+          if (origin && s.names.includes(origin)) await open(origin);
+          else await loadList();
+        } else state.notify();
       } catch (e) {
         options.notify(errorMessage(e));
       }

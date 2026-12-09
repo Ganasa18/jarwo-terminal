@@ -27,6 +27,8 @@ const SPEC_TOOLS: [&str; 2] = ["rencana_spec", "tanya_pengguna"];
 /// Pipeline (review gates, issues, Kanban): JarwoFlow.
 /// And the QA tester's computer tools (qa_layar, qa_aksi) in its Docker VM, and qa_lapor on the playground.
 const FLOW_TOOLS: [&str; 7] = ["review_kirim", "issue_tulis", "kanban_baca", "kanban_lapor", "qa_layar", "qa_aksi", "qa_lapor"];
+/// The Diagram view's flows and sequence diagrams: JarwoDiagram.
+const DIAGRAM_TOOLS: [&str; 2] = ["diagram_baca", "diagram_tulis"];
 const DRAW_TOOLS: [&str; 8] = ["kanvas_baca", "kanvas_tulis", "kanvas_lihat", "kanvas_ekspor", "kanvas_gaya", "kanvas_referensi", "kanvas_nilai", "jev_putuskan"];
 const MAX_REPLY: usize = 48 * 1024 * 1024;
 const PROTOCOL: &str = "2025-06-18";
@@ -77,12 +79,13 @@ fn call(params: &Value) -> Value {
     let spec = SPEC_TOOLS.contains(&name.as_str());
     let draw = DRAW_TOOLS.contains(&name.as_str());
     let flow = FLOW_TOOLS.contains(&name.as_str());
+    let diagram = DIAGRAM_TOOLS.contains(&name.as_str());
     let pc = name == "dev_cleanup" || name == "disk_usage";
-    if !spec && !draw && !pc && !flow && name != "tampilkan_desain" {
+    if !spec && !draw && !pc && !flow && !diagram && name != "tampilkan_desain" {
         return failed(&format!("alat tidak dikenal: {name}"));
     }
     let request = json!({
-        "hook_event_name": if spec { "JarwoSpec" } else if flow { "JarwoFlow" } else if draw { "JarwoDraw" } else if pc { "JarwoPc" } else { "JarwoDesign" },
+        "hook_event_name": if spec { "JarwoSpec" } else if flow { "JarwoFlow" } else if draw { "JarwoDraw" } else if diagram { "JarwoDiagram" } else if pc { "JarwoPc" } else { "JarwoDesign" },
         "tool": name,
         "arguments": params.get("arguments").cloned().unwrap_or(json!({})),
         "cwd": std::env::current_dir().map(|p| p.to_string_lossy().to_string()).unwrap_or_default(),
@@ -182,7 +185,7 @@ mod tests {
     fn the_design_show_the_spec_pair_and_the_canvas_tools() {
         let t = tools();
         let t = t.as_array().unwrap();
-        assert_eq!(t.len(), 20);
+        assert_eq!(t.len(), 22);
         let names: Vec<&str> = t.iter().filter_map(|x| x["name"].as_str()).collect();
         assert!(names.contains(&"dev_cleanup"));
         for n in DRAW_TOOLS {
@@ -192,6 +195,9 @@ mod tests {
         assert_eq!(t[1]["name"], "rencana_spec");
         assert_eq!(t[2]["name"], "tanya_pengguna");
         for n in FLOW_TOOLS {
+            assert!(names.contains(&n), "{n}");
+        }
+        for n in DIAGRAM_TOOLS {
             assert!(names.contains(&n), "{n}");
         }
         assert_eq!(t[7]["name"], "kanvas_baca");

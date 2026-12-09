@@ -1,5 +1,5 @@
 /* Diagram v2 (domains/diagram/components/diagram-page/diagram-view.ts, domains/diagram/components/diagram-canvas/diagram-canvas.ts, domains/diagram/components/props-panel/props-panel.ts). */
-.gstage { position: relative; flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) 248px; }
+.gstage { position: relative; flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) 300px; }
 .gcanvas.dg { overflow: hidden; outline: none; cursor: default; }
 .gcanvas.dg .gboard { position: absolute; inset: 0; width: 100%; height: 100%; }
 .gcanvas.dg .dg-node { cursor: move; }
