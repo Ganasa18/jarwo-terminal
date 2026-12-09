@@ -99,24 +99,14 @@ fn judge(c: &Card, files: Option<&[String]>) -> (bool, String) {
     }
 }
 
-/// What the card's branch changed against the branch it came from; `None`
-/// when the cards share one branch or git cannot tell.
-fn changed_files(root: &Path, s: &Orchestration, card: &Card) -> Option<Vec<String>> {
-    if !s.branch_per_issue {
-        return None;
-    }
-    let range = format!("HEAD...issue/{}", card.id);
-    let out = crate::domains::workspace::worktrees::git(root, &["diff", "--name-only", &range], 15).ok()?;
-    Some(out.lines().map(str::trim).filter(|l| !l.is_empty()).map(String::from).collect())
-}
-
 /// Where a card that passed review goes ("qa" or "selesai"), and the note
-/// that says why, for the card's activity (empty when QA is off).
-pub(super) fn passed(root: &Path, s: &Orchestration, card: &Card) -> (&'static str, String) {
+/// that says why, for the card's activity (empty when QA is off). Asked
+/// before its branch is merged: the files come from its branch (branches.rs).
+pub(super) fn passed(root: &Path, s: &Orchestration, p: &Pipeline, card: &Card) -> (&'static str, String) {
     if !s.qa.enabled {
         return ("selesai", String::new());
     }
-    let files = changed_files(root, s, card);
+    let files = branches::changed_files(root, s, p, card);
     let (vm, why) = match rule(&s.qa, &card.labels, files.as_deref()) {
         Some((vm, why)) => (vm, why.to_string()),
         None => judge(card, files.as_deref()),
@@ -161,21 +151,33 @@ pub(super) fn end_run(root: &Path, p: &mut Pipeline, id: &str) {
     c.vm.clear();
 }
 
-fn qa_prompt(p: &Pipeline, c: &Card, s: &Orchestration, tester: &str, vm: &str) -> String {
-    let dir = format!("docs/spec/{}", spec::slug(&p.name));
+/// Where the app comes from when it is not running: the dev branch's folder
+/// the session works in (every merged card together), else the workspace.
+fn app_source(root: &Path, p: &Pipeline, s: &Orchestration, english: bool) -> String {
+    let dev = branches::dev_branch(p);
+    match (branches::active(root, s), english) {
+        (true, true) => format!("start it from this folder (git branch {dev}, which holds this issue merged with the others done so far); do not switch branches or create a git worktree"),
+        (true, false) => format!("jalankan dari folder ini (branch git {dev}, berisi issue ini yang sudah digabung dengan issue lain yang selesai); jangan pindah branch atau membuat git worktree"),
+        (false, true) => "start it from this folder; do not create a git worktree or copy the repo".into(),
+        (false, false) => "jalankan dari folder ini; jangan membuat git worktree atau menyalin repo".into(),
+    }
+}
+
+fn qa_prompt(root: &Path, here: &Path, p: &Pipeline, c: &Card, s: &Orchestration, tester: &str, vm: &str) -> String {
+    let dir = spec_dir(root, here, p);
     let q = &s.qa;
     if ui_language::agent_language().english() {
         return format!(
-            "Test issue {} from the Kanban board for blueprint \"{}\" (Jarwo Terminal) in QA VM {vm}: a Docker container apart from the owner's PC, with a browser on a {} screen. Open the app at {} (the PC as the VM sees it). If the app is not running, start it from git branch issue/{} in a separate git worktree, listening on 0.0.0.0 at that port; do not change the code. See the screen with qa_layar and drive it with qa_aksi (click, type, key, scroll, open a URL): one step, then look again. Title: {}. Acceptance criteria: {}. Also follow the related flows in {dir}/USER_FLOW.md. Report with kanban_lapor (blueprint \"{}\", kode \"{}\", worker \"{tester}\"): status selesai when every criterion holds on screen, or status revisi with each finding on its own line (step, expected, what happened). The screen is recorded.",
-            c.id, p.name, q.screen, q.app_url, c.id, c.title, c.criteria.join("; "), p.name, c.id
+            "Test issue {} from the Kanban board for blueprint \"{}\" (Jarwo Terminal) in QA VM {vm}: a Docker container apart from the owner's PC, with a browser on a {} screen. Open the app at {} (the PC as the VM sees it). If the app is not running, {}, listening on 0.0.0.0 at that port; do not change the code. See the screen with qa_layar and drive it with qa_aksi (click, type, key, scroll, open a URL): one step, then look again. Title: {}. Acceptance criteria: {}. Also follow the related flows in {dir}/USER_FLOW.md. Report with kanban_lapor (blueprint \"{}\", kode \"{}\", worker \"{tester}\"): status selesai when every criterion holds on screen, or status revisi with each finding on its own line (step, expected, what happened). The screen is recorded.",
+            c.id, p.name, q.screen, q.app_url, app_source(root, p, s, true), c.title, c.criteria.join("; "), p.name, c.id
         );
     }
     let crit = if c.criteria.is_empty() { "-".to_string() } else { c.criteria.join("; ") };
     format!(
-        "Uji issue {} dari Kanban blueprint \"{}\" (Jarwo Terminal) di VM QA {vm}: container Docker terpisah dari PC pemilik, dengan browser di layar {}. Buka app di {} (PC dilihat dari VM). Bila app belum jalan, jalankan dari branch git issue/{} di git worktree terpisah, dengarkan di 0.0.0.0 pada port itu; jangan ubah kode. \
+        "Uji issue {} dari Kanban blueprint \"{}\" (Jarwo Terminal) di VM QA {vm}: container Docker terpisah dari PC pemilik, dengan browser di layar {}. Buka app di {} (PC dilihat dari VM). Bila app belum jalan, {}, dengarkan di 0.0.0.0 pada port itu; jangan ubah kode. \
 Lihat layar dengan qa_layar dan kendalikan dengan qa_aksi (klik, ketik, tombol, gulir, buka URL): satu langkah, lalu lihat lagi. Judul: {}. Kriteria penerimaan: {crit}. Ikuti juga alur terkait di {dir}/USER_FLOW.md. \
 Lapor dengan alat jarwo-terminal kanban_lapor (blueprint \"{}\", kode \"{}\", worker \"{tester}\"): status selesai bila semua kriteria terpenuhi di layar, atau status revisi dengan tiap temuan satu baris (langkah, yang diharapkan, yang terjadi). Layar direkam.",
-        c.id, p.name, q.screen, q.app_url, c.id, c.title, p.name, c.id
+        c.id, p.name, q.screen, q.app_url, app_source(root, p, s, false), c.title, p.name, c.id
     )
 }
 
@@ -241,7 +243,18 @@ pub(super) fn qa_tick(root: &Path, p: &mut Pipeline, s: &Orchestration, tell: &m
             tell.push(p.orch.qa_wait.clone());
             return true;
         }
-        match start(root, &agent, &card, "QA ", |tester| qa_prompt(p, &card, s, tester, &vm)) {
+        // The tester runs the app from the dev branch, every merged card together (branches.rs).
+        let here = match branches::qa_dir(root, s, p) {
+            Ok(here) => here,
+            Err(e) => {
+                qa::stop(&vm, None);
+                let line = format!("Penguji QA tidak bisa dijalankan: {e}");
+                p.log(line.clone());
+                tell.push(line);
+                return true;
+            }
+        };
+        match start(root, &here, &agent, &card, "QA ", |tester| qa_prompt(root, &here, p, &card, s, tester, &vm)) {
             Ok(info) => {
                 qa::bind(&info.id, &vm);
                 let c = p.cards.iter_mut().find(|c| c.id == id).unwrap();

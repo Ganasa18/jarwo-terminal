@@ -283,17 +283,103 @@ pub fn create(cwd: &Path, branch: &str, base: &str) -> Result<Worktree, String> 
     let target = path.display().to_string();
     git(&root, &["worktree", "add", "-b", branch, &target, &base], 180)?;
     let _ = git(&root, &["config", &format!("branch.{branch}.jarwobase"), &base], 15);
-    let setup = setup_of(&root);
+    let running = prepare(&root, &path);
+    Ok(Worktree { setup: if running { "running".into() } else { String::new() }, path: target, branch: branch.to_string(), base, files: 0, add: 0, del: 0 })
+}
+
+/// The repo's `.env` files copied in and its setup command started; true while it runs.
+fn prepare(root: &Path, path: &Path) -> bool {
+    let setup = setup_of(root);
     for name in &setup.copy {
         let from = root.join(name);
         if from.is_file() {
             let _ = std::fs::copy(&from, path.join(name));
         }
     }
-    if !setup.command.trim().is_empty() {
-        run_setup(path.clone(), setup.command.clone());
+    if setup.command.trim().is_empty() {
+        return false;
     }
-    Ok(Worktree { setup: if setup.command.trim().is_empty() { String::new() } else { "running".into() }, path: target, branch: branch.to_string(), base, files: 0, add: 0, del: 0 })
+    run_setup(path.to_path_buf(), setup.command.clone());
+    true
+}
+
+/// The folder `branch` is checked out in; else a worktree of ours on it, the
+/// branch made from `base` when it does not exist yet (the pipeline: a card's
+/// issue branch, a blueprint's dev branch). No folder beside the project.
+pub fn checkout(cwd: &Path, branch: &str, base: &str) -> Result<PathBuf, String> {
+    let root = repo_root(cwd)?;
+    // A folder deleted by hand leaves its worktree registered.
+    let _ = git(&root, &["worktree", "prune"], 30);
+    if let Some(text) = git_ok(&root, &["worktree", "list", "--porcelain"]) {
+        if let Some((path, _)) = parse_list(&text).into_iter().find(|(_, b)| b == branch) {
+            return Ok(PathBuf::from(path));
+        }
+    }
+    let path = folder_of(&root).join(slug(branch));
+    if path.exists() {
+        return Err(format!("Folder {} sudah ada tapi bukan worktree branch {branch}", path.display()));
+    }
+    std::fs::create_dir_all(folder_of(&root)).map_err(|e| e.to_string())?;
+    let target = path.display().to_string();
+    if git(&root, &["rev-parse", "--verify", "--quiet", &format!("refs/heads/{branch}")], 15).is_ok() {
+        git(&root, &["worktree", "add", &target, branch], 180)?;
+    } else {
+        git(&root, &["worktree", "add", "-b", branch, &target, base], 180)?;
+        let _ = git(&root, &["config", &format!("branch.{branch}.jarwobase"), base], 15);
+    }
+    prepare(&root, &path);
+    Ok(path)
+}
+
+/// Whether `branch` exists in the repo of `cwd`.
+pub fn has_branch(cwd: &Path, branch: &str) -> bool {
+    git(cwd, &["rev-parse", "--verify", "--quiet", &format!("refs/heads/{branch}")], 15).is_ok()
+}
+
+/// The folder `branch` is checked out in, if any.
+pub fn checked_out(cwd: &Path, branch: &str) -> Option<PathBuf> {
+    let text = git_ok(cwd, &["worktree", "list", "--porcelain"])?;
+    parse_list(&text).into_iter().find(|(_, b)| b == branch).map(|(p, _)| PathBuf::from(p))
+}
+
+#[derive(Debug, PartialEq)]
+pub enum MergeFail {
+    /// The files both sides changed; the merge was undone.
+    Conflict(Vec<String>),
+    Error(String),
+}
+
+/// `branch` merged into the branch checked out at `into` (what the branch's
+/// own folder left uncommitted is committed first). On a conflict the merge
+/// is undone and the files are named.
+pub fn merge_branch(into: &Path, branch: &str, message: &str) -> Result<(), MergeFail> {
+    if let Some(from) = checked_out(into, branch) {
+        commit_all(&from, message).map_err(MergeFail::Error)?;
+    }
+    if let Err(e) = git(into, &["merge", "--no-ff", "-m", message, branch], 120) {
+        let conflicts: Vec<String> = git_ok(into, &["diff", "--name-only", "--diff-filter=U"]).unwrap_or_default().lines().map(String::from).collect();
+        let _ = git(into, &["merge", "--abort"], 30);
+        return Err(if conflicts.is_empty() { MergeFail::Error(e) } else { MergeFail::Conflict(conflicts) });
+    }
+    Ok(())
+}
+
+/// A worktree of ours goes; its branch stays. Folders not made by Jarwo are left alone.
+pub fn release(path: &Path) -> Result<(), String> {
+    let path = ours(&path.display().to_string())?;
+    let root = main_root(&path)?;
+    git(&root, &["worktree", "remove", "--force", &path.display().to_string()], 120)?;
+    setups().lock().unwrap().remove(&norm(&path.display().to_string()));
+    Ok(())
+}
+
+/// The main checkout behind a worktree of ours (a session there belongs to that workspace).
+pub fn main_checkout(cwd: &Path) -> Option<PathBuf> {
+    let text = norm(&cwd.display().to_string());
+    if !text.starts_with(&format!("{}/", norm(&home_dir().display().to_string()))) {
+        return None;
+    }
+    main_root(cwd).ok()
 }
 
 /// The worktrees Jarwo made for a repo, with how much each changed.
@@ -403,11 +489,20 @@ pub fn file_diff(path: &str, file: &str) -> Result<String, String> {
 }
 
 /// Commits what is not committed yet, with the session's title as the message.
-fn commit_all(path: &Path, message: &str) -> Result<(), String> {
+pub(crate) fn commit_all(path: &Path, message: &str) -> Result<(), String> {
     if git(path, &["status", "--porcelain"], 30)?.trim().is_empty() {
         return Ok(());
     }
     git(path, &["add", "-A"], 60)?;
+    // The `.env` files copied in when the worktree was made stay out of the commit.
+    if let Ok(root) = main_root(path) {
+        for name in setup_of(&root).copy {
+            let _ = git(path, &["reset", "-q", "--", &name], 15);
+        }
+    }
+    if git(path, &["diff", "--cached", "--quiet"], 30).is_ok() {
+        return Ok(());
+    }
     git(path, &["commit", "-m", if message.trim().is_empty() { "Perubahan dari agen" } else { message.trim() }], 60).map(|_| ())
 }
 

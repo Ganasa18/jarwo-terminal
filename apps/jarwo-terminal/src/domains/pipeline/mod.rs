@@ -16,6 +16,9 @@
 //!   4. QA: a card that passed review and changed what people see is
 //!      tested by an agent with computer use in a Docker VM (qa_flow.rs).
 //!
+//! Each card works on its own branch in a worktree Jarwo makes, merged into
+//! one dev branch per blueprint once it passes review (branches.rs).
+//!
 //! The agent's tools arrive from jarwo-terminal-hook mcp-design as
 //! `JarwoFlow`. Everything lives in the project, beside the blueprint:
 //! `docs/spec/<blueprint>/pipeline.json`.
@@ -47,6 +50,7 @@ mod orchestrator;
 mod orchestration;
 pub mod levels;
 mod qa_flow;
+mod branches;
 mod view;
 mod tool;
 #[cfg(test)]

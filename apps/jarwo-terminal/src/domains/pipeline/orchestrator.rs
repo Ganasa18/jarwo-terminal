@@ -64,9 +64,11 @@ pub(super) fn watch(root: &Path, name: &str) {
 }
 
 /// Where the worker works and what it checks first (orchestration: branch, tests).
-fn work_rules(s: &Orchestration, c: &Card, english: bool) -> String {
+fn work_rules(root: &Path, s: &Orchestration, p: &Pipeline, c: &Card, english: bool) -> String {
     let mut out = String::new();
-    if s.branch_per_issue {
+    if branches::active(root, s) {
+        out += &branches::work_rule(root, s, p, c, english);
+    } else if s.branch_per_issue {
         out += &if english { format!(" Work on git branch issue/{} (create it from the current branch if it does not exist); do not commit to any other branch.", c.id) } else { format!(" Kerjakan di branch git issue/{} (buat dari branch saat ini bila belum ada); jangan commit ke branch lain.", c.id) };
     }
     if s.tests_required {
@@ -87,15 +89,37 @@ fn qa_rule(s: &Orchestration, english: bool) -> String {
     }
 }
 
-pub(super) fn card_prompt(root: &Path, p: &Pipeline, c: &Card, worker: &str, extra: &str) -> String {
+/// The blueprint's documents as seen from `here`, where a session works: the
+/// workspace's own, or in a card's worktree the branch's copy, else one made
+/// for it under `.jarwo/tasks/` (left out of git).
+pub(super) fn spec_dir(root: &Path, here: &Path, p: &Pipeline) -> String {
+    let rel = format!("docs/spec/{}", spec::slug(&p.name));
+    if here == root || here.join(&rel).join("PRD.md").is_file() {
+        return rel;
+    }
+    let copy = format!("{TASKS}/spec/{}", spec::slug(&p.name));
+    let to = here.join(&copy);
+    if std::fs::create_dir_all(&to).is_err() || ignore_tasks(here).is_err() {
+        return rel;
+    }
+    for entry in std::fs::read_dir(root.join(&rel)).into_iter().flatten().flatten() {
+        let path = entry.path();
+        if path.extension().is_some_and(|e| e == "md") {
+            let _ = std::fs::copy(&path, to.join(entry.file_name()));
+        }
+    }
+    copy
+}
+
+pub(super) fn card_prompt(root: &Path, here: &Path, p: &Pipeline, c: &Card, worker: &str, extra: &str) -> String {
     let s = orchestration(root);
-    let dir = format!("docs/spec/{}", spec::slug(&p.name));
+    let dir = spec_dir(root, here, p);
     if ui_language::agent_language().english() {
         let ui = if p.ui.status == "disetujui" { format!(" Use canvas design \"{}\" for the UI (kanvas_baca, or kanvas_ekspor with format react or html).", design_name(p)) } else { String::new() };
         let extra = if extra.is_empty() { String::new() } else { format!(" {extra}") };
         return format!(
             "Work on issue {} from the Kanban board for blueprint \"{}\" (Jarwo Terminal). First call kanban_lapor (blueprint \"{}\", kode \"{}\", worker \"{worker}\", status dikerjakan). Include the same worker in each report. Title: {}. Description: {}. Acceptance criteria: {}. Completed dependencies: {}. Read {dir}/PRD.md, {dir}/USER_FLOW.md, and {dir}/DECISIONS.md. Use kanban_baca for other issues.{ui}{}{extra} Work only on this issue, follow the existing code patterns. Finish with kanban_lapor status selesai and a short English summary, or status terblokir with the reason in English.",
-            c.id, p.name, p.name, c.id, c.title, c.body, c.criteria.join("; "), c.deps.join(", "), work_rules(&s, c, true)
+            c.id, p.name, p.name, c.id, c.title, c.body, c.criteria.join("; "), c.deps.join(", "), work_rules(root, &s, p, c, true)
         );
     }
     let crit = if c.criteria.is_empty() { String::new() } else { format!(" Kriteria penerimaan: {}.", c.criteria.join("; ")) };
@@ -106,37 +130,53 @@ pub(super) fn card_prompt(root: &Path, p: &Pipeline, c: &Card, worker: &str, ext
         "Kerjakan issue {} dari Kanban blueprint \"{}\" (Jarwo Terminal). Pertama panggil alat jarwo-terminal kanban_lapor (blueprint \"{}\", kode \"{}\", worker \"{worker}\", status dikerjakan); sertakan worker yang sama pada setiap laporan. \
 Judul: {}. Deskripsi: {}.{crit}{deps} Rujukan: {dir}/PRD.md, {dir}/USER_FLOW.md, {dir}/DECISIONS.md; kanban_baca untuk issue lain.{ui}{}{extra} \
 Kerjakan hanya issue ini, ikuti pola kode yang ada. Akhiri dengan kanban_lapor status selesai dan catatan singkat apa yang berubah, atau status terblokir dengan alasannya bila tidak bisa diselesaikan.",
-        c.id, p.name, p.name, c.id, c.title, if c.body.is_empty() { "-" } else { c.body.as_str() }, work_rules(&s, c, false)
+        c.id, p.name, p.name, c.id, c.title, if c.body.is_empty() { "-" } else { c.body.as_str() }, work_rules(root, &s, p, c, false)
     )
 }
 
-fn review_prompt(root: &Path, p: &Pipeline, c: &Card, reviewer: &str) -> String {
+fn review_prompt(root: &Path, here: &Path, p: &Pipeline, c: &Card, reviewer: &str) -> String {
     let s = orchestration(root);
-    let dir = format!("docs/spec/{}", spec::slug(&p.name));
+    let dir = spec_dir(root, here, p);
     let last = c.notes.last().cloned().unwrap_or_default();
+    let (issue, dev) = (branches::issue_branch(c), branches::dev_branch(p));
+    let worktree = branches::active(root, &s);
     if ui_language::agent_language().english() {
-        let branch = if s.branch_per_issue { format!(" The work is on git branch issue/{}; compare it with the branch it came from.", c.id) } else { String::new() };
+        let branch = if worktree {
+            format!(" This folder is the git worktree of branch {issue}; compare it with {dev}, the branch it came from (git diff {dev}...{issue}). Do not switch branches or create another worktree.")
+        } else if s.branch_per_issue {
+            format!(" The work is on git branch issue/{}; compare it with the branch it came from.", c.id)
+        } else {
+            String::new()
+        };
         return format!(
             "Review issue {} from the Kanban board for blueprint \"{}\" (Jarwo Terminal) before it counts as done. Title: {}. Acceptance criteria: {}. The worker's note: {last}.{branch} Read {dir}/PRD.md for context, check the change against every criterion, and run the project's tests. Do not change the code. Report with kanban_lapor (blueprint \"{}\", kode \"{}\", worker \"{reviewer}\"): status selesai when every criterion holds and the tests pass, or status revisi with each finding on its own line in catatan.{}",
             c.id, p.name, c.title, c.criteria.join("; "), p.name, c.id, qa_rule(&s, true)
         );
     }
-    let branch = if s.branch_per_issue { format!(" Pekerjaannya ada di branch git issue/{}; bandingkan dengan branch asalnya.", c.id) } else { String::new() };
+    let branch = if worktree {
+        format!(" Folder ini adalah git worktree branch {issue}; bandingkan dengan {dev}, branch asalnya (git diff {dev}...{issue}). Jangan pindah branch atau membuat worktree lain.")
+    } else if s.branch_per_issue {
+        format!(" Pekerjaannya ada di branch git issue/{}; bandingkan dengan branch asalnya.", c.id)
+    } else {
+        String::new()
+    };
     format!(
         "Review issue {} dari Kanban blueprint \"{}\" (Jarwo Terminal) sebelum dianggap selesai. Judul: {}. Kriteria penerimaan: {}. Catatan pekerja: {last}.{branch} Baca {dir}/PRD.md bila perlu, periksa perubahan terhadap setiap kriteria, dan jalankan tes proyek. Jangan mengubah kode. Laporkan dengan alat jarwo-terminal kanban_lapor (blueprint \"{}\", kode \"{}\", worker \"{reviewer}\"): status selesai bila semua kriteria terpenuhi dan tes lulus, atau status revisi dengan tiap temuan satu baris di catatan.{}",
         c.id, p.name, c.title, c.criteria.join("; "), p.name, c.id, qa_rule(&s, false)
     )
 }
 
-pub(super) fn start(root: &Path, agent: &str, card: &Card, title: &str, prompt: impl FnOnce(&str) -> String) -> Result<sessions::SessionInfo, String> {
+/// A session on a card in `here` (the workspace, or the card's or the dev
+/// branch's worktree: branches.rs), its prompt in a task file there.
+pub(super) fn start(root: &Path, here: &Path, agent: &str, card: &Card, title: &str, prompt: impl FnOnce(&str) -> String) -> Result<sessions::SessionInfo, String> {
     // A model config: its level's agent, with the model and effort on the command line.
     let role = if title.trim().is_empty() { levels::Role::Work } else { levels::Role::Review };
     let run = levels::concrete(&orchestration(root), card, agent, role, quota_used)?;
     let id = launch::new_id();
-    let file = task_file(root, card, title, &id, &prompt(&id))?;
+    let file = task_file(here, card, title, &id, &prompt(&id))?;
     launch::start_with(Start {
         agent: run.agent.clone(),
-        cwd: root.display().to_string(),
+        cwd: here.display().to_string(),
         title: Some(format!("{title}{} · {}", card.id, sessions::short(&card.title, 40))),
         cols: 120,
         rows: 32,
@@ -175,11 +215,26 @@ pub(super) fn task_file(root: &Path, card: &Card, title: &str, session: &str, te
         _ => "kerja",
     };
     let clean = |s: &str| s.chars().filter(|c| c.is_ascii_alphanumeric() || *c == '-').collect::<String>();
-    let rel = format!(".jarwo/tasks/{}-{role}-{}.md", clean(&card.id), clean(session));
+    let rel = format!("{TASKS}/{}-{role}-{}.md", clean(&card.id), clean(session));
     let path = root.join(&rel);
     std::fs::create_dir_all(path.parent().unwrap()).map_err(|e| format!("folder tugas: {e}"))?;
+    ignore_tasks(root).map_err(|e| format!("folder tugas: {e}"))?;
     std::fs::write(&path, text).map_err(|e| format!("menulis tugas: {e}"))?;
     Ok(rel)
+}
+
+/// The task files' folder, inside the folder a session works in.
+pub(super) const TASKS: &str = ".jarwo/tasks";
+
+/// The task folder keeps itself out of git, so a worker's `git add -A` in a
+/// card's worktree never commits its instructions.
+fn ignore_tasks(dir: &Path) -> std::io::Result<()> {
+    let file = dir.join(TASKS).join(".gitignore");
+    if file.is_file() {
+        return Ok(());
+    }
+    std::fs::create_dir_all(dir.join(TASKS))?;
+    std::fs::write(file, "*\n")
 }
 
 /// The first message: read the task file (plain words and a relative path, safe on any command line).
@@ -192,13 +247,16 @@ pub(super) fn task_prompt(file: &str) -> String {
 
 /// An agent session that works on one card, with the card's prompt (and, for
 /// a revision or a retry, what to do differently).
+/// It works in the card's own worktree when branches are on (branches.rs).
 pub(super) fn start_card(root: &Path, p: &Pipeline, card: &Card, agent: &str, extra: &str) -> Result<sessions::SessionInfo, String> {
-    start(root, agent, card, "", |worker| card_prompt(root, p, card, worker, extra))
+    let here = branches::card_dir(root, &orchestration(root), p, card)?;
+    start(root, &here, agent, card, "", |worker| card_prompt(root, &here, p, card, worker, extra))
 }
 
-/// An AI reviewer session on a card its worker reported done.
+/// An AI reviewer session on a card its worker reported done, in the card's folder.
 fn start_reviewer(root: &Path, p: &Pipeline, card: &Card, agent: &str) -> Result<sessions::SessionInfo, String> {
-    start(root, agent, card, "Review ", |reviewer| review_prompt(root, p, card, reviewer))
+    let here = branches::card_dir(root, &orchestration(root), p, card)?;
+    start(root, &here, agent, card, "Review ", |reviewer| review_prompt(root, &here, p, card, reviewer))
 }
 
 /// Moves a card on after a report or a session that ended: its status, an AI
@@ -212,13 +270,40 @@ pub(super) fn advance(root: &Path, p: &mut Pipeline, s: &Orchestration, id: &str
     let mut qa_failed = false;
     let mut via_review = false;
     let mut why_qa = String::new();
+    let mut merged = String::new();
+    let mut conflict = false;
+    let dev = branches::dev_branch(p);
     let (status, session, reviewer, revised, retried) = match next {
         Next::Status(status) => (status, card.session.clone(), String::new(), false, false),
+        // Passed: its branch goes into the blueprint's dev branch first (branches.rs).
         Next::Passed => {
             via_review = true;
-            let (status, why) = passed(root, s, &card);
-            why_qa = why;
-            (status, card.session.clone(), String::new(), false, false)
+            let (status, why) = passed(root, s, p, &card);
+            match branches::merge(root, s, p, &card) {
+                Ok(line) => {
+                    why_qa = why;
+                    if !line.is_empty() {
+                        card.folder = branches::folder(root, &card);
+                    }
+                    merged = line;
+                    (status, card.session.clone(), String::new(), false, false)
+                }
+                Err(branches::Unmerged::Conflict(files)) => {
+                    conflict = true;
+                    let agent = agent_for(s, p, &card, "");
+                    match start_card(root, p, &card, &agent, &branches::conflict_note(p, &card, &files)) {
+                        Ok(info) => ("dikerjakan", info.id, String::new(), false, false),
+                        Err(e) => {
+                            tell = Some(format!("{id} bentrok dengan {} dan tidak bisa dijalankan lagi: {e}", branches::dev_branch(p)));
+                            ("terblokir", card.session.clone(), String::new(), false, false)
+                        }
+                    }
+                }
+                Err(branches::Unmerged::Failed(e)) => {
+                    tell = Some(format!("{id} lolos review tapi tidak bisa digabung ke {}: {e}", branches::dev_branch(p)));
+                    ("terblokir", card.session.clone(), String::new(), false, false)
+                }
+            }
         }
         // The review queue is full: the card waits in Review for a free reviewer.
         Next::AiReview if !review_slot(p, s) => {
@@ -270,6 +355,12 @@ pub(super) fn advance(root: &Path, p: &mut Pipeline, s: &Orchestration, id: &str
     c.ai_waiting = waiting;
     c.level = card.level.clone();
     c.level_why = card.level_why.clone();
+    if !card.folder.is_empty() {
+        c.folder = card.folder.clone();
+    }
+    if conflict {
+        c.notes.push(format!("Bentrok dengan {dev} saat digabung; dikembalikan ke pekerja."));
+    }
     if !climbed.is_empty() {
         c.notes.push(climbed);
     }
@@ -286,6 +377,7 @@ pub(super) fn advance(root: &Path, p: &mut Pipeline, s: &Orchestration, id: &str
     }
     let line = match (status, revised, retried) {
         _ if qa_failed => format!("{id} dikembalikan QA ({}/{})", c.qa_fails, s.qa.max_fails),
+        _ if conflict && status == "dikerjakan" => format!("{id} bentrok dengan {dev} → dikembalikan ke pekerja"),
         _ if waiting => format!("{id} selesai dikerjakan → antre AI review"),
         ("qa", ..) => format!("{id} lulus review → antrean QA"),
         ("selesai", ..) if via_review && s.qa.enabled => format!("{id} lulus review → selesai tanpa QA"),
@@ -306,7 +398,11 @@ pub(super) fn advance(root: &Path, p: &mut Pipeline, s: &Orchestration, id: &str
         _ => {}
     }
     p.log(line);
-    if status == "qa" || waiting {
+    if !merged.is_empty() {
+        p.log(format!("{id}: {merged}"));
+    }
+    // A done card's folder is removed by the ticker once its sessions are gone (branches.rs).
+    if status == "qa" || waiting || (status == "selesai" && !card.folder.is_empty()) {
         watch(root, &p.name);
     }
     tell
@@ -374,7 +470,7 @@ fn start_waiting(root: &Path, p: &mut Pipeline, s: &Orchestration, tell: &mut Ve
 /// The ticker should serve this blueprint even with the orchestrator stopped:
 /// a session works on a card (it may end without a report), or a card waits after review.
 pub fn watched(p: &Pipeline) -> bool {
-    qa_active(p) || p.cards.iter().any(|c| c.status == "dikerjakan" || (c.status == "review" && !c.reviewer.is_empty()))
+    qa_active(p) || p.cards.iter().any(|c| c.status == "dikerjakan" || (c.status == "review" && !c.reviewer.is_empty()) || (c.status == "selesai" && !c.folder.is_empty()))
 }
 
 /// One step of a running orchestrator: notices sessions that ended without
@@ -398,6 +494,7 @@ pub(super) fn tick(root: &Path, name: &str) -> Result<(), String> {
         let mut dirty = recover_ended(root, &mut p, &s, &mut tell);
         dirty |= start_waiting(root, &mut p, &s, &mut tell);
         dirty |= qa_tick(root, &mut p, &s, &mut tell);
+        dirty |= branches::tidy(&mut p);
         if !watched(&p) {
             RUNNING.lock().unwrap().retain(|(r, n)| !(r == root && n == name.trim()));
         }
@@ -419,6 +516,7 @@ pub(super) fn tick(root: &Path, name: &str) -> Result<(), String> {
     }
     dirty |= start_waiting(root, &mut p, &s, &mut tell);
     dirty |= qa_tick(root, &mut p, &s, &mut tell);
+    dirty |= branches::tidy(&mut p);
     // Waiting cards hold their place in the Dikerjakan queue too.
     let active = p.cards.iter().filter(|c| c.status == "dikerjakan").count() as u32;
     // The Dikerjakan queue's limit (changed on the Orkestrasi page, it counts at once), under the workspace's sessions at once.
@@ -465,7 +563,13 @@ pub(super) fn tick(root: &Path, name: &str) -> Result<(), String> {
     if p.cards.iter().all(|c| c.status == "selesai") {
         p.orch.running = false;
         p.log("Semua issue selesai. Orchestrator berhenti.");
-        tell.push("Semua issue selesai.".into());
+        match branches::done_line(root, &s, &p) {
+            Some(line) => {
+                p.log(line.clone());
+                tell.push(format!("Semua issue selesai. {line}"));
+            }
+            None => tell.push("Semua issue selesai.".into()),
+        }
         dirty = true;
     } else if left("dikerjakan") == 0 && left("review") == 0 && left("qa") == 0 && ready(&p.cards).is_empty() {
         p.orch.running = false;

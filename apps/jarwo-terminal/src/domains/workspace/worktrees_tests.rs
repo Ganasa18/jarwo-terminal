@@ -100,3 +100,61 @@ fn a_worktree_is_made_changed_and_merged() {
     assert!(remove(&repo.display().to_string()).is_err());
     let _ = std::fs::remove_dir_all(&base);
 }
+
+/// The Kanban's branches (pipeline/branches.rs): a dev branch and issue
+/// branches in folders of ours, merged without touching the main checkout,
+/// a conflict undone and named, a done folder removed with its branch kept.
+#[test]
+fn issue_branches_merge_into_a_dev_branch_apart_from_the_main_checkout() {
+    if host::find_on_path("git").is_none() {
+        return;
+    }
+    let base = std::env::temp_dir().join(format!("jarwo-wt-dev-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&base);
+    let repo = base.join("proj");
+    std::fs::create_dir_all(&repo).unwrap();
+    std::env::set_var("JARWO_WORKTREES", std::env::temp_dir().join(format!("jarwo-test-home-{}", std::process::id())));
+    let g = |dir: &Path, args: &[&str]| git(dir, args, 30).unwrap();
+    g(&repo, &["init", "-q", "-b", "main"]);
+    g(&repo, &["config", "user.email", "t@example.com"]);
+    g(&repo, &["config", "user.name", "t"]);
+    std::fs::write(repo.join("a.txt"), "one\n").unwrap();
+    std::fs::write(repo.join(".env"), "KEY=1\n").unwrap();
+    g(&repo, &["add", "a.txt"]);
+    g(&repo, &["commit", "-qm", "start"]);
+
+    let dev = checkout(&repo, "dev/toko", "main").unwrap();
+    assert!(is_ours(&dev.display().to_string()));
+    assert_eq!(checkout(&repo, "dev/toko", "main").unwrap(), dev, "the same folder the second time");
+    let one = checkout(&repo, "issue/ISS-001", "dev/toko").unwrap();
+    let two = checkout(&repo, "issue/ISS-002", "dev/toko").unwrap();
+    assert_eq!(main_checkout(&one).map(|p| norm(&p.display().to_string())), Some(norm(&repo.display().to_string())));
+    assert!(main_checkout(&repo).is_none());
+
+    // Left uncommitted by the worker: committed on merge, the copied .env (not ignored here) left out.
+    std::fs::write(one.join("a.txt"), "one\nfrom one\n").unwrap();
+    std::fs::write(one.join("b.txt"), "b\n").unwrap();
+    merge_branch(&dev, "issue/ISS-001", "ISS-001: satu").unwrap();
+    assert!(dev.join("b.txt").is_file());
+    assert!(!g(&dev, &["ls-files"]).contains(".env"), ".env never committed");
+    assert_eq!(projects_branch(&repo), "main", "the main checkout stays where it was");
+    assert_eq!(std::fs::read_to_string(repo.join("a.txt")).unwrap().replace("\r\n", "\n"), "one\n");
+
+    // The same line changed on another branch: undone, the file named.
+    std::fs::write(two.join("a.txt"), "one\nfrom two\n").unwrap();
+    assert_eq!(merge_branch(&dev, "issue/ISS-002", "ISS-002: dua"), Err(MergeFail::Conflict(vec!["a.txt".into()])));
+    assert!(g(&dev, &["status", "--porcelain", "--untracked-files=no"]).trim().is_empty(), "merge aborted");
+
+    release(&one).unwrap();
+    assert!(!one.exists());
+    assert!(has_branch(&repo, "issue/ISS-001"), "the branch stays");
+    assert!(release(&repo).is_err(), "a folder Jarwo did not make");
+    for p in [&two, &dev] {
+        release(p).unwrap();
+    }
+    let _ = std::fs::remove_dir_all(&base);
+}
+
+fn projects_branch(dir: &Path) -> String {
+    crate::domains::workspace::projects::branch(dir)
+}
