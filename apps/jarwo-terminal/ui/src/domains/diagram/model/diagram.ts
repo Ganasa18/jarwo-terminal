@@ -49,6 +49,7 @@ export function normalize(d: Diagram): Diagram {
     edges: (d.edges ?? []).map((e) => ({ ...e })),
     // An Urutan diagram is its text (domains/diagram/model/sequence.ts).
     ...(typeof d.sequence === "string" ? { sequence: d.sequence } : {}),
+    ...(typeof d.from === "string" && d.from ? { from: d.from } : {}),
   };
 }
 

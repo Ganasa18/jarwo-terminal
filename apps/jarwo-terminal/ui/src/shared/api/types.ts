@@ -230,6 +230,8 @@ export interface Diagram {
   edges: DiagEdge[];
   /** An Urutan (sequence) diagram: its text, websequencediagrams syntax; no nodes then. */
   sequence?: string;
+  /** Made by an agent from this flow (a sequence from a flow); the flow is left as it was. */
+  from?: string;
 }
 
 /** Which file uses which (domains/workspace/import_graph.rs). */

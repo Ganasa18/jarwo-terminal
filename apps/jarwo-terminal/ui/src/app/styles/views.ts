@@ -10,6 +10,7 @@ import "@shared/styles/boards.css";
 import "@domains/agent/components/mcp/mcp.css";
 import "@domains/agent/components/agents-page/agents-page.css";
 import "@domains/diagram/components/diagram-page/diagram.css";
+import "@domains/diagram/components/agent-panel/agent-panel.css";
 import "@domains/design/components/canvas/canvas.css";
 import "@app/layout/panes/pane-menu.css";
 import "@app/layout/panes/split.css";

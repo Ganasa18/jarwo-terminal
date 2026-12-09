@@ -3,6 +3,7 @@
 
 pub mod agent;
 pub mod design;
+pub mod diagram;
 pub mod jev;
 pub mod pipeline;
 pub mod qa;

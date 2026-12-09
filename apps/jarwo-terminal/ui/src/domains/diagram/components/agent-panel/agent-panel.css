@@ -1,0 +1,66 @@
+/* The Diagram page's right column (domains/diagram/components/diagram-page/diagram-view.ts): Agen | Properti,
+   the Agen tab (domains/diagram/components/agent-panel/agent-panel.ts), and the strips under the toolbar. */
+.gright { display: flex; flex-direction: column; min-width: 0; min-height: 0; border-left: 1px solid var(--border); background: var(--side); }
+.gright-tabs { flex: none; display: flex; align-items: center; gap: 2px; height: 40px; padding: 0 10px; border-bottom: 1px solid var(--border); }
+.gright-tabs > button { height: 28px; padding: 0 10px; border-radius: 6px; color: var(--text-muted); font-size: 12.5px; font-weight: 600; }
+.gright-tabs > button:hover { color: var(--text); }
+.gright-tabs > button.on { background: var(--card); color: var(--text); }
+.gright-busy { width: 7px; height: 7px; margin-left: 2px; border-radius: 50%; background: var(--busy); animation: ga-pulse 1.4s ease-in-out infinite; }
+.gright-body { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.gright-body > .gprops { flex: 1; border-left: 0; }
+
+.gagent { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.ga-head { flex: none; padding: 10px 10px 8px; }
+.ga-head .sess-pick { width: 100%; }
+.ga-head .vsel { flex: 1; min-width: 0; margin: 0; }
+.ga-thread { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; padding: 4px 10px 12px; }
+.ga-empty { margin: 6px 2px 0; color: var(--text-muted); font-size: 11.5px; line-height: 1.55; }
+.ga-empty.warn { color: var(--ask); }
+.ga-ask { align-self: flex-end; max-width: 88%; display: flex; flex-direction: column; gap: 3px; padding: 8px 10px; border-radius: 10px 10px 3px 10px; background: color-mix(in srgb, var(--accent) 16%, var(--card)); }
+.ga-ask p { margin: 0; font-size: 12px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
+.ga-ask .ga-on { color: var(--text-muted); font-size: 10.5px; }
+.ga-time { align-self: flex-end; color: var(--text-muted); font-size: 10px; }
+.ga-change { display: flex; flex-direction: column; gap: 6px; padding: 10px; border-radius: 10px; background: var(--card); }
+.ga-change.undone { opacity: 0.6; }
+.ga-change-top { display: flex; align-items: baseline; gap: 6px; min-width: 0; font-size: 12px; }
+.ga-change-top b { flex: none; font-weight: 600; }
+.ga-change-top .ga-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--busy); font-weight: 600; }
+.ga-change-top .ga-time { flex: none; }
+.ga-line { color: var(--text-muted); font: 11px var(--mono); }
+.ga-note { margin: 0; font-size: 12px; line-height: 1.5; overflow-wrap: anywhere; }
+.ga-added { display: flex; flex-wrap: wrap; gap: 4px; }
+.ga-added span { max-width: 100%; padding: 2px 7px; border-radius: 5px; background: color-mix(in srgb, var(--ok-text, #8fc79f) 14%, transparent); color: var(--text); font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ga-added span.more { background: transparent; color: var(--text-muted); }
+.ga-assume { display: flex; flex-direction: column; gap: 3px; padding: 8px 10px; border-radius: 8px; border: 1px solid color-mix(in srgb, var(--ask) 45%, transparent); background: color-mix(in srgb, var(--ask) 10%, transparent); }
+.ga-assume b { color: var(--ask); font-size: 11px; font-weight: 600; }
+.ga-assume p { margin: 0; font-size: 11.5px; line-height: 1.5; overflow-wrap: anywhere; }
+.ga-acts { display: flex; align-items: center; justify-content: flex-end; gap: 6px; }
+.ga-undone { color: var(--text-muted); font-size: 11px; }
+.ga-working { display: flex; align-items: center; gap: 7px; min-width: 0; padding: 2px 2px; color: var(--text); font-size: 12px; }
+.ga-working small { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-muted); font-size: 11px; }
+.ga-dot { flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--busy); animation: ga-pulse 1.4s ease-in-out infinite; }
+@keyframes ga-pulse { 50% { opacity: 0.3; } }
+@media (prefers-reduced-motion: reduce) { .ga-dot, .gright-busy { animation: none; } }
+.ga-quick { flex: none; display: flex; flex-wrap: wrap; gap: 6px; padding: 8px 10px 0; border-top: 1px solid var(--border); }
+.ga-quick:empty { display: none; }
+.ga-chip { height: 26px; padding: 0 10px; border-radius: 13px; border: 1px solid var(--border); color: var(--text); font-size: 11.5px; white-space: nowrap; }
+.ga-chip:hover:not(:disabled) { border-color: color-mix(in srgb, var(--accent) 60%, transparent); }
+.ga-chip:disabled { opacity: 0.5; }
+.ga-compose { flex: none; display: flex; flex-direction: column; gap: 6px; padding: 8px 10px 10px; }
+.ga-in { width: 100%; height: auto; min-height: 66px; resize: none; padding: 7px 9px; font: 12px/1.5 var(--font); }
+.ga-compose-row { display: flex; align-items: center; gap: 8px; }
+.ga-hint { flex: 1; min-width: 0; color: var(--text-muted); font-size: 10.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.gstrips { flex: none; display: flex; flex-direction: column; }
+.gstrips[hidden] { display: none; }
+.gstrip { display: flex; align-items: center; gap: 8px; min-width: 0; padding: 6px 12px; border-bottom: 1px solid var(--border); font-size: 12px; }
+.gstrip.agent { background: color-mix(in srgb, var(--busy) 10%, var(--surface)); }
+.gstrip.origin { background: var(--side); }
+.gstrip b { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.gstrip-dot { flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--busy); }
+.gstrip-line { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-muted); font: 11px var(--mono); }
+.gstrip-muted { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-muted); }
+.gstrip-gap { flex: 1; }
+.gstrip .btn { flex: none; padding: 4px 10px; }
+.gstrip-x { flex: none; width: 22px; height: 22px; border-radius: 5px; color: var(--text-muted); }
+.gstrip-x:hover { color: var(--text); background: var(--card); }
