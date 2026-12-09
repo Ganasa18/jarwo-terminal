@@ -154,8 +154,8 @@ export const EN_A: Record<string, string> = {
   "Transkrip tidak terbaca: {0}": "Could not read the transcript: {0}",
   "Tidak bisa memulai: {0}": "Could not start: {0}",
 
-  // Agen page: CLI di PC, Model & kunci, Jev
-  "Belum ada agen aktif — buka Agen → CLI di PC": "No agents enabled yet — open Agents → CLIs on this PC",
+  // Setelan: CLI di PC, Model & kunci, Jev
+  "Belum ada agen aktif — buka Setelan → CLI di PC": "No agents enabled yet — open Settings → CLIs on this PC",
   "CLI di PC ini dan kunci model yang dipakai Jarwo": "CLIs on this PC and the model keys Jarwo uses",
   "CLI di PC": "CLIs on this PC",
   "Model & kunci": "Models & keys",

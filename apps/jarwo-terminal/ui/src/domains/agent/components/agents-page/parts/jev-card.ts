@@ -1,4 +1,4 @@
-// Agen → Model & kunci: Jev, TypeSafe's quick decision model, which a design
+// Setelan › Model & kunci: Jev, TypeSafe's quick decision model, which a design
 // agent asks through jev_putuskan. Two cards: where it is and its key (typed
 // once, kept encrypted on this PC by domains/jev with Windows DPAPI, never
 // shown again), then whether design agents use it and how much a day.

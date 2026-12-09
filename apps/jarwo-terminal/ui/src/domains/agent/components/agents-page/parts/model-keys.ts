@@ -1,4 +1,4 @@
-// Agen → Model & kunci: the models Jarwo itself uses, outside the CLIs' own
+// Setelan › Model & kunci: the models Jarwo itself uses, outside the CLIs' own
 // logins: Jev for quick decisions, and model servers on this PC's loopback.
 import type { JevStatus } from "../../../api";
 import { el } from "@shared/helpers/dom";

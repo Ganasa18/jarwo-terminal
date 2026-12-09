@@ -20,7 +20,6 @@ import "@domains/design/components/design-page/design.css";
 import "@domains/design/components/design-page/chrome.css";
 import "@domains/design/components/references/refs.css";
 import "@domains/design/components/library/library.css";
-import { agentsPage } from "@domains/agent/components/agents-page";
 import { specView } from "@domains/spec/components/spec-page";
 import { openPipelineNext, pipelineView } from "@domains/pipeline/components/pipeline-page";
 import { orchestrationView } from "@domains/orchestration/components/orchestration-page";
@@ -28,7 +27,6 @@ import { qaView } from "@domains/qa/components/qa-view";
 import { diagramView, openDiagramNext } from "@domains/diagram/components/diagram-page";
 import { drawView, openDesignNext } from "@domains/design/components/design-page";
 import { ideView } from "@domains/workspace/components/ide";
-import { mcpView } from "@domains/agent/components/mcp";
 import { createTauriBackend, type Backend, type WindowAction } from "./backend";
 import { openHandoff } from "@domains/session/components/handoff-dialog";
 import { Modal } from "@shared/ui/organisms/modal/modal";
@@ -46,8 +44,8 @@ import { initStatusbar } from "./layout/statusbar/statusbar";
 import { Store, type Split } from "./state/store";
 import { usageView } from "@domains/agent/components/usage";
 import { missing, setLang, startTranslating } from "@shared/i18n/index";
-import { openSettings, syncLanguage } from "@domains/settings/components/settings-dialog";
-import "@domains/settings/components/settings-dialog/settings-dialog.css";
+import { settingsPage, syncLanguage } from "@domains/settings/components/settings-page";
+import { useNamedStyles } from "@domains/design";
 import { toast } from "@shared/ui/organisms/toast/toast";
 
 const $ = (id: string) => document.getElementById(id)!;
@@ -85,6 +83,8 @@ function clock(): string {
 
 const { backend, store } = await backendAndState();
 await syncLanguage(store).catch((error: unknown) => console.warn("Unable to sync the language preference", error));
+// The design looks the owner keeps (Setelan › Gaya desain), for the canvas agent and Spec.
+void backend.designStyles().then((c) => useNamedStyles(c.styles, c.mix), (error: unknown) => console.warn("Unable to load the design styles", error));
 const modal = new Modal(document.querySelector<HTMLElement>(".win")!, () => panes.focusTerminal());
 const size = () => panes.size();
 const handoff = () => openHandoff(modal, store, size);
@@ -119,6 +119,11 @@ const openInSesi = (id: string) => {
   panes.focusTerminal();
 };
 const kode = ideView(store, requests);
+const settings = settingsPage(store);
+const openMcp = () => {
+  settings.select("mcp");
+  showView("setelan");
+};
 const showView = initRail($("rail"), store, requests, {
   kode,
   desain: drawView(store, requests),
@@ -128,7 +133,7 @@ const showView = initRail($("rail"), store, requests, {
     openDiagramNext(name);
     showView("diagram");
   }, openInSesi),
-  pipeline: pipelineView(store, () => showView("spec"), () => showView("mcp"), openInSesi, (name) => {
+  pipeline: pipelineView(store, () => showView("spec"), openMcp, openInSesi, (name) => {
     openDiagramNext(name);
     showView("diagram");
   }, (name) => {
@@ -138,11 +143,10 @@ const showView = initRail($("rail"), store, requests, {
   orkestrasi: orchestrationView(store, (name) => {
     openPipelineNext(name);
     showView("pipeline");
-  }, () => showView("mcp")),
+  }, openMcp),
   qa: qaView(store, requests, () => showView("orkestrasi")),
-  mcp: mcpView(store),
-  agen: agentsPage(store),
   pemakaian: usageView(store),
+  setelan: settings,
   remote: remoteView(store, {
     size,
     opened: (s) => {
@@ -160,7 +164,6 @@ const showView = initRail($("rail"), store, requests, {
     const waiting = store.state.sessions.find((s) => s.alive && (s.state === "ask" || requests.of(s.id)));
     if (waiting) openInSesi(waiting.id);
   },
-  settings: () => openSettings(modal, store),
   git: () => openGit(),
 });
 viewTabs.show = showView;

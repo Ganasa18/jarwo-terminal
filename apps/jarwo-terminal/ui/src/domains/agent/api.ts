@@ -11,7 +11,7 @@ export interface JevStatus {
   /** "connected", "invalid_key", "rate_limited", "network_error", "provider_error", "untested". */
   status: string;
   base_url?: string;
-  /** Design agents may ask jev_putuskan (one switch on the Agen page, for every design). */
+  /** Design agents may ask jev_putuskan (one switch in Setelan › Model & kunci, for every design). */
   use_in_design: boolean;
 }
 
@@ -29,7 +29,7 @@ export interface AgentApi {
   hooksPreview(agent: string, install: boolean): Promise<HooksPlan>;
   /** Writes exactly the previewed change; the backup's path ("" = there was no file). */
   hooksApply(agent: string, install: boolean, fingerprint: string): Promise<string>;
-  /** Jev, set on the Agen page: whether it can be called; never the key. */
+  /** Jev, set in Setelan › Model & kunci: whether it can be called; never the key. */
   jevStatus(): Promise<JevStatus>;
   /** Stored encrypted for this Windows user; never read back to the page. */
   jevSaveKey(key: string): Promise<JevStatus>;

@@ -1,14 +1,14 @@
 // Stands in for Buddy when the page runs in a plain browser (previews and
 // the Chromium UI checks): the sample sessions from dev/fixtures/sample.ts, kept in
 // memory. Nothing runs.
-import { OBJECTS_COMMIT, type DrawAnswer, type DrawRequest, type ExportFile, type AssetPhoto, type DesignInfo, type DrawDoc, type LibraryItem, type Tags } from "@domains/design";
+import { NAMED_STYLES, OBJECTS_COMMIT, type DrawAnswer, type DrawRequest, type ExportFile, type AssetPhoto, type DesignInfo, type DrawDoc, type LibraryItem, type Tags } from "@domains/design";
 import type { Backend, WindowAction } from "@app/backend";
 import type { HandoffStart, Output, Snapshot } from "@domains/session";
 import type { JevStatus } from "@domains/agent";
 import type { OpenedFile } from "@domains/workspace";
 import type { DiagramAnswer, DiagramRequest } from "@domains/diagram";
 import type { RemoteStatus } from "@domains/remote";
-import type { AgentProfile, ModelList, Diagram, GitState, McpStatus, HandoffChoice, HandoffPreview, HookRequest, HooksPlan, OrchestrationQa, QaMark, QaStep, HooksStatus, ReviewStage, Session, Tailnet, Transcript, TreeNode, Usage, Workspace } from "@shared/api/types";
+import type { AgentProfile, DesignStyles, ModelList, Diagram, GitState, McpStatus, HandoffChoice, HandoffPreview, HookRequest, HooksPlan, OrchestrationQa, QaMark, QaStep, HooksStatus, ReviewStage, Session, Tailnet, Transcript, TreeNode, Usage, Workspace } from "@shared/api/types";
 import { SampleKanban } from "./fixtures/kanban";
 import { SampleGit } from "./fixtures/git";
 import { SampleQa } from "./fixtures/qa";
@@ -387,9 +387,41 @@ export class SampleBackend implements Backend {
   /** Set by a test: what Jev answers, or null for no key. */
   jev: { choice: string; confidence: number } | null = null;
   jevAsked: { question: string; choices: Record<string, string>; context: string }[] = [];
-  /** The Agen page's Jev card: a key set there (never shown again). */
+  /** Setelan › Model & kunci's Jev card: a key set there (never shown again). */
   uiLanguage = { ui: "id", agent: "follow" };
   uiLanguageSet = async (ui: string, agent: string) => { this.uiLanguage = { ui, agent }; };
+  // Gaya desain, as domains/settings/design_styles.rs keeps it: the built-in looks, changed, hidden and the owner's own.
+  private styles: DesignStyles | null = null;
+  private builtinStyles = () => NAMED_STYLES.map((s) => ({ id: s.name.toLowerCase().replace(/[^a-z0-9]/g, ""), name: s.name, also: s.also ?? [], base: s.base, look: s.look, fits: s.fits ?? [] }));
+  designStyles = async (): Promise<DesignStyles> => structuredClone(this.styles ??= {
+    decide: true, mix: 3,
+    styles: [
+      ...this.builtinStyles().map((s) => ({ ...s, kind: "builtin" as const, hidden: s.name === "Pixel Art" })),
+      { id: "custom-1", name: "Kantor Hangat", also: ["office warm"], base: "warm-dark", look: "warm office tones, rounded cards, a calm serif for headings", fits: ["productivity"], kind: "custom", hidden: false },
+    ],
+  });
+  designStylesSave = async (s: Parameters<Backend["designStylesSave"]>[0]): Promise<DesignStyles> => {
+    const builtin = this.builtinStyles();
+    const names = new Set<string>();
+    let next = 1;
+    const styles = s.styles.map((e) => {
+      const key = e.name.trim().toLowerCase();
+      if (!key) throw new Error("Nama gaya: 1–40 karakter, ada huruf atau angka.");
+      if (names.has(key)) throw new Error(`Nama gaya ${e.name} dipakai dua kali.`);
+      if (e.look.trim().length < 10) throw new Error(`${e.name}: tulis ciri tampilannya (paling sedikit 10 karakter).`);
+      names.add(key);
+      const b = builtin.find((x) => x.id === e.id);
+      if (b) return { ...e, kind: JSON.stringify({ ...b }) === JSON.stringify({ id: e.id, name: e.name, also: e.also, base: e.base, look: e.look, fits: e.fits }) ? "builtin" as const : "edited" as const };
+      let id = e.id;
+      if (!id.startsWith("custom-")) {
+        while (s.styles.some((o) => o.id === `custom-${next}`)) next++;
+        id = `custom-${next++}`;
+      }
+      return { ...e, id, kind: "custom" as const };
+    });
+    this.styles = { decide: s.decide, mix: Math.min(3, Math.max(1, s.mix)), styles };
+    return structuredClone(this.styles);
+  };
   jevKey = "";
   jevCap = 20000;
   jevUse = true;

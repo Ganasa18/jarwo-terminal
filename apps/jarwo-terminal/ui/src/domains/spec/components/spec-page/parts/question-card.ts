@@ -4,8 +4,11 @@ import { el } from "@shared/helpers/dom";
 import type { SpecQuestion } from "@shared/api/types";
 import { button } from "@shared/ui/atoms/button/button";
 import type { SpecCtx } from "../context";
+import { styleQuestion } from "./style-question";
 
 export function questionCard(ctx: SpecCtx, q: SpecQuestion): HTMLElement {
+  // The design look: decided by the writer, agreed or changed here.
+  if (q.styles?.length) return styleQuestion(ctx, q);
   const { store, s, hook } = ctx;
   const card = el("div", "sp-block sp-q");
   card.append(el("div", "sp-t", `${q.number ? `Pertanyaan ${q.number}${q.total ? ` dari ${q.total}` : ""}` : "Pertanyaan"}${q.topic ? ` · ${q.topic}` : ""}`), el("div", "sp-qt", q.question));

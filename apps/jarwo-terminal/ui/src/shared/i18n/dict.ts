@@ -1,5 +1,5 @@
 // The dictionaries of the interface (shared/i18n/index.ts). EN turns the Indonesian views
-// into English (shared/i18n/en/shell.ts, shared/i18n/en/workflow.ts, shared/i18n/en/orchestration.ts); ID turns the English ones (the
+// into English (shared/i18n/en/shell.ts, shared/i18n/en/workflow.ts, shared/i18n/en/orchestration.ts, shared/i18n/en/settings.ts); ID turns the English ones (the
 // Kanvas) into Indonesian (shared/i18n/id/canvas.ts). Keys are the words exactly as the code
 // writes them, trimmed; {0}, {1} stand for a number or a name.
 import { EN_A } from "./en/shell";
@@ -13,9 +13,10 @@ import { EN_GIT } from "./en/git";
 import { EN_PARENT } from "./en/parent";
 import { EN_QA } from "./en/qa";
 import { EN_DIAGRAM } from "./en/diagram";
+import { EN_SETTINGS } from "./en/settings";
 import { ID_KANVAS } from "./id/canvas";
 
-export const EN: Record<string, string> = { ...EN_QA, ...EN_A, ...EN_B, ...EN_LIBRARY, ...EN_ORCHESTRATION, ...EN_SPLIT, ...EN_CHAT, ...EN_WORKTREE, ...EN_GIT, ...EN_PARENT, ...EN_DIAGRAM };
+export const EN: Record<string, string> = { ...EN_QA, ...EN_A, ...EN_B, ...EN_LIBRARY, ...EN_ORCHESTRATION, ...EN_SPLIT, ...EN_CHAT, ...EN_WORKTREE, ...EN_GIT, ...EN_PARENT, ...EN_DIAGRAM, ...EN_SETTINGS };
 
 // Design metadata contains interface time and usage labels as well as names.
 // Spell out those labels so placeholder values can preserve people's names.

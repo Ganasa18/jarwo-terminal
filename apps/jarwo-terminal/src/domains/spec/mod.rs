@@ -17,6 +17,7 @@ use serde_json::{json, Value};
 use tauri::{AppHandle, Emitter};
 
 use super::design::tool as design_tool;
+use super::settings::design_styles;
 use super::session::sessions;
 use super::workspace::docs as project_docs;
 
@@ -76,6 +77,9 @@ pub struct State {
     pub docs: Vec<Planned>,
     #[serde(default)]
     pub answers: Vec<Answer>,
+    /// The design looks decided in the interview (Setelan › Gaya desain), the main one first.
+    #[serde(default)]
+    pub style: Vec<String>,
     /// The Jarwo Terminal session writing it.
     #[serde(default)]
     pub session: String,
@@ -202,7 +206,7 @@ pub fn kickoff(name: &str, description: &str, dir: &str, platform: &str) -> Stri
         format!("Deskripsi dari pemilik: {description}."),
         format!("Target platform yang dipilih pemilik: {}. Cantumkan target ini di PRD.md dan USER_FLOW.md, sesuaikan navigasi dan kebutuhan layar. Tanyakan sistem operasi atau browser bila belum jelas.", platform_label(platform)),
         "1) Analisis peran, fitur, dan kerumitan, lalu panggil rencana_spec (tahap analisis) dengan peran, fitur, kerumitan, dan daftar dokumen yang akan ditulis — jumlahnya mengikuti kerumitan, selalu termasuk PRD.md, USER_FLOW.md, dan DECISIONS.md.".into(),
-        "2) Interview: tanya pemilik satu per satu lewat tanya_pengguna (2-4 pilihan, satu disarankan, isi nomor dan total, paling banyak 9 pertanyaan); jangan bertanya di chat. Panggil rencana_spec lagi bila jawaban menambah dokumen.".into(),
+        "2) Interview: tanya pemilik satu per satu lewat tanya_pengguna (2-4 pilihan, satu disarankan, isi nomor dan total, paling banyak 9 pertanyaan); jangan bertanya di chat. Panggil rencana_spec lagi bila jawaban menambah dokumen. Setelah pengguna dan datanya jelas, putuskan gaya desain: panggil gaya_desain, lalu tanya_pengguna dengan gaya dan alasan (tanpa pilihan).".into(),
         "3) Sarankan stack lewat tanya_pengguna, lalu rencana_spec (tahap stack, isi stack).".into(),
         format!("4) rencana_spec tahap menulis, lalu tulis tiap dokumen Markdown ke {dir}/. Di USER_FLOW.md tiap alur di bawah judul \"## Alur n · Nama\" berisi tabel langkah dan satu blok mermaid flowchart TD. Di DECISIONS.md tiap jawaban menjadi DEC-nnn."),
         "5) rencana_spec tahap selesai.".into(),
@@ -373,10 +377,32 @@ async fn run(app: &AppHandle, p: &Value) -> Result<String, String> {
             changed(&state);
             Ok(format!("Tersimpan. Tulis dokumen ke {DIR}/{}/ (Markdown).", slug(&state.name)))
         }
+        "gaya_desain" => {
+            let catalog = design_styles::load();
+            if !catalog.decide {
+                return Ok("The owner turned off deciding the design look in Spec (Setelan › Gaya desain). Do not ask about it; the look is chosen when the UI is designed.".into());
+            }
+            Ok(design_styles::agent_text(&catalog))
+        }
         "tanya_pengguna" => {
             let question = args["pertanyaan"].as_str().unwrap_or_default().trim().to_string();
             if question.is_empty() {
                 return Err("pertanyaan kosong".into());
+            }
+            // A design look to confirm: the names as the owner's list has them.
+            let strings = |v: &Value| v.as_array().map(|a| a.iter().filter_map(|x| x.as_str().map(|t| t.trim().to_string())).filter(|t| !t.is_empty()).collect::<Vec<_>>()).unwrap_or_default();
+            let asked_styles = strings(&args["gaya"]);
+            let catalog = design_styles::load();
+            let styles = if asked_styles.is_empty() { Vec::new() } else { design_styles::resolve(&catalog, &asked_styles)? };
+            let reasons: Vec<String> = strings(&args["alasan"]).into_iter().take(4).collect();
+            let options = if !styles.is_empty() && !args["pilihan"].is_array() {
+                // For a client that shows only options (the phone): agree, or ask for others.
+                json!([{ "teks": format!("Pakai {}", styles.join(" + ")), "disarankan": true }, { "teks": "Pilih gaya lain" }])
+            } else {
+                args["pilihan"].clone()
+            };
+            if options.as_array().map_or(0, Vec::len) < 2 {
+                return Err("pilihan kurang dari 2 (atau beri gaya untuk pertanyaan gaya desain)".into());
             }
             if state.stage.is_empty() || state.stage == "analisis" {
                 state.stage = "interview".into();
@@ -390,7 +416,8 @@ async fn run(app: &AppHandle, p: &Value) -> Result<String, String> {
             };
             let event = json!({
                 "id": id, "root": root.display().to_string(), "blueprint": slug(&state.name), "name": state.name, "session": session,
-                "question": question, "topic": args["topik"], "options": args["pilihan"], "number": args["nomor"], "total": args["total"],
+                "question": question, "topic": args["topik"], "options": options, "number": args["nomor"], "total": args["total"],
+                "styles": styles, "reasons": reasons,
                 "at": crate::helpers::time::now_ms(),
             });
             let (tx, rx) = tokio::sync::oneshot::channel();
@@ -419,6 +446,12 @@ async fn run(app: &AppHandle, p: &Value) -> Result<String, String> {
             let mut state = load_state(&root, &state.name).unwrap_or(state);
             state.log("answer", json!({ "answer": text, "number": args["nomor"] }));
             state.answers.push(Answer { question, answer: text.clone(), at: crate::helpers::time::now_ms() });
+            if !styles.is_empty() {
+                let chosen = design_styles::answered(&catalog, &text, &styles);
+                if !chosen.is_empty() {
+                    state.style = chosen;
+                }
+            }
             save_state(&root, &state)?;
             changed(&state);
             Ok(format!("Jawaban pemilik: {text}"))
@@ -600,6 +633,7 @@ mod tests {
         assert!(!k.contains('\n'));
         assert!(k.contains("Deskripsi dari pemilik: Kantor kecil. Cuti dan absen."));
         assert!(k.contains("Mobile / HP") && k.contains("docs/spec/officehub/") && k.contains("blueprint \"OfficeHub\""));
+        assert!(k.contains("gaya_desain"));
     }
 
     #[test]

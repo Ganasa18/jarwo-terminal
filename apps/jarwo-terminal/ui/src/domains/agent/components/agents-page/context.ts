@@ -1,8 +1,7 @@
-// What the Agen page's parts share: the store, and a way to say their state
-// changed so the side list (its counts and dots) is drawn again.
+// What the agents' parts (Setelan › CLI di PC, Model & kunci) share: the
+// store, and a way to say their state changed so Setelan's side list (its
+// counts and dots) is drawn again.
 import type { Store } from "@app/state/store";
-
-export type Part = "cli" | "keys";
 
 export interface AgentsCtx {
   store: Store;

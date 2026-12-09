@@ -1,13 +1,8 @@
-// Setelan (the gear): Umum holds the interface language and the language the
-// agents are instructed in. The scanned CLIs are on the Agen page
-// (domains/agent/components/agents-page).
-// A choice applies at once. The backend uses it for Pipeline prompts.
+// Setelan › Bahasa: the interface language and the language the agents are
+// instructed in. A choice applies at once; the backend uses it for prompts.
 import { el } from "@shared/helpers/dom";
 import { getAgentLang, getLang, setAgentLang, setLang, type AgentLang, type Lang } from "@shared/i18n/index";
-import type { Modal } from "@shared/ui/organisms/modal/modal";
 import type { Store } from "@app/state/store";
-
-type Tab = "umum";
 
 const NS = "http://www.w3.org/2000/svg";
 function glyph(paths: string): SVGSVGElement {
@@ -50,56 +45,20 @@ function radioKeys(group: HTMLElement): void {
   });
 }
 
-export function openSettings(modal: Modal, store: Store): void {
-  const box = el("div", "dlg set-dlg");
-  box.setAttribute("aria-label", "Setelan");
-  const top = el("div", "set-top");
-  const close = el("button", "btn ghost sm", "Esc");
-  close.type = "button";
-  close.title = "Tutup";
-  close.addEventListener("click", () => modal.close());
-  top.append(el("b", "", "Setelan"), close);
-  const nav = el("nav", "set-nav");
-  nav.setAttribute("role", "tablist");
-  const main = el("div", "set-main");
-  const foot = el("div", "set-ft");
-  const saveStatus = el("small", "", "Tersimpan otomatis");
-  saveStatus.setAttribute("role", "status");
+/** The two language settings; `saved` reports the save's state in words. */
+export function languageSection(store: Store, saved: (text: string) => void): HTMLElement[] {
   let latestSave = 0;
-  let tab: Tab = "umum";
-
+  const box = el("div", "set-page");
   const save = (group: string) => {
     draw();
-    main.querySelector<HTMLButtonElement>(`${group} [aria-checked="true"]`)?.focus();
+    box.querySelector<HTMLButtonElement>(`${group} [aria-checked="true"]`)?.focus();
     const mark = ++latestSave;
-    saveStatus.textContent = "Menyimpan setelan bahasa…";
+    saved("Menyimpan setelan bahasa…");
     void syncLanguage(store).then(
-      () => { if (mark === latestSave) saveStatus.textContent = "Tersimpan otomatis"; },
-      () => { if (mark === latestSave) saveStatus.textContent = "Setelan bahasa agen gagal disimpan."; },
+      () => { if (mark === latestSave) saved("Tersimpan otomatis"); },
+      () => { if (mark === latestSave) saved("Setelan bahasa agen gagal disimpan."); },
     );
   };
-
-  const tabs: [Tab, string, string][] = [
-    ["umum", "Umum", "M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z|M12 2v3|M12 19v3|M2 12h3|M19 12h3"],
-  ];
-
-  const draw = () => {
-    nav.replaceChildren(...tabs.map(([key, label, icon]) => {
-      const b = el("button", `set-tab${tab === key ? " on" : ""}`);
-      b.type = "button";
-      b.setAttribute("role", "tab");
-      b.setAttribute("aria-selected", String(tab === key));
-      b.append(glyph(icon), el("span", "", label));
-      b.addEventListener("click", () => { tab = key; draw(); });
-      return b;
-    }));
-    main.replaceChildren(...general());
-    const done = el("button", "btn", "Tutup");
-    done.type = "button";
-    done.addEventListener("click", () => modal.close());
-    foot.replaceChildren(saveStatus, el("span", "set-sp"), done);
-  };
-
   const general = (): HTMLElement[] => {
     const lang = el("section", "set-sec");
     lang.append(el("h4", "", "Bahasa antarmuka"), el("p", "set-lead", "Teks menu, tombol dan pesan di Jarwo Terminal. Berlaku langsung, tanpa restart."));
@@ -154,9 +113,9 @@ export function openSettings(modal: Modal, store: Store): void {
     note.append(glyph("M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z|M12 8v5|M12 16h.01"), el("span", "", "Bahasa aplikasi HP diatur dari menu Bahasa di jarwo-terminal-mobile."));
     return [lang, agent, note];
   };
-
-  box.append(top, nav, main, foot);
+  const draw = () => {
+    box.replaceChildren(...general());
+  };
   draw();
-  modal.open(box);
-  box.querySelector<HTMLButtonElement>(".set-tab.on")?.focus();
+  return [box];
 }

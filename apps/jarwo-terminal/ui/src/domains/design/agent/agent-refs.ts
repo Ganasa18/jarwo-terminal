@@ -155,8 +155,8 @@ function listsText(groups = Object.keys(TAGS) as (keyof typeof TAGS)[]): string 
 
 export async function jevAnswer(backend: Backend, a: Record<string, unknown>): Promise<DrawAnswer> {
   const status = await backend.jevStatus();
-  if (!status.has_key) throw new Error("Jev has no key on this PC (Agen → Model & kunci). Decide yourself.");
-  if (!status.use_in_design) throw new Error("Jev is off for design agents (the owner turns it on in Agen → Model & kunci). Decide yourself.");
+  if (!status.has_key) throw new Error("Jev has no key on this PC (Setelan › Model & kunci). Decide yourself.");
+  if (!status.use_in_design) throw new Error("Jev is off for design agents (the owner turns it on in Setelan › Model & kunci). Decide yourself.");
   const question = String(a.pertanyaan ?? "").trim();
   if (!question) throw new Error("pertanyaan is empty");
   const raw = a.pilihan;

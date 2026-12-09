@@ -142,8 +142,25 @@ pub fn design_ui_to(root: &Path, name: &str, to: Receiver, target: &str, platfor
         if flow_diagrams(root, &p.name).is_empty() { String::new() } else { " dan diagram \"spec …\" di .jarwo/diagrams/".to_string() },
         )
     };
+    // The look decided in Spec's interview (Setelan › Gaya desain), if any.
+    let style = spec::load_state(root, name).map(|s| s.style).unwrap_or_default();
+    let prompt = match style_line(&style, ui_language::agent_language().english()) {
+        Some(line) => format!("{prompt} {line}"),
+        None => prompt,
+    };
     deliver(root, to, format!("Desain UI · {}", name.trim()), prompt)?;
     open(root, name)
+}
+
+/// The design look decided in Spec, for the UI designer: the main look first.
+fn style_line(style: &[String], english: bool) -> Option<String> {
+    let (main, rest) = style.split_first()?;
+    let mixed = if rest.is_empty() { String::new() } else { format!(" + {}", rest.join(" + ")) };
+    Some(if english {
+        format!("Design look the owner chose in Spec: {main} (main){mixed}. Read each with kanvas_gaya gaya, start from the main look's direction and carry the others' traits.")
+    } else {
+        format!("Gaya desain pilihan pemilik di Spec: {main} (utama){mixed}. Baca tiap gaya dengan kanvas_gaya gaya, mulai dari arah gaya utama dan bawa ciri gaya lainnya.")
+    })
 }
 
 /// Typed into the session's CLI, then Enter on its own (else it is a paste).

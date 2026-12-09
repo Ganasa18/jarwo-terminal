@@ -1,4 +1,4 @@
-// Agen → CLI di PC: the CLIs the scan found (PATH, npm global, nvm, each CLI's
+// Setelan › CLI di PC: the CLIs the scan found (PATH, npm global, nvm, each CLI's
 // own folder), their login and runtime, and which ones appear in Ctrl T.
 // Anything else on PATH can be added by hand and runs as a plain terminal tab.
 import { badge } from "@shared/ui/atoms/badge/badge";
