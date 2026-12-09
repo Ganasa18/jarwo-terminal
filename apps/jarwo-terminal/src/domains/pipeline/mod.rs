@@ -45,6 +45,7 @@ mod issues;
 mod kanban;
 mod orchestrator;
 mod orchestration;
+pub mod levels;
 mod qa_flow;
 mod view;
 mod tool;

@@ -129,10 +129,13 @@ fn review_prompt(root: &Path, p: &Pipeline, c: &Card, reviewer: &str) -> String 
 }
 
 pub(super) fn start(root: &Path, agent: &str, card: &Card, title: &str, prompt: impl FnOnce(&str) -> String) -> Result<sessions::SessionInfo, String> {
+    // A model config: its level's agent, with the model and effort on the command line.
+    let role = if title.trim().is_empty() { levels::Role::Work } else { levels::Role::Review };
+    let run = levels::concrete(&orchestration(root), card, agent, role, quota_used)?;
     let id = launch::new_id();
     let file = task_file(root, card, title, &id, &prompt(&id))?;
-    launch::start(Start {
-        agent: agent.to_string(),
+    launch::start_with(Start {
+        agent: run.agent.clone(),
         cwd: root.display().to_string(),
         title: Some(format!("{title}{} · {}", card.id, sessions::short(&card.title, 40))),
         cols: 120,
@@ -141,7 +144,24 @@ pub(super) fn start(root: &Path, agent: &str, card: &Card, title: &str, prompt: 
         prompt: Some(task_prompt(&file)),
         chain: Vec::new(),
         id: Some(id),
-    })
+    }, &run.args)
+}
+
+/// A card about to start on a model config gets its level when it has none
+/// (Jev, else the fallback), noted in the blueprint's log.
+fn ensure_level(s: &Orchestration, p: &mut Pipeline, id: &str) {
+    let Some(i) = p.cards.iter().position(|c| c.id == id) else { return };
+    let mut one = [p.cards[i].clone()];
+    if levels::assign(s, p, &mut one, true, levels::ask_jev) > 0 {
+        let [card] = one;
+        p.log(format!("{id}: level {} ({})", card.level, card.level_why));
+        p.cards[i] = card;
+    }
+}
+
+/// The model part of a start note: " · High → Claude Code · opus-5.5 (high)", or nothing.
+fn run_line(s: &Orchestration, card: &Card, agent: &str) -> String {
+    levels::concrete(s, card, agent, levels::Role::Work, quota_used).ok().filter(|r| !r.line.is_empty()).map(|r| format!(" · {}", r.line)).unwrap_or_default()
 }
 
 /// The card's whole prompt in the workspace: `.jarwo/tasks/ISS-002-kerja-<session>.md`.
@@ -185,8 +205,9 @@ fn start_reviewer(root: &Path, p: &Pipeline, card: &Card, agent: &str) -> Result
 /// reviewer or a new worker started, blocks in a row counted. Returns what
 /// the owner should hear, if anything.
 pub(super) fn advance(root: &Path, p: &mut Pipeline, s: &Orchestration, id: &str, next: Next, note: &str) -> Option<String> {
-    let card = p.cards.iter().find(|c| c.id == id)?.clone();
+    let mut card = p.cards.iter().find(|c| c.id == id)?.clone();
     let mut tell = None;
+    let mut climbed = String::new();
     let mut waiting = false;
     let mut qa_failed = false;
     let mut via_review = false;
@@ -222,7 +243,14 @@ pub(super) fn advance(root: &Path, p: &mut Pipeline, s: &Orchestration, id: &str
             } else {
                 say(format!("Percobaan sebelumnya terblokir: {note}. Cari jalan lain; lapor terblokir lagi hanya bila memang tidak mungkin."), format!("The previous attempt was blocked: {note}. Find another way; report terblokir again only if it really cannot be done."))
             };
-            match start_card(root, p, &card, &agent_for(s, p, &card, ""), &extra) {
+            // Sent back or blocked on a model config: one level higher this time.
+            let agent = agent_for(s, p, &card, "");
+            if let Some(up) = levels::higher(s, &card, &agent) {
+                climbed = format!("Naik level ke {up} setelah {}.", if qa_failed { "gagal QA" } else if revise { "dikembalikan reviewer" } else { "terblokir" });
+                card.level = up;
+                card.level_why = "naik level".into();
+            }
+            match start_card(root, p, &card, &agent, &extra) {
                 Ok(info) => ("dikerjakan", info.id, String::new(), revise, !revise),
                 Err(e) => {
                     tell = Some(format!("{id} tidak bisa dijalankan lagi: {e}"));
@@ -240,6 +268,11 @@ pub(super) fn advance(root: &Path, p: &mut Pipeline, s: &Orchestration, id: &str
     c.retries += u32::from(retried);
     c.qa_fails += u32::from(qa_failed);
     c.ai_waiting = waiting;
+    c.level = card.level.clone();
+    c.level_why = card.level_why.clone();
+    if !climbed.is_empty() {
+        c.notes.push(climbed);
+    }
     if status == "qa" {
         c.tester.clear();
         c.vm.clear();
@@ -311,17 +344,19 @@ fn start_waiting(root: &Path, p: &mut Pipeline, s: &Orchestration, tell: &mut Ve
         if busy(p) >= s.max_sessions.max(1) {
             break;
         }
+        ensure_level(s, p, &id);
         let card = p.cards.iter().find(|c| c.id == id).cloned().unwrap();
         let agent = agent_for(s, p, &card, "");
         if agent.is_empty() {
             continue;
         }
+        let line = run_line(s, &card, &agent);
         match start_card(root, p, &card, &agent, "") {
             Ok(info) => {
                 let c = p.cards.iter_mut().find(|c| c.id == id).unwrap();
                 c.session = info.id.clone();
                 c.updated = crate::helpers::time::now_ms();
-                c.notes.push(format!("Dependensi selesai; dijalankan di sesi {}.", info.id));
+                c.notes.push(format!("Dependensi selesai; dijalankan di sesi {}{line}.", info.id));
                 p.log(format!("{id} dijalankan setelah menunggu ({agent})"));
                 started = true;
             }
@@ -393,22 +428,26 @@ pub(super) fn tick(root: &Path, name: &str) -> Result<(), String> {
         if free == 0 {
             break;
         }
+        ensure_level(&s, &mut p, &id);
         let card = p.cards.iter().find(|c| c.id == id).cloned().unwrap();
         let agent = agent_for(&s, &p, &card, "");
-        if let Some(used) = quota_used(&agent).filter(|u| s.quota_pause > 0 && *u >= f64::from(s.quota_pause)) {
+        // On a model config, the agent its level would start (every one of them spent: the first).
+        let real = levels::concrete(&s, &card, &agent, levels::Role::Work, quota_used).map(|r| r.agent).unwrap_or_else(|_| agent.clone());
+        if let Some(used) = quota_used(&real).filter(|u| s.quota_pause > 0 && *u >= f64::from(s.quota_pause)) {
             p.orch.running = false;
-            let line = format!("Dijeda: kuota {agent} {used:.0}% (batas {}%). Mulai lagi setelah kuota pulih.", s.quota_pause);
+            let line = format!("Dijeda: kuota {real} {used:.0}% (batas {}%). Mulai lagi setelah kuota pulih.", s.quota_pause);
             p.log(line.clone());
             tell.push(line);
             return finish(&mut p, tell);
         }
+        let run = run_line(&s, &card, &agent);
         match start_card(root, &p, &card, &agent, "") {
             Ok(info) => {
                 let c = p.cards.iter_mut().find(|c| c.id == id).unwrap();
                 c.status = "dikerjakan".into();
                 c.session = info.id.clone();
                 c.updated = crate::helpers::time::now_ms();
-                c.notes.push(format!("Dijalankan orchestrator di sesi {}.", info.id));
+                c.notes.push(format!("Dijalankan orchestrator di sesi {}{run}.", info.id));
                 p.log(format!("{id} dijalankan ({}, {agent})", card.priority));
                 free -= 1;
             }

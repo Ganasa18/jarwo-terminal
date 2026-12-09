@@ -42,7 +42,13 @@ fn profile(id: &str) -> Result<Profile, String> {
         .ok_or_else(|| format!("Agen {id} tidak ditemukan di PC ini — pindai ulang di Agen di host."))
 }
 
-pub fn start(mut s: Start) -> Result<SessionInfo, String> {
+pub fn start(s: Start) -> Result<SessionInfo, String> {
+    start_with(s, &[])
+}
+
+/// `start` with arguments put before the CLI's own (a model and its effort,
+/// pipeline/levels.rs). Not for a machine on the tailnet.
+pub fn start_with(mut s: Start, extra: &[String]) -> Result<SessionInfo, String> {
     // Whatever form the folder came in (a saved session, a canonical path).
     s.cwd = crate::domains::workspace::files::plain_path(&s.cwd);
     // A machine on the tailnet: `tailscale ssh` instead of a CLI found here.
@@ -61,7 +67,7 @@ pub fn start(mut s: Start) -> Result<SessionInfo, String> {
         (Some(p), _) => (None, Some(p.clone())),
         _ => (None, None),
     };
-    let args = ssh_args.unwrap_or_else(|| adapters::start_args(adapter, s.resume.as_ref(), argv_prompt));
+    let args = ssh_args.unwrap_or_else(|| extra.iter().cloned().chain(adapters::start_args(adapter, s.resume.as_ref(), argv_prompt)).collect());
     let id = s.id.clone().unwrap_or_else(new_id);
     let env = [("JARWO_TERMINAL_SESSION", id.clone()), ("TERM_PROGRAM", "JarwoTerminal".to_string())];
 

@@ -52,17 +52,17 @@ export function queuesPanel(ctx: OrchCtx): HTMLElement {
   const labels = s.labels.filter((r) => r.label.trim()).length;
   rows.push(queue("work", "Dikerjakan", "kartu dari Backlog, sesuai dependensi", slots(q.work, s.parallel),
     limit(s.parallel, "Paralel Dikerjakan", (n) => hook.change({ parallel: n })),
-    agentPicker(ctx, s.executor, "Agen eksekutor utama", (agent) => hook.change({ executor: agent }), "Belum dipilih"),
+    agentPicker(ctx, s.executor, "Agen eksekutor utama", (agent) => hook.change({ executor: agent }), "Belum dipilih", true),
     labels ? `+ ${labels} aturan per label` : ""));
   if (s.after_done === "ai") {
     rows.push(queue("review", "Review oleh agen", "sebelum kartu dianggap lulus", slots(q.review, s.review_parallel),
       limit(s.review_parallel, "Paralel AI review", (n) => hook.change({ review_parallel: n })),
-      agentPicker(ctx, s.reviewer, "AI reviewer kartu", (agent) => hook.change({ reviewer: agent }))));
+      agentPicker(ctx, s.reviewer, "AI reviewer kartu", (agent) => hook.change({ reviewer: agent }), "", true)));
   }
   if (s.qa.enabled) {
     rows.push(queue("qa", "QA · VM Docker", "kartu yang perlu dites", slots(q.qa, s.qa.parallel),
       limit(s.qa.parallel, "Paralel QA", (n) => hook.changeQa({ parallel: n }), QA_VMS_DEFAULT),
-      agentPicker(ctx, s.qa.agent, "Agen penguji QA", (agent) => hook.changeQa({ agent }), "Sama dengan reviewer"),
+      agentPicker(ctx, s.qa.agent, "Agen penguji QA", (agent) => hook.changeQa({ agent }), "Sama dengan reviewer", true),
       `${s.qa.ram_gb} GB tiap VM`));
   }
   const foot = el("div", "orch-q-foot");

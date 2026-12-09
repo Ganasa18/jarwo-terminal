@@ -7,7 +7,7 @@ import type { HandoffStart, Output, Snapshot } from "@domains/session";
 import type { JevStatus } from "@domains/agent";
 import type { OpenedFile } from "@domains/workspace";
 import type { RemoteStatus } from "@domains/remote";
-import type { AgentProfile, Diagram, GitState, McpStatus, HandoffChoice, HandoffPreview, HookRequest, HooksPlan, OrchestrationQa, QaMark, QaStep, HooksStatus, ReviewStage, Session, Tailnet, Transcript, TreeNode, Usage, Workspace } from "@shared/api/types";
+import type { AgentProfile, ModelList, Diagram, GitState, McpStatus, HandoffChoice, HandoffPreview, HookRequest, HooksPlan, OrchestrationQa, QaMark, QaStep, HooksStatus, ReviewStage, Session, Tailnet, Transcript, TreeNode, Usage, Workspace } from "@shared/api/types";
 import { SampleKanban } from "./fixtures/kanban";
 import { SampleGit } from "./fixtures/git";
 import { SampleQa } from "./fixtures/qa";
@@ -230,6 +230,18 @@ export class SampleBackend implements Backend {
     s.agent = `ssh:${target}`;
     s.title = `SSH · ${target.split("@").pop()!.split(".")[0]}`;
     return s;
+  };
+  agentModels = async (agent: string): Promise<ModelList> => {
+    const e = (...efforts: string[]) => efforts;
+    const lists: Record<string, ModelList["models"]> = {
+      claude: [["fable", "Fable"], ["opus", "Opus"], ["sonnet", "Sonnet"], ["haiku", "Haiku"], ["claude-opus-5-5", "claude-opus-5-5"], ["claude-sonnet-5-5", "claude-sonnet-5-5"]].map(([id, name]) => ({ id, name, efforts: e("low", "medium", "high", "xhigh", "max") })),
+      codex: [["gpt-6.2-sol", "GPT-6.2 Sol"], ["gpt-6.1-sol", "GPT-6.1 Sol"], ["gpt-5.6-sol", "GPT-5.6 Sol"], ["gpt-5.6-luna", "GPT-5.6 Luna"]].map(([id, name]) => ({ id, name, efforts: e("low", "medium", "high", "xhigh") })),
+      // Hundreds, as OpenCode lists them: the picker draws a page at a time.
+      opencode: ["deepseek/deepseek-flash-4.1", "deepseek/deepseek-pro-4.1", "github-copilot/gpt-5.6-sol", "openrouter/qwen-coder-4",
+        ...Array.from({ length: 300 }, (_, i) => `openrouter/${["meta", "mistral", "qwen", "google", "x-ai"][i % 5]}/model-${i + 1}`)].map((id) => ({ id, name: id, efforts: [] })),
+    };
+    const models = lists[agent];
+    return models ? { agent, models, source: `${agent} (contoh)`, error: "" } : { agent, models: [], source: "", error: "CLI ini tidak memberi daftar model" };
   };
   localModels = async () => [{ name: "Ollama", url: "127.0.0.1:11434", up: true }, { name: "LM Studio", url: "127.0.0.1:1234", up: false }];
   hookAnswer = async () => true;

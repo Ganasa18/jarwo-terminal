@@ -61,6 +61,8 @@ pub struct Orchestration {
     pub reviewers: HashMap<String, Vec<String>>,
     /// The issue generator.
     pub generator: String,
+    /// Model per tugas: the configs that can be picked as "config:<name>" (levels.rs).
+    pub models: levels::Models,
 }
 
 /// Each queue runs this many sessions at once until the owner raises it.
@@ -111,6 +113,7 @@ impl Default for Orchestration {
             review_parallel: QUEUE_DEFAULT, max_sessions: 8, qa: Qa::default(), labels: Vec::new(),
             auto_start: false, after_done: String::new(), on_blocked: String::new(), branch_per_issue: true, tests_required: true,
             quota_pause: 85, stop_after_blocked: 3, notify: true, reviewers: HashMap::new(), generator: String::new(),
+            models: levels::Models::default(),
         })
     }
 }
@@ -174,6 +177,7 @@ pub fn orchestration_save(root: &Path, mut s: Orchestration) -> Result<Value, St
         return Err("Alamat app untuk QA harus diawali http:// atau https://".into());
     }
     s.quota_pause = s.quota_pause.min(100);
+    levels::clean(&mut s.models)?;
     s.labels.retain(|r| !r.label.trim().is_empty() && !r.agent.trim().is_empty());
     for r in &mut s.labels {
         r.label = r.label.trim().to_lowercase();

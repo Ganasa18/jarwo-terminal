@@ -1,7 +1,7 @@
 // The agent CLIs, their plan usage, the MCP server and hooks given to them,
 // and Jev (backend: routes/ipc/agents.rs, integrations.rs, domains/jev, settings.rs).
 import type { ApiClient } from "@shared/api";
-import type { AgentProfile, HooksPlan, HooksStatus, LocalModel, McpStatus, Usage } from "@shared/api/types";
+import type { AgentProfile, HooksPlan, HooksStatus, LocalModel, McpStatus, ModelList, Usage } from "@shared/api/types";
 
 /** What the page may know of Jev: never the key. */
 export interface JevStatus {
@@ -20,6 +20,8 @@ export interface AgentApi {
   setAgentEnabled(id: string, enabled: boolean): Promise<AgentProfile[]>;
   addAgent(path: string): Promise<AgentProfile[]>;
   localModels(): Promise<LocalModel[]>;
+  /** The models a CLI offers its login here; `refresh` asks the CLI again. */
+  agentModels(agent: string, refresh: boolean): Promise<ModelList>;
   usage(): Promise<Usage[]>;
   mcpStatus(): Promise<McpStatus>;
   mcpInstall(agent: string, on: boolean): Promise<McpStatus>;
@@ -49,6 +51,7 @@ export function createAgentApi(client: ApiClient): AgentApi {
     setAgentEnabled: (id, enabled) => call("agent_enabled", { id, enabled }),
     addAgent: (path) => call("agent_add", { path }),
     localModels: () => call("local_models"),
+    agentModels: (agent, refresh) => call("agent_models", { agent, refresh }),
     usage: () => call("usage"),
     mcpStatus: () => call("mcp_status"),
     mcpInstall: (agent, on) => call("mcp_install", { agent, on }),

@@ -3,12 +3,14 @@
 // agents that can be picked and how each blueprint is doing. No DOM:
 // components/orchestration-page draws what this holds.
 import type { Store } from "@app/state/store";
-import type { FlowOpened, Orchestration, OrchestrationMode, OrchestrationQa, QaStatus, ReviewStage } from "@shared/api/types";
+import type { JevStatus } from "@domains/agent/api";
+import type { FlowOpened, LevelAgent, ModelLevel, ModelList, Orchestration, OrchestrationMode, OrchestrationModels, OrchestrationQa, QaStatus, ReviewStage } from "@shared/api/types";
 import { errorMessage } from "@shared/helpers/error";
 import { createState, latest } from "@shared/state";
-import { DEFAULT_ORCHESTRATION, DEFAULT_QA, preset, type AdvancedKey } from "../model/modes";
+import { CONFIG, configName, edit, isConfig, MAX_LEVEL_AGENTS, moved } from "../model/levels";
+import { DEFAULT_MODELS, DEFAULT_ORCHESTRATION, DEFAULT_QA, preset, type AdvancedKey } from "../model/modes";
 
-export type OrchSection = "eksekusi" | "qa" | "reviewer" | "generator";
+export type OrchSection = "eksekusi" | "model" | "qa" | "reviewer" | "generator";
 
 /** A queue now: sessions running and cards waiting for a free one. */
 export interface QueueCount {
@@ -63,6 +65,12 @@ export interface OrchestrationState {
   error: string;
   /** The advanced rows unfolded. */
   open: AdvancedKey[];
+  /** The model config open in Model per tugas. */
+  config: string;
+  /** The models each CLI offers, as it last said (or still asking). */
+  modelLists: Record<string, ModelList | "loading">;
+  /** Jev's key and tokens, for the Model per tugas switch. */
+  jev: JevStatus | null;
 }
 
 const SAVE_AFTER = 400;
@@ -85,7 +93,7 @@ export function useOrchestration(store: Store) {
   const backend = store.backend;
   const state = createState<OrchestrationState>({
     workspace: "", settings: null, section: "eksekusi", agents: [], agentsKnown: false, blueprints: [], queues: queueCounts([]), qa: null,
-    saving: false, saved: false, error: "", open: [],
+    saving: false, saved: false, error: "", open: [], config: "", modelLists: {}, jev: null,
   });
   const s = state.value;
   const requests = latest();
@@ -161,6 +169,31 @@ export function useOrchestration(store: Store) {
     change({ qa: { ...s.settings.qa, ...patch } });
   }
 
+  /** A change to Model per tugas; `also` changes other settings in the same save. */
+  function changeModels(patch: Partial<OrchestrationModels>, also: Partial<Orchestration> = {}): void {
+    if (!s.settings) return;
+    change({ ...also, models: { ...s.settings.models, ...patch } });
+  }
+  const models = () => s.settings?.models ?? DEFAULT_MODELS;
+  const setModels = (m: OrchestrationModels) => changeModels(m);
+
+  /** Every agent choice naming config `from` names `to` instead ("" clears it). */
+  function repoint(from: string, to: string): Partial<Orchestration> {
+    const st = s.settings!;
+    const swap = (agent: string) => (isConfig(agent) && configName(agent).toLowerCase() === from.toLowerCase() ? (to ? CONFIG + to : "") : agent);
+    return { executor: swap(st.executor), reviewer: swap(st.reviewer), qa: { ...st.qa, agent: swap(st.qa.agent) }, labels: st.labels.map((r) => ({ ...r, agent: swap(r.agent) })) };
+  }
+
+  /** The models a CLI offers, asked once (again with `refresh`). */
+  function loadModels(agent: string, refresh = false): void {
+    if (!agent || isConfig(agent) || (!refresh && s.modelLists[agent])) return;
+    state.set({ modelLists: { ...s.modelLists, [agent]: "loading" } });
+    void backend.agentModels(agent, refresh).then(
+      (list) => state.set({ modelLists: { ...s.modelLists, [agent]: list } }),
+      (e) => state.set({ modelLists: { ...s.modelLists, [agent]: { agent, models: [], source: "", error: errorMessage(e) } } }),
+    );
+  }
+
   /** A different agent from `but`, for a reviewer that should not mark its own work. */
   const other = (but: string) => s.agents.find(([id]) => id !== but)?.[0] ?? s.agents[0]?.[0] ?? "";
 
@@ -168,6 +201,7 @@ export function useOrchestration(store: Store) {
     state,
     enter(path: string) {
       if (!s.agentsKnown) loadAgents();
+      void backend.jevStatus().then((jev) => state.set({ jev }), () => undefined);
       if (path !== s.workspace || !s.settings) void load(path);
       else void loadBlueprints(path, requests.next());
     },
@@ -206,6 +240,55 @@ export function useOrchestration(store: Store) {
     toggleRow(key: AdvancedKey) {
       state.set({ open: s.open.includes(key) ? s.open.filter((k) => k !== key) : [...s.open, key] });
     },
+
+    // Model per tugas
+    changeModels,
+    loadModels,
+    selectConfig: (config: string) => state.set({ config }),
+    addConfig() {
+      if (!s.settings) return;
+      const [next, name] = edit.add(models());
+      state.set({ config: name });
+      setModels(next);
+    },
+    /** Renames a config and every choice of it; false when the name is taken or empty. */
+    renameConfig(from: string, to: string): boolean {
+      const name = to.trim();
+      if (!s.settings || !name) return false;
+      if (name === from) return true;
+      if (models().configs.some((c) => c.name !== from && c.name.toLowerCase() === name.toLowerCase())) return false;
+      state.set({ config: name });
+      changeModels(edit.config(models(), from, { name }), repoint(from, name));
+      return true;
+    },
+    removeConfig(name: string) {
+      if (!s.settings) return;
+      const left = models().configs.filter((c) => c.name !== name);
+      state.set({ config: left[0]?.name ?? "" });
+      changeModels(edit.remove(models(), name), repoint(name, ""));
+    },
+    addLevel: (config: string) => setModels(edit.addLevel(models(), config)),
+    setLevel(config: string, index: number, patch: Partial<ModelLevel>) {
+      const m = models();
+      const old = m.configs.find((c) => c.name === config)?.levels[index]?.name ?? "";
+      const next = edit.level(m, config, index, patch);
+      // The fallback and review level follow a renamed level.
+      const renamed = (n: string) => (patch.name !== undefined && old && n === old ? patch.name : n);
+      setModels({ ...next, fallback: renamed(m.fallback), review_level: renamed(m.review_level) });
+    },
+    removeLevel: (config: string, index: number) => setModels(edit.levels(models(), config, (ls) => ls.filter((_, i) => i !== index))),
+    moveLevel: (config: string, from: number, to: number) => setModels(edit.levels(models(), config, (ls) => moved(ls, from, to))),
+    addAgent(config: string, level: number) {
+      const first = s.agents[0]?.[0] ?? "";
+      setModels(edit.agents(models(), config, level, (as) => (as.length >= MAX_LEVEL_AGENTS ? as : [...as, { agent: first, model: "", effort: "" }])));
+      loadModels(first);
+    },
+    setAgent(config: string, level: number, index: number, patch: Partial<LevelAgent>) {
+      setModels(edit.agents(models(), config, level, (as) => as.map((a, i) => (i === index ? { ...a, ...patch } : a))));
+      if (patch.agent) loadModels(patch.agent);
+    },
+    removeAgent: (config: string, level: number, index: number) => setModels(edit.agents(models(), config, level, (as) => as.filter((_, i) => i !== index))),
+    moveAgent: (config: string, level: number, from: number, to: number) => setModels(edit.agents(models(), config, level, (as) => moved(as, from, to))),
   };
 }
 
@@ -213,5 +296,5 @@ export type OrchestrationHook = ReturnType<typeof useOrchestration>;
 
 /** Saved settings over the defaults, the QA part too (older files have none). */
 function withDefaults(s: Partial<Orchestration>): Orchestration {
-  return { ...DEFAULT_ORCHESTRATION, ...s, qa: { ...DEFAULT_QA, ...s.qa } };
+  return { ...DEFAULT_ORCHESTRATION, ...s, qa: { ...DEFAULT_QA, ...s.qa }, models: { ...DEFAULT_MODELS, ...s.models } };
 }
