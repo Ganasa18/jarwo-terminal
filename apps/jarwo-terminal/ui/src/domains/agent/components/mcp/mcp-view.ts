@@ -4,10 +4,8 @@
 import { badge } from "@shared/ui/atoms/badge/badge";
 import { el } from "@shared/helpers/dom";
 import type { HooksPlan, HooksStatus, McpStatus } from "@shared/api/types";
-import type { View } from "@app/layout/rail/rail";
 import type { Store } from "@app/state/store";
 import { pill } from "@shared/ui/atoms/pill/pill";
-import { sideHead, sideRow, sideSection } from "@shared/ui/molecules/side-list/side-list";
 import { tile } from "@shared/ui/molecules/tile/tile";
 import { viewMain } from "@shared/ui/molecules/view-main/view-main";
 import { toast } from "@shared/ui/organisms/toast/toast";
@@ -20,9 +18,15 @@ const TOOLS: [string, string][] = [
   ["tampilkan_desain", "Layar sebagai gambar untuk pemilik, juga di HP."],
 ];
 
-export function mcpView(store: Store): View {
-  const side = el("div");
-  const { root, body } = viewMain("MCP", "Alat dari Jarwo Terminal untuk agen di PC ini");
+/** Setelan › MCP & hook: its page, and what to do when it is shown or left. */
+export interface McpPanel {
+  main: HTMLElement;
+  enter(): void;
+  leave(): void;
+}
+
+export function mcpPanel(store: Store): McpPanel {
+  const { root, body } = viewMain("MCP & hook", "Alat dari Jarwo Terminal untuk agen di PC ini");
   let status: McpStatus | null = null;
   let busy = "";
   let confirm = "";
@@ -68,14 +72,6 @@ export function mcpView(store: Store): View {
   };
 
   const draw = () => {
-    const on = status?.targets.filter((t) => t.installed).length ?? 0;
-    side.replaceChildren(
-      sideHead("MCP"),
-      sideSection("Dari Jarwo Terminal"),
-      sideRow("jarwo-terminal", `${on ? "●" : "○"} 7 alat`, true),
-      sideSection("Server lain"),
-      el("p", "none", "github, filesystem, dll. menyusul di Tahap 3."),
-    );
     const tools = TOOLS.map(([name, text]) => {
       const row = el("div", "mtool");
       row.append(el("b", "", name), el("span", "", text));
@@ -133,7 +129,6 @@ export function mcpView(store: Store): View {
   };
 
   return {
-    side,
     main: root,
     enter() {
       draw();

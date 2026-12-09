@@ -1,4 +1,4 @@
-//! Jev (TypeSafe System One) from the Agen page: one API key for the features that
+//! Jev (TypeSafe System One) from Setelan › Model & kunci: one API key for the features that
 //! switch it on, the design canvas's `jev_putuskan` first. Ported from Jarwo
 //! Buddy's domains/jev so the standalone app has it too.
 //!

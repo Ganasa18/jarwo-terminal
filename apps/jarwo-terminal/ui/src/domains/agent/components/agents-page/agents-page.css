@@ -1,4 +1,4 @@
-/* Agen page (domains/agent/components/agents-page): CLI di PC, Model & kunci. */
+/* The agents' parts of Setelan (domains/agent/components/agents-page): CLI di PC, Model & kunci. */
 .vbody.ag-body { max-width: 1180px; gap: 14px; }
 .ag-part { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
 .ag-title { display: flex; align-items: center; gap: 12px; min-width: 0; }

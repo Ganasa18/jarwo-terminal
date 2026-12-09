@@ -66,6 +66,14 @@ const QUESTIONS: Omit<SpecQuestion, "id" | "root" | "at">[] = [
     question: "Kalau baris Excel bentrok dengan karyawan yang sudah ada, apa yang terjadi?",
     options: [{ teks: "Tampilkan bentrok, HR memilih", disarankan: true }, { teks: "Data Excel menimpa" }, { teks: "Baris dilewati" }],
   },
+  {
+    // The style the agent decided from the analysis (domains/spec/mod.rs: gaya_desain, then tanya_pengguna with gaya).
+    blueprint: "officehub", name: "OfficeHub", session: "s1", topic: "Gaya desain", number: 6, total: 6,
+    question: "Gaya desain untuk OfficeHub",
+    options: [{ teks: "Pakai Bento Grid + Swiss Design", disarankan: true }, { teks: "Pilih gaya lain" }],
+    styles: ["Bento Grid", "Swiss Design"],
+    reasons: ["Dashboard HR dengan banyak ringkasan: kotak-kotak bento membuat tiap angka punya tempatnya.", "Dipakai tiap hari di kantor: grid Swiss yang tenang membuat daftar dan form mudah dibaca."],
+  },
 ];
 
 export class SampleSpec {
@@ -316,6 +324,8 @@ export class SampleSpec {
     if (!q || q.id !== id) throw new Error("pertanyaan ini sudah tidak menunggu");
     const s = this.states.get(q.blueprint)!;
     s.answers.push({ question: q.question, answer, at: Date.now() });
+    // A style question's answer: the agent's looks, or the ones the owner picked instead.
+    if (q.styles?.length) s.style = answer.startsWith("Gaya desain:") ? answer.slice(12).split("+").map((w) => w.replace("(utama)", "").trim()) : q.styles;
     this.asked = null;
     this.listeners?.done(id);
     this.step += 1;

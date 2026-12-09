@@ -190,8 +190,8 @@ export function designSection(h: RefHost): HTMLElement {
   pick.disabled = !refs;
   two.append(pick, button("Library", () => h.library()));
   rows.push(two);
-  // Jev is one switch for every design, on the Agen page: here it is only said.
+  // Jev is one switch for every design, in Setelan › Model & kunci: here it is only said.
   const on = !!jev?.has_key && !!jev.use_in_design;
-  rows.push(el("span", "dwp-note", !jev?.has_key ? "Jev: no API key yet. Add it in Agents → Models & keys." : on ? "Jev: on for every design. Turn it off in Agents → Models & keys." : "Jev: off. Turn it on in Agents → Models & keys."));
+  rows.push(el("span", "dwp-note", !jev?.has_key ? "Jev: no API key yet. Add it in Settings → Models & keys." : on ? "Jev: on for every design. Turn it off in Settings → Models & keys." : "Jev: off. Turn it on in Settings → Models & keys."));
   return section("Design", rows, undefined, on ? "Jev on" : "");
 }

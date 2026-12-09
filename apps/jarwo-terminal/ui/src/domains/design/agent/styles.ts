@@ -218,13 +218,27 @@ export const DIRECTIONS: Direction[] = [
     colour: "dark-vivid", type: "serif", bold: 4, products: ["finance", "travel", "services"],
     notes: "One photograph fills the first viewport (src=\"photo:…\" full-bleed, fills=\"#0d1626 45%\" over it) with the serif headline set on it. The key number stands very large on the ground with no card round it. Gold only for hairlines and the main action. Wide letter-spaced small capitals for labels.",
   },
+  {
+    // The owner's palette (2026-12-08): deep indigo and stone grey, vermilion as the one pop colour.
+    name: "indigo-vermilion",
+    fits: "hardware, tools, tech launches, studios, modern product pages",
+    fonts: { display: "Archivo", body: "Inter" },
+    tokens: {
+      bg: ["#e9e5e0", "#14123a"], surface: ["#f4f1ed", "#1f1c55"], sunk: ["#dcd7d0", "#2a2768"], ink: ["#14123a", "#e9e5e0"], muted: ["#57534e", "#a8a29e"], line: ["#cfc9c2", "#2e2a78"],
+      accent: ["#e34234", "#e34234"], onAccent: ["#ffffff", "#ffffff"], accent2: ["#14123a", "#e9e5e0"], onAccent2: ["#e9e5e0", "#14123a"],
+    },
+    numbers: { r: 24, rs: 16 },
+    styles: text("Archivo", "Inter", 800, -2, 72),
+    colour: "duo", type: "grotesk", bold: 4, products: ["productivity", "shopping", "media", "services"],
+    notes: "Full-bleed deep indigo sections ($accent2 as the ground, $onAccent2 text, texture=\"grain 8%\") alternate with the stone ground. Vermilion only for the one main action, a full stop after the headline and a small eyebrow label. Stone grey for secondary text. Headlines huge and tight (display 120+ on the web) over regular body text. One sculptural object per section: a 3D object, exploded parts, a dot sphere, a dithered shape. Pill buttons.",
+  },
 ];
 
 export const direction = (name: string) => DIRECTIONS.find((d) => d.name === name.trim().toLowerCase());
 
 /** For the agent: the list, or one in full. */
 export function directionsText(name?: string): string {
-  if (!name) return `Style directions (kanvas_gaya with arah for one in full; apply with {"op":"tokens","direction":"<name>"}). A concept card (kanvas_gaya with desain and konsep) picks one for you, apart from this workspace's last designs:\n${DIRECTIONS.map((d) => `- ${d.name}: ${d.colour}, ${d.type}, boldness ${d.bold}/5; ${d.fonts.display} + ${d.fonts.body}; ${d.fits}`).join("\n")}\nApplied as one value per colour (the first): no dark mode unless the owner asks for one. Directions with a dark ground (dark-vivid) are for when the owner asks for a dark look.`;
+  if (!name) return `Style directions (kanvas_gaya with arah for one in full; apply with {"op":"tokens","direction":"<name>"}). A concept card (kanvas_gaya with desain and konsep) picks one for you, apart from this workspace's last designs:\n${DIRECTIONS.map((d) => `- ${d.name}: ${d.colour}, ${d.type}, boldness ${d.bold}/5; ${d.fonts.display} + ${d.fonts.body}; ${d.fits}`).join("\n")}\nApplied as one value per colour (the first): no dark mode unless the owner asks for one. Directions with a dark ground (dark-vivid) are for when the owner asks for a dark look. When the owner names a look (Swiss, bento grid, glassmorphism, wabi sabi…), kanvas_gaya with gaya says which direction it starts from and what makes it that look.`;
   const d = direction(name);
   if (!d) throw new Error(`no direction "${name}": ${DIRECTIONS.map((x) => x.name).join(", ")}`);
   const tokens = Object.entries(d.tokens).map(([k, [l, dk]]) => `$${k} ${l} / ${dk}`).join(", ");

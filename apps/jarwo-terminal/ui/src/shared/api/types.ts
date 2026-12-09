@@ -278,6 +278,8 @@ export interface SpecState {
   stack: string[];
   docs: { file: string; note: string }[];
   answers: { question: string; answer: string; at: number }[];
+  /** The design looks decided in the interview, the main one first. */
+  style?: string[];
   session: string;
   /** The blueprint's steps, oldest first (missing in blueprints from before them). */
   events?: SpecEvent[];
@@ -302,7 +304,37 @@ export interface SpecQuestion {
   options?: { teks: string; keterangan?: string; disarankan?: boolean }[];
   number?: number;
   total?: number;
+  /** A design look to confirm (tanya_pengguna with gaya): its names, the main first, and why. */
+  styles?: string[];
+  reasons?: string[];
   at: number;
+}
+
+/** A design look (Setelan › Gaya desain; domains/settings/design_styles.rs). */
+export interface DesignStyle {
+  /** The built-in name's key, or custom-n for the owner's own. */
+  id: string;
+  name: string;
+  also: string[];
+  /** The style direction its tokens and fonts start from (design/agent/styles.ts). */
+  base: string;
+  look: string;
+  /** Products it suits. */
+  fits: string[];
+}
+
+export interface DesignStyleEntry extends DesignStyle {
+  kind: "builtin" | "edited" | "custom";
+  /** Not offered by agents. */
+  hidden: boolean;
+}
+
+export interface DesignStyles {
+  /** Spec's agent decides a blueprint's look in the interview. */
+  decide: boolean;
+  /** Looks that may be mixed (1-3); the first is the main one. */
+  mix: number;
+  styles: DesignStyleEntry[];
 }
 
 export interface SpecOpened {

@@ -13,6 +13,7 @@ import { dealInto } from "./agent-concept";
 import { conceptLine } from "./concepts";
 import { briefText, designScreens, isReferenceScreen, referenceNodes, withoutReferences } from "../references/refs";
 import { directionsText } from "./styles";
+import { namedStylesText } from "./named-styles";
 import { toMarkup } from "../model/markup/markup";
 import { emptyDoc, find, hasDark, normalize, pageOf, pascal, walk, type DrawDoc, type DrawNode } from "../model/document";
 import { applyOps, opOf, type Applied, type Op } from "../model/ops";
@@ -145,6 +146,7 @@ export function bindDrawAgent(store: Store, open: OpenDesign): void {
         return { text };
       }
       if (a.pola !== undefined) return { text: patternText(a.pola ? String(a.pola) : undefined, a.arketipe ? String(a.arketipe) : undefined) };
+      if (a.gaya !== undefined) return { text: namedStylesText(a.gaya ? String(a.gaya) : undefined, a.produk ? String(a.produk) : undefined) };
       if (a.produk !== undefined) return { text: recipeText(a.produk ? String(a.produk) : undefined) };
       return { text: directionsText(a.arah ? String(a.arah) : undefined) };
     }

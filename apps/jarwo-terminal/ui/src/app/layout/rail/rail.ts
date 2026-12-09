@@ -33,8 +33,6 @@ const ITEMS: Item[] = [
   { key: "orkestrasi", label: "Orkestrasi", d: "M12 3v4|M12 17v4|M3 12h4|M17 12h4|M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z|M5.6 5.6l2.1 2.1|M16.3 16.3l2.1 2.1" },
   { key: "qa", label: "QA", d: "M9 3h6|M10 3v6l-5 9a2 2 0 0 0 1.8 3h10.4a2 2 0 0 0 1.8-3l-5-9V3|M7.5 14h9" },
   { key: "git", label: "Git", d: "M6 3v12|M6 15a3 3 0 1 0 0 6 3 3 0 0 0 0-6z|M18 9a3 3 0 1 0 0-6 3 3 0 0 0 0 6z|M18 9a9 9 0 0 1-9 9", action: "git" },
-  { key: "mcp", label: "MCP", d: "M8 2v5|M16 2v5|M5 7h14v4a7 7 0 0 1-14 0z|M12 18v4" },
-  { key: "agen", label: "Agen", d: "M12 8V4H8|M4 8h16v12H4z|M9 13h.01|M15 13h.01" },
   { key: "pemakaian", label: "Pemakaian", d: "M4 19h16|M7 16v-5|M12 16V7|M17 16v-8" },
   { key: "remote", label: "Remote", d: "M3 5h18v11H3z|M8 20h8|M12 16v4" },
 ];
@@ -45,9 +43,12 @@ const VIEW_KEY = "jarwo.terminal.view";
 const SIDE_KEY = "jarwo.terminal.side-hidden";
 const PANEL = "M4 4h16v16H4z|M9 4v16";
 
+/** The gear at the bottom: Setelan, a view like the items above. */
+const SETTINGS = "setelan";
+
 /** The rail's items' names, by key (app/layout/view-tabs/view-tabs.ts labels its tabs with them). */
 export function railLabels(): Record<string, string> {
-  return Object.fromEntries(ITEMS.filter((i) => !i.action).map((i) => [i.key, i.label]));
+  return { ...Object.fromEntries(ITEMS.filter((i) => !i.action).map((i) => [i.key, i.label])), [SETTINGS]: "Setelan" };
 }
 
 interface RailActions {
@@ -55,7 +56,6 @@ interface RailActions {
   tabs?: ViewTabs;
   /** Bell: bring the first session waiting for the owner forward. */
   waiting(): void;
-  settings(): void;
   /** Git: the focused session's folder in a Git pane (Ctrl+Shift+G). */
   git(): void;
   viewChanged?(key: string): void;
@@ -126,6 +126,11 @@ export function initRail(root: HTMLElement, store: Store, requests: Requests, vi
     }
   };
 
+  const open = (key: string) => () => {
+    if (key === current) return setSide(!hidden);
+    if (hidden) setSide(false);
+    show(key);
+  };
   for (const item of ITEMS) {
     const b = el("button", "ri");
     b.type = "button";
@@ -133,11 +138,7 @@ export function initRail(root: HTMLElement, store: Store, requests: Requests, vi
     b.setAttribute("aria-label", b.title);
     b.append(icon(item.d));
     if (item.action) b.addEventListener("click", () => actions[item.action!]());
-    else b.addEventListener("click", () => {
-      if (item.key === current) return setSide(!hidden);
-      if (hidden) setSide(false);
-      show(item.key);
-    });
+    else b.addEventListener("click", open(item.key));
     buttons.set(item.key, b);
     root.append(b);
   }
@@ -156,7 +157,8 @@ export function initRail(root: HTMLElement, store: Store, requests: Requests, vi
   gear.title = "Setelan";
   gear.setAttribute("aria-label", gear.title);
   gear.append(icon(GEAR));
-  gear.addEventListener("click", actions.settings);
+  gear.addEventListener("click", open(SETTINGS));
+  buttons.set(SETTINGS, gear);
   root.append(panel, bell, gear);
 
   // The bell counts sessions waiting for the owner; Sesi's dot: something runs.

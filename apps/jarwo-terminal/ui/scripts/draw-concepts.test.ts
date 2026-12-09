@@ -117,3 +117,31 @@ test("no dark ground unless asked, and a concept makes no dark mode by itself", 
   const withDark = applyOps(out, [{ op: "tokens", tokens: { bg: ["#ffffff", "#000000"] } }]).doc;
   assert.deepEqual(shownModes(withDark), ["light", "dark"]);
 });
+
+test("every look the owner may name starts from a direction and is found by its plain words", async () => {
+  const { NAMED_STYLES, namedStyle, namedStylesText } = await import("../src/domains/design/agent/named-styles.ts");
+  assert.equal(NAMED_STYLES.length, 29);
+  for (const s of NAMED_STYLES) assert.ok(DIRECTIONS.some((d) => d.name === s.base), `${s.name} starts from ${s.base}`);
+  for (const [word, name] of [["swiss", "Swiss Design"], ["Neo brutalism", "Neo-Brutalism"], ["y2k", "Y2K Aesthetic"], ["wabi-sabi", "Wabi Sabi"], ["bento", "Bento Grid"], ["Dark Mode", "Dark Mode UI"]]) assert.equal(namedStyle(word)?.name, name, word);
+  assert.equal(namedStyle("bukan gaya"), undefined);
+  assert.match(namedStylesText("glassmorphism"), /"direction":"soft"/);
+  assert.throws(() => namedStylesText("bukan gaya"), /no look/);
+});
+
+test("every direction uses fonts the canvas has", async () => {
+  const { FONTS } = await import("../src/domains/design/render/fonts.ts");
+  const names = new Set<string>(FONTS.map((f: string | { name: string }) => (typeof f === "string" ? f : f.name)));
+  for (const d of DIRECTIONS) for (const f of [d.fonts.display, d.fonts.body]) assert.ok(names.has(f), `${d.name}: ${f}`);
+});
+
+test("the looks offered for a product differ from each other, the first is the advice", async () => {
+  const { suggestLooks, namedStylesText } = await import("../src/domains/design/agent/named-styles.ts");
+  for (const p of ["food", "finance", "productivity", "shopping", "other"]) {
+    const looks = suggestLooks(p);
+    assert.equal(looks.length, 4, p);
+    assert.equal(new Set(looks.map((s) => s.base)).size, 4, `${p}: one per direction`);
+    assert.ok(DIRECTIONS.find((d) => d.name === looks[0].base)!.products.includes(p) || p === "other", `${p}: the advice suits it`);
+  }
+  assert.match(namedStylesText("", "food"), /\(advice\)/);
+  assert.match(namedStylesText("", "food"), /up to you/);
+});
