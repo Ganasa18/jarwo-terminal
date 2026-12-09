@@ -10,11 +10,12 @@ pub fn card_move(root: &Path, name: &str, id: &str, status: &str, agent: &str) -
     }
     let s = orchestration(root);
     let mut to_qa = false;
+    let mut watch_after = false;
     edit(root, name, |p| {
         let card = p.cards.iter().find(|c| c.id == id).ok_or("kartu tidak ditemukan")?;
         if card.status == status { return Ok(()); }
         // The owner approves Review: tested first when it needs QA (qa_flow.rs).
-        let (status, why_qa) = if card.status == "review" && status == "selesai" { passed(root, &s, card) } else { (status, String::new()) };
+        let (status, why_qa) = if card.status == "review" && status == "selesai" { passed(root, &s, p, card) } else { (status, String::new()) };
         if card.status == status { return Ok(()); }
         if card.status == "dikerjakan" && !card.session.is_empty() {
             return Err("Tugas dikunci selama dikerjakan agen. Tunggu laporan agen atau pemulihan sesi menjadi terblokir.".into());
@@ -30,6 +31,40 @@ pub fn card_move(root: &Path, name: &str, id: &str, status: &str, agent: &str) -
         }
         if card.status == "selesai" && p.cards.iter().any(|c| c.deps.iter().any(|dep| dep == id) && c.status != "backlog") {
             return Err("Tugas lain sudah memakai hasil tugas ini.".into());
+        }
+        // Approved or done by hand: its branch goes into the blueprint's dev branch (branches.rs).
+        let mut merged = String::new();
+        let mut folder = String::new();
+        if matches!(status, "qa" | "selesai") && !matches!(card.status.as_str(), "qa" | "selesai") {
+            let card = card.clone();
+            let dev = branches::dev_branch(p);
+            match branches::merge(root, &s, p, &card) {
+                Ok(line) => {
+                    if !line.is_empty() {
+                        folder = branches::folder(root, &card);
+                    }
+                    merged = line;
+                }
+                Err(branches::Unmerged::Conflict(files)) => {
+                    let worker = agent_for(&s, p, &card, agent);
+                    if worker.is_empty() {
+                        return Err(NO_AGENT.into());
+                    }
+                    let info = start_card(root, p, &card, &worker, &branches::conflict_note(p, &card, &files))
+                        .map_err(|e| format!("{id} bentrok dengan {dev} di {}; pekerja tidak bisa dijalankan: {e}", files.join(", ")))?;
+                    let c = p.cards.iter_mut().find(|c| c.id == id).unwrap();
+                    c.status = "dikerjakan".into();
+                    c.session = info.id.clone();
+                    c.reviewer.clear();
+                    c.ai_waiting = false;
+                    c.updated = crate::helpers::time::now_ms();
+                    c.notes.push(format!("Bentrok dengan {dev} di {}; dikembalikan ke pekerja (sesi {}).", files.join(", "), info.id));
+                    p.log(format!("{id} bentrok dengan {dev} → dikembalikan ke pekerja"));
+                    watch_after = true;
+                    return Ok(());
+                }
+                Err(branches::Unmerged::Failed(e)) => return Err(format!("{id} tidak bisa digabung ke {dev}: {e}")),
+            }
         }
         // Moved into progress: an agent starts on it right away, as the orchestrator would;
         // while its dependencies are open or no session is free it waits there and starts by itself.
@@ -87,14 +122,22 @@ pub fn card_move(root: &Path, name: &str, id: &str, status: &str, agent: &str) -
             None if approved && status == "qa" => format!("{id} lulus review pemilik → antrean QA"),
             None => format!("{id} dipindahkan pemilik ke {status}"),
         };
+        if !folder.is_empty() {
+            card.folder = folder;
+            // Done: the ticker removes its folder once its sessions are gone.
+            watch_after |= status == "selesai";
+        }
         if status == "selesai" {
             p.orch.blocked_run = 0;
         }
         p.log(line);
+        if !merged.is_empty() {
+            p.log(format!("{id}: {merged}"));
+        }
         Ok(())
     })?;
     // A session started on the card (or QA waiting): noticed when it ends, orchestrator or not.
-    if to_qa || status == "dikerjakan" {
+    if to_qa || watch_after || status == "dikerjakan" {
         watch(root, name);
     }
     open(root, name)

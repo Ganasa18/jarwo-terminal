@@ -130,6 +130,9 @@ pub struct Card {
     /// Why that level: Jev and how sure, a label, the fallback.
     #[serde(default)]
     pub level_why: String,
+    /// The worktree Jarwo made for its branch (branches.rs); removed once it is done.
+    #[serde(default)]
+    pub folder: String,
 }
 
 #[derive(Serialize, Deserialize, Clone, Default, Debug)]
