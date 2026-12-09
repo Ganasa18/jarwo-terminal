@@ -11,7 +11,7 @@ use std::time::{Duration, Instant};
 use super::cdp::SCRIPT as CDP_SCRIPT;
 use super::docker::{docker, text};
 
-pub const IMAGE: &str = "jarwo/qa-desktop:2";
+pub const IMAGE: &str = "jarwo/qa-desktop:3";
 /// The image's name without its tag: every older tag of it is ours to remove.
 const REPO: &str = "jarwo/qa-desktop";
 
@@ -25,12 +25,31 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 RUN useradd -m -s /bin/sh qa
 COPY start.sh /usr/local/bin/start.sh
 COPY qa-cdp.py /usr/local/bin/qa-cdp.py
-RUN chmod 755 /usr/local/bin/start.sh /usr/local/bin/qa-cdp.py
+COPY search.json /etc/chromium/policies/managed/jarwo-search.json
+RUN chmod 755 /usr/local/bin/start.sh /usr/local/bin/qa-cdp.py \
+ && chmod 644 /etc/chromium/policies/managed/jarwo-search.json
 USER qa
 WORKDIR /home/qa
+# The whole screen is the browser: no taskbar over its bottom, no wallpaper
+# (there is no tool to set one, so fluxbox would leave an error window).
+RUN mkdir -p /home/qa/.fluxbox \
+ && printf 'session.screen0.toolbar.visible: false\nsession.styleOverlay: /home/qa/.fluxbox/overlay\n' > /home/qa/.fluxbox/init \
+ && printf 'background: none\n' > /home/qa/.fluxbox/overlay
 ENV DISPLAY=:0
 EXPOSE 6080
 CMD ["/usr/local/bin/start.sh"]
+"#;
+
+/// Google as the browser's search: Debian's Chromium searches DuckDuckGo,
+/// which some networks block (Indonesia among them), so a search typed in
+/// the address bar looked like no internet at all.
+const SEARCH_POLICY: &str = r#"{
+  "DefaultSearchProviderEnabled": true,
+  "DefaultSearchProviderName": "Google",
+  "DefaultSearchProviderKeyword": "google.com",
+  "DefaultSearchProviderSearchURL": "https://www.google.com/search?q={searchTerms}",
+  "DefaultSearchProviderSuggestURL": "https://www.google.com/complete/search?client=chrome&q={searchTerms}"
+}
 "#;
 
 /// The desktop, the live view (noVNC on 6080, the VNC server only inside),
@@ -46,8 +65,8 @@ websockify --web /usr/share/novnc 6080 localhost:5900 >/dev/null 2>&1 &
 mkdir -p /home/qa/rec
 ffmpeg -loglevel error -f x11grab -video_size "$SCREEN" -framerate 8 -i :0 -c:v libx264 -preset ultrafast -crf 30 -pix_fmt yuv420p -movflags +frag_keyframe+empty_moov /home/qa/rec/run.mp4 >/dev/null 2>&1 &
 W="${SCREEN%x*}"; H="${SCREEN#*x}"
-chromium --no-sandbox --no-first-run --no-default-browser-check --disable-dev-shm-usage --password-store=basic \
-  --window-position=0,0 --window-size="$W,$H" --user-data-dir=/home/qa/.chromium \
+chromium --no-sandbox --test-type --no-first-run --no-default-browser-check --disable-dev-shm-usage --password-store=basic \
+  --disable-features=Translate --start-maximized --window-position=0,0 --window-size="$W,$H" --user-data-dir=/home/qa/.chromium \
   --remote-debugging-address=127.0.0.1 --remote-debugging-port=9222 --remote-allow-origins=http://127.0.0.1:9222 \
   "${START_URL:-about:blank}" >/dev/null 2>&1 &
 wait
@@ -143,6 +162,7 @@ fn build_now() -> Result<(), String> {
     std::fs::write(dir.join("Dockerfile"), DOCKERFILE.replace('\r', "")).map_err(|e| e.to_string())?;
     std::fs::write(dir.join("start.sh"), START.replace('\r', "")).map_err(|e| e.to_string())?;
     std::fs::write(dir.join("qa-cdp.py"), CDP_SCRIPT.replace('\r', "")).map_err(|e| e.to_string())?;
+    std::fs::write(dir.join("search.json"), SEARCH_POLICY.replace('\r', "")).map_err(|e| e.to_string())?;
     let path = dir.to_string_lossy().to_string();
     text(&["build", "--pull", "-t", IMAGE, &path], 45 * 60).map(|_| ())
 }
@@ -161,6 +181,21 @@ mod tests {
         // The browser's DevTools port answers inside the VM only, and is not exposed.
         assert!(START.contains("--remote-debugging-address=127.0.0.1") && !DOCKERFILE.contains("9222"));
         assert!(DOCKERFILE.contains("qa-cdp.py") && DOCKERFILE.contains("python3-websocket"));
+    }
+
+    #[test]
+    fn the_browser_searches_google() {
+        let policy: serde_json::Value = serde_json::from_str(SEARCH_POLICY).expect("the policy is JSON");
+        assert_eq!(policy["DefaultSearchProviderEnabled"], true);
+        assert!(policy["DefaultSearchProviderSearchURL"].as_str().unwrap().starts_with("https://www.google.com/search?q={searchTerms}"));
+        assert!(DOCKERFILE.contains("COPY search.json /etc/chromium/policies/managed/"));
+    }
+
+    #[test]
+    fn the_browser_fills_the_screen() {
+        // No taskbar over the page, no warning bar or translate bubble over it.
+        assert!(DOCKERFILE.contains("toolbar.visible: false") && DOCKERFILE.contains("background: none"));
+        assert!(START.contains("--start-maximized") && START.contains("--test-type") && START.contains("--disable-features=Translate"));
     }
 
     #[test]
