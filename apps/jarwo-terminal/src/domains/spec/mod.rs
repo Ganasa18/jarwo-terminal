@@ -40,6 +40,20 @@ pub struct Answer {
     pub at: u64,
 }
 
+/// One step of a blueprint, for the Spec view's activity list: what the
+/// writer agent did (`start`, `plan`, `ask`, `timeout`) or the owner (`answer`).
+/// `data` holds the step's own facts; the view words them.
+#[derive(Serialize, Deserialize, Clone)]
+pub struct Event {
+    pub kind: String,
+    pub at: u64,
+    #[serde(default)]
+    pub data: Value,
+}
+
+/// The newest steps a blueprint keeps.
+const MAX_EVENTS: usize = 200;
+
 #[derive(Serialize, Deserialize, Default, Clone)]
 pub struct State {
     pub name: String,
@@ -65,6 +79,17 @@ pub struct State {
     /// The Jarwo Terminal session writing it.
     #[serde(default)]
     pub session: String,
+    /// Its steps so far, oldest first.
+    #[serde(default)]
+    pub events: Vec<Event>,
+}
+
+impl State {
+    fn log(&mut self, kind: &str, data: Value) {
+        self.events.push(Event { kind: kind.into(), at: crate::helpers::time::now_ms(), data });
+        let over = self.events.len().saturating_sub(MAX_EVENTS);
+        self.events.drain(..over);
+    }
 }
 
 struct Pending {
@@ -206,8 +231,8 @@ pub fn platform_brief(platform: &str) -> Result<&'static str, String> {
     match platform {
         "web-responsive" => Ok("Web responsif untuk desktop dan HP; rancang layar desktop 1440x900 dan mobile 390x844 serta perilaku responsifnya"),
         "web-desktop" => Ok("Web desktop; rancang layar utama 1440x900"),
-        "desktop" => Ok("Aplikasi desktop; rancang jendela utama 1440x900 dan tanyakan sistem operasi serta framework"),
-        "mobile" => Ok("Aplikasi mobile/HP; rancang layar utama 390x844 dan tanyakan Android, iOS atau web mobile"),
+        "desktop" => Ok("Aplikasi desktop; rancang jendela utama 1440x900 untuk sistem operasi dan framework yang tercatat di PRD.md/DECISIONS.md"),
+        "mobile" => Ok("Aplikasi mobile/HP; rancang layar utama 390x844 untuk Android, iOS atau web mobile sesuai PRD.md/DECISIONS.md"),
         _ => Err("Pilih target platform blueprint terlebih dahulu.".into()),
     }
 }
@@ -219,7 +244,8 @@ pub fn create_for_platform(root: &Path, name: &str, description: &str, session: 
     }
     let marker = removal_marker(root, name);
     if marker.exists() { std::fs::remove_file(marker).map_err(|e| e.to_string())?; }
-    let state = State { name: name.trim().to_string(), platform: platform.into(), description: description.trim().to_string(), stage: "analisis".into(), session: session.into(), ..Default::default() };
+    let mut state = State { name: name.trim().to_string(), platform: platform.into(), description: description.trim().to_string(), stage: "analisis".into(), session: session.into(), ..Default::default() };
+    state.log("start", Value::Null);
     save_state(root, &state)?;
     open(root, name)
 }
@@ -293,7 +319,8 @@ pub fn answer(id: u64, text: &str) -> Result<(), String> {
     pending.reply.send(text.trim().to_string()).map_err(|_| "agen sudah berhenti menunggu".to_string())
 }
 
-fn pending_for(root: &Path, name: &str) -> Value {
+/// The question waiting for the owner in this blueprint, or null.
+pub(crate) fn pending_for(root: &Path, name: &str) -> Value {
     let root = root.display().to_string();
     PENDING
         .lock()
@@ -320,17 +347,28 @@ async fn run(app: &AppHandle, p: &Value) -> Result<String, String> {
     let mut state = match load_state(&root, &name) {
         Ok(s) => s,
         // An agent started on its own: the blueprint begins here.
-        Err(_) if project_docs::valid_name(&name) => State { name: name.clone(), stage: "analisis".into(), session: session.clone(), ..Default::default() },
+        Err(_) if project_docs::valid_name(&name) => {
+            let mut fresh = State { name: name.clone(), stage: "analisis".into(), session: session.clone(), ..Default::default() };
+            fresh.log("start", Value::Null);
+            fresh
+        }
         Err(e) => return Err(e),
     };
     let root_text = root.display().to_string();
     let changed = |state: &State| {
         let _ = app.emit_to(crate::infra::events::WINDOW, "spec-changed", json!({ "root": root_text, "name": state.name }));
+        // Pipeline shows a waiting question too: it reads the blueprint again.
+        let _ = app.emit_to(crate::infra::events::WINDOW, "flow-changed", json!({ "root": root_text, "name": state.name }));
         crate::infra::events::emit(json!({ "type": "pipeline_changed", "root": root_text, "name": state.name }));
     };
     match p["tool"].as_str().unwrap_or_default() {
         "rencana_spec" => {
+            let before = state.stage.clone();
             plan(&mut state, args);
+            let summary = plan_summary(&before, &state, args);
+            if summary.as_object().is_some_and(|m| !m.is_empty()) {
+                state.log("plan", summary);
+            }
             save_state(&root, &state)?;
             changed(&state);
             Ok(format!("Tersimpan. Tulis dokumen ke {DIR}/{}/ (Markdown).", slug(&state.name)))
@@ -342,8 +380,9 @@ async fn run(app: &AppHandle, p: &Value) -> Result<String, String> {
             }
             if state.stage.is_empty() || state.stage == "analisis" {
                 state.stage = "interview".into();
-                save_state(&root, &state)?;
             }
+            state.log("ask", json!({ "question": question, "number": args["nomor"], "total": args["total"], "topic": args["topik"] }));
+            save_state(&root, &state)?;
             let id = {
                 let mut n = NEXT.lock().unwrap();
                 *n += 1;
@@ -356,6 +395,8 @@ async fn run(app: &AppHandle, p: &Value) -> Result<String, String> {
             });
             let (tx, rx) = tokio::sync::oneshot::channel();
             PENDING.lock().unwrap().get_or_insert_with(HashMap::new).insert(id, Pending { question: event.clone(), reply: tx });
+            // After the question waits, so what reads the blueprint now sees it.
+            changed(&state);
             let _ = app.emit_to(crate::infra::events::WINDOW, "spec-question", event);
             crate::infra::events::emit(json!({ "type": "spec_question", "root": root_text, "name": state.name, "id": id }));
             let got = tokio::time::timeout(ASK_BUDGET, rx).await;
@@ -366,9 +407,17 @@ async fn run(app: &AppHandle, p: &Value) -> Result<String, String> {
             let text = match got {
                 Ok(Ok(text)) => text,
                 _ if removal_marker(&root, &state.name).exists() => return Err("Blueprint sudah dihapus oleh pemilik. Hentikan interview ini.".into()),
-                _ => return Err("Pemilik belum menjawab dalam 30 menit. Tanyakan lagi nanti, atau lanjut dengan pilihan yang disarankan dan catat sebagai asumsi.".into()),
+                _ => {
+                    let mut state = load_state(&root, &state.name).unwrap_or(state);
+                    state.log("timeout", json!({ "number": args["nomor"] }));
+                    if save_state(&root, &state).is_ok() {
+                        changed(&state);
+                    }
+                    return Err("Pemilik belum menjawab dalam 30 menit. Tanyakan lagi nanti, atau lanjut dengan pilihan yang disarankan dan catat sebagai asumsi.".into());
+                }
             };
             let mut state = load_state(&root, &state.name).unwrap_or(state);
+            state.log("answer", json!({ "answer": text, "number": args["nomor"] }));
             state.answers.push(Answer { question, answer: text.clone(), at: crate::helpers::time::now_ms() });
             save_state(&root, &state)?;
             changed(&state);
@@ -405,6 +454,28 @@ fn plan(s: &mut State, a: &Value) {
             })
             .collect();
     }
+}
+
+/// What a rencana_spec call changed, for the activity list: the new stage,
+/// and the counts it gave (documents, roles, features) or the stack.
+fn plan_summary(before: &str, after: &State, args: &Value) -> Value {
+    let mut out = serde_json::Map::new();
+    if after.stage != before {
+        out.insert("stage".into(), json!(after.stage));
+    }
+    if args["dokumen"].is_array() {
+        out.insert("docs".into(), json!(after.docs.len()));
+    }
+    if args["peran"].is_array() {
+        out.insert("roles".into(), json!(after.roles.len()));
+    }
+    if args["fitur"].is_array() {
+        out.insert("features".into(), json!(after.features.len()));
+    }
+    if args["stack"].is_array() && !after.stack.is_empty() {
+        out.insert("stack".into(), json!(after.stack));
+    }
+    Value::Object(out)
 }
 
 #[cfg(test)]
@@ -450,7 +521,9 @@ mod tests {
         for platform in ["web-responsive", "web-desktop", "desktop", "mobile"] {
             create_for_platform(&root, platform, "Platform test", "author", platform).unwrap();
             assert_eq!(load_state(&root, platform).unwrap().platform, platform);
-            assert!(!platform_brief(platform).unwrap().is_empty());
+            let brief = platform_brief(platform).unwrap();
+            // The design agent works from the interview's decisions; it does not ask again.
+            assert!(!brief.is_empty() && !brief.to_lowercase().contains("tanya"));
         }
         assert!(platform_brief("").is_err());
         assert!(root.starts_with(std::env::temp_dir()));
@@ -466,6 +539,37 @@ mod tests {
         assert!(load_state(&root, "Active").is_ok());
         assert!(!removal_marker(&root, "Active").exists());
         assert!(root.starts_with(std::env::temp_dir()));
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn a_plan_call_is_summed_up_for_the_activity_list() {
+        let mut s = State { name: "OfficeHub".into(), stage: "analisis".into(), ..Default::default() };
+        let args = json!({ "tahap": "interview", "peran": ["HR", "Staf"], "dokumen": [{ "file": "PRD.md" }] });
+        plan(&mut s, &args);
+        assert_eq!(plan_summary("analisis", &s, &args), json!({ "stage": "interview", "roles": 2, "docs": 1 }));
+        // Nothing new: nothing to show.
+        assert_eq!(plan_summary("interview", &s, &json!({ "tahap": "interview" })), json!({}));
+    }
+
+    #[test]
+    fn a_blueprint_keeps_its_newest_steps() {
+        let mut s = State::default();
+        for i in 0..MAX_EVENTS + 5 {
+            s.log("plan", json!({ "docs": i }));
+        }
+        assert_eq!(s.events.len(), MAX_EVENTS);
+        assert_eq!(s.events[0].data["docs"], 5);
+        assert_eq!(s.events.last().unwrap().data["docs"], MAX_EVENTS + 4);
+    }
+
+    #[test]
+    fn a_new_blueprint_starts_its_activity() {
+        let root = std::env::temp_dir().join(format!("jt-spec-events-{}-{}", std::process::id(), crate::helpers::time::now_ms()));
+        create(&root, "Steps", "Test", "author").unwrap();
+        let state = load_state(&root, "Steps").unwrap();
+        assert_eq!(state.events.len(), 1);
+        assert_eq!(state.events[0].kind, "start");
         std::fs::remove_dir_all(root).unwrap();
     }
 

@@ -52,7 +52,7 @@ try {
   await screenshot('spec-platform-hasil.png');
   await click('Mulai interview');
   assert.ok(await evaluate(`document.querySelector('.sp-right').textContent.includes('Web desktop')`), 'Selected platform must be retained');
-  assert.ok(await evaluate(`document.querySelector('.sp-wait').textContent.includes('pembaruan')`), 'Spec should describe its workflow, rather than infer no-output as a stopped agent');
+  assert.notEqual(await evaluate(`document.querySelector('.sp-now')?.dataset.tone`), 'stalled', 'Spec should describe its workflow, rather than infer no-output as a stopped agent');
   await evaluate(`document.querySelector('button[title="Hapus blueprint Smoke Desktop"]').click()`);
   await sleep(450);
   assert.equal(await evaluate(`Boolean(document.querySelector('button[title="Hapus blueprint Smoke Desktop"]'))`), false, 'Deleted blueprint must leave the sidebar');
