@@ -3,6 +3,7 @@
 // call to the backend. No DOM: components/spec-page draws what this holds.
 import type { Store } from "@app/state/store";
 import { sendToSession } from "@domains/session/components/session-picker";
+import { samePath } from "@domains/workspace";
 import type { SpecOpened, SpecQuestion } from "@shared/api/types";
 import { errorMessage } from "@shared/helpers/error";
 import { createState } from "@shared/state";
@@ -145,11 +146,14 @@ export function useSpec(store: Store, options: { notify(text: string): void; wor
 
   backend.onSpec(
     (e) => {
-      if (!s.active || e.root.toLowerCase() !== s.workspace.toLowerCase()) return;
+      // The backend names the folder as Windows resolves it (\\?\D:\…): compare as paths, not as text.
+      if (!s.active || !samePath(e.root, s.workspace)) return;
       // The list too: a blueprint's stage shows there.
       void load().then(() => e.name === s.name && s.mode === "docs" && s.doc && void showDoc(s.doc));
     },
     (q) => {
+      // Another workspace's blueprint may have the same name.
+      if (!samePath(q.root, s.workspace)) return options.notify(`${q.name}: agen bertanya — buka Spec untuk menjawab.`);
       waiting.set(q.blueprint, q);
       if (s.active && q.name === s.name) state.set({ choice: -1, other: "" });
       else options.notify(`${q.name}: agen bertanya — buka Spec untuk menjawab.`);
@@ -168,6 +172,15 @@ export function useSpec(store: Store, options: { notify(text: string): void; wor
     begin,
     remove,
     reply,
+    /** Asks a stalled writer to go on, in its own session. */
+    async nudge(session: string, text: string): Promise<void> {
+      try {
+        await sendToSession(store, session, text);
+        options.notify("Dikirim ke agen.");
+      } catch (e) {
+        options.notify(errorMessage(e));
+      }
+    },
     showDoc,
     toDiagram,
     select(name: string) {

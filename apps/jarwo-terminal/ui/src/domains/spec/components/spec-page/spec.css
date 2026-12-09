@@ -25,11 +25,7 @@
 .sp-blueprint-row > .vrow { flex: 1; min-width: 0; }
 .sp-blueprint-remove.btn { padding: 2px; width: 24px; height: 24px; flex: none; background: transparent; color: var(--text-muted); font-size: 17px; }
 .sp-blueprint-remove.btn:hover { color: var(--err-text); background: var(--card); }
-.sp-block.sp-agent-active .sp-t::before { content: ""; display: inline-block; width: 7px; height: 7px; margin-right: 8px; border-radius: 50%; background: var(--busy); }
-.sp-block .sp-wait + .sp-small { margin-top: 10px; }
-.sp-block > .btn { margin-top: 12px; }
-.sp-chip, .sp-answer { overflow-wrap: anywhere; min-width: 0; }
-.sp-answer .a { max-width: 320px; }
+.sp-chip { overflow-wrap: anywhere; min-width: 0; }
 .chat-send-error { color: var(--err-text); font-size: 12px; }
 .sp-right .vrow.sp-ok .r { color: var(--ok); }
 .sp-right .vrow.sp-new-doc .r { color: var(--ok); }
@@ -41,7 +37,6 @@
 .sp-gap { margin-top: 16px; }
 .sp-chips { display: flex; flex-wrap: wrap; gap: 8px; }
 .sp-chip { padding: 5px 12px; border-radius: 14px; background: var(--card); font-size: 12.5px; }
-.sp-wait { margin: 0; line-height: 1.55; }
 
 .sp-q { padding: 24px; }
 .sp-qt { font-size: 17px; font-weight: 600; line-height: 1.4; margin: 0 0 18px; }
@@ -59,10 +54,48 @@
 .sp-acts.wide .btn { flex: 1; }
 .sp-acts .btn { height: 36px; padding: 0 16px; }
 
-.sp-answers { display: flex; flex-direction: column; gap: 6px; padding: 0 4px; }
-.sp-answer { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 16px; font-size: 12.5px; }
-.sp-answer .q { color: var(--text-muted); }
-.sp-answer .a { font-weight: 600; text-align: right; }
+/* What the agent is doing now (parts/progress.ts): the dot and the bar take the tone. */
+.sp-now { --tone: var(--busy); display: flex; flex-direction: column; gap: 10px; }
+.sp-now[data-tone="stalled"] { --tone: var(--warn); background: color-mix(in srgb, var(--warn) 9%, var(--side)); }
+.sp-now[data-tone="ask"] { --tone: var(--accent); }
+.sp-now[data-tone="off"] { --tone: var(--text-muted); }
+.sp-now-head { display: flex; align-items: center; gap: 10px; }
+.sp-now-dot { width: 8px; height: 8px; flex: none; border-radius: 50%; background: var(--tone); }
+.sp-now[data-tone="busy"] .sp-now-dot { animation: sp-pulse 1.6s ease-in-out infinite; }
+@keyframes sp-pulse { 50% { opacity: 0.35; } }
+.sp-now-title { font-size: 15px; font-weight: 600; line-height: 1.4; overflow-wrap: anywhere; }
+.sp-now-detail { margin: 0; color: var(--text-muted); font-size: 12.5px; line-height: 1.55; overflow-wrap: anywhere; }
+.sp-now-bar { height: 4px; border-radius: 2px; background: var(--card); overflow: hidden; }
+.sp-now-bar > span { display: block; height: 100%; border-radius: 2px; background: var(--tone); transition: width 0.4s ease; }
+.sp-now-foot { display: flex; flex-wrap: wrap; gap: 5px; color: var(--text-muted); font-size: 12px; }
+.sp-now-foot:empty { display: none; }
+.sp-now-acts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 4px; }
+.sp-now-acts .btn { height: 34px; padding: 0 14px; }
+@media (prefers-reduced-motion: reduce) { .sp-now-dot { animation: none !important; } }
+
+/* The blueprint's steps, newest first. */
+.sp-activity { padding: 0 4px; }
+.sp-steplist { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.sp-step { position: relative; display: grid; grid-template-columns: 14px minmax(0, 1fr) auto; gap: 12px; padding: 8px 0; }
+.sp-step:not(:last-child)::after { content: ""; position: absolute; left: 6px; top: 22px; bottom: -6px; width: 2px; background: var(--card); }
+.sp-step-dot { width: 8px; height: 8px; margin: 5px 0 0 3px; border-radius: 50%; background: var(--text-muted); }
+.sp-step.ok .sp-step-dot { background: var(--ok); }
+.sp-step.warn .sp-step-dot { background: var(--warn); }
+.sp-step-title { font-size: 13px; line-height: 1.45; overflow-wrap: anywhere; }
+.sp-step-detail { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 2px; color: var(--text-muted); font-size: 12px; line-height: 1.5; overflow-wrap: anywhere; min-width: 0; }
+.sp-step-detail > span { min-width: 0; }
+.sp-step-at { color: var(--text-muted); font-size: 12px; white-space: nowrap; }
+.sp-sep { opacity: 0.6; }
+
+/* What the agent took from the description: folded away, it is the owner's own words. */
+.sp-got { padding: 0 4px; }
+.sp-got > summary { cursor: pointer; color: var(--text-muted); font-size: 12px; margin-bottom: 12px; }
+.sp-got:not([open]) > summary { margin-bottom: 0; }
+
+.sp-plan-head { display: flex; align-items: baseline; gap: 10px; margin-bottom: 4px; }
+.sp-plan-head h3 { flex: 1; margin: 0; }
+.sp-plan-count { color: var(--text-muted); font-size: 12px; white-space: nowrap; }
+.sp-plan-count.on { color: var(--ok); }
 
 .sp-done { width: min(520px, 100%); padding: 32px; display: flex; flex-direction: column; gap: 16px; }
 .sp-dt { font-size: 18px; font-weight: 600; }

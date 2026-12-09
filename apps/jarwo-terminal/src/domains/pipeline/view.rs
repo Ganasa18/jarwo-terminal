@@ -30,6 +30,8 @@ pub fn open(root: &Path, name: &str) -> Result<Value, String> {
         "design_ready": require_design(root, &p, "ui").is_ok(),
         "flows": spec::folder(root, &p.name).ok().and_then(|dir| std::fs::read_to_string(dir.join("USER_FLOW.md")).ok()).map(|text| user_flows(&text)).unwrap_or_default(),
         "issue_running": issue_running(&p),
+        // The agent asked the owner with tanya_pengguna, at any stage: answered in Spec.
+        "question": spec::pending_for(root, name),
     }))
 }
 

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { busyIn, defaultBranch, fileList, isWorktree, setupText } from "../src/domains/workspace/model/worktree.ts";
+import { busyIn, defaultBranch, fileList, isWorktree, samePath, setupText } from "../src/domains/workspace/model/worktree.ts";
 import type { Session } from "../src/shared/api/types.ts";
 
 test("a folder Jarwo made for a worktree, whatever the slashes", () => {
@@ -26,4 +26,11 @@ test("another agent busy in the same folder", () => {
   const list = [s("a", "pwsh", "D:\\Dev\\app", "busy"), s("b", "codex", "D:/Dev/app/", "idle"), s("c", "claude", "d:\\dev\\APP", "ask")];
   assert.equal(busyIn(list, "D:\\Dev\\app", (a) => a === "pwsh")?.id, "c");
   assert.equal(busyIn(list, "D:\\Dev\\other", () => false), undefined);
+});
+
+test("the same folder in Windows' verbatim form, any slashes or case", () => {
+  assert.ok(samePath("\\\\?\\D:\\Dev\\Rust\\ros-learning", "D:\\Dev\\Rust\\ros-learning"));
+  assert.ok(samePath("\\\\?\\d:\\dev\\app\\", "D:/Dev/app"));
+  assert.ok(samePath("\\\\?\\UNC\\host\\share\\x", "\\\\host\\share\\x"));
+  assert.ok(!samePath("\\\\?\\D:\\Dev\\app", "D:\\Dev\\app2"));
 });

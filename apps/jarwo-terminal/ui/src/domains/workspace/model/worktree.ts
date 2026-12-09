@@ -2,7 +2,9 @@
 // for a new one, the setup in words, and which session works in which.
 import type { Session, WorktreeSetup } from "@shared/api/types";
 
-const norm = (path: string): string => path.replace(/\\/g, "/").replace(/\/+$/, "").toLowerCase();
+/** Windows' verbatim form (\\?\D:\x, \\?\UNC\host\share) as the plain path it names. */
+const plain = (path: string): string => (/^\\\\\?\\UNC\\/i.test(path) ? `\\\\${path.slice(8)}` : path.replace(/^\\\\\?\\/, ""));
+const norm = (path: string): string => plain(path).replace(/\\/g, "/").replace(/\/+$/, "").toLowerCase();
 
 /** A folder in `~/.jarwo/worktrees/<repo>/<branch>` (domains/workspace/worktrees.rs). */
 export function isWorktree(cwd: string): boolean {
