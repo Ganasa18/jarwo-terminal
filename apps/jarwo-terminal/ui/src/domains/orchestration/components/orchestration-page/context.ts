@@ -4,6 +4,7 @@ import type { Store } from "@app/state/store";
 import { el } from "@shared/helpers/dom";
 import { badge } from "@shared/ui/atoms/badge/badge";
 import type { OrchestrationHook, OrchestrationState } from "../../hooks/use-orchestration";
+import { CONFIG, configName, isConfig, levelNames } from "../../model/levels";
 
 export interface OrchCtx {
   store: Store;
@@ -11,23 +12,43 @@ export interface OrchCtx {
   s: OrchestrationState;
 }
 
-/** A select of the agents with the MCP; `value` stays listed even when it is not one of them. */
-export function agentPicker(ctx: OrchCtx, value: string, label: string, change: (agent: string) => void, empty = ""): HTMLElement {
+/** The badge of a config choice: its levels stand in for an agent. */
+function configBadge(): HTMLElement {
+  const b = el("span", "ag sm orch-cfg-ag", "≡");
+  b.setAttribute("aria-hidden", "true");
+  return b;
+}
+
+/**
+ * A select of the agents with the MCP; `value` stays listed even when it is
+ * not one of them. With `configs`, the model configs (Model per tugas) are
+ * offered too, as config:<name>.
+ */
+export function agentPicker(ctx: OrchCtx, value: string, label: string, change: (agent: string) => void, empty = "", configs = false): HTMLElement {
   const wrap = el("div", "orch-agent");
   const select = el("select", "vsel");
   select.setAttribute("aria-label", label);
+  const saved = ctx.s.settings?.models.configs ?? [];
   const options: [string, string][] = [...ctx.s.agents];
-  if (value && !options.some(([id]) => id === value)) options.unshift([value, ctx.store.agent(value)?.name ?? value]);
+  const known = options.some(([id]) => id === value) || (configs && saved.some((c) => CONFIG + c.name === value));
+  if (value && !known) options.unshift([value, isConfig(value) ? `${configName(value)} (config tidak ada)` : ctx.store.agent(value)?.name ?? value]);
   if (empty) options.unshift(["", empty]);
-  for (const [id, name] of options) {
+  const option = (id: string, name: string) => {
     const o = el("option", "", name);
     o.value = id;
     if (id) o.dataset.noI18n = "";
-    select.append(o);
+    return o;
+  };
+  for (const [id, name] of options) select.append(option(id, name));
+  if (configs && saved.length) {
+    const group = el("optgroup");
+    group.label = "Config model";
+    for (const c of saved) group.append(option(CONFIG + c.name, `${c.name} · ${levelNames(c)}`));
+    select.append(group);
   }
   select.value = value;
   select.addEventListener("change", () => change(select.value));
-  wrap.append(badge(ctx.store.agent(value), true), select);
+  wrap.append(isConfig(value) ? configBadge() : badge(ctx.store.agent(value), true), select);
   return wrap;
 }
 

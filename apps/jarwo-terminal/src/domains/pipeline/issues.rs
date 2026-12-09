@@ -51,19 +51,25 @@ pub(super) fn issue_running(p: &Pipeline) -> bool {
 }
 
 pub(super) fn submit_issues(root: &Path, name: &str, session: &str, list: &[Value]) -> Result<String, String> {
-    let cards = parse_issues(list)?;
+    let mut cards = parse_issues(list)?;
     let count = cards.len();
     let first = ready(&cards);
+    // Cards that will run on a model config get their level now (Jev, in a few requests);
+    // one Jev did not answer for is graded when it starts.
+    let s = orchestration(root);
+    let graded = load(root, name).map(|p| levels::assign(&s, &p, &mut cards, false, levels::ask_jev)).unwrap_or(0);
     edit(root, name, |p| {
         gate(root, p, "issues")?;
         if p.issue_session != session { return Err("Sesi ini bukan Issue Generator aktif.".into()); }
         if !p.cards.is_empty() { return Err("Issue sudah tercatat di Kanban.".into()); }
         p.cards = cards;
         p.log(format!("{count} issue ditulis oleh sesi {session}"));
+        if graded > 0 {
+            p.log(format!("{graded} issue diberi level model"));
+        }
         Ok(())
     })?;
     // Semi-automatic and dark factory: the orchestrator starts by itself.
-    let s = orchestration(root);
     let started = s.auto_start && s.mode != "manual" && orchestrate(root, name, true, "", 0).is_ok();
     if started {
         return Ok(format!("{count} issue masuk Kanban. Orchestrator mulai sendiri dari: {}. Berhenti di sini.", first.join(", ")));

@@ -5,6 +5,22 @@
 import { DEFAULT_ORCHESTRATION } from "@domains/orchestration";
 import type { CardStatus, FlowCard, FlowOpened, Orchestration } from "@shared/api/types";
 
+/** A model config to start the preview with (Orkestrasi › Model per tugas). */
+const SAMPLE_MODELS: Orchestration["models"] = {
+  jev: true, fallback: "Medium", escalate: true, review_level: "Medium",
+  configs: [
+    { name: "myconfig1", levels: [
+      { name: "High", about: "fitur besar, lintas modul, keamanan", agents: [{ agent: "claude", model: "opus", effort: "high" }, { agent: "codex", model: "gpt-6.1-sol", effort: "high" }] },
+      { name: "Medium", about: "selain itu", agents: [{ agent: "codex", model: "gpt-5.6-sol", effort: "medium" }] },
+    ] },
+    { name: "myconfig2", levels: [
+      { name: "High", about: "arsitektur, keamanan, lintas modul", agents: [{ agent: "claude", model: "opus", effort: "high" }, { agent: "codex", model: "gpt-6.1-sol", effort: "high" }] },
+      { name: "Medium", about: "fitur kecil, beberapa file, ada tes", agents: [{ agent: "codex", model: "gpt-5.6-sol", effort: "medium" }, { agent: "claude", model: "sonnet", effort: "medium" }] },
+      { name: "Low", about: "teks, config, ganti nama, satu file", agents: [{ agent: "opencode", model: "deepseek/deepseek-flash-4.1", effort: "" }] },
+    ] },
+  ],
+};
+
 type Tasks = Pick<FlowOpened["pipeline"], "cards" | "orch" | "settings" | "issue_session">;
 
 export interface KanbanHost {
@@ -25,7 +41,7 @@ export class SampleKanban {
 
   constructor(private host: KanbanHost) {}
 
-  orchestrationOpen = async (root: string): Promise<Orchestration> => structuredClone(this.settings.get(root) ?? DEFAULT_ORCHESTRATION);
+  orchestrationOpen = async (root: string): Promise<Orchestration> => structuredClone(this.settings.get(root) ?? { ...DEFAULT_ORCHESTRATION, models: SAMPLE_MODELS });
 
   orchestrationSave = async (root: string, s: Orchestration): Promise<Orchestration> => {
     if (s.after_done === "ai" && !s.reviewer.trim()) throw new Error("Pilih AI reviewer kartu untuk mode dark factory.");

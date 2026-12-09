@@ -19,6 +19,8 @@ pub fn route(method: &str, p: &Value) -> Routed {
         "agent_enabled" => enabled(p),
         "agent_add" => add(p),
         "local_models" => to_value(local_models()),
+        // The models a CLI offers its login here (Orkestrasi › Model per tugas).
+        "agent_models" => arg::<String>(p, "agent").and_then(|agent| to_value(crate::domains::agent::models::list(&agent, arg::<bool>(p, "refresh").unwrap_or(false)))),
         _ => return None,
     })
 }

@@ -481,4 +481,14 @@ export const EN_A: Record<string, string> = {
   "Hari ini": "Today",
   "Belum ada sesi.": "No sessions yet.",
   "reset {0}": "resets {0}",
+  // shared/ui/molecules/search-select
+  "Cari atau ketik nama…": "Search or type a name…",
+  "Cari…": "Search…",
+  "{0} dari {1} · gulir untuk lebih": "{0} of {1} · scroll for more",
+  "{0} pilihan": "{0} options",
+  "Memuat daftar…": "Loading the list…",
+  "Tidak ada yang cocok": "Nothing matches",
+  "Tidak ada daftar; ketik nama lalu Enter": "No list; type a name and press Enter",
+  "Daftar kosong": "The list is empty",
+  "Pakai \"{0}\"": "Use \"{0}\"",
 };

@@ -234,6 +234,27 @@ pub fn decide(question: &str, choices: &Map<String, Value>, context: &str) -> Op
     Some(json!({ "choice": choice, "confidence": confidence }))
 }
 
+/// Several choices in one request (`key` → its question and choices), so a
+/// blueprint's issues are graded together. Only the answers that are one of
+/// their choices come back: none when Jev is off, out of budget or offline.
+pub fn decide_many(asks: &[(String, String, Map<String, Value>)], context: &str) -> std::collections::HashMap<String, (String, f64)> {
+    let mut questions = Map::new();
+    for (key, question, choices) in asks.iter().filter(|(_, _, c)| c.len() >= 2) {
+        questions.insert(key.clone(), json!({ "type": "choice", "instructions": question, "criteria": choices }));
+    }
+    if questions.is_empty() {
+        return Default::default();
+    }
+    let Ok(body) = post(Value::Object(questions), json!({ "context": context })) else { return Default::default() };
+    asks.iter()
+        .filter_map(|(key, _, choices)| {
+            let answer = body.get("answers")?.get(key)?;
+            let choice = answer["choice"].as_str()?;
+            choices.contains_key(choice).then(|| (key.clone(), (choice.to_string(), answer["confidence"].as_f64().unwrap_or(0.0))))
+        })
+        .collect()
+}
+
 /// DPAPI, current Windows user: only this user on this PC can read it back.
 #[cfg(windows)]
 fn protect(plain: &[u8]) -> Result<Vec<u8>, String> {

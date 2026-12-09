@@ -5,4 +5,5 @@
 pub mod hooks;
 pub mod host;
 pub mod mcp_install;
+pub mod models;
 pub mod scan;

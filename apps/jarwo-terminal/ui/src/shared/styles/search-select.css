@@ -1,0 +1,22 @@
+/* shared/ui/molecules/search-select: a button over a search box and a list
+   drawn a page at a time. */
+.ssel { position: relative; min-width: 0; }
+.ssel-btn { display: flex; align-items: center; gap: 8px; width: 100%; height: 28px; padding: 0 10px; border: 1px solid var(--border); border-radius: 7px; background: var(--card); color: var(--text); font: inherit; font-size: 12px; cursor: pointer; text-align: left; }
+.ssel-btn:hover, .ssel.open .ssel-btn { border-color: var(--text-muted); }
+.ssel-val { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--mono, ui-monospace, monospace); }
+.ssel-val.none { font-family: inherit; color: var(--text-muted); }
+.ssel-chev { flex: none; width: 10px; height: 6px; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%238a8a96' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") no-repeat center; }
+.ssel-pop { position: absolute; z-index: 40; top: calc(100% + 4px); left: 0; width: max(100%, 300px); display: grid; gap: 6px; padding: 6px; border: 1px solid var(--border); border-radius: 9px; background: var(--side); box-shadow: 0 14px 34px rgb(0 0 0 / .45); }
+.ssel-q { height: 28px; padding: 0 9px; border: 1px solid var(--border); border-radius: 6px; background: var(--card); color: var(--text); font: inherit; font-size: 12px; outline: none; }
+.ssel-q:focus { border-color: var(--text-muted); }
+.ssel-list { max-height: 248px; overflow-y: auto; display: grid; align-content: start; gap: 1px; }
+.ssel-opt { display: grid; gap: 1px; padding: 5px 8px; border-radius: 5px; cursor: pointer; min-width: 0; }
+.ssel-opt[aria-selected="true"] { background: color-mix(in srgb, var(--text) 10%, transparent); }
+.ssel-opt:hover { background: color-mix(in srgb, var(--text) 7%, transparent); }
+.ssel-opt.on .ssel-id::after { content: "  ✓"; color: #7fd1a8; }
+.ssel-opt.typed .ssel-id { font-family: inherit; color: #8fb0ff; }
+.ssel-id { font-family: var(--mono, ui-monospace, monospace); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ssel-opt small { color: var(--text-muted); font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ssel-none { margin: 0; padding: 8px; color: var(--text-muted); font-size: 12px; }
+.ssel-count { padding: 0 4px 2px; color: var(--text-muted); font-size: 11px; }
+.ssel-count:empty { display: none; }

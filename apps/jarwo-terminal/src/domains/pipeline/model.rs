@@ -124,6 +124,12 @@ pub struct Card {
     pub qa_hint: String,
     #[serde(default)]
     pub qa_why: String,
+    /// The level of its model config (levels.rs): set when the issue was written or the card started.
+    #[serde(default)]
+    pub level: String,
+    /// Why that level: Jev and how sure, a label, the fallback.
+    #[serde(default)]
+    pub level_why: String,
 }
 
 #[derive(Serialize, Deserialize, Clone, Default, Debug)]

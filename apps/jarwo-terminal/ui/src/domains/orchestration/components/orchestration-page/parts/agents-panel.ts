@@ -22,7 +22,7 @@ export function agentsPanel(ctx: OrchCtx): HTMLElement {
     remove.type = "button";
     remove.setAttribute("aria-label", "Hapus aturan");
     remove.addEventListener("click", () => hook.removeLabel(i));
-    row.append(name, el("span", "orch-arrow", "→"), agentPicker(ctx, rule.agent, "Agen untuk label ini", (agent) => hook.setLabel(i, { agent })), remove);
+    row.append(name, el("span", "orch-arrow", "→"), agentPicker(ctx, rule.agent, "Agen untuk label ini", (agent) => hook.setLabel(i, { agent }), "", true), remove);
     labels.append(row);
   });
   const add = el("button", "btn ghost orch-add", "+ Tambah aturan");

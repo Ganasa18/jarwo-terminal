@@ -15,6 +15,7 @@ import { advancedPanel } from "./parts/advanced-panel";
 import { agentsPanel } from "./parts/agents-panel";
 import { flowPanel } from "./parts/flow-panel";
 import { modeCards } from "./parts/mode-cards";
+import { modelSection } from "./parts/model-section";
 import { qaSection } from "./parts/qa-section";
 import { queuesPanel } from "./parts/queues-panel";
 import { generatorSection, reviewersSection } from "./parts/other-sections";
@@ -22,6 +23,7 @@ import { drawSide } from "./parts/side-list";
 
 const HEADS: Record<OrchSection, [string, string]> = {
   eksekusi: ["Eksekusi issue", "Semua blueprint di workspace ini mengikuti pengaturan ini"],
+  model: ["Model per tugas", "Kartu ringan memakai model murah, kartu berat memakai model kuat"],
   qa: ["QA · computer use", "Kartu yang lulus review dicoba agen di VM Docker sebelum Selesai"],
   reviewer: ["Reviewer blueprint", "Siapa yang mereview PRD, alur, dan UI saat voting AI"],
   generator: ["Issue generator", "Siapa yang memecah blueprint menjadi issue"],
@@ -65,7 +67,8 @@ export function orchestrationView(store: Store, openPipeline: (name: string) => 
         right.append(flowPanel(ctx), advancedPanel(ctx));
         cols.append(left, right);
         out.push(modeCards(ctx), queuesPanel(ctx), cols);
-      } else if (s.section === "qa") out.push(qaSection(ctx));
+      } else if (s.section === "model") out.push(...modelSection(ctx));
+      else if (s.section === "qa") out.push(qaSection(ctx));
       else if (s.section === "reviewer") out.push(reviewersSection(ctx));
       else out.push(generatorSection(ctx));
     }
