@@ -120,6 +120,44 @@ export class SampleSpec {
         "## Alur 4 · Filter Semua/Aktif/Selesai", "| Langkah | Layar |", "|---|---|", "| Pilih filter | Daftar terfilter |", "| Tidak ada hasil | Keadaan kosong |", "",
       ].join("\n")],
     ]));
+    // Two blueprints without a question on screen: one writing its documents (the agent busy),
+    // one whose agent went quiet after asking (the page says it seems stopped).
+    const ago = (min: number) => Date.now() - min * 60_000;
+    this.states.set("kasir-kopi", {
+      name: "Kasir Kopi", platform: "web-responsive", description: "Kasir kedai kopi: pesanan, pembayaran QRIS, laporan harian.", stage: "menulis",
+      roles: ["Kasir", "Pemilik"], features: ["Pesanan", "Pembayaran QRIS", "Laporan harian", "Stok bahan"], complexity: "menengah", stack: ["Vite", "Rust", "SQLite"],
+      docs: ["PRD.md", "FEATURES.md", "USER_FLOW.md", "BUSINESS_RULES.md", "DATABASE.md", "DECISIONS.md"].map((file) => ({ file, note: "" })),
+      answers: [
+        { question: "Pembayaran apa saja yang diterima?", answer: "Tunai dan QRIS", at: ago(30) },
+        { question: "Stok bahan dikurangi otomatis per pesanan?", answer: "Ya, dari resep", at: ago(24) },
+      ],
+      session: "s1",
+      events: [
+        { kind: "start", at: ago(40), data: null },
+        { kind: "plan", at: ago(37), data: { stage: "interview", docs: 6, roles: 2, features: 4 } },
+        { kind: "ask", at: ago(33), data: { question: "Pembayaran apa saja yang diterima?", number: 1, total: 2 } },
+        { kind: "answer", at: ago(30), data: { answer: "Tunai dan QRIS", number: 1 } },
+        { kind: "ask", at: ago(27), data: { question: "Stok bahan dikurangi otomatis per pesanan?", number: 2, total: 2 } },
+        { kind: "answer", at: ago(24), data: { answer: "Ya, dari resep", number: 2 } },
+        { kind: "plan", at: ago(12), data: { stage: "menulis", stack: ["Vite", "Rust", "SQLite"] } },
+      ],
+    });
+    this.files.set("kasir-kopi", new Map([["PRD.md", "# PRD — Kasir Kopi\n\n".padEnd(2400, ".")], ["FEATURES.md", "# Fitur\n\n".padEnd(1500, ".")], ["USER_FLOW.md", "# Alur\n\n".padEnd(3100, ".")]]));
+    this.states.set("robot-studio", {
+      name: "Robot Studio", platform: "desktop", description: "Alat uji robot: skenario, mock hardware, safety engine.", stage: "interview",
+      roles: ["Developer robot", "QA"], features: ["Skenario uji", "Mock hardware", "Safety engine"], complexity: "rumit", stack: [],
+      docs: [{ file: "PRD.md", note: "" }, { file: "ARCHITECTURE.md", note: "" }],
+      answers: [{ question: "Robot dijalankan lewat ROS 2?", answer: "Ya, Humble", at: ago(22) }],
+      session: "s3",
+      events: [
+        { kind: "start", at: ago(32), data: null },
+        { kind: "plan", at: ago(29), data: { stage: "interview", docs: 2, roles: 2, features: 3 } },
+        { kind: "ask", at: ago(25), data: { question: "Robot dijalankan lewat ROS 2?", number: 1, total: 8 } },
+        { kind: "answer", at: ago(22), data: { answer: "Ya, Humble", number: 1 } },
+        { kind: "ask", at: ago(20), data: { question: "Sensor apa yang dipasang?", number: 2, total: 8 } },
+      ],
+    });
+    this.files.set("robot-studio", new Map());
     const approved = (): FlowReview => ({ status: "disetujui", mode: "pemilik", round: 1, reviewers: [], votes: [{ reviewer: "pemilik", agent: "", verdict: "setuju", notes: "", findings: [] }], history: [] });
     this.reviews.set("prd:Daftar Tugas Harian", approved());
     this.reviews.set("alur:Daftar Tugas Harian", approved());
@@ -172,6 +210,7 @@ export class SampleSpec {
     return {
       pipeline: structuredClone({ name, prd, alur, ui, ...tasks }),
       platform: spec.state.platform,
+      question: spec.question,
       gates: {
         prd: spec.files.some(({ file }) => file === "PRD.md") ? null : "PRD.md belum ditulis.",
         alur: prd.status !== "disetujui" ? "Review PRD belum disetujui." : spec.files.some(({ file }) => file === "USER_FLOW.md") ? null : "USER_FLOW.md belum ditulis.",

@@ -279,6 +279,15 @@ export interface SpecState {
   docs: { file: string; note: string }[];
   answers: { question: string; answer: string; at: number }[];
   session: string;
+  /** The blueprint's steps, oldest first (missing in blueprints from before them). */
+  events?: SpecEvent[];
+}
+
+/** A step of a blueprint: start, plan, ask, answer or timeout (domains/spec `Event`). */
+export interface SpecEvent {
+  kind: string;
+  at: number;
+  data?: Record<string, unknown> | null;
 }
 
 /** A question the agent asked with tanya_pengguna, waiting for the owner. */
@@ -435,6 +444,8 @@ export interface FlowOpened {
   design: string;
   designs: string[];
   design_ready: boolean;
+  /** A question the agent is waiting on (tanya_pengguna), at any stage; answered in Spec. */
+  question?: SpecQuestion | null;
   /** USER_FLOW.md's flows: what screens the design needs. */
   flows?: { code: string; name: string; steps: number }[];
 }

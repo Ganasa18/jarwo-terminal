@@ -1,6 +1,7 @@
 // The bar over the page: the interview's steps, or the document's tabs.
 import { el } from "@shared/helpers/dom";
 import { button } from "@shared/ui/atoms/button/button";
+import { docCount } from "../../../model/activity";
 import { STEPS } from "../../../model/steps";
 import type { SpecCtx } from "../context";
 
@@ -21,10 +22,12 @@ export function drawBar(ctx: SpecCtx, bar: HTMLElement): void {
   const spec = s.spec;
   const steps = el("div", "sp-steps");
   const at = STEPS.findIndex(([k]) => k === spec.state.stage);
+  const docs = docCount(spec);
   STEPS.forEach(([k, label], i) => {
     const q = hook.question();
-    const now = k === "interview" && spec.state.stage === "interview";
-    const text = now && (q?.number || spec.state.answers.length) ? `${label} ${q?.number ?? spec.state.answers.length}${q?.total ? ` / ${q.total}` : ""}` : label;
+    let text = label;
+    if (i === at && k === "interview" && (q?.number || spec.state.answers.length)) text = `${label} ${q?.number ?? spec.state.answers.length}${q?.total ? ` / ${q.total}` : ""}`;
+    if (i === at && k === "menulis" && docs.planned) text = `${label} ${docs.written} / ${docs.planned}`;
     steps.append(el("span", i < at ? "done" : i === at ? "now" : "", text));
   });
   bar.replaceChildren(steps, el("span", "sp-sp"), el("span", "sp-dim no-i18n", spec.state.name));

@@ -57,8 +57,19 @@ export function specView(store: Store, openDiagram: (name: string) => void, open
   hook.state.subscribe(draw);
   hook.side.subscribe(() => drawSide(ctx, side));
   store.subscribe(() => { if (ctx.s.active) updateActivity?.(); });
+  // Nothing happens when an agent stops: look again now and then, so the card says so.
+  let tick = 0;
+  const enter = () => {
+    window.clearInterval(tick);
+    tick = window.setInterval(() => { if (ctx.s.active) updateActivity?.(); }, 15_000);
+    return hook.enter();
+  };
+  const leave = () => {
+    window.clearInterval(tick);
+    return hook.leave();
+  };
 
-  return { side, main: root, enter: () => hook.enter(), leave: () => hook.leave() };
+  return { side, main: root, enter, leave };
 }
 
 /** A document: rendered Markdown, or its source. */
