@@ -130,6 +130,13 @@ fn issue_branches_merge_into_a_dev_branch_apart_from_the_main_checkout() {
     let two = checkout(&repo, "issue/ISS-002", "dev/toko").unwrap();
     assert_eq!(main_checkout(&one).map(|p| norm(&p.display().to_string())), Some(norm(&repo.display().to_string())));
     assert!(main_checkout(&repo).is_none());
+    // One made beside the repo (an agent's own git worktree add) belongs to it too, from a subfolder as well.
+    let beside = base.join("proj-ISS-009");
+    g(&repo, &["worktree", "add", "-q", "-b", "issue/ISS-009", &beside.display().to_string()]);
+    std::fs::create_dir_all(beside.join("src")).unwrap();
+    assert_eq!(main_checkout(&beside.join("src")).map(|p| norm(&p.display().to_string())), Some(norm(&repo.display().to_string())));
+    assert!(main_checkout(&base).is_none(), "not a repo");
+    g(&repo, &["worktree", "remove", "--force", &beside.display().to_string()]);
 
     // Left uncommitted by the worker: committed on merge, the copied .env (not ignored here) left out.
     std::fs::write(one.join("a.txt"), "one\nfrom one\n").unwrap();
@@ -144,6 +151,17 @@ fn issue_branches_merge_into_a_dev_branch_apart_from_the_main_checkout() {
     std::fs::write(two.join("a.txt"), "one\nfrom two\n").unwrap();
     assert_eq!(merge_branch(&dev, "issue/ISS-002", "ISS-002: dua"), Err(MergeFail::Conflict(vec!["a.txt".into()])));
     assert!(g(&dev, &["status", "--porcelain", "--untracked-files=no"]).trim().is_empty(), "merge aborted");
+
+    // A worker that rebased instead and stopped on the conflict: git lists the
+    // folder detached, yet it is still the branch's folder, and is not merged.
+    assert!(git(&two, &["rebase", "dev/toko"], 30).is_err(), "the rebase stops on the conflict");
+    let at = |p: Option<PathBuf>| p.map(|p| norm(&p.display().to_string()));
+    assert_eq!(rebasing(&two).as_deref(), Some("issue/ISS-002"));
+    assert_eq!(at(checked_out(&repo, "issue/ISS-002")), at(Some(two.clone())));
+    assert_eq!(at(checkout(&repo, "issue/ISS-002", "dev/toko").ok()), at(Some(two.clone())));
+    assert!(matches!(merge_branch(&dev, "issue/ISS-002", "ISS-002: dua"), Err(MergeFail::Error(e)) if e.contains("rebase")));
+    g(&two, &["rebase", "--abort"]);
+    assert_eq!(rebasing(&two), None);
 
     release(&one).unwrap();
     assert!(!one.exists());

@@ -37,9 +37,7 @@ pub async fn route(kind: &str, req: &Request, attached: &mut HashSet<String>) ->
             Vec::new()
         }
         "stop" => {
-            if let Some(live) = sessions::live(&id) {
-                live.pty.kill();
-            }
+            sessions::stop_by_owner(&id);
             Vec::new()
         }
         "forget" => vec![forget(req).await],
@@ -87,9 +85,7 @@ async fn keys(req: &Request) -> Vec<Value> {
 /// A running session is stopped first: forget only drops ended ones.
 async fn forget(req: &Request) -> Value {
     let (id, request_id) = (req.id.clone(), req.request_id.clone());
-    if let Some(live) = sessions::live(&id) {
-        live.pty.kill();
-    }
+    sessions::stop_by_owner(&id);
     blocking(&req.request_id, move || {
         for _ in 0..30 {
             if !sessions::get(&id).is_some_and(|s| s.alive) {

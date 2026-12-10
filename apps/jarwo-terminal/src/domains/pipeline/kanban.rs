@@ -101,6 +101,10 @@ pub fn card_move(root: &Path, name: &str, id: &str, status: &str, agent: &str) -
             card.reviewer.clear();
             card.revisions = 0;
             card.retries = 0;
+            card.findings.clear();
+            card.reviewed.clear();
+            card.tried.clear();
+            card.hold_until = 0;
         }
         card.reviewer.clear();
         card.notes.push(if approved { format!("Pemilik menyetujui review → {status}.") } else { format!("Pemilik memindahkan ke {status}.") });
@@ -139,6 +143,11 @@ pub fn card_move(root: &Path, name: &str, id: &str, status: &str, agent: &str) -
     // A session started on the card (or QA waiting): noticed when it ends, orchestrator or not.
     if to_qa || watch_after || status == "dikerjakan" {
         watch(root, name);
+    }
+    // The owner keeps the board going while the orchestrator stopped (a safety
+    // stop): with auto start on, it runs again and takes the backlog up to the limit.
+    if status == "dikerjakan" && s.auto_start && s.mode != "manual" && load(root, name).is_ok_and(|p| !p.orch.running) {
+        let _ = orchestrate(root, name, true, "", 0);
     }
     open(root, name)
 }

@@ -110,7 +110,7 @@ pub(super) fn report(root: &Path, name: &str, session: &str, id: &str, status: &
             return Ok(match now.as_str() {
                 "qa" => "Tercatat lolos review; kartu masuk antrean QA. Sesi ini boleh berhenti.",
                 "selesai" => "Tercatat lolos review; kartu selesai. Sesi ini boleh berhenti.",
-                "dikerjakan" => "Temuan dikirim ke sesi pekerja baru. Sesi ini boleh berhenti.",
+                "dikerjakan" => "Temuan dikirim ke pekerja. Sesi ini boleh berhenti.",
                 _ => "Tercatat; pemilik yang memutuskan. Sesi ini boleh berhenti.",
             }.to_string());
         }

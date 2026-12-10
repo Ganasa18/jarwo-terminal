@@ -150,7 +150,7 @@ function levelBox(ctx: OrchCtx, cfg: ModelConfig, l: ModelLevel, i: number): HTM
     foot.append(add);
   }
   if (!l.agents.length) foot.append(el("small", "orch-m-warn", "Belum ada agen: kartu di level ini tidak bisa jalan."));
-  else if (l.agents.length > 1) foot.append(el("small", "", "Agen 1 dipakai dulu; kuotanya habis, kartu diteruskan ke agen berikutnya."));
+  else if (l.agents.length > 1) foot.append(el("small", "", "Agen 1 dipakai dulu; bila kuotanya habis, sesinya gagal, atau macet 10 menit, kartu diteruskan ke agen berikutnya."));
   agents.append(foot);
   box.append(head, agents);
   return box;

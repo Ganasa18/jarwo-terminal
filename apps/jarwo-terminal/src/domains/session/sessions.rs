@@ -58,6 +58,12 @@ pub struct SessionInfo {
     /// The title was set by the owner or a handoff, not taken from a prompt.
     #[serde(default)]
     pub named: bool,
+    /// The model an orchestrator session runs on, from its model config
+    /// ("claude-opus-5-5"), and that config's level ("High"); empty when the CLI picks.
+    #[serde(default)]
+    pub model: String,
+    #[serde(default)]
+    pub level: String,
 }
 
 pub struct Live {
@@ -198,6 +204,41 @@ pub fn snapshot(id: &str) -> Option<(u64, String)> {
     all.extend_from_slice(a);
     all.extend_from_slice(b);
     Some((ring.seq, String::from_utf8_lossy(&all).to_string()))
+}
+
+/// Sessions the owner stopped (■ in the sidebar, Hapus), not ended by
+/// themselves or by Jarwo: a Kanban card it worked on goes back to the backlog.
+static BY_OWNER: Mutex<Vec<String>> = Mutex::new(Vec::new());
+
+/// The owner stops a session.
+pub fn stop_by_owner(id: &str) {
+    if let Some(live) = live(id) {
+        let mut by_owner = BY_OWNER.lock().unwrap();
+        by_owner.push(id.to_string());
+        let over = by_owner.len().saturating_sub(200);
+        by_owner.drain(..over);
+        drop(by_owner);
+        live.pty.kill();
+    }
+}
+
+pub fn stopped_by_owner(id: &str) -> bool {
+    BY_OWNER.lock().unwrap().iter().any(|x| x == id)
+}
+
+/// Jarwo stops a session (a Kanban worker that hung).
+pub fn stop(id: &str) {
+    if let Some(live) = live(id) {
+        live.pty.kill();
+    }
+}
+
+/// How long a running session has shown nothing (ms): no output, no hook.
+pub fn quiet_ms(id: &str) -> Option<u64> {
+    let live = live(id)?;
+    let output = live.ring.lock().unwrap().last_output_ms;
+    let seen = get(id).map(|s| s.last_ms).unwrap_or(0);
+    Some(now_ms().saturating_sub(output.max(seen)))
 }
 
 /// The process ended: the screen is kept on disk for a later handoff.

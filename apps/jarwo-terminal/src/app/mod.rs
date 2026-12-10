@@ -39,6 +39,8 @@ pub fn run() {
             tray::build(handle)?;
             crate::infra::hook_pipe::start(handle.clone());
             crate::domains::usage::spawn();
+            // Kanban orchestrators that ran before the app closed go on.
+            std::thread::spawn(crate::domains::pipeline::resume_all);
             lifecycle::autostart(handle);
             window::show(handle)?;
             Ok(())

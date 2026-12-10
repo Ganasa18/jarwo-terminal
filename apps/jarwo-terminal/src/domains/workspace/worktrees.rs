@@ -311,7 +311,7 @@ pub fn checkout(cwd: &Path, branch: &str, base: &str) -> Result<PathBuf, String>
     // A folder deleted by hand leaves its worktree registered.
     let _ = git(&root, &["worktree", "prune"], 30);
     if let Some(text) = git_ok(&root, &["worktree", "list", "--porcelain"]) {
-        if let Some((path, _)) = parse_list(&text).into_iter().find(|(_, b)| b == branch) {
+        if let Some((path, _)) = on_branches(&text).into_iter().find(|(_, b)| b == branch) {
             return Ok(PathBuf::from(path));
         }
     }
@@ -339,7 +339,30 @@ pub fn has_branch(cwd: &Path, branch: &str) -> bool {
 /// The folder `branch` is checked out in, if any.
 pub fn checked_out(cwd: &Path, branch: &str) -> Option<PathBuf> {
     let text = git_ok(cwd, &["worktree", "list", "--porcelain"])?;
-    parse_list(&text).into_iter().find(|(_, b)| b == branch).map(|(p, _)| PathBuf::from(p))
+    on_branches(&text).into_iter().find(|(_, b)| b == branch).map(|(p, _)| PathBuf::from(p))
+}
+
+/// The branch a worktree is rebasing: git lists it detached, yet keeps the
+/// branch checked out there (`git worktree add` of it is refused).
+pub fn rebasing(path: &Path) -> Option<String> {
+    ["rebase-merge/head-name", "rebase-apply/head-name"].iter().find_map(|name| {
+        let file = path.join(git_ok(path, &["rev-parse", "--git-path", name])?);
+        let head = std::fs::read_to_string(file).ok()?;
+        head.trim().strip_prefix("refs/heads/").map(String::from)
+    })
+}
+
+/// `parse_list`, plus each detached worktree that is in the middle of
+/// rebasing a branch, under that branch.
+fn on_branches(text: &str) -> Vec<(String, String)> {
+    let mut found = parse_list(text);
+    for block in text.split("\n\n").filter(|b| b.lines().any(|l| l.trim() == "detached")) {
+        let Some(path) = block.lines().find_map(|l| l.strip_prefix("worktree ")) else { continue };
+        if let Some(branch) = rebasing(Path::new(path.trim())) {
+            found.push((path.trim().to_string(), branch));
+        }
+    }
+    found
 }
 
 #[derive(Debug, PartialEq)]
@@ -354,6 +377,10 @@ pub enum MergeFail {
 /// is undone and the files are named.
 pub fn merge_branch(into: &Path, branch: &str, message: &str) -> Result<(), MergeFail> {
     if let Some(from) = checked_out(into, branch) {
+        // Committing in the middle of a rebase would land on a detached head.
+        if rebasing(&from).is_some() {
+            return Err(MergeFail::Error(format!("{branch} masih di tengah rebase di {}", from.display())));
+        }
         commit_all(&from, message).map_err(MergeFail::Error)?;
     }
     if let Err(e) = git(into, &["merge", "--no-ff", "-m", message, branch], 120) {
@@ -373,13 +400,20 @@ pub fn release(path: &Path) -> Result<(), String> {
     Ok(())
 }
 
-/// The main checkout behind a worktree of ours (a session there belongs to that workspace).
+/// The main checkout behind a linked git worktree: one of ours, or one an agent
+/// or the owner made beside the repo (a session there belongs to that workspace).
 pub fn main_checkout(cwd: &Path) -> Option<PathBuf> {
-    let text = norm(&cwd.display().to_string());
-    if !text.starts_with(&format!("{}/", norm(&home_dir().display().to_string()))) {
+    // A linked worktree has a .git file at its top, a main checkout a .git
+    // folder: git runs only for the first.
+    let linked = cwd.ancestors().find_map(|dir| {
+        let dot = dir.join(".git");
+        dot.exists().then(|| dot.is_file())
+    })?;
+    if !linked {
         return None;
     }
-    main_root(cwd).ok()
+    let main = main_root(cwd).ok()?;
+    (norm(&main.display().to_string()) != norm(&repo_root(cwd).ok()?.display().to_string())).then_some(main)
 }
 
 /// The worktrees Jarwo made for a repo, with how much each changed.

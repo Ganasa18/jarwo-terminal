@@ -100,6 +100,12 @@ pub struct Card {
     /// Times the AI reviewer sent it back.
     #[serde(default)]
     pub revisions: u32,
+    /// The AI reviewer's last findings, and the commit the work was at then:
+    /// a re-review checks only those, in the changes since.
+    #[serde(default)]
+    pub findings: String,
+    #[serde(default)]
+    pub reviewed: String,
     /// New sessions after it was blocked.
     #[serde(default)]
     pub retries: u32,
@@ -133,6 +139,14 @@ pub struct Card {
     /// The worktree Jarwo made for its branch (branches.rs); removed once it is done.
     #[serde(default)]
     pub folder: String,
+    /// Agents of its level whose session failed on it ("pi · deepseek/x"):
+    /// the next worker is the level's next agent (levels.rs). Cleared once done.
+    #[serde(default)]
+    pub tried: Vec<String>,
+    /// Back in the backlog after every agent failed: not started again by
+    /// the orchestrator before this time (ms).
+    #[serde(default)]
+    pub hold_until: u64,
 }
 
 #[derive(Serialize, Deserialize, Clone, Default, Debug)]
