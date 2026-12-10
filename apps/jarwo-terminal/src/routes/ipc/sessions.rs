@@ -105,9 +105,7 @@ fn snapshot(p: &Value) -> Result<Value, String> {
 }
 
 fn stop(p: &Value) -> Result<Value, String> {
-    if let Some(live) = sessions::live(&arg::<String>(p, "id")?) {
-        live.pty.kill();
-    }
+    sessions::stop_by_owner(&arg::<String>(p, "id")?);
     Ok(Value::Null)
 }
 

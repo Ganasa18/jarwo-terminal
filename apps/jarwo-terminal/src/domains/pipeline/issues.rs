@@ -183,13 +183,15 @@ pub fn waiting_ready(p: &Pipeline) -> Vec<String> {
 }
 
 /// Cards whose dependencies are all done, in the order they should start:
-/// priority, then the order the generator gave (foundations first).
+/// priority, then the order the generator gave (foundations first). A card
+/// every agent failed on waits out its hold first.
 pub fn ready(cards: &[Card]) -> Vec<String> {
+    let now = crate::helpers::time::now_ms();
     let done: HashSet<&str> = cards.iter().filter(|c| c.status == "selesai").map(|c| c.id.as_str()).collect();
     let mut out: Vec<(usize, usize, &str)> = cards
         .iter()
         .enumerate()
-        .filter(|(_, c)| c.status == "backlog" && c.deps.iter().all(|d| done.contains(d.as_str())))
+        .filter(|(_, c)| c.status == "backlog" && c.hold_until <= now && c.deps.iter().all(|d| done.contains(d.as_str())))
         .map(|(i, c)| (PRIORITIES.iter().position(|p| *p == c.priority).unwrap_or(2), i, c.id.as_str()))
         .collect();
     out.sort();

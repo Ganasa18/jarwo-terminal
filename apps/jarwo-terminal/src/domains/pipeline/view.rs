@@ -11,13 +11,16 @@ pub fn open(root: &Path, name: &str) -> Result<Value, String> {
     let running = RUNNING.lock().unwrap().iter().any(|(r, n)| r == root && n == name.trim());
     let gates: Value = ["prd", "alur", "ui", "issues"].iter().map(|s| (s.to_string(), json!(gate(root, &p, s).err()))).collect::<serde_json::Map<_, _>>().into();
     let mut p = p;
-    // A pipeline.json saying "running" from before a restart: nothing runs it.
-    p.orch.running = p.orch.running && running;
-    // Cards locked on sessions from before a restart: the ticker notices they ended.
+    // An orchestrator running before a restart goes on, and cards locked on
+    // sessions from before it are noticed ended (resume_all does it at start too).
     #[cfg(not(test))]
-    if !running && watched(&p) {
+    let running = if !running && (p.orch.running || watched(&p)) {
         watch(root, name);
-    }
+        true
+    } else {
+        running
+    };
+    p.orch.running = p.orch.running && running;
     Ok(json!({
         "revision": p.revision,
         "pipeline": p,
@@ -33,6 +36,25 @@ pub fn open(root: &Path, name: &str) -> Result<Value, String> {
         // The agent asked the owner with tanya_pengguna, at any stage: answered in Spec.
         "question": spec::pending_for(root, name),
     }))
+}
+
+/// When Jarwo starts: every blueprint whose orchestrator was running, or
+/// whose cards wait on sessions or queues, is served by the ticker again, so
+/// the flow goes on after the app or the PC was closed.
+pub fn resume_all() {
+    let _ = STARTED.set(crate::helpers::time::now_ms());
+    for w in crate::domains::workspace::projects::workspaces() {
+        let Ok(root) = crate::domains::workspace::files::workspace_root(&w.path) else { continue };
+        let Ok(dirs) = std::fs::read_dir(root.join("docs").join("spec")) else { continue };
+        for dir in dirs.flatten() {
+            let Ok(text) = std::fs::read_to_string(dir.path().join(FILE)) else { continue };
+            let Ok(p) = serde_json::from_str::<Pipeline>(&text) else { continue };
+            if p.orch.running || watched(&p) {
+                tracing::info!(blueprint = %p.name, root = %root.display(), "pipeline: resumed after start");
+                watch(&root, &p.name);
+            }
+        }
+    }
 }
 
 /// One row of the phone's blueprint list: the gates and the board, counted.

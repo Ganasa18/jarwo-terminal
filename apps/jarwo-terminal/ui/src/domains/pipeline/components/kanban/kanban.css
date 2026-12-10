@@ -136,3 +136,8 @@
 .flow-facts b { font-size: 12.5px; overflow-wrap: anywhere; }
 .flow-gate { margin-top: auto; }
 .flow-gate .btn.ok { flex: 1; justify-content: center; background: var(--ok); color: #0e1410; }
+/* Who works on a card: the model, then agent · level (parts/card.ts). */
+.flow-who { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 6px; min-width: 0; font-size: 11px; line-height: 1.35; color: var(--text-muted); font-weight: 500; }
+.flow-who b { color: var(--text); font-size: 11.5px; font-weight: 700; overflow-wrap: anywhere; }
+.flow-ai.flow-ai-col { flex-direction: column; align-items: flex-start; gap: 3px; white-space: normal; }
+.flow-ai-col .flow-who b { color: inherit; }

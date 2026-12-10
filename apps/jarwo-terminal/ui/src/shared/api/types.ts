@@ -45,6 +45,9 @@ export interface Session {
   turns: number;
   /** The CLI process is running. */
   alive: boolean;
+  /** The model an orchestrator session runs on ("claude-opus-5-5") and its config level ("High"); empty when the CLI picks. */
+  model?: string;
+  level?: string;
   /** Sample mode only: the terminal's content, ANSI. */
   screen?: string;
 }

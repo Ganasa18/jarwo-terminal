@@ -114,6 +114,26 @@ fn ready_cards_follow_dependencies_then_priority_then_order() {
     assert_eq!(ready(&cards), vec!["ISS-003", "ISS-002", "ISS-006"]);
 }
 
+/// A worker that failed with no other agent of its level left: the card is
+/// back in the backlog, unlocked, and waits out its hold before it is taken again.
+#[test]
+fn a_card_every_agent_failed_on_waits_in_the_backlog() {
+    let root = std::env::temp_dir().join(format!("jt-fail-{}-{}", std::process::id(), crate::helpers::time::now_ms()));
+    let s = Orchestration { executor: "claude".into(), ..Default::default() };
+    let mut p = Pipeline { name: "Toko".into(), ..Default::default() };
+    p.cards = vec![Card { session: "s-gone".into(), ..card("ISS-001", "P0", &[], "dikerjakan") }, card("ISS-002", "P1", &[], "backlog")];
+    let tell = worker_failed(&root, &mut p, &s, "ISS-001", "10 menit tanpa output").unwrap();
+    assert!(tell.contains("kembali ke Backlog"), "{tell}");
+    let c = &p.cards[0];
+    assert_eq!((c.status.as_str(), c.session.as_str()), ("backlog", ""));
+    assert!(c.hold_until > crate::helpers::time::now_ms());
+    assert_eq!(ready(&p.cards), vec!["ISS-002"], "held: not taken again yet");
+    assert!(held(&p), "the orchestrator keeps going for it");
+    p.cards[0].hold_until = 1;
+    assert_eq!(ready(&p.cards), vec!["ISS-001", "ISS-002"]);
+    assert!(!held(&p));
+}
+
 #[test]
 fn issues_from_the_generator() {
     let list = serde_json::json!([
@@ -452,10 +472,12 @@ fn a_card_locked_on_an_ended_session_is_freed_with_the_orchestrator_stopped() {
     assert!(!p.orch.running && watched(&p));
     tick(&root, name).unwrap();
     let p = load(&root, name).unwrap();
-    assert_eq!(p.cards[0].status, "terblokir");
+    // No other agent to hand it to: back in the backlog, unlocked, held a while.
+    assert_eq!((p.cards[0].status.as_str(), p.cards[0].session.as_str()), ("backlog", ""));
+    assert!(p.cards[0].hold_until > 0);
     assert!(!watched(&p));
-    // Freed: the owner can move it back.
-    card_move(&root, name, "ISS-002", "backlog", "").unwrap();
+    // Freed: the owner can move it on.
+    card_move(&root, name, "ISS-002", "terblokir", "").unwrap();
     std::fs::remove_dir_all(root).unwrap();
 }
 
@@ -495,5 +517,24 @@ fn cards_put_in_progress_early_wait_for_their_dependencies_up_to_the_queue_limit
     }).unwrap();
     assert_eq!(waiting_ready(&load(&root, name).unwrap()), vec!["ISS-002".to_string()]);
     RUNNING.lock().unwrap().retain(|(r, _)| r != &root);
+    std::fs::remove_dir_all(root).unwrap();
+}
+
+/// A re-review gets the last findings and the changes since, not the whole issue again.
+#[test]
+fn a_re_review_checks_only_the_last_findings_in_the_changes_since() {
+    let root = std::env::temp_dir().join(format!("jt-rereview-{}-{}", std::process::id(), crate::helpers::time::now_ms()));
+    std::fs::create_dir_all(&root).unwrap();
+    let p = Pipeline { name: "Toko".into(), ..Pipeline::default() };
+    let first = card("ISS-003", "P0", &[], "review");
+    let full = review_prompt(&root, &root, &p, &first, "r1");
+    assert!(full.contains("PRD.md"), "a first review reads the PRD: {full}");
+    assert!(!full.contains("abc123"));
+
+    let again = Card { findings: "ray.rs:195 overflows at Q1.30 headings".into(), reviewed: "abc123".into(), revisions: 1, ..first };
+    let prompt = review_prompt(&root, &root, &p, &again, "r2");
+    assert!(prompt.contains("ray.rs:195 overflows at Q1.30 headings"), "{prompt}");
+    assert!(prompt.contains("git diff abc123..HEAD"), "{prompt}");
+    assert!(!prompt.contains("PRD.md"), "no reading the whole issue again: {prompt}");
     std::fs::remove_dir_all(root).unwrap();
 }

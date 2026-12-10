@@ -116,6 +116,8 @@ pub fn start_with(mut s: Start, extra: &[String]) -> Result<SessionInfo, String>
         transcript: previous.as_ref().and_then(|p| p.transcript.clone()),
         hooks_seen: false,
         named: s.title.is_some() || previous.as_ref().is_some_and(|p| p.named),
+        model: previous.as_ref().map(|p| p.model.clone()).unwrap_or_default(),
+        level: previous.as_ref().map(|p| p.level.clone()).unwrap_or_default(),
     };
     let live = sessions::insert(info.clone(), pty);
     if let Some(early) = pending.lock().unwrap().take() {

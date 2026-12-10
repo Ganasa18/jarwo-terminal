@@ -142,6 +142,9 @@ pub fn workspace_of(cwd: &Path) -> String {
     if let Some(repo) = crate::domains::workspace::worktrees::repo_name(cwd) {
         return repo;
     }
+    // So does one made elsewhere (beside the repo, by an agent or the owner).
+    let main = crate::domains::workspace::worktrees::main_checkout(cwd);
+    let cwd = main.as_deref().unwrap_or(cwd);
     let text = cwd.display().to_string().to_lowercase();
     saved()
         .into_iter()

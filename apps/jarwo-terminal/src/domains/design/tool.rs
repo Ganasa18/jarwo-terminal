@@ -73,7 +73,7 @@ fn session_in(cwd: &str) -> String {
 }
 
 fn workspace_of(cwd: &str) -> Result<PathBuf, String> {
-    // A worktree Jarwo made (a Kanban card's branch) works for its repo's workspace.
+    // A worktree (a Kanban card's branch, Jarwo's or made beside the repo) works for its repo's workspace.
     let main = crate::domains::workspace::worktrees::main_checkout(Path::new(&files::plain_path(cwd)));
     let cwd = main.map(|p| p.display().to_string()).unwrap_or_else(|| cwd.to_string());
     let lower = files::plain_path(&cwd).replace('/', "\\").to_lowercase();

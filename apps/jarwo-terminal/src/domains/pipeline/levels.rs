@@ -83,6 +83,9 @@ pub struct Run {
     pub agent: String,
     pub args: Vec<String>,
     pub line: String,
+    /// The model and the level on their own, for the Kanban card (empty without a config).
+    pub model: String,
+    pub level: String,
 }
 
 /// A model, effort or name piece that may go on a command line as it is.
@@ -162,7 +165,7 @@ fn agent_name(agent: &str) -> String {
 /// pause (`used` says how much an agent used, when known).
 pub fn concrete(s: &Orchestration, card: &Card, agent: &str, role: Role, used: impl Fn(&str) -> Option<f64>) -> Result<Run, String> {
     if !is_config(agent) {
-        return Ok(Run { agent: agent.to_string(), args: Vec::new(), line: String::new() });
+        return Ok(Run { agent: agent.to_string(), args: Vec::new(), line: String::new(), model: String::new(), level: String::new() });
     }
     let name = agent.trim().trim_start_matches(CONFIG);
     let cfg = config_of(s, agent).ok_or_else(|| format!("Config model {name} tidak ada lagi; pilih agen atau config lain di Orkestrasi."))?;
@@ -173,15 +176,42 @@ pub fn concrete(s: &Orchestration, card: &Card, agent: &str, role: Role, used: i
     let level = &cfg.levels[i];
     let agents: Vec<&LevelAgent> = level.agents.iter().filter(|a| !a.agent.trim().is_empty()).collect();
     let spent = |a: &LevelAgent| s.quota_pause > 0 && used(&a.agent).is_some_and(|u| u >= f64::from(s.quota_pause));
-    let pick = agents.iter().find(|a| !spent(a)).or(agents.first()).ok_or_else(|| format!("Level {} di config {} belum punya agen.", level.name, cfg.name))?;
+    // A worker skips the agents that already failed on this card (orchestrator.rs).
+    let failed = |a: &LevelAgent| role == Role::Work && card.tried.contains(&key(&a.agent, &a.model));
+    let pick = agents
+        .iter()
+        .find(|a| !spent(a) && !failed(a))
+        .or_else(|| agents.iter().find(|a| !failed(a)))
+        .or(agents.first())
+        .ok_or_else(|| format!("Level {} di config {} belum punya agen.", level.name, cfg.name))?;
     let model = if pick.model.trim().is_empty() { "model bawaan".to_string() } else { pick.model.trim().to_string() };
     let effort = if pick.effort.trim().is_empty() { String::new() } else { format!(" ({})", pick.effort.trim()) };
-    let skipped = if agents.first().is_some_and(|first| !std::ptr::eq(*first, *pick)) { " · agen pertama kuotanya habis" } else { "" };
+    let skipped = match agents.first() {
+        Some(first) if std::ptr::eq(*first, *pick) => "",
+        Some(first) if failed(first) => " · agen sebelumnya gagal",
+        Some(_) => " · agen pertama kuotanya habis",
+        None => "",
+    };
     Ok(Run {
         agent: pick.agent.trim().to_string(),
         args: model_args(pick.agent.trim(), &pick.model, &pick.effort),
         line: format!("{} → {} · {model}{effort}{skipped}", level.name, agent_name(pick.agent.trim())),
+        model: pick.model.trim().to_string(),
+        level: level.name.clone(),
     })
+}
+
+/// How an agent of a level is told apart in `Card::tried`: "pi · deepseek/x".
+pub fn key(agent: &str, model: &str) -> String {
+    format!("{} · {}", agent.trim(), model.trim())
+}
+
+/// A worker failed on `card`: the level still has an agent it has not tried
+/// (`card.tried` already holds the one that failed). Never for a plain agent.
+pub fn untried(s: &Orchestration, card: &Card, agent: &str) -> bool {
+    let Some(cfg) = config_of(s, agent).filter(|c| !c.levels.is_empty()) else { return false };
+    let i = level_for(&s.models, cfg, card, Role::Work).min(cfg.levels.len() - 1);
+    cfg.levels[i].agents.iter().any(|a| !a.agent.trim().is_empty() && !card.tried.contains(&key(&a.agent, &a.model)))
 }
 
 /// One level up from the card's, for a card sent back or blocked (none at the top, or when escalation is off).
@@ -351,6 +381,28 @@ mod tests {
     }
 
     #[test]
+    fn a_worker_that_failed_hands_the_card_to_the_levels_next_agent() {
+        let s = settings();
+        let none = |_: &str| None;
+        let mut c = card(&[], "High");
+        assert!(untried(&s, &c, "config:myconfig2"));
+        c.tried.push(key("claude", "opus"));
+        let run = concrete(&s, &c, "config:myconfig2", Role::Work, none).unwrap();
+        assert_eq!((run.agent.as_str(), run.model.as_str()), ("codex", "gpt-6.1-sol"));
+        assert!(run.line.ends_with("· agen sebelumnya gagal"), "{}", run.line);
+        // A reviewer is not the worker: it keeps the level's first agent.
+        assert_eq!(concrete(&s, &c, "config:myconfig2", Role::Review, none).unwrap().agent, "codex");
+        assert!(untried(&s, &c, "config:myconfig2"));
+        // Every agent of the level failed: none left (the card goes back to the backlog),
+        // and a start anyway takes the first one again.
+        c.tried.push(key("codex", "gpt-6.1-sol"));
+        assert!(!untried(&s, &c, "config:myconfig2"));
+        assert_eq!(concrete(&s, &c, "config:myconfig2", Role::Work, none).unwrap().agent, "claude");
+        // A plain agent has no next one.
+        assert!(!untried(&s, &card(&[], ""), "claude"));
+    }
+
+    #[test]
     fn each_cli_gets_its_own_model_flags() {
         assert_eq!(model_args("claude", "opus", "high"), ["--model", "opus", "--effort", "high"]);
         assert_eq!(model_args("codex", "gpt-6.2-sol", "xhigh"), ["-m", "gpt-6.2-sol", "-c", "model_reasoning_effort=xhigh"]);
@@ -366,7 +418,7 @@ mod tests {
     fn a_config_runs_its_levels_agent_and_a_plain_agent_runs_as_it_is() {
         let s = settings();
         let none = |_: &str| None;
-        assert_eq!(concrete(&s, &card(&[], ""), "claude", Role::Work, none).unwrap(), Run { agent: "claude".into(), args: vec![], line: String::new() });
+        assert_eq!(concrete(&s, &card(&[], ""), "claude", Role::Work, none).unwrap(), Run { agent: "claude".into(), args: vec![], line: String::new(), model: String::new(), level: String::new() });
         // No level yet: the fallback.
         let run = concrete(&s, &card(&[], ""), "config:myconfig2", Role::Work, none).unwrap();
         assert_eq!((run.agent.as_str(), run.args.join(" ")), ("codex", "-m gpt-5.6-sol -c model_reasoning_effort=medium".into()));
@@ -378,6 +430,7 @@ mod tests {
         let run = concrete(&s, &card(&[], "High"), "config:myconfig2", Role::Work, spent).unwrap();
         assert_eq!(run.agent, "codex");
         assert!(run.line.starts_with("High → Codex · gpt-6.1-sol (high)"), "{}", run.line);
+        assert_eq!((run.model.as_str(), run.level.as_str()), ("gpt-6.1-sol", "High"));
         assert!(concrete(&s, &card(&[], ""), "config:gone", Role::Work, none).is_err());
     }
 

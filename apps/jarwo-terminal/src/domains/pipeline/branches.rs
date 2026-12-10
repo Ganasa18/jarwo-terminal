@@ -26,6 +26,13 @@ pub fn issue_branch(c: &Card) -> String {
 }
 
 /// Branches are used: asked for, and the workspace is a git repo's own folder.
+/// The commit the card's work is at now: its branch, else the workspace's
+/// HEAD (empty outside git), for a re-review's diff.
+pub(super) fn head(root: &Path, s: &Orchestration, c: &Card) -> String {
+    let at = if s.branch_per_issue && worktrees::has_branch(root, &issue_branch(c)) { issue_branch(c) } else { "HEAD".to_string() };
+    worktrees::git_ok(root, &["rev-parse", "--short=12", &at]).unwrap_or_default()
+}
+
 pub(super) fn active(root: &Path, s: &Orchestration) -> bool {
     s.branch_per_issue
         && worktrees::git_ok(root, &["rev-parse", "--show-toplevel"]).is_some_and(|top| worktrees::norm(&top) == worktrees::norm(&root.display().to_string()))
@@ -106,8 +113,8 @@ pub(super) fn conflict_note(p: &Pipeline, c: &Card, files: &[String]) -> String 
     let (issue, dev) = (issue_branch(c), dev_branch(p));
     let files = files.join(", ");
     say(
-        format!("Branch {issue} lolos review tapi bentrok dengan {dev} di: {files}. Gabungkan {dev} ke {issue} di folder ini (git merge {dev}), selesaikan konfliknya, jalankan tes, commit, lalu lapor selesai lagi."),
-        format!("Branch {issue} passed review but conflicts with {dev} in: {files}. Merge {dev} into {issue} in this folder (git merge {dev}), resolve the conflicts, run the tests, commit, then report selesai again."),
+        format!("Branch {issue} lolos review tapi bentrok dengan {dev} di: {files}. Kalau git status bilang folder ini masih di tengah rebase, selesaikan (git rebase --continue) atau batalkan (git rebase --abort) dulu. Lalu gabungkan {dev} ke {issue} di folder ini dengan git merge {dev}, bukan rebase, dan selesaikan konfliknya. Lockfile (Cargo.lock, package-lock.json…): ambil versi {dev} (git checkout --theirs) lalu biarkan build menulisnya ulang. Jalankan tes, commit, lalu lapor selesai lagi."),
+        format!("Branch {issue} passed review but conflicts with {dev} in: {files}. If git status says this folder is in the middle of a rebase, finish it (git rebase --continue) or abort it (git rebase --abort) first. Then merge {dev} into {issue} in this folder with git merge {dev}, not a rebase, and resolve the conflicts. Lockfiles (Cargo.lock, package-lock.json…): take the {dev} version (git checkout --theirs) and let the build rewrite it. Run the tests, commit, then report selesai again."),
     )
 }
 
