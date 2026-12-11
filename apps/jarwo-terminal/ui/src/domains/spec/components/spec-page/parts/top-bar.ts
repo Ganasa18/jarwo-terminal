@@ -21,9 +21,11 @@ export function drawBar(ctx: SpecCtx, bar: HTMLElement): void {
   }
   const spec = s.spec;
   const steps = el("div", "sp-steps");
-  const at = STEPS.findIndex(([k]) => k === spec.state.stage);
+  // A project that already exists has no interview and no stack to choose.
+  const list = spec.state.existing ? STEPS.filter(([k]) => k !== "interview" && k !== "stack") : STEPS;
+  const at = list.findIndex(([k]) => k === spec.state.stage);
   const docs = docCount(spec);
-  STEPS.forEach(([k, label], i) => {
+  list.forEach(([k, label], i) => {
     const q = hook.question();
     let text = label;
     if (i === at && k === "interview" && (q?.number || spec.state.answers.length)) text = `${label} ${q?.number ?? spec.state.answers.length}${q?.total ? ` / ${q.total}` : ""}`;

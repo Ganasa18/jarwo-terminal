@@ -9,7 +9,7 @@ use crate::helpers::params::arg;
 
 pub fn route(method: &str, p: &Value) -> Routed {
     match method {
-        "flow_open" | "flow_review_start" | "flow_review_decide" | "flow_review_skip" | "flow_revise" | "flow_design_ui" | "flow_ui_link" | "flow_issues_start" | "flow_settings_save"
+        "flow_open" | "flow_review_start" | "flow_review_decide" | "flow_review_skip" | "flow_revise" | "flow_design_ui" | "flow_ui_link" | "flow_issues_start" | "flow_issues_request" | "flow_stages_set" | "flow_settings_save"
         | "flow_card_add" | "flow_card_move" | "flow_card_revise" | "flow_cards_clear" | "flow_orchestrate" => Some(call(method, p)),
         "orchestration_open" => Some(root(p).map(|root| serde_json::to_value(pipeline::orchestration(&root)).unwrap_or_default())),
         "orchestration_save" => Some(root(p).and_then(|root| pipeline::orchestration_save(&root, arg(p, "settings")?))),
@@ -31,6 +31,8 @@ fn call(method: &str, p: &Value) -> Result<Value, String> {
         "flow_design_ui" => pipeline::design_ui(&root, &name, &text("session")?, &optional("target"), &optional("platform")),
         "flow_ui_link" => pipeline::link_design(&root, &name, &text("target")?),
         "flow_issues_start" => pipeline::issues_start(&root, &name, &text("agent")?),
+        "flow_issues_request" => pipeline::issues_request(&root, &name, &text("agent")?, &text("text")?),
+        "flow_stages_set" => pipeline::stages_set(&root, &name, arg::<bool>(p, "flows")?, arg::<bool>(p, "design")?, &optional("agent")),
         "flow_settings_save" => pipeline::settings_save(&root, &name, arg(p, "settings")?),
         "flow_card_add" => pipeline::card_add(&root, &name, &arg::<Value>(p, "issue")?),
         "flow_card_move" => pipeline::card_move(&root, &name, &text("id")?, &text("status")?, &optional("agent")),

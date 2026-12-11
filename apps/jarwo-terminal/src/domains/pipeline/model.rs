@@ -201,6 +201,14 @@ pub struct Pipeline {
     pub issue_session: String,
     #[serde(default)]
     pub issue_started_at: u64,
+    /// The owner asked for more issues ("Ada bug atau mau fitur?"): the
+    /// generator adds to the cards already there (issues.rs).
+    #[serde(default)]
+    pub issue_asked: bool,
+    /// A blueprint for a project that already exists (spec.json decides):
+    /// PROJECT.md stands for the PRD, flow and design are optional stages.
+    #[serde(default)]
+    pub existing: bool,
     #[serde(default)]
     pub cards: Vec<Card>,
     #[serde(default)]
@@ -234,6 +242,22 @@ impl Pipeline {
         let over = self.orch.log.len().saturating_sub(KEEP_LOG);
         self.orch.log.drain(..over);
     }
+}
+
+/// The blueprint's own documents a worker or a reviewer reads, in `dir`:
+/// PROJECT.md for a project that already exists (with USER_FLOW.md when its
+/// flow stage runs), else the PRD, the flows and the decisions.
+pub(super) fn references(p: &Pipeline, dir: &str) -> String {
+    match (p.existing, p.alur.status == "dilewati") {
+        (true, true) => format!("{dir}/PROJECT.md"),
+        (true, false) => format!("{dir}/PROJECT.md, {dir}/USER_FLOW.md"),
+        _ => format!("{dir}/PRD.md, {dir}/USER_FLOW.md, {dir}/DECISIONS.md"),
+    }
+}
+
+/// The document that stands for the PRD.
+pub(super) fn brief_doc(p: &Pipeline) -> &'static str {
+    if p.existing { "PROJECT.md" } else { "PRD.md" }
 }
 
 pub(super) fn first_revision() -> u64 {

@@ -46,28 +46,37 @@ Urutkan dari fondasi (skema data, setup proyek) ke fitur. Kirim semuanya sekalig
 }
 
 pub(super) fn issue_running(p: &Pipeline) -> bool {
-    p.cards.is_empty() && !p.issue_session.is_empty() && sessions::get(&p.issue_session)
+    (p.cards.is_empty() || p.issue_asked) && !p.issue_session.is_empty() && sessions::get(&p.issue_session)
         .map_or_else(|| crate::helpers::time::now_ms().saturating_sub(p.issue_started_at) < 15_000, |s| s.alive)
 }
 
 pub(super) fn submit_issues(root: &Path, name: &str, session: &str, list: &[Value]) -> Result<String, String> {
     let mut cards = parse_issues(list)?;
     let count = cards.len();
-    let first = ready(&cards);
     // Cards that will run on a model config get their level now (Jev, in a few requests);
     // one Jev did not answer for is graded when it starts.
     let s = orchestration(root);
     let graded = load(root, name).map(|p| levels::assign(&s, &p, &mut cards, false, levels::ask_jev)).unwrap_or(0);
-    edit(root, name, |p| {
+    let first = edit(root, name, |p| {
         gate(root, p, "issues")?;
         if p.issue_session != session { return Err("Sesi ini bukan Issue Generator aktif.".into()); }
-        if !p.cards.is_empty() { return Err("Issue sudah tercatat di Kanban.".into()); }
-        p.cards = cards;
+        if p.cards.is_empty() {
+            p.cards = cards;
+        } else {
+            // Asked for more ("Ada bug atau mau fitur?", requests.rs): added after the cards there.
+            if !p.issue_asked { return Err("Issue sudah tercatat di Kanban.".into()); }
+            if p.cards.len() + count > MAX_CARDS { return Err(format!("Maksimal {MAX_CARDS} tugas per blueprint.")); }
+            let mut all = p.cards.clone();
+            all.extend(renumber(&p.cards, cards));
+            check_deps(&all)?;
+            p.cards = all;
+        }
+        p.issue_asked = false;
         p.log(format!("{count} issue ditulis oleh sesi {session}"));
         if graded > 0 {
             p.log(format!("{graded} issue diberi level model"));
         }
-        Ok(())
+        Ok(ready(&p.cards))
     })?;
     // Semi-automatic and dark factory: the orchestrator starts by itself.
     let started = s.auto_start && s.mode != "manual" && orchestrate(root, name, true, "", 0).is_ok();

@@ -286,6 +286,8 @@ export interface SpecState {
   session: string;
   /** The blueprint's steps, oldest first (missing in blueprints from before them). */
   events?: SpecEvent[];
+  /** A project that already exists: no interview, the agent writes PROJECT.md. */
+  existing?: boolean;
 }
 
 /** A step of a blueprint: start, plan, ask, answer or timeout (domains/spec `Event`). */
@@ -522,6 +524,10 @@ export interface FlowOpened {
     name: string;
     cards: FlowCard[];
     issue_session: string;
+    /** The owner asked for more issues; the generator adds to the cards there. */
+    issue_asked?: boolean;
+    /** A project that already exists: PROJECT.md for the PRD, flow and design optional. */
+    existing?: boolean;
     settings: FlowSettings;
     orch: { running: boolean; agent: string; parallel: number; log: string[]; blocked_run?: number; qa_wait?: string };
   } & Record<ReviewStage, FlowReview>;

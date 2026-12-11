@@ -7,6 +7,8 @@ export interface SpecApi {
   specList(root: string): Promise<{ name: string; stage: string; docs: number }[]>;
   specOpen(root: string, name: string): Promise<SpecOpened>;
   specCreate(root: string, name: string, description: string, session: string, platform?: string): Promise<SpecOpened>;
+  /** A project that already exists: no interview; `flows`/`design`: the stages before the issues. */
+  specCreateExisting(root: string, name: string, session: string, flows: boolean, design: boolean): Promise<SpecOpened>;
   specDelete(root: string, name: string): Promise<{ archive: string }>;
   specDoc(root: string, name: string, file: string): Promise<string>;
   specAnswer(id: number, answer: string): Promise<void>;
@@ -19,6 +21,7 @@ export function createSpecApi(client: ApiClient): SpecApi {
     specList: (root) => call("spec_list", { root }),
     specOpen: (root, name) => call("spec_open", { root, name }),
     specCreate: (root, name, description, session, platform = "") => call("spec_create", { root, name, description, session, platform }),
+    specCreateExisting: (root, name, session, flows, design) => call("spec_create", { root, name, description: "", session, existing: true, flows, design }),
     specDelete: (root, name) => call("spec_delete", { root, name }),
     specDoc: (root, name, file) => call("spec_doc", { root, name, file }),
     specAnswer: (id, answer) => call("spec_answer", { id, answer }),

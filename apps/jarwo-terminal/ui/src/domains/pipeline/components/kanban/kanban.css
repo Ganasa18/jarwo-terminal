@@ -141,3 +141,7 @@
 .flow-who b { color: var(--text); font-size: 11.5px; font-weight: 700; overflow-wrap: anywhere; }
 .flow-ai.flow-ai-col { flex-direction: column; align-items: flex-start; gap: 3px; white-space: normal; }
 .flow-ai-col .flow-who b { color: inherit; }
+/* Issue Generator: the owner's bug or feature in plain words. */
+.flow-work-issues textarea { width: 100%; box-sizing: border-box; resize: vertical; }
+.flow-work-issues .flow-actions { align-items: center; }
+.flow-work-issues .flow-actions > .sp-dim { flex: 1; min-width: 160px; }

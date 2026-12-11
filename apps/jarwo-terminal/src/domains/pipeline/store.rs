@@ -84,7 +84,7 @@ pub(super) fn load(root: &Path, name: &str) -> Result<Pipeline, String> {
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Pipeline { revision: first_revision(), ..Pipeline::default() },
         Err(e) => return Err(format!("pipeline.json tidak bisa dibaca: {e}")),
     };
-    Ok(Pipeline { name: state.name, ..p })
+    Ok(Pipeline { name: state.name, existing: state.existing, ..p })
 }
 
 pub(super) fn save(root: &Path, p: &mut Pipeline) -> Result<(), String> {

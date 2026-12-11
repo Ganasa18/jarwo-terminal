@@ -577,3 +577,76 @@ fn qa_without_a_verdict_is_tried_again_then_the_owner_decides() {
     assert_eq!(p.cards[0].status, "qa");
     assert!(p.cards[0].hold_until >= crate::helpers::time::now_ms() + LIMIT_HOLD_MS - 1000);
 }
+
+#[test]
+fn when_the_agent_says_its_limit_passes() {
+    // 2026-12-12 10:00:00 UTC; the owner's clock is UTC+7 (17:00).
+    let now = 1_797_069_600_000;
+    let at = |s: &str| limit_reset_ms(s, now, 7 * 60).map(|ms| (ms - now) / 60_000);
+    assert_eq!(at("Usage limit reached. Try again in 4h 12m."), Some(252));
+    assert_eq!(at("You've hit your usage limit, try again in 3 hours 5 minutes"), Some(185));
+    assert_eq!(at("rate limit, resets in 37 min"), Some(37));
+    assert_eq!(at("5-hour limit reached ∙ resets 8pm (Asia/Jakarta)"), Some(180));
+    assert_eq!(at("try again at 5:30 PM."), Some(30));
+    assert_eq!(at("limit reached, resets at 16:00"), Some(23 * 60), "passed today: tomorrow");
+    assert_eq!(at("Codex error: The usage limit has been reached"), None, "no time: the usual wait");
+    assert_eq!(at("resets 3"), None, "a bare number is no clock time");
+    assert_eq!(at("try again in 30 days"), None, "past a week: the usual wait");
+}
+
+/// A project that already exists: no PRD review; PROJECT.md opens the issues,
+/// and the flow and design stages run only when turned on.
+#[test]
+fn an_existing_project_goes_from_project_md_straight_to_issues() {
+    let root = std::env::temp_dir().join(format!("jt-existing-{}-{}", std::process::id(), crate::helpers::time::now_ms()));
+    let name = "Lama";
+    spec::create_existing(&root, name, "").unwrap();
+    stages_set(&root, name, false, false, "").unwrap();
+    let p = load(&root, name).unwrap();
+    assert!(p.existing);
+    assert_eq!((p.prd.status.as_str(), p.alur.status.as_str(), p.ui.status.as_str()), ("dilewati", "dilewati", "dilewati"));
+    assert!(gate(&root, &p, "issues").unwrap_err().contains("PROJECT.md"));
+    let docs = spec::folder(&root, name).unwrap();
+    std::fs::write(docs.join("PROJECT.md"), "# Lama").unwrap();
+    assert!(gate(&root, &p, "issues").is_ok(), "PROJECT.md is enough");
+    assert!(references(&p, "d").contains("d/PROJECT.md") && !references(&p, "d").contains("PRD.md"));
+    // The flow turned on: its review comes first.
+    stages_set(&root, name, true, false, "").unwrap();
+    let p = load(&root, name).unwrap();
+    assert_eq!(p.alur.status, "");
+    assert!(gate(&root, &p, "issues").unwrap_err().contains("USER_FLOW.md"));
+    // A blueprint made from an interview keeps its stages.
+    spec::create(&root, "Baru", "Proyek baru dari interview", "").unwrap();
+    assert!(stages_set(&root, "Baru", false, false, "").is_err());
+    std::fs::remove_dir_all(root).unwrap();
+}
+
+/// Issues asked for after the first ones are added after them, with the next codes.
+#[test]
+fn issues_asked_for_later_are_added_after_the_cards_there() {
+    let root = std::env::temp_dir().join(format!("jt-more-{}-{}", std::process::id(), crate::helpers::time::now_ms()));
+    let name = "Lama";
+    spec::create_existing(&root, name, "").unwrap();
+    stages_set(&root, name, false, false, "").unwrap();
+    std::fs::write(spec::folder(&root, name).unwrap().join("PROJECT.md"), "# Lama").unwrap();
+    edit(&root, name, |p| {
+        p.cards = vec![card("ISS-001", "P1", &[], "selesai"), card("ISS-002", "P1", &["ISS-001"], "selesai")];
+        p.issue_session = "gen".into();
+        Ok(())
+    }).unwrap();
+    let list = json!([
+        {"kode":"ISS-001","judul":"Stop menghentikan rekaman","prioritas":"P1"},
+        {"kode":"ISS-002","judul":"Ekspor CSV","prioritas":"P2","tergantung":["ISS-001"]},
+    ]);
+    let list = list.as_array().unwrap();
+    assert!(submit_issues(&root, name, "gen", list).is_err(), "not asked: the cards stay as they are");
+    edit(&root, name, |p| { p.issue_asked = true; Ok(()) }).unwrap();
+    submit_issues(&root, name, "gen", list).unwrap();
+    let p = load(&root, name).unwrap();
+    let ids: Vec<(&str, Vec<String>)> = p.cards.iter().map(|c| (c.id.as_str(), c.deps.clone())).collect();
+    assert_eq!(ids[2..], [("ISS-003", vec![]), ("ISS-004", vec!["ISS-003".to_string()])]);
+    assert!(!p.issue_asked);
+    let prompt = request_prompt(&p, "docs/spec/lama", "Tombol \"Stop\" & ekspor", "gen");
+    assert!(prompt.contains("ISS-005") && prompt.contains("PROJECT.md") && prompt.contains("Tombol \"Stop\" & ekspor"));
+    std::fs::remove_dir_all(root).unwrap();
+}

@@ -105,6 +105,18 @@
 .sp-new { max-width: 640px; padding: 24px 32px 40px; display: flex; flex-direction: column; gap: 16px; }
 .sp-new h2 { margin: 0; font-size: 18px; }
 .sp-field { display: flex; flex-direction: column; gap: 6px; font-size: 12.5px; color: var(--text-muted); }
+/* New blueprint: a new project or one that already exists, and its optional stages. */
+.sp-kinds { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.sp-kind { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; padding: 12px 14px; border: 1px solid var(--border); border-radius: 10px; text-align: left; }
+.sp-kind b { font-size: 13.5px; }
+.sp-kind small { color: var(--text-muted); font-size: 12px; line-height: 1.45; }
+.sp-kind.on { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 10%, var(--surface)); }
+.sp-stages { display: flex; flex-direction: column; gap: 8px; }
+.sp-field-label { font-size: 12.5px; color: var(--text-muted); }
+.sp-stage-steps { display: flex; flex-wrap: wrap; gap: 6px; font-size: 12px; }
+.sp-stage-steps span { padding: 4px 10px; border-radius: 99px; background: var(--surface-2); }
+.sp-stage-steps .on { color: var(--ok-text); background: color-mix(in srgb, var(--ok) 18%, transparent); }
+.sp-stage-steps .off { color: var(--text-muted); text-decoration: line-through; opacity: 0.65; }
 .sp-field .vin, .sp-field .vsel { width: auto; margin: 0; }
 .sp-name { height: 38px; font-size: 13.5px; }
 .sp-desc { height: auto; padding: 10px 12px; line-height: 1.5; resize: vertical; font-size: 13px; }

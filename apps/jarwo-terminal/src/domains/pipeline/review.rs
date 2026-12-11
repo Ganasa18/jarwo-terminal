@@ -43,10 +43,13 @@ pub fn tally(mode: &str, reviewers: usize, votes: &[Vote]) -> &'static str {
 
 /// Whether a stage may be reviewed now (the one before it approved).
 pub(super) fn gate(root: &Path, p: &Pipeline, stage: &str) -> Result<(), String> {
-    let passed = |r: &Review| r.status == "disetujui";
+    // A stage turned off (a project that already exists: stages_set) counts as passed.
+    let passed = |r: &Review| r.status == "disetujui" || r.status == "dilewati";
     match stage {
         "prd" => {
-            if spec::folder(root, &p.name)?.join("PRD.md").is_file() { Ok(()) } else { Err("PRD.md belum ditulis: buka blueprint di Spec untuk menyiapkannya.".into()) }
+            let doc = brief_doc(p);
+            if spec::folder(root, &p.name)?.join(doc).is_file() { return Ok(()); }
+            Err(if p.existing { "PROJECT.md belum ditulis: agen masih membaca repo (lihat di Spec).".into() } else { format!("{doc} belum ditulis: buka blueprint di Spec untuk menyiapkannya.") })
         }
         "alur" => {
             gate(root, p, "prd")?;
@@ -55,6 +58,9 @@ pub(super) fn gate(root: &Path, p: &Pipeline, stage: &str) -> Result<(), String>
             Ok(())
         }
         "ui" => {
+            if p.alur.status == "dilewati" {
+                return gate(root, p, "prd");
+            }
             gate(root, p, "alur")?;
             if !passed(&p.alur) { return Err("Review alur belum disetujui.".into()); }
             Ok(())
@@ -70,15 +76,15 @@ pub(super) fn gate(root: &Path, p: &Pipeline, stage: &str) -> Result<(), String>
 }
 
 pub(super) fn material(root: &Path, p: &Pipeline, stage: &str) -> String {
-    let dir = format!("docs/spec/{}", spec::slug(&p.name));
+    let dir = format!("docs/spec/{}", spec::slug(&p.name)); let brief = brief_doc(p);
     match stage {
         "prd" => format!("PRD.md dan dokumen lain di {dir}/ (termasuk DECISIONS.md)"),
         "alur" => {
             let diagrams = flow_diagrams(root, &p.name);
             let extra = if diagrams.is_empty() { String::new() } else { format!(" serta diagram yang direvisi pemilik di .jarwo/diagrams/ ({}; file .diag berisi JSON nodes dan edges — bila berbeda dengan USER_FLOW.md, diagram inilah yang berlaku)", diagrams.join(", ")) };
-            format!("{dir}/USER_FLOW.md{extra}, dibandingkan dengan {dir}/PRD.md")
+            format!("{dir}/USER_FLOW.md{extra}, dibandingkan dengan {dir}/{brief}")
         }
-        _ => format!("desain \"{}\" di kanvas jarwo-terminal (baca dengan kanvas_baca, lihat tiap layar dengan kanvas_lihat, ukur dengan kanvas_nilai), dibandingkan dengan {dir}/PRD.md dan {dir}/USER_FLOW.md", design_name(p)),
+        _ => format!("desain \"{}\" di kanvas jarwo-terminal (baca dengan kanvas_baca, lihat tiap layar dengan kanvas_lihat, ukur dengan kanvas_nilai), dibandingkan dengan {dir}/{brief} dan {dir}/USER_FLOW.md", design_name(p)),
     }
 }
 
@@ -90,7 +96,7 @@ pub(super) fn label(stage: &str) -> &'static str {
 
 pub(super) fn reviewer_prompt(root: &Path, p: &Pipeline, stage: &str, n: usize, of: usize, reviewer: &str) -> String {
     if ui_language::agent_language().english() {
-        let dir = format!("docs/spec/{}", spec::slug(&p.name));
+        let dir = format!("docs/spec/{}", spec::slug(&p.name)); let brief = brief_doc(p);
         let (subject, source, focus) = match stage {
             "prd" => (
                 "PRD",
@@ -99,12 +105,12 @@ pub(super) fn reviewer_prompt(root: &Path, p: &Pipeline, stage: &str, n: usize, 
             ),
             "alur" => (
                 "system flows",
-                format!("{dir}/USER_FLOW.md against {dir}/PRD.md. If the owner edited a diagram in .jarwo/diagrams/, its JSON nodes and edges take precedence over USER_FLOW.md"),
+                format!("{dir}/USER_FLOW.md against {dir}/{brief}. If the owner edited a diagram in .jarwo/diagrams/, its JSON nodes and edges take precedence over USER_FLOW.md"),
                 "coverage of PRD features, both sides of each branch, failure and cancellation paths, consistent data states, and dead ends",
             ),
             _ => (
                 "UI design",
-                format!("the canvas design \"{}\" (kanvas_baca, kanvas_lihat, kanvas_nilai) against {dir}/PRD.md and {dir}/USER_FLOW.md", design_name(p)),
+                format!("the canvas design \"{}\" (kanvas_baca, kanvas_lihat, kanvas_nilai) against {dir}/{brief} and {dir}/USER_FLOW.md", design_name(p)),
                 "screen coverage for each flow step that needs UI, clear primary actions, empty/error/success states, consistency with the PRD, and usability",
             ),
         };
