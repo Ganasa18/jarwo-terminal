@@ -6,7 +6,9 @@ use super::*;
 pub async fn handle(payload: &Value) -> String {
     // The QA tester's computer tools (a screenshot comes back as a picture).
     if payload["tool"].as_str().is_some_and(|t| t.starts_with("qa_")) {
-        return crate::domains::qa::tool_handle(payload);
+        // Off the async threads: qa_app waits on a build.
+        let owned = payload.clone();
+        return tokio::task::spawn_blocking(move || crate::domains::qa::tool_handle(&owned)).await.unwrap_or_else(|e| json!({ "ok": false, "error": e.to_string() }).to_string());
     }
     // Off the async threads: a passed card may ask Jev over blocking HTTP (qa_flow.rs).
     let owned = payload.clone();
@@ -89,12 +91,18 @@ pub(super) fn report(root: &Path, name: &str, session: &str, id: &str, status: &
             if !matches!(status, "selesai" | "revisi" | "terblokir") {
                 return Err("Sebagai penguji QA, lapor selesai (lolos) atau revisi (dengan temuan di catatan).".into());
             }
-            end_run(root, pl, id);
-            tell = advance(root, pl, &s, id, after_tester(&s, &c, status), note);
+            // Could not run the app (not the issue's fault): tested again later, a few times (waits.rs).
+            tell = if status == "terblokir" {
+                qa_again(root, pl, &s, id, &format!("Penguji QA terblokir: {note}"), false, false)
+            } else {
+                end_run(root, pl, id);
+                advance(root, pl, &s, id, after_tester(&s, &c, status), note)
+            };
             let now = pl.cards.iter().find(|c| c.id == id).map(|c| c.status.clone()).unwrap_or_default();
             return Ok(match now.as_str() {
                 "selesai" => "Tercatat lolos QA; kartu selesai dan rekamannya disimpan. Sesi ini boleh berhenti.",
                 "dikerjakan" => "Temuan QA dikirim ke pekerja bersama rekamannya. Sesi ini boleh berhenti.",
+                "qa" => "Tercatat; QA dicoba lagi otomatis nanti di sesi baru. Sesi ini boleh berhenti.",
                 _ => "Tercatat; pemilik yang memutuskan. Sesi ini boleh berhenti.",
             }.to_string());
         }

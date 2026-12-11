@@ -168,6 +168,13 @@ fn a_card_moved_into_progress_needs_an_agent_to_run_it() {
     // Other moves need no agent.
     card_move(&root, name, "ISS-001", "review", "").unwrap();
     assert_eq!(load(&root, name).unwrap().cards[0].status, "review");
+    // Back in the backlog a card starts over: what QA sent back no longer counts.
+    edit(&root, name, |p| {
+        p.cards[0].qa_fails = 1;
+        Ok(())
+    }).unwrap();
+    card_move(&root, name, "ISS-001", "backlog", "").unwrap();
+    assert_eq!(load(&root, name).unwrap().cards[0].qa_fails, 0);
     assert!(root.starts_with(std::env::temp_dir()));
     std::fs::remove_dir_all(root).unwrap();
 }
@@ -537,4 +544,36 @@ fn a_re_review_checks_only_the_last_findings_in_the_changes_since() {
     assert!(prompt.contains("git diff abc123..HEAD"), "{prompt}");
     assert!(!prompt.contains("PRD.md"), "no reading the whole issue again: {prompt}");
     std::fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn an_agent_screen_that_says_its_limit_is_reached() {
+    assert!(limit_hit("\x1b[31mCodex error: The usage limit has been reached\x1b[0m"));
+    assert!(limit_hit("You've hit your limit · resets 3pm"));
+    assert!(!limit_hit("test result: ok. 12 passed"));
+    // An old error scrolled far away is not the reason now.
+    assert!(!limit_hit(&format!("rate limit\n{}", "x".repeat(4000))));
+}
+
+/// A QA run that ended without a verdict waits in the QA queue and is tested
+/// again; after too many tries the owner decides. A usage limit gets more tries.
+#[test]
+fn qa_without_a_verdict_is_tried_again_then_the_owner_decides() {
+    let root = std::env::temp_dir().join(format!("jt-qa-again-{}-{}", std::process::id(), crate::helpers::time::now_ms()));
+    let s = Orchestration { qa: Qa { enabled: true, ..Qa::default() }, ..Default::default() };
+    let mut p = Pipeline { name: "Toko".into(), ..Default::default() };
+    p.cards = vec![Card { tester: "s-qa".into(), ..card("ISS-001", "P0", &[], "qa") }];
+    for n in 1..=MAX_QA_TRIES {
+        assert!(qa_again(&root, &mut p, &s, "ISS-001", "Sesi QA berakhir tanpa laporan", false, false).is_none());
+        let c = &p.cards[0];
+        assert_eq!((c.status.as_str(), c.tester.as_str(), c.qa_tries), ("qa", "", n));
+        assert!(qa_held(c), "waits before the next try");
+    }
+    assert!(qa_again(&root, &mut p, &s, "ISS-001", "lagi", false, false).is_some());
+    assert_eq!(p.cards[0].status, "terblokir");
+    // The limit passes by itself: more tries before the owner is asked.
+    p.cards[0] = Card { qa_tries: MAX_QA_TRIES, ..card("ISS-001", "P0", &[], "qa") };
+    qa_again(&root, &mut p, &s, "ISS-001", LIMIT_WHY, true, false);
+    assert_eq!(p.cards[0].status, "qa");
+    assert!(p.cards[0].hold_until >= crate::helpers::time::now_ms() + LIMIT_HOLD_MS - 1000);
 }

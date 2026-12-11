@@ -1,6 +1,7 @@
 //! The tester's computer tools (from jarwo-terminal-hook, as JarwoFlow):
 //! qa_layar shows the VM's screen, qa_aksi clicks, types, presses keys,
-//! scrolls or opens a URL there and shows the screen after. A session may
+//! scrolls or opens a URL there and shows the screen after; qa_app opens a
+//! desktop app there (app.rs). A session may
 //! only drive the VM it was given; every argument reaches xdotool as its own
 //! word, never through a shell.
 
@@ -45,6 +46,13 @@ fn vm_of(payload: &Value) -> Result<String, String> {
     Err("Sesi ini tidak memegang VM QA. Alat ini hanya untuk penguji QA dan playground.".into())
 }
 
+/// The folder the VM's tester works in: the code under test.
+fn folder_of(vm: &str, payload: &Value) -> std::path::PathBuf {
+    let session = bound().into_iter().find(|(_, v)| v == vm).map(|(s, _)| s).unwrap_or_default();
+    let cwd = crate::domains::session::sessions::get(&session).map(|s| s.cwd);
+    cwd.unwrap_or_else(|| payload["cwd"].as_str().unwrap_or_default().to_string()).into()
+}
+
 pub fn handle(payload: &Value) -> String {
     // A playground agent reports one try (no screen needed).
     if payload["tool"] == "qa_lapor" {
@@ -55,21 +63,26 @@ pub fn handle(payload: &Value) -> String {
         }
         .to_string();
     }
-    let reply = match vm_of(payload).and_then(|vm| run(&vm, payload["tool"].as_str().unwrap_or_default(), &payload["arguments"])) {
+    let reply = match vm_of(payload).and_then(|vm| run(&vm, payload)) {
         Ok(v) => v,
         Err(error) => json!({ "ok": false, "error": error }),
     };
     reply.to_string()
 }
 
-fn run(vm: &str, tool: &str, a: &Value) -> Result<Value, String> {
-    match tool {
+fn run(vm: &str, payload: &Value) -> Result<Value, String> {
+    let a = &payload["arguments"];
+    match payload["tool"].as_str().unwrap_or_default() {
         "qa_layar" => screen(vm, "layar".into()),
         "qa_aksi" => {
             let done = act(vm, a)?;
             std::thread::sleep(Duration::from_millis(450));
             screen(vm, done)
         }
+        "qa_app" => match super::app::call(vm, &folder_of(vm, payload), a)? {
+            Some(said) => screen(vm, said),
+            None => Ok(super::app::waiting(vm)),
+        },
         other => Err(format!("alat tidak dikenal: {other}")),
     }
 }

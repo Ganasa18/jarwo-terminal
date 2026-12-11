@@ -50,6 +50,7 @@ export interface KanbanCtx {
   openSession(id: string): void;
   openMcp(): void;
   openOrchestration(): void;
+  openQa(tester: string, vm: string): void;
 }
 
 /** Locked while its agent works: it moves only by the agent's report. */

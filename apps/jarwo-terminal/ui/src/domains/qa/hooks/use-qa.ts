@@ -135,6 +135,8 @@ export function useQa(store: Store) {
     setSection: (section: QaSection, vm = "") => state.set({ section, vm }),
     setDriver: (driver: QaDriver) => state.set({ driver, ...(driver === "agen" ? { picking: false, picked: null } : {}) }),
     selectSession: (session: string) => state.set({ session, section: "playground" }),
+    /** A Pipeline card's test: its VM live and its tester's chat. */
+    showRun: (session: string, vm: string) => state.set({ session, section: "vm", vm }),
     start: () => act("start", () => backend.qaPlaygroundStart(s.workspace)),
     stop: () => act("stop", async () => {
       if (s.recording) await backend.qaRecordStop(s.workspace).catch(() => undefined);
