@@ -141,6 +141,7 @@ pub fn stop(name: &str, save: Option<&Path>) -> bool {
     }
     let _ = docker(&["rm", "-f", name], 30);
     super::tool::unbind_vm(name);
+    super::app::forget(name);
     saved
 }
 

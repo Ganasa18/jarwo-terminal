@@ -77,7 +77,7 @@ function details(ctx: KanbanCtx, card: FlowCard): HTMLElement[] {
   if (qaWhy && (card.status === "qa" || card.status === "selesai")) {
     const why = el("div", "flow-report flow-qa-why");
     why.append(el("b", "", card.status === "qa" ? (card.tester ? "Dites di VM" : "Antre QA") : "Selesai"), el("p", "no-i18n", qaWhy.replace(/^(QA di VM|Tanpa VM QA): /, "")));
-    if (card.tester && ctx.store.session(card.tester)) why.append(ctx.button("Buka sesi penguji", () => ctx.openSession(card.tester!)));
+    if (card.tester && ctx.store.session(card.tester)) why.append(ctx.button("Buka di QA", () => ctx.openQa(card.tester!, card.vm ?? "")));
     out.unshift(why);
   }
   if (card.criteria.length) out.push(list("Kriteria penerimaan", card.criteria));

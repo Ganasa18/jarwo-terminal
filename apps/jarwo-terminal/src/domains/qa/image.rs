@@ -11,7 +11,7 @@ use std::time::{Duration, Instant};
 use super::cdp::SCRIPT as CDP_SCRIPT;
 use super::docker::{docker, text};
 
-pub const IMAGE: &str = "jarwo/qa-desktop:3";
+pub const IMAGE: &str = "jarwo/qa-desktop:5";
 /// The image's name without its tag: every older tag of it is ours to remove.
 const REPO: &str = "jarwo/qa-desktop";
 
@@ -20,6 +20,7 @@ LABEL jarwo.qa=1
 ENV DEBIAN_FRONTEND=noninteractive
 RUN apt-get update && apt-get install -y --no-install-recommends \
       xvfb x11vnc fluxbox novnc websockify chromium xdotool imagemagick ffmpeg procps python3 python3-websocket \
+      libxkbcommon-x11-0 libxcursor1 libxi6 libxrandr2 libgl1 libegl1 libgl1-mesa-dri mesa-vulkan-drivers libgtk-3-0 libwebkit2gtk-4.1-0 libasound2 \
       fonts-noto-core fonts-noto-color-emoji ca-certificates \
  && rm -rf /var/lib/apt/lists/*
 RUN useradd -m -s /bin/sh qa
@@ -30,10 +31,10 @@ RUN chmod 755 /usr/local/bin/start.sh /usr/local/bin/qa-cdp.py \
  && chmod 644 /etc/chromium/policies/managed/jarwo-search.json
 USER qa
 WORKDIR /home/qa
-# The whole screen is the browser: no taskbar over its bottom, no wallpaper
+# The whole screen is the app: no window frame or taskbar over it, no wallpaper
 # (there is no tool to set one, so fluxbox would leave an error window).
 RUN mkdir -p /home/qa/.fluxbox \
- && printf 'session.screen0.toolbar.visible: false\nsession.styleOverlay: /home/qa/.fluxbox/overlay\n' > /home/qa/.fluxbox/init \
+ && printf 'session.screen0.toolbar.visible: false\nsession.screen0.defaultDeco: NONE\nsession.styleOverlay: /home/qa/.fluxbox/overlay\n' > /home/qa/.fluxbox/init \
  && printf 'background: none\n' > /home/qa/.fluxbox/overlay
 ENV DISPLAY=:0
 EXPOSE 6080

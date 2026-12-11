@@ -66,7 +66,7 @@ pub(super) fn agent_call(c: &Card) -> Option<(bool, String)> {
     let why = c.qa_why.trim();
     let because = |fallback: &str| if why.is_empty() { fallback.to_string() } else { why.to_string() };
     match c.qa_hint.as_str() {
-        "vm" => Some((true, format!("menurut agen: {}", because("perlu dicoba di browser.")))),
+        "vm" => Some((true, format!("menurut agen: {}", because("perlu dicoba di VM.")))),
         "tanpa_vm" => Some((false, format!("menurut agen: {}", because("tesnya sudah mencakup perubahan ini.")))),
         _ => None,
     }
@@ -76,7 +76,7 @@ pub(super) fn agent_call(c: &Card) -> Option<(bool, String)> {
 /// else the agent that passed the card (an LLM), else tested to be safe.
 fn judge(c: &Card, files: Option<&[String]>) -> (bool, String) {
     let mut choices = Map::new();
-    choices.insert("vm".into(), json!("An agent still has to try it by hand in a real browser on the running app: new or changed screens, forms, navigation or interactions that no browser test in the report covers."));
+    choices.insert("vm".into(), json!("An agent still has to try it by hand on the running app (web or desktop): new or changed screens, forms, navigation or interactions that no test in the report covers."));
     choices.insert("tanpa_vm".into(), json!("No VM needed: the report's unit or browser tests already cover the acceptance criteria, or the change is config, content, types, build tooling, styles checked by tests, or docs."));
     let report = c.notes.iter().rev().find(|n| !n.starts_with("Pemilik ") && !n.starts_with("Dijalankan ") && !n.starts_with("QA")).map(String::as_str).unwrap_or("-");
     let files = files.map(|f| f.iter().take(40).cloned().collect::<Vec<_>>().join(", ")).unwrap_or_else(|| "unknown (shared branch)".into());
@@ -84,10 +84,10 @@ fn judge(c: &Card, files: Option<&[String]>) -> (bool, String) {
         "Card {}: {}\nDescription: {}\nAcceptance criteria: {}\nLabels: {}\nChanged files: {files}\nWorker/reviewer report: {report}",
         c.id, c.title, c.body.chars().take(1200).collect::<String>(), c.criteria.join("; "), c.labels.join(", ")
     );
-    let jev = jev::decide("This card passed review. Does it still need an agent to test it in a browser inside a QA VM before it counts as done?", &choices, &context);
+    let jev = jev::decide("This card passed review. Does it still need an agent to test it on screen inside a QA VM before it counts as done?", &choices, &context);
     let unsure = match jev.as_ref().map(|v| (v["choice"].as_str().unwrap_or_default().to_string(), v["confidence"].as_f64().unwrap_or(0.0))) {
         Some((choice, sure)) if sure >= JEV_SURE => {
-            let what = if choice == "vm" { "perlu dicoba di browser" } else { "tes yang ada sudah cukup" };
+            let what = if choice == "vm" { "perlu dicoba di VM" } else { "tes yang ada sudah cukup" };
             return (choice == "vm", format!("Jev ({:.0}% yakin): {what}.", sure * 100.0));
         }
         Some((_, sure)) => format!(" Jev ragu ({:.0}%).", sure * 100.0),
@@ -112,10 +112,6 @@ pub(super) fn passed(root: &Path, s: &Orchestration, p: &Pipeline, card: &Card) 
         None => judge(card, files.as_deref()),
     };
     if vm { ("qa", format!("QA di VM: {why}")) } else { ("selesai", format!("Tanpa VM QA: {why}")) }
-}
-
-fn live(id: &str) -> bool {
-    !id.is_empty() && sessions::get(id).is_some_and(|x| x.alive)
 }
 
 /// Sessions the pipeline runs now: workers, AI reviewers, testers.
@@ -168,15 +164,15 @@ fn qa_prompt(root: &Path, here: &Path, p: &Pipeline, c: &Card, s: &Orchestration
     let q = &s.qa;
     if ui_language::agent_language().english() {
         return format!(
-            "Test issue {} from the Kanban board for blueprint \"{}\" (Jarwo Terminal) in QA VM {vm}: a Docker container apart from the owner's PC, with a browser on a {} screen. Open the app at {} (the PC as the VM sees it). If the app is not running, {}, listening on 0.0.0.0 at that port; do not change the code. See the screen with qa_layar and drive it with qa_aksi (click, type, key, scroll, open a URL): one step, then look again. Title: {}. Acceptance criteria: {}. Also follow the related flows in {dir}/USER_FLOW.md. Report with kanban_lapor (blueprint \"{}\", kode \"{}\", worker \"{tester}\"): status selesai when every criterion holds on screen, or status revisi with each finding on its own line (step, expected, what happened). The screen is recorded.",
+            "Test issue {} from the Kanban board for blueprint \"{}\" (Jarwo Terminal) in QA VM {vm}: a Docker container apart from the owner's PC, with a browser on a {} screen. First decide from the issue and the code what has to be tried. A web page: open the app at {} (the PC as the VM sees it); if it is not running, {}, listening on 0.0.0.0 at that port. A desktop app: call qa_app with the command that builds it for Linux, and it opens on the VM's screen. No screen (a CLI, a library): run the project's tests and commands for the criteria instead. Do not change the code. See the screen with qa_layar and drive it with qa_aksi (click, type, key, scroll, open a URL): one step, then look again. Title: {}. Acceptance criteria: {}. Also follow the related flows in {dir}/USER_FLOW.md. Report with kanban_lapor (blueprint \"{}\", kode \"{}\", worker \"{tester}\"): status selesai when every criterion holds on screen, or status revisi with each finding on its own line (step, expected, what happened). When the app cannot be built, started or opened in the VM for a reason outside this issue, report terblokir with that reason, not revisi. The screen is recorded.",
             c.id, p.name, q.screen, q.app_url, app_source(root, p, s, true), c.title, c.criteria.join("; "), p.name, c.id
         );
     }
     let crit = if c.criteria.is_empty() { "-".to_string() } else { c.criteria.join("; ") };
     format!(
-        "Uji issue {} dari Kanban blueprint \"{}\" (Jarwo Terminal) di VM QA {vm}: container Docker terpisah dari PC pemilik, dengan browser di layar {}. Buka app di {} (PC dilihat dari VM). Bila app belum jalan, {}, dengarkan di 0.0.0.0 pada port itu; jangan ubah kode. \
+        "Uji issue {} dari Kanban blueprint \"{}\" (Jarwo Terminal) di VM QA {vm}: container Docker terpisah dari PC pemilik, dengan browser di layar {}. Tentukan dulu dari issue dan kodenya apa yang harus dicoba. Halaman web: buka app di {} (PC dilihat dari VM); bila belum jalan, {}, dengarkan di 0.0.0.0 pada port itu. App desktop: panggil qa_app dengan perintah yang membangunnya untuk Linux, lalu app terbuka di layar VM. Tanpa layar (CLI, library): jalankan tes dan perintah proyek untuk kriterianya. Jangan ubah kode. \
 Lihat layar dengan qa_layar dan kendalikan dengan qa_aksi (klik, ketik, tombol, gulir, buka URL): satu langkah, lalu lihat lagi. Judul: {}. Kriteria penerimaan: {crit}. Ikuti juga alur terkait di {dir}/USER_FLOW.md. \
-Lapor dengan alat jarwo-terminal kanban_lapor (blueprint \"{}\", kode \"{}\", worker \"{tester}\"): status selesai bila semua kriteria terpenuhi di layar, atau status revisi dengan tiap temuan satu baris (langkah, yang diharapkan, yang terjadi). Layar direkam.",
+Lapor dengan alat jarwo-terminal kanban_lapor (blueprint \"{}\", kode \"{}\", worker \"{tester}\"): status selesai bila semua kriteria terpenuhi di layar, atau status revisi dengan tiap temuan satu baris (langkah, yang diharapkan, yang terjadi). Bila app tidak bisa dibangun, dijalankan atau dibuka di VM karena sebab di luar issue ini, lapor terblokir dengan sebabnya, bukan revisi. Layar direkam.",
         c.id, p.name, q.screen, q.app_url, app_source(root, p, s, false), c.title, p.name, c.id
     )
 }
@@ -184,7 +180,7 @@ Lapor dengan alat jarwo-terminal kanban_lapor (blueprint \"{}\", kode \"{}\", wo
 /// Cards in the QA queue, in the order they start: priority, then the board's order.
 fn queued(p: &Pipeline) -> Vec<String> {
     let mut out: Vec<(usize, usize, String)> = p.cards.iter().enumerate()
-        .filter(|(_, c)| c.status == "qa" && c.tester.is_empty())
+        .filter(|(_, c)| c.status == "qa" && c.tester.is_empty() && !qa_held(c))
         .map(|(i, c)| (PRIORITIES.iter().position(|x| *x == c.priority).unwrap_or(2), i, c.id.clone()))
         .collect();
     out.sort();
@@ -195,13 +191,8 @@ fn queued(p: &Pipeline) -> Vec<String> {
 /// report, AI reviews that waited, then a VM and a tester for each queued
 /// card while there is room. Returns whether anything changed.
 pub(super) fn qa_tick(root: &Path, p: &mut Pipeline, s: &Orchestration, tell: &mut Vec<String>) -> bool {
-    let mut dirty = false;
-    let ended: Vec<String> = p.cards.iter().filter(|c| c.status == "qa" && !c.tester.is_empty() && !live(&c.tester)).map(|c| c.id.clone()).collect();
-    for id in ended {
-        end_run(root, p, &id);
-        tell.extend(advance(root, p, s, &id, Next::Status("terblokir"), "Sesi QA berakhir tanpa laporan."));
-        dirty = true;
-    }
+    // Testers that ended or went quiet without a verdict: tested again later (waits.rs).
+    let mut dirty = recover_testers(root, p, s, tell);
     let waiting: Vec<String> = p.cards.iter().filter(|c| c.status == "review" && c.ai_waiting).map(|c| c.id.clone()).collect();
     for id in waiting {
         if !review_slot(p, s) {

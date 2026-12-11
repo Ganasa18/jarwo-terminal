@@ -31,7 +31,7 @@ export function openPipelineNext(name: string): void {
   nextBlueprint = name;
 }
 
-export function pipelineView(store: Store, openSpec: () => void, openMcp: () => void, openSession: (id: string) => void, openDiagram: (name: string) => void, openDesign: (name: string) => void, openOrchestration: () => void): View {
+export function pipelineView(store: Store, openSpec: () => void, openMcp: () => void, openSession: (id: string) => void, openDiagram: (name: string) => void, openDesign: (name: string) => void, openOrchestration: () => void, openQa: (tester: string, vm: string) => void): View {
   const links: PageLinks = { spec: openSpec, mcp: openMcp, session: openSession, diagram: openDiagram, design: openDesign };
   const side = el("div");
   const { root, body } = viewMain("Pipeline");
@@ -41,7 +41,7 @@ export function pipelineView(store: Store, openSpec: () => void, openMcp: () => 
   let work: ReturnType<typeof pipelineWork>;
   const hook = usePipeline(store, { onReset: () => work.reset() });
   const ctx = pageCtx(store, hook, links);
-  work = pipelineWork(store, ctx.btn, field, { openSession, openMcp, openPage: hook.go, openOrchestration });
+  work = pipelineWork(store, ctx.btn, field, { openSession, openMcp, openPage: hook.go, openOrchestration, openQa });
   hook.state.subscribe(() => draw());
 
   function draw(): void {

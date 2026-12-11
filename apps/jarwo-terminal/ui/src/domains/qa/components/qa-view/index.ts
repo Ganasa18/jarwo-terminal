@@ -1,1 +1,1 @@
-export { qaView } from "./qa-view";
+export { openQaNext, qaView } from "./qa-view";

@@ -37,6 +37,7 @@ function marker(store: Store, card: FlowCard, cards: FlowCard[]): HTMLElement | 
   }
   if (card.status === "review") return el("span", "flow-ai owner", "menunggu kamu");
   if (card.status === "qa") return card.tester ? el("span", "flow-ai busy", "dites di VM") : el("span", "flow-ai", "antre QA");
+  if (card.status === "dikerjakan" && card.qa_fails && card.revisions) return el("span", "flow-ai warn", `revisi ${card.revisions}/2 · gagal QA ${card.qa_fails}×`);
   if (card.status === "dikerjakan" && card.qa_fails) return el("span", "flow-ai warn", `gagal QA ${card.qa_fails}×`);
   if (card.status === "terblokir") return el("span", "flow-ai err", "butuh kamu");
   if (card.status === "dikerjakan" && card.revisions) return el("span", "flow-ai warn", `revisi ${card.revisions}/2`);

@@ -39,6 +39,12 @@ function tabs(hook: QaHook, s: QaState): HTMLElement {
   return row;
 }
 
+/** The tester and VM the QA page shows when it opens next (a Kanban card's test). */
+let nextRun: { session: string; vm: string } | null = null;
+export function openQaNext(session: string, vm: string): void {
+  nextRun = { session, vm };
+}
+
 export function qaView(store: Store, requests: Requests, openSettings: () => void): View {
   const { root, body } = viewMain("QA");
   root.classList.add("qa-root");
@@ -86,6 +92,8 @@ export function qaView(store: Store, requests: Requests, openSettings: () => voi
     enter: () => {
       shown = true;
       hook.enter(currentWorkspace(store));
+      if (nextRun) hook.showRun(nextRun.session, nextRun.vm);
+      nextRun = null;
       side.paint();
     },
     leave: () => {

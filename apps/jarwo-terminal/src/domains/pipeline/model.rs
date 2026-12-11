@@ -121,6 +121,9 @@ pub struct Card {
     /// Times QA sent it back.
     #[serde(default)]
     pub qa_fails: u32,
+    /// QA runs that ended without a verdict (limit, quiet, could not run the app) since it entered QA (waits.rs).
+    #[serde(default)]
+    pub qa_tries: u32,
     /// The QA runs' recordings, relative to the workspace (.jarwo/qa/…).
     #[serde(default)]
     pub recordings: Vec<String>,
@@ -166,6 +169,9 @@ pub struct Orchestrator {
     /// Why the QA queue waits (Docker not running, the image being built); empty when it runs.
     #[serde(default)]
     pub qa_wait: String,
+    /// Why new cards wait for an agent's quota; empty when they start.
+    #[serde(default)]
+    pub quota_wait: String,
 }
 
 #[derive(Serialize, Deserialize, Clone, Default, Debug)]

@@ -83,9 +83,9 @@ fn qa_rule(s: &Orchestration, english: bool) -> String {
         return String::new();
     }
     if english {
-        " When you report selesai, also set qa: vm if someone still has to try it by hand in a browser on the running app, or tanpa_vm if your tests (unit or browser) already cover the criteria; one line why in qa_alasan.".into()
+        " When you report selesai, also set qa: vm if someone still has to try it by hand on the running app (web or desktop), or tanpa_vm if your tests already cover the criteria; one line why in qa_alasan.".into()
     } else {
-        " Saat lapor selesai, isi juga qa: vm bila masih perlu dicoba manual di browser pada app yang jalan, atau tanpa_vm bila tes (unit atau browser) sudah mencakup kriterianya; satu kalimat alasannya di qa_alasan.".into()
+        " Saat lapor selesai, isi juga qa: vm bila masih perlu dicoba manual pada app yang jalan (web atau desktop), atau tanpa_vm bila tes sudah mencakup kriterianya; satu kalimat alasannya di qa_alasan.".into()
     }
 }
 
@@ -425,6 +425,7 @@ pub(super) fn advance(root: &Path, p: &mut Pipeline, s: &Orchestration, id: &str
     if status == "qa" {
         c.tester.clear();
         c.vm.clear();
+        c.qa_tries = 0;
     }
     c.updated = now;
     if !note.is_empty() {
@@ -474,10 +475,10 @@ pub(super) fn advance(root: &Path, p: &mut Pipeline, s: &Orchestration, id: &str
 fn recover_ended(root: &Path, p: &mut Pipeline, s: &Orchestration, tell: &mut Vec<String>) -> bool {
     let dead = |id: &str| !id.is_empty() && !sessions::get(id).is_some_and(|x| x.alive);
     // A worker that shows nothing for a long while (not waiting on the owner) hung.
-    let hung: Vec<String> = p.cards.iter()
+    // One that says its usage limit is reached waits no longer than a minute.
+    let hung: Vec<(String, bool)> = p.cards.iter()
         .filter(|c| c.status == "dikerjakan" && !c.session.is_empty())
-        .filter(|c| sessions::get(&c.session).is_some_and(|x| x.alive && x.state != "ask") && sessions::quiet_ms(&c.session).is_some_and(|q| q >= STALL_MS))
-        .map(|c| c.id.clone())
+        .filter_map(|c| stuck(&c.session, STALL_MS).map(|limit| (c.id.clone(), limit)))
         .collect();
     let ended: Vec<(String, bool)> = p.cards.iter()
         .filter_map(|c| match c.status.as_str() {
@@ -487,9 +488,9 @@ fn recover_ended(root: &Path, p: &mut Pipeline, s: &Orchestration, tell: &mut Ve
         })
         .collect();
     let moved = !ended.is_empty() || !hung.is_empty();
-    for id in hung {
+    for (id, limit) in hung {
         let session = p.cards.iter().find(|c| c.id == id).map(|c| c.session.clone()).unwrap_or_default();
-        let why = format!("{} menit tanpa output", STALL_MS / 60_000);
+        let why = if limit { LIMIT_WHY.to_string() } else { format!("{} menit tanpa output", STALL_MS / 60_000) };
         tell.extend(worker_failed(root, p, s, &id, &why));
         sessions::stop(&session);
     }
@@ -507,17 +508,18 @@ fn recover_ended(root: &Path, p: &mut Pipeline, s: &Orchestration, tell: &mut Ve
         } else if from_before_start(&card.session) {
             tell.extend(worker_resumed(root, p, s, &id));
         } else {
-            tell.extend(worker_failed(root, p, s, &id, "sesi agen berakhir sebelum melapor selesai"));
+            let why = if limited(&card.session) { LIMIT_WHY } else { "sesi agen berakhir sebelum melapor selesai" };
+            tell.extend(worker_failed(root, p, s, &id, why));
         }
     }
     moved
 }
 
 /// A worker that shows no output this long is taken as hung: stopped, and its card goes on.
-const STALL_MS: u64 = 10 * 60 * 1000;
+pub(super) const STALL_MS: u64 = 10 * 60 * 1000;
 /// A card every agent of its level failed on waits this long in the backlog
 /// before the orchestrator takes it again (it would fail the same way at once).
-const HOLD_MS: u64 = 15 * 60 * 1000;
+pub(super) const HOLD_MS: u64 = 15 * 60 * 1000;
 
 /// A worker failed on a card (ended without a report, or hung): the level's
 /// next agent takes it over in the same folder; with none left the card goes
@@ -552,8 +554,10 @@ pub(super) fn worker_failed(root: &Path, p: &mut Pipeline, s: &Orchestration, id
     if let Some(c) = p.cards.iter_mut().find(|c| c.id == id) {
         c.tried = card.tried;
     }
-    to_backlog(p, id, HOLD_MS, &format!("{who} gagal ({why}) dan tidak ada agen lain di level ini"));
-    Some(format!("{id} kembali ke Backlog: {who} gagal ({why}). Dicoba lagi otomatis dalam {} menit.", HOLD_MS / 60_000))
+    // A usage limit passes by itself, later than a plain failure would be worth trying again.
+    let hold = if why == LIMIT_WHY { LIMIT_HOLD_MS } else { HOLD_MS };
+    to_backlog(p, id, hold, &format!("{who} gagal ({why}) dan tidak ada agen lain di level ini"));
+    Some(format!("{id} kembali ke Backlog: {who} gagal ({why}). Dicoba lagi otomatis dalam {} menit.", hold / 60_000))
 }
 
 /// When this run of Jarwo began (resume_all): a session started before it
@@ -708,12 +712,20 @@ pub(super) fn tick(root: &Path, name: &str) -> Result<(), String> {
         let agent = agent_for(&s, &p, &card, "");
         // On a model config, the agent its level would start (every one of them spent: the first).
         let real = levels::concrete(&s, &card, &agent, levels::Role::Work, quota_used).map(|r| r.agent).unwrap_or_else(|_| agent.clone());
+        // Spent: the orchestrator keeps running and starts it once the quota is back (said once).
         if let Some(used) = quota_used(&real).filter(|u| s.quota_pause > 0 && *u >= f64::from(s.quota_pause)) {
-            p.orch.running = false;
-            let line = format!("Dijeda: kuota {real} {used:.0}% (batas {}%). Mulai lagi setelah kuota pulih.", s.quota_pause);
-            p.log(line.clone());
-            tell.push(line);
-            return finish(&mut p, tell);
+            let line = quota_line(&real, used, s.quota_pause);
+            if !p.orch.quota_wait.starts_with(&format!("Menunggu kuota {real} ")) {
+                p.log(line.clone());
+                tell.push(line.clone());
+                dirty = true;
+            }
+            p.orch.quota_wait = line;
+            break;
+        }
+        if !p.orch.quota_wait.is_empty() {
+            p.orch.quota_wait.clear();
+            p.log("Kuota pulih; orchestrator lanjut.");
         }
         let run = run_line(&s, &card, &agent);
         match start_card(root, &p, &card, &agent, "") {

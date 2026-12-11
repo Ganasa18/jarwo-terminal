@@ -23,7 +23,7 @@ import "@domains/design/components/library/library.css";
 import { specView } from "@domains/spec/components/spec-page";
 import { openPipelineNext, pipelineView } from "@domains/pipeline/components/pipeline-page";
 import { orchestrationView } from "@domains/orchestration/components/orchestration-page";
-import { qaView } from "@domains/qa/components/qa-view";
+import { openQaNext, qaView } from "@domains/qa/components/qa-view";
 import { diagramView, openDiagramNext } from "@domains/diagram/components/diagram-page";
 import { drawView, openDesignNext } from "@domains/design/components/design-page";
 import { ideView } from "@domains/workspace/components/ide";
@@ -145,7 +145,10 @@ const rail = initRail($("rail"), store, requests, {
   }, (name) => {
     openDesignNext(name);
     showView("desain");
-  }, () => showView("orkestrasi")),
+  }, () => showView("orkestrasi"), (tester, vm) => {
+    openQaNext(tester, vm);
+    showView("qa");
+  }),
   orkestrasi: orchestrationView(store, (name) => {
     openPipelineNext(name);
     showView("pipeline");

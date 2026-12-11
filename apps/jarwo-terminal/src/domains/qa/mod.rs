@@ -5,12 +5,14 @@
 //!   image.rs       the QA desktop image (Chromium, xdotool, noVNC, ffmpeg), built once
 //!   vm.rs          a VM per run: capped RAM, CPUs and disk, nothing of the PC mounted
 //!   tool.rs        qa_layar and qa_aksi, the tester's screen and hands; qa_lapor, a try reported
+//!   app.rs         qa_app: a desktop app built for Linux and opened on the VM's screen
 //!   cdp.rs         the VM's browser: the element the owner picks, the steps the owner records
 //!   examples.rs    the owner's examples: recorded steps and positive or negative marks
 //!   playground.rs  one VM on demand to try things, explore from examples; the recordings
 //!
 //! When a card is tested, and by whom, is the pipeline's (pipeline/qa_flow.rs).
 
+mod app;
 mod cdp;
 mod docker;
 mod examples;

@@ -299,8 +299,26 @@ pub fn tools() -> Value {
     if let Some(all) = list.as_array_mut() {
         all.extend(diagram_tools());
         all.push(style_tool());
+        all.push(qa_app_tool());
     }
     list
+}
+
+/// qa_app: a desktop app on the QA tester's VM.
+fn qa_app_tool() -> Value {
+    json!({
+        "name": "qa_app",
+        "description": "As a QA tester, when what you test is a desktop app: Jarwo builds it for Linux from your folder's code in a build container, copies it into your VM and opens it on the screen; then drive it with qa_aksi. The build runs in the background: when the reply says it is still building, call qa_app again without build to wait. Call it with build again to build and open it anew. The VM is Debian 12 (X11, software rendering), so build against Debian 12 (bookworm) or older. Not for web apps: open those with qa_aksi buka.",
+        "inputSchema": { "type": "object", "properties": {
+            "build": { "type": "string", "description": "Shell command run as root in the code folder, e.g. cargo build --release -p studio --locked. Install what the build needs first (apt-get update && apt-get install -y …)." },
+            "image": { "type": "string", "description": "Docker image to build in, e.g. rust:1-bookworm, node:22-bookworm." },
+            "hasil": { "type": "string", "description": "The file or folder the build makes, relative to the code folder, e.g. target/release/studio." },
+            "program": { "type": "string", "description": "The program to open when hasil is a folder, e.g. dist/linux-unpacked/app." },
+            "argumen": { "type": "array", "items": { "type": "string" }, "description": "Its arguments, e.g. --no-sandbox for Electron." },
+            "vm": { "type": "string", "description": "The VM name from your task; only needed when the tool asks for it." },
+        }, "additionalProperties": false },
+        "annotations": { "readOnlyHint": false, "destructiveHint": false },
+    })
 }
 
 /// gaya_desain: the looks the owner keeps (Setelan › Gaya desain), for deciding a blueprint's look.

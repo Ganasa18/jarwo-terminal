@@ -21,6 +21,8 @@ export interface WorkLinks {
   openMcp(): void;
   openPage(page: Page): void;
   openOrchestration(): void;
+  /** The QA page on a card's test: its VM live, its tester's chat. */
+  openQa(tester: string, vm: string): void;
 }
 
 /** What the page hands over on each draw. */
@@ -49,7 +51,7 @@ export function pipelineWork(store: Store, button: Button, field: (label: string
     const ctx: KanbanCtx = {
       store, flow: d.flow, root: d.root, name: d.flow.pipeline.name, orchestration: d.orchestration, setOrchestration: d.setOrchestration,
       eligible, ui, run: d.run, redraw: d.redraw, button, field,
-      openSession: links.openSession, openMcp: links.openMcp, openOrchestration: links.openOrchestration,
+      openSession: links.openSession, openMcp: links.openMcp, openOrchestration: links.openOrchestration, openQa: links.openQa,
     };
     if (d.page === "issues") return issuesPage(ctx, links.openPage);
     if (d.page === "workflow") return workflowPage(ctx, links.openPage, (card) => {

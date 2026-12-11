@@ -101,6 +101,8 @@ pub fn card_move(root: &Path, name: &str, id: &str, status: &str, agent: &str) -
             card.reviewer.clear();
             card.revisions = 0;
             card.retries = 0;
+            card.qa_fails = 0;
+            card.qa_tries = 0;
             card.findings.clear();
             card.reviewed.clear();
             card.tried.clear();
