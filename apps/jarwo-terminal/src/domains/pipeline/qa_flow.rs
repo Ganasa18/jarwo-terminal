@@ -53,11 +53,6 @@ pub(super) fn rule(q: &Qa, labels: &[String], files: Option<&[String]>) -> Optio
     }
 }
 
-/// Whether a passed card is tested by the rules alone (undecided: tested, to be safe).
-pub fn needs_qa(q: &Qa, labels: &[String], files: Option<&[String]>) -> bool {
-    rule(q, labels, files).is_none_or(|(vm, _)| vm)
-}
-
 /// Jev's answer counts from this confidence; below it the agent's word decides.
 const JEV_SURE: f64 = 0.7;
 
