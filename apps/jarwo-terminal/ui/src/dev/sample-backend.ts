@@ -94,6 +94,8 @@ export class SampleBackend implements Backend {
   specList = (root: string) => this.spec.list(root);
   specOpen = (root: string, name: string) => this.spec.open(root, name);
   specCreate = (root: string, name: string, description: string, session: string, platform = "") => this.spec.create(root, name, description, session, platform);
+  // The sample keeps no stages of its own: an existing project is a plain blueprint here.
+  specCreateExisting = (root: string, name: string, session: string) => this.spec.create(root, name, "Proyek yang sudah ada.", session, "");
   specDelete = (root: string, name: string) => this.spec.remove(root, name);
   specDoc = (root: string, name: string, file: string) => this.spec.doc(root, name, file);
   specAnswer = (id: number, answer: string) => this.spec.answer(id, answer);
@@ -115,6 +117,8 @@ export class SampleBackend implements Backend {
   flowRevise = async (root: string, name: string, stage: ReviewStage, session: string, notes: string) => this.flowAssets(root, name, await this.spec.flowRevise(root, name, stage, session, notes));
   flowIssuesStart = (...a: Parameters<SampleSpec["flowIssuesStart"]>) => this.spec.flowIssuesStart(...a);
   flowCardAdd = (...a: Parameters<SampleSpec["flowCardAdd"]>) => this.spec.flowCardAdd(...a);
+  flowIssuesRequest = (root: string, name: string, agent: string) => this.spec.flowIssuesStart(root, name, agent);
+  flowStagesSet = async (root: string, name: string) => this.flowAssets(root, name, await this.spec.flowOpen(root, name));
   flowCardMove = (...a: Parameters<SampleKanban["flowCardMove"]>) => this.kanban.flowCardMove(...a);
   flowCardRevise = (...a: Parameters<SampleKanban["flowCardRevise"]>) => this.kanban.flowCardRevise(...a);
   flowOrchestrate = (...a: Parameters<SampleKanban["flowOrchestrate"]>) => this.kanban.flowOrchestrate(...a);

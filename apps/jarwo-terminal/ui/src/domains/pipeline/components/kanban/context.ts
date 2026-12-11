@@ -11,6 +11,8 @@ export const LANES: [CardStatus, string][] = [["backlog", "Backlog"], ["dikerjak
 export interface BoardUi {
   selected: string;
   adding: boolean;
+  /** A bug or a feature the owner is writing for the Issue Generator. */
+  request: string;
   query: string;
   priority: string;
   assignee: string;

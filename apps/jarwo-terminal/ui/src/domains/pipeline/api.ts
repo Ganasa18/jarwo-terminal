@@ -12,6 +12,10 @@ export interface PipelineApi {
   flowDesignUi(root: string, name: string, session: string, target: string, platform?: string): Promise<FlowOpened>;
   flowRevise(root: string, name: string, stage: ReviewStage, session: string, notes: string): Promise<FlowOpened>;
   flowIssuesStart(root: string, name: string, agent: string): Promise<FlowOpened>;
+  /** A bug or a feature in plain words: the agent adds issues for it. */
+  flowIssuesRequest(root: string, name: string, agent: string, text: string): Promise<FlowOpened>;
+  /** A project that already exists: which stages run before the issues. */
+  flowStagesSet(root: string, name: string, flows: boolean, design: boolean, agent: string): Promise<FlowOpened>;
   flowCardAdd(root: string, name: string, issue: NewFlowCard): Promise<FlowOpened>;
   /** `agent`: the one the owner picked when none is set. */
   flowCardMove(root: string, name: string, id: string, status: CardStatus, agent?: string): Promise<FlowOpened>;
@@ -33,6 +37,8 @@ export function createPipelineApi(client: ApiClient): PipelineApi {
     flowDesignUi: (root, name, session, target, platform = "") => call("flow_design_ui", { root, name, session, target, platform }),
     flowRevise: (root, name, stage, session, notes) => call("flow_revise", { root, name, stage, session, notes }),
     flowIssuesStart: (root, name, agent) => call("flow_issues_start", { root, name, agent }),
+    flowIssuesRequest: (root, name, agent, text) => call("flow_issues_request", { root, name, agent, text }),
+    flowStagesSet: (root, name, flows, design, agent) => call("flow_stages_set", { root, name, flows, design, agent }),
     flowCardAdd: (root, name, issue) => call("flow_card_add", { root, name, issue }),
     flowCardMove: (root, name, id, status, agent = "") => call("flow_card_move", { root, name, id, status, agent }),
     flowCardRevise: (root, name, id, notes) => call("flow_card_revise", { root, name, id, notes }),

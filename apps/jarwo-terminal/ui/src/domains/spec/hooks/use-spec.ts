@@ -8,7 +8,7 @@ import type { SpecOpened, SpecQuestion } from "@shared/api/types";
 import { errorMessage } from "@shared/helpers/error";
 import { createState } from "@shared/state";
 import { prepareFlowDiagrams } from "../model/flow";
-import { blueprintKey, blueprintProblem, isUserFlow } from "../model/steps";
+import { blueprintKey, blueprintProblem, isUserFlow, nameProblem } from "../model/steps";
 
 export type SpecMode = "new" | "progress" | "docs";
 
@@ -31,14 +31,15 @@ export interface SpecState {
   /** The owner's own answer ("Lainnya…"). */
   other: string;
   /** The new blueprint form, kept across redraws. */
-  draft: { title: string; description: string; platform: string };
+  /** existing: a project that already exists; flows, design: its stages before the issues. */
+  draft: { title: string; description: string; platform: string; existing: boolean; flows: boolean; design: boolean };
 }
 
 export function useSpec(store: Store, options: { notify(text: string): void; workspace(): string }) {
   const backend = store.backend;
   const state = createState<SpecState>({
     workspace: options.workspace(), list: [], name: "", spec: null, mode: "progress", doc: "", docText: "", raw: false,
-    active: false, starting: false, removing: false, choice: -1, other: "", draft: { title: "", description: "", platform: "" },
+    active: false, starting: false, removing: false, choice: -1, other: "", draft: { title: "", description: "", platform: "", existing: false, flows: false, design: false },
   });
   /** Only the side column changed (a blueprint is being removed). */
   const side = createState({});
@@ -83,8 +84,31 @@ export function useSpec(store: Store, options: { notify(text: string): void; wor
       await load();
       if (!opened.kickoff) throw new Error("Jarwo Terminal tidak memberi tugas untuk agen.");
       await sendToSession(store, session, opened.kickoff);
-      s.draft = { title: "", description: "", platform: "" };
+      s.draft = { title: "", description: "", platform: "", existing: false, flows: false, design: false };
       options.notify("Dikirim ke agen. Pertanyaannya muncul di sini.");
+    } catch (e) {
+      options.notify(errorMessage(e));
+    } finally {
+      state.set({ starting: false });
+    }
+  }
+
+  /** A project that already exists: its agent reads the repo and writes PROJECT.md. */
+  async function beginExisting(title: string, session: string, flows: boolean, design: boolean): Promise<void> {
+    if (s.starting) return;
+    const problem = nameProblem(title);
+    if (problem) return options.notify(problem);
+    const name = title.trim();
+    s.starting = true;
+    try {
+      const opened = await backend.specCreateExisting(s.workspace, name, session, flows, design);
+      s.name = name;
+      s.mode = "progress";
+      await load();
+      if (!opened.kickoff) throw new Error("Jarwo Terminal tidak memberi tugas untuk agen.");
+      await sendToSession(store, session, opened.kickoff);
+      s.draft = { title: "", description: "", platform: "", existing: false, flows: false, design: false };
+      options.notify("Dikirim ke agen. Ia membaca repo dan menulis PROJECT.md.");
     } catch (e) {
       options.notify(errorMessage(e));
     } finally {
@@ -170,6 +194,7 @@ export function useSpec(store: Store, options: { notify(text: string): void; wor
     question,
     load,
     begin,
+    beginExisting,
     remove,
     reply,
     /** Asks a stalled writer to go on, in its own session. */

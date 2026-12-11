@@ -86,6 +86,10 @@ pub struct State {
     /// Its steps so far, oldest first.
     #[serde(default)]
     pub events: Vec<Event>,
+    /// A project that already exists: no interview, the agent reads the repo
+    /// and writes PROJECT.md (the Pipeline skips the PRD review for it).
+    #[serde(default)]
+    pub existing: bool,
 }
 
 impl State {
@@ -214,12 +218,18 @@ pub fn kickoff(name: &str, description: &str, dir: &str, platform: &str) -> Stri
     .join(" ")
 }
 
-/// The checks the desktop's form makes before a blueprint is created.
-pub fn check_new(name: &str, description: &str, platform: &str) -> Result<(), String> {
+/// A blueprint's name: letters, digits, spaces, - and _.
+fn check_name(name: &str) -> Result<(), String> {
     let n = name.trim();
     if n.is_empty() || n.chars().count() > 80 || !n.chars().all(|c| c.is_alphanumeric() || matches!(c, ' ' | '_' | '-')) {
         return Err("Nama hanya huruf, angka, spasi, - dan _ (1–80 karakter).".into());
     }
+    Ok(())
+}
+
+/// The checks the desktop's form makes before a blueprint is created.
+pub fn check_new(name: &str, description: &str, platform: &str) -> Result<(), String> {
+    check_name(name)?;
     if description.trim().chars().count() < 20 {
         return Err("Deskripsinya terlalu pendek untuk dianalisis.".into());
     }
@@ -252,6 +262,36 @@ pub fn create_for_platform(root: &Path, name: &str, description: &str, session: 
     state.log("start", Value::Null);
     save_state(root, &state)?;
     open(root, name)
+}
+
+/// A blueprint for a project that already exists: no interview; its agent
+/// reads the repo and writes PROJECT.md (kickoff_existing).
+pub fn create_existing(root: &Path, name: &str, session: &str) -> Result<Value, String> {
+    check_name(name)?;
+    if folder(root, name)?.join(STATE).exists() {
+        return Err(format!("blueprint \"{}\" sudah ada", name.trim()));
+    }
+    let marker = removal_marker(root, name);
+    if marker.exists() { std::fs::remove_file(marker).map_err(|e| e.to_string())?; }
+    let mut state = State { name: name.trim().to_string(), description: "Proyek yang sudah ada.".into(), stage: "analisis".into(), session: session.into(), existing: true, ..Default::default() };
+    state.log("start", Value::Null);
+    save_state(root, &state)?;
+    open(root, name)
+}
+
+/// The task of an existing project's agent, on one line: read the code,
+/// write PROJECT.md (and USER_FLOW.md when the flow stage runs), change nothing.
+pub fn kickoff_existing(name: &str, dir: &str, flows: bool) -> String {
+    let docs = if flows { "PROJECT.md dan USER_FLOW.md" } else { "PROJECT.md" };
+    let flow = if flows {
+        format!(" Tulis juga {dir}/USER_FLOW.md: alur utama yang sudah ada di aplikasi, tiap alur di bawah judul \"## Alur n · Nama\" berisi tabel langkah dan satu blok mermaid flowchart TD.")
+    } else { String::new() };
+    [
+        format!("Blueprint \"{name}\" untuk proyek yang sudah ada, dengan alat jarwo-terminal rencana_spec (blueprint \"{name}\"). Jangan interview pemilik dan jangan mengubah kode."),
+        format!("1) Baca repo ini (README, manifest paket, struktur folder, skrip build dan tes), lalu panggil rencana_spec tahap analisis dengan fitur utama dan dokumen {docs}."),
+        format!("2) rencana_spec tahap menulis, lalu tulis {dir}/PROJECT.md: ringkasan aplikasi, stack, struktur folder dan modul penting, cara menjalankan, build dan tes, serta konvensi kode yang harus diikuti.{flow}"),
+        "3) rencana_spec tahap selesai, lalu berhenti.".into(),
+    ].join(" ")
 }
 
 /// Remove from the active list, keeping all documents in a workspace archive.

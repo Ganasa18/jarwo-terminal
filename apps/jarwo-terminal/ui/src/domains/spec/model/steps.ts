@@ -7,8 +7,11 @@ export const STEPS: [string, string][] = [["analisis", "Analisis"], ["interview"
 export const STAGE_LABEL: Record<string, string> = { analisis: "analisis", interview: "interview", stack: "stack", menulis: "menulis", selesai: "siap" };
 
 /** What is wrong with a new blueprint's fields, or null when it can start. */
+export const nameProblem = (title: string): string | null => /^[\p{L}\p{N} _-]{1,80}$/u.test(title.trim()) ? null : "Nama hanya huruf, angka, spasi, - dan _.";
+
 export function blueprintProblem(title: string, description: string, platform: string): string | null {
-  if (!/^[\p{L}\p{N} _-]{1,80}$/u.test(title.trim())) return "Nama hanya huruf, angka, spasi, - dan _.";
+  const name = nameProblem(title);
+  if (name) return name;
   if (description.trim().length < 20) return "Deskripsinya terlalu pendek untuk dianalisis.";
   if (!platform) return "Pilih target platform terlebih dahulu.";
   return null;

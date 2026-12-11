@@ -94,7 +94,7 @@ fn qa_rule(s: &Orchestration, english: bool) -> String {
 /// for it under `.jarwo/tasks/` (left out of git).
 pub(super) fn spec_dir(root: &Path, here: &Path, p: &Pipeline) -> String {
     let rel = format!("docs/spec/{}", spec::slug(&p.name));
-    if here == root || here.join(&rel).join("PRD.md").is_file() {
+    if here == root || here.join(&rel).join(brief_doc(p)).is_file() {
         return rel;
     }
     let copy = format!("{TASKS}/spec/{}", spec::slug(&p.name));
@@ -114,11 +114,12 @@ pub(super) fn spec_dir(root: &Path, here: &Path, p: &Pipeline) -> String {
 pub(super) fn card_prompt(root: &Path, here: &Path, p: &Pipeline, c: &Card, worker: &str, extra: &str) -> String {
     let s = orchestration(root);
     let dir = spec_dir(root, here, p);
+    let refs = references(p, &dir);
     if ui_language::agent_language().english() {
         let ui = if p.ui.status == "disetujui" { format!(" Use canvas design \"{}\" for the UI (kanvas_baca, or kanvas_ekspor with format react or html).", design_name(p)) } else { String::new() };
         let extra = if extra.is_empty() { String::new() } else { format!(" {extra}") };
         return format!(
-            "Work on issue {} from the Kanban board for blueprint \"{}\" (Jarwo Terminal). First call kanban_lapor (blueprint \"{}\", kode \"{}\", worker \"{worker}\", status dikerjakan). Include the same worker in each report. Title: {}. Description: {}. Acceptance criteria: {}. Completed dependencies: {}. Read {dir}/PRD.md, {dir}/USER_FLOW.md, and {dir}/DECISIONS.md. Use kanban_baca for other issues.{ui}{}{extra} Work only on this issue, follow the existing code patterns. Finish with kanban_lapor status selesai and a short English summary, or status terblokir with the reason in English.",
+            "Work on issue {} from the Kanban board for blueprint \"{}\" (Jarwo Terminal). First call kanban_lapor (blueprint \"{}\", kode \"{}\", worker \"{worker}\", status dikerjakan). Include the same worker in each report. Title: {}. Description: {}. Acceptance criteria: {}. Completed dependencies: {}. Read {refs}. Use kanban_baca for other issues.{ui}{}{extra} Work only on this issue, follow the existing code patterns. Finish with kanban_lapor status selesai and a short English summary, or status terblokir with the reason in English.",
             c.id, p.name, p.name, c.id, c.title, c.body, c.criteria.join("; "), c.deps.join(", "), work_rules(root, &s, p, c, true)
         );
     }
@@ -128,7 +129,7 @@ pub(super) fn card_prompt(root: &Path, here: &Path, p: &Pipeline, c: &Card, work
     let extra = if extra.is_empty() { String::new() } else { format!(" {extra}") };
     format!(
         "Kerjakan issue {} dari Kanban blueprint \"{}\" (Jarwo Terminal). Pertama panggil alat jarwo-terminal kanban_lapor (blueprint \"{}\", kode \"{}\", worker \"{worker}\", status dikerjakan); sertakan worker yang sama pada setiap laporan. \
-Judul: {}. Deskripsi: {}.{crit}{deps} Rujukan: {dir}/PRD.md, {dir}/USER_FLOW.md, {dir}/DECISIONS.md; kanban_baca untuk issue lain.{ui}{}{extra} \
+Judul: {}. Deskripsi: {}.{crit}{deps} Rujukan: {refs}; kanban_baca untuk issue lain.{ui}{}{extra} \
 Kerjakan hanya issue ini, ikuti pola kode yang ada. Akhiri dengan kanban_lapor status selesai dan catatan singkat apa yang berubah, atau status terblokir dengan alasannya bila tidak bisa diselesaikan.",
         c.id, p.name, p.name, c.id, c.title, if c.body.is_empty() { "-" } else { c.body.as_str() }, work_rules(root, &s, p, c, false)
     )
@@ -147,7 +148,7 @@ pub(super) fn review_prompt(root: &Path, here: &Path, p: &Pipeline, c: &Card, re
             let since = if c.reviewed.is_empty() { String::new() } else { format!(" (git diff {}..HEAD)", c.reviewed) };
             format!(" This is a re-review. The last review sent it back with these findings:\n{}\nCheck only that each of them is fixed, in the changes since that review{since}, and run only the tests for the code that changed. Send it back (revisi) only for a finding that is not fixed, an acceptance criterion that fails, or a failing test; anything new and minor goes in catatan with status selesai.", c.findings.trim())
         } else {
-            format!(" Read {dir}/PRD.md for context, check the change against every criterion, and run the project's tests.")
+            format!(" Read {}/{} for context, check the change against every criterion, and run the project's tests.", dir, brief_doc(p))
         };
         let branch = if worktree {
             format!(" This folder is the git worktree of branch {issue}; compare it with {dev}, the branch it came from (git diff {dev}...{issue}). Do not switch branches or create another worktree.")
@@ -165,7 +166,7 @@ pub(super) fn review_prompt(root: &Path, here: &Path, p: &Pipeline, c: &Card, re
         let since = if c.reviewed.is_empty() { String::new() } else { format!(" (git diff {}..HEAD)", c.reviewed) };
         format!(" Ini review ulang. Review sebelumnya mengembalikannya dengan temuan berikut:\n{}\nPeriksa hanya apakah tiap temuan itu sudah diperbaiki, pada perubahan sejak review itu{since}, dan jalankan hanya tes untuk kode yang berubah. Kembalikan (revisi) hanya bila ada temuan yang belum diperbaiki, kriteria penerimaan yang gagal, atau tes yang gagal; hal baru yang kecil tulis di catatan dengan status selesai.", c.findings.trim())
     } else {
-        format!(" Baca {dir}/PRD.md bila perlu, periksa perubahan terhadap setiap kriteria, dan jalankan tes proyek.")
+        format!(" Baca {}/{} bila perlu, periksa perubahan terhadap setiap kriteria, dan jalankan tes proyek.", dir, brief_doc(p))
     };
     let branch = if worktree {
         format!(" Folder ini adalah git worktree branch {issue}; bandingkan dengan {dev}, branch asalnya (git diff {dev}...{issue}). Jangan pindah branch atau membuat worktree lain.")
@@ -252,7 +253,7 @@ pub(super) const TASKS: &str = ".jarwo/tasks";
 
 /// The task folder keeps itself out of git, so a worker's `git add -A` in a
 /// card's worktree never commits its instructions.
-fn ignore_tasks(dir: &Path) -> std::io::Result<()> {
+pub(super) fn ignore_tasks(dir: &Path) -> std::io::Result<()> {
     let file = dir.join(TASKS).join(".gitignore");
     if file.is_file() {
         return Ok(());

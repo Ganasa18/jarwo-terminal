@@ -593,3 +593,60 @@ fn when_the_agent_says_its_limit_passes() {
     assert_eq!(at("resets 3"), None, "a bare number is no clock time");
     assert_eq!(at("try again in 30 days"), None, "past a week: the usual wait");
 }
+
+/// A project that already exists: no PRD review; PROJECT.md opens the issues,
+/// and the flow and design stages run only when turned on.
+#[test]
+fn an_existing_project_goes_from_project_md_straight_to_issues() {
+    let root = std::env::temp_dir().join(format!("jt-existing-{}-{}", std::process::id(), crate::helpers::time::now_ms()));
+    let name = "Lama";
+    spec::create_existing(&root, name, "").unwrap();
+    stages_set(&root, name, false, false, "").unwrap();
+    let p = load(&root, name).unwrap();
+    assert!(p.existing);
+    assert_eq!((p.prd.status.as_str(), p.alur.status.as_str(), p.ui.status.as_str()), ("dilewati", "dilewati", "dilewati"));
+    assert!(gate(&root, &p, "issues").unwrap_err().contains("PROJECT.md"));
+    let docs = spec::folder(&root, name).unwrap();
+    std::fs::write(docs.join("PROJECT.md"), "# Lama").unwrap();
+    assert!(gate(&root, &p, "issues").is_ok(), "PROJECT.md is enough");
+    assert!(references(&p, "d").contains("d/PROJECT.md") && !references(&p, "d").contains("PRD.md"));
+    // The flow turned on: its review comes first.
+    stages_set(&root, name, true, false, "").unwrap();
+    let p = load(&root, name).unwrap();
+    assert_eq!(p.alur.status, "");
+    assert!(gate(&root, &p, "issues").unwrap_err().contains("USER_FLOW.md"));
+    // A blueprint made from an interview keeps its stages.
+    spec::create(&root, "Baru", "Proyek baru dari interview", "").unwrap();
+    assert!(stages_set(&root, "Baru", false, false, "").is_err());
+    std::fs::remove_dir_all(root).unwrap();
+}
+
+/// Issues asked for after the first ones are added after them, with the next codes.
+#[test]
+fn issues_asked_for_later_are_added_after_the_cards_there() {
+    let root = std::env::temp_dir().join(format!("jt-more-{}-{}", std::process::id(), crate::helpers::time::now_ms()));
+    let name = "Lama";
+    spec::create_existing(&root, name, "").unwrap();
+    stages_set(&root, name, false, false, "").unwrap();
+    std::fs::write(spec::folder(&root, name).unwrap().join("PROJECT.md"), "# Lama").unwrap();
+    edit(&root, name, |p| {
+        p.cards = vec![card("ISS-001", "P1", &[], "selesai"), card("ISS-002", "P1", &["ISS-001"], "selesai")];
+        p.issue_session = "gen".into();
+        Ok(())
+    }).unwrap();
+    let list = json!([
+        {"kode":"ISS-001","judul":"Stop menghentikan rekaman","prioritas":"P1"},
+        {"kode":"ISS-002","judul":"Ekspor CSV","prioritas":"P2","tergantung":["ISS-001"]},
+    ]);
+    let list = list.as_array().unwrap();
+    assert!(submit_issues(&root, name, "gen", list).is_err(), "not asked: the cards stay as they are");
+    edit(&root, name, |p| { p.issue_asked = true; Ok(()) }).unwrap();
+    submit_issues(&root, name, "gen", list).unwrap();
+    let p = load(&root, name).unwrap();
+    let ids: Vec<(&str, Vec<String>)> = p.cards.iter().map(|c| (c.id.as_str(), c.deps.clone())).collect();
+    assert_eq!(ids[2..], [("ISS-003", vec![]), ("ISS-004", vec!["ISS-003".to_string()])]);
+    assert!(!p.issue_asked);
+    let prompt = request_prompt(&p, "docs/spec/lama", "Tombol \"Stop\" & ekspor", "gen");
+    assert!(prompt.contains("ISS-005") && prompt.contains("PROJECT.md") && prompt.contains("Tombol \"Stop\" & ekspor"));
+    std::fs::remove_dir_all(root).unwrap();
+}
