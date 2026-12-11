@@ -16,7 +16,7 @@
 //!   spec          spec_list/open/create/delete/doc/answer
 //!   pipeline      flow_*
 //!   jev           jev_*
-//!   integrations  mcp_status, mcp_install, hooks_status/preview/apply
+//!   integrations  mcp_status, mcp_install, hooks_status/preview/apply, token_tools, token_tool_set, ponytail_level_set
 //!   remote        remote_*, tailnet, ssh_open
 //!   settings      ui_language_set, usage
 //!

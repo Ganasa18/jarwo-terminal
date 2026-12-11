@@ -4,7 +4,7 @@
 import { NAMED_STYLES, OBJECTS_COMMIT, type DrawAnswer, type DrawRequest, type ExportFile, type AssetPhoto, type DesignInfo, type DrawDoc, type LibraryItem, type Tags } from "@domains/design";
 import type { Backend, WindowAction } from "@app/backend";
 import type { HandoffStart, Output, Snapshot } from "@domains/session";
-import type { JevStatus } from "@domains/agent";
+import type { JevStatus, TokenToolId, TokenToolsStatus } from "@domains/agent";
 import type { OpenedFile } from "@domains/workspace";
 import type { DiagramAnswer, DiagramRequest } from "@domains/diagram";
 import type { RemoteStatus } from "@domains/remote";
@@ -506,6 +506,19 @@ export class SampleBackend implements Backend {
     this.mcp = { ...this.mcp, targets: this.mcp.targets.map((t) => (t.agent === agent ? { ...t, installed: on } : t)) };
     return this.mcp;
   };
+  private tokens: TokenToolsStatus = {
+    rtk: { ready: true, agents: [{ id: "claude", name: "Claude Code", on: false }, { id: "codex", name: "Codex", on: false }] },
+    ponytail: { ready: true, agents: [{ id: "claude", name: "Claude Code", on: false }, { id: "codex", name: "Codex", on: false }] },
+    saved: 3400,
+    level: "full",
+    errors: [],
+  };
+  tokenTools = async () => this.tokens;
+  tokenToolSet = async (tool: TokenToolId, on: boolean) => {
+    const set = this.tokens[tool];
+    return (this.tokens = { ...this.tokens, [tool]: { ...set, agents: set.agents.map((a) => ({ ...a, on })) } });
+  };
+  ponytailLevelSet = async (level: string) => (this.tokens = { ...this.tokens, level });
   hooks: HooksStatus = {
     relay: "C:\\Users\\owner\\AppData\\Local\\JarwoTerminal\\jarwo-terminal-hook.exe",
     relay_ready: true,

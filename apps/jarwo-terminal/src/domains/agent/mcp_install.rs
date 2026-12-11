@@ -62,7 +62,7 @@ fn remove_named(agent: &str, name: &str) -> Vec<String> {
 }
 
 /// OpenCode's global config, as it is on disk (it takes either name).
-fn opencode_config() -> Option<PathBuf> {
+pub(super) fn opencode_config() -> Option<PathBuf> {
     let home = crate::infra::platform::home()?;
     let dir = std::env::var_os("XDG_CONFIG_HOME").map(PathBuf::from).unwrap_or_else(|| home.join(".config")).join("opencode");
     ["opencode.json", "opencode.jsonc"].iter().map(|n| dir.join(n)).find(|p| p.is_file())
@@ -224,7 +224,7 @@ fn remove_from_opencode() -> Result<(), String> {
     write_backed_up(&path, &text, &next)
 }
 
-fn write_backed_up(path: &Path, before: &str, after: &str) -> Result<(), String> {
+pub(super) fn write_backed_up(path: &Path, before: &str, after: &str) -> Result<(), String> {
     std::fs::write(path.with_extension("json.jarwo-bak"), before).map_err(|e| e.to_string())?;
     std::fs::write(path, after).map_err(|e| e.to_string())
 }
@@ -275,20 +275,25 @@ fn without_entry(text: &str, name: &str) -> Option<String> {
     Some(format!("{head}{}", &text[end..]))
 }
 
-fn run(program: &std::path::Path, args: &[String]) -> Result<(), String> {
+fn run(program: &Path, args: &[String]) -> Result<(), String> {
+    run_for(program, args, Duration::from_secs(30)).map(drop)
+}
+
+/// Runs a CLI for at most `limit`; its stdout, or what it said went wrong.
+pub(super) fn run_for(program: &Path, args: &[String], limit: Duration) -> Result<String, String> {
     let mut child = crate::domains::agent::host::command(program, args).spawn().map_err(|e| e.to_string())?;
     drop(child.stdin.take());
     let started = Instant::now();
     while child.try_wait().map_err(|e| e.to_string())?.is_none() {
-        if started.elapsed() > Duration::from_secs(30) {
+        if started.elapsed() > limit {
             let _ = child.kill();
-            return Err("CLI tidak selesai dalam 30 detik".into());
+            return Err(format!("CLI tidak selesai dalam {} detik", limit.as_secs()));
         }
         std::thread::sleep(Duration::from_millis(50));
     }
     let out = child.wait_with_output().map_err(|e| e.to_string())?;
     if out.status.success() {
-        Ok(())
+        Ok(String::from_utf8_lossy(&out.stdout).into_owned())
     } else {
         let err = String::from_utf8_lossy(&out.stderr);
         let msg = if err.trim().is_empty() { String::from_utf8_lossy(&out.stdout).to_string() } else { err.to_string() };
