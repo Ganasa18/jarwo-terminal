@@ -1,0 +1,14 @@
+/* Setelan › Hemat token (domains/agent/components/token-tools). The switch is
+   agents-page.css's .ag-use, the levels settings-page.css's .set-seg. */
+.tk-sum { display: flex; align-items: baseline; gap: 6px; color: var(--text-muted); font-size: 12px; }
+.tk-sum b { color: var(--text); font-size: 18px; }
+.tk-lv { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding-top: 12px; border-top: 1px solid var(--border); }
+.tk-lv b { display: block; font-size: 12.5px; }
+.tk-lv small { color: var(--text-muted); font-size: 11.5px; }
+.tk-lv .set-seg { flex: none; }
+.tk-retry { align-self: flex-start; }
+.tk-foot { margin: 0; color: var(--text-muted); font-size: 12px; }
+
+@media (max-width: 760px) {
+  .tk-lv { flex-wrap: wrap; }
+}

@@ -15,6 +15,26 @@ export interface JevStatus {
   use_in_design: boolean;
 }
 
+export type TokenToolId = "rtk" | "ponytail";
+
+/** One of the token savers: whether it can be turned on here, and which CLIs have it. */
+export interface TokenTool {
+  ready: boolean;
+  agents: { id: string; name: string; on: boolean }[];
+}
+
+/** Setelan › Hemat token (domains/agent/token_tools.rs). */
+export interface TokenToolsStatus {
+  rtk: TokenTool;
+  ponytail: TokenTool;
+  /** Tokens RTK says it saved (its own estimate). */
+  saved: number;
+  /** Ponytail's level for new sessions: "lite", "full", "ultra" ("off": set by hand). */
+  level: string;
+  /** What went wrong in this change, per CLI; the others still went through. */
+  errors: string[];
+}
+
 export interface AgentApi {
   agents(rescan: boolean): Promise<AgentProfile[]>;
   setAgentEnabled(id: string, enabled: boolean): Promise<AgentProfile[]>;
@@ -29,6 +49,10 @@ export interface AgentApi {
   hooksPreview(agent: string, install: boolean): Promise<HooksPlan>;
   /** Writes exactly the previewed change; the backup's path ("" = there was no file). */
   hooksApply(agent: string, install: boolean, fingerprint: string): Promise<string>;
+  tokenTools(): Promise<TokenToolsStatus>;
+  /** On or off in every agent CLI on this PC; may take a minute. */
+  tokenToolSet(tool: TokenToolId, on: boolean): Promise<TokenToolsStatus>;
+  ponytailLevelSet(level: string): Promise<TokenToolsStatus>;
   /** Jev, set in Setelan › Model & kunci: whether it can be called; never the key. */
   jevStatus(): Promise<JevStatus>;
   /** Stored encrypted for this Windows user; never read back to the page. */
@@ -58,6 +82,9 @@ export function createAgentApi(client: ApiClient): AgentApi {
     hooksStatus: () => call("hooks_status"),
     hooksPreview: (agent, install) => call("hooks_preview", { agent, install }),
     hooksApply: (agent, install, fingerprint) => call("hooks_apply", { agent, install, fingerprint }),
+    tokenTools: () => call("token_tools"),
+    tokenToolSet: (tool, on) => call("token_tool_set", { tool, on }),
+    ponytailLevelSet: (level) => call("ponytail_level_set", { level }),
     jevStatus: () => call("jev_status", {}),
     jevSaveKey: (key) => call("jev_save_key", { key }),
     jevRemove: () => call("jev_remove", {}),

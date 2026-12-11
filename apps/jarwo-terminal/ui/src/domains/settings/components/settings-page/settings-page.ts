@@ -1,5 +1,5 @@
 // Setelan (the gear): the settings that hold for the whole app, on one page.
-// Umum › Bahasa; Agen & model › CLI di PC, Model & kunci; Integrasi › MCP &
+// Umum › Bahasa; Agen & model › CLI di PC, Model & kunci, Hemat token; Integrasi › MCP &
 // hook; Desain › Gaya desain. What a workspace runs with (executors, Model per
 // tugas, QA) stays on the Orkestrasi page. The side list can be searched.
 import type { View } from "@app/layout/rail/rail";
@@ -11,11 +11,12 @@ import { sideRow, sideSection } from "@shared/ui/molecules/side-list/side-list";
 import { viewMain } from "@shared/ui/molecules/view-main/view-main";
 import { cliCount, cliList, modelKeys, type AgentsCtx } from "@domains/agent/components/agents-page";
 import { mcpPanel } from "@domains/agent/components/mcp";
+import { tokenTools } from "@domains/agent/components/token-tools";
 import { useDesignStyles } from "../../hooks/use-design-styles";
 import { languageSection } from "./parts/language";
 import { stylesSection } from "./parts/styles-section";
 
-export type SettingsSection = "bahasa" | "cli" | "model" | "mcp" | "gaya";
+export type SettingsSection = "bahasa" | "cli" | "model" | "hemat" | "mcp" | "gaya";
 
 /** Setelan's view, and a way to open it at one section. */
 export interface SettingsPage extends View {
@@ -34,6 +35,7 @@ const SECTIONS: Section[] = [
   { key: "bahasa", group: "Umum", label: "Bahasa", words: "language english indonesia antarmuka interface instruksi" },
   { key: "cli", group: "Agen & model", label: "CLI di PC", words: "agen agent claude codex opencode pi login ctrl t pindai scan path" },
   { key: "model", group: "Agen & model", label: "Model & kunci", words: "jev key kunci api model lokal local ollama loopback" },
+  { key: "hemat", group: "Agen & model", label: "Hemat token", words: "rtk ponytail token hemat irit saving biaya cost plugin" },
   { key: "mcp", group: "Integrasi", label: "MCP & hook", words: "mcp hook alat tools kanvas relay" },
   { key: "gaya", group: "Desain", label: "Gaya desain", words: "style look tampilan design desain spec mix campur warna font" },
 ];
@@ -84,6 +86,7 @@ export function settingsPage(store: Store): SettingsPage {
   const ctx: AgentsCtx = { store, changed: () => drawSide() };
   const cli = cliList(ctx);
   const keys = modelKeys(ctx);
+  const tokens = tokenTools(store, () => drawSide());
   const styles = useDesignStyles(store.backend);
 
   const language = (): Panel => {
@@ -141,6 +144,7 @@ export function settingsPage(store: Store): SettingsPage {
     bahasa: language(),
     cli: agents(cli),
     model: agents(keys),
+    hemat: tokens,
     mcp: mcpPanel(store),
     gaya: looks(),
   };
@@ -149,6 +153,7 @@ export function settingsPage(store: Store): SettingsPage {
     if (key === "bahasa") return el("span", "r no-i18n", getLang() === "en" ? "English" : "Indonesia");
     if (key === "cli") return trail(cliCount(store.state.agents));
     if (key === "model") return trail(keys.word(), "Jev");
+    if (key === "hemat") return trail(tokens.word());
     if (key === "gaya") {
       const c = styles.state.value.catalog;
       return c ? el("span", "r", `${c.styles.filter((e) => !e.hidden).length} gaya`) : "";
@@ -196,8 +201,9 @@ export function settingsPage(store: Store): SettingsPage {
     select,
     enter() {
       active = true;
-      // The side list shows every section's state: Jev's and the looks' too.
+      // The side list shows every section's state: Jev's, the token savers' and the looks' too.
       if (section !== "model") keys.enter();
+      if (section !== "hemat") tokens.refresh();
       if (!styles.state.value.catalog) styles.enter();
       show();
     },
