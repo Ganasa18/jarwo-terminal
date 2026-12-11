@@ -43,6 +43,7 @@ pub async fn event(app: &AppHandle, event: &str, payload: Value) -> Option<Strin
     }
     ensure_started(app);
     session::sessions::on_hook(event, &payload);
+    crate::domains::plugin::hooks::tool(event, &payload);
     if event != "PermissionRequest" {
         return None;
     }

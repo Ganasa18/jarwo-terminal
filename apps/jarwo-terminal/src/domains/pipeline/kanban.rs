@@ -170,7 +170,7 @@ pub fn card_revise(root: &Path, name: &str, id: &str, note: &str) -> Result<Valu
         }
         let ask = say(format!("Pemilik meminta revisi untuk {id}: {note}. Setelah selesai lapor lagi dengan kanban_lapor status selesai."), format!("The owner asks for changes to {id}: {note}. When done, report again with kanban_lapor status selesai."));
         let alive = sessions::get(&card.session).is_some_and(|x| x.alive && x.state != "ask");
-        let session = if alive && launch::submit_prompt(&card.session, &ask).is_ok() {
+        let session = if alive && launch::send_prompt(&card.session, &ask, "orchestration").is_ok() {
             card.session.clone()
         } else {
             let agent = agent_for(&s, p, &card, "");

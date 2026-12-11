@@ -1,6 +1,6 @@
 // Setelan (the gear): the settings that hold for the whole app, on one page.
 // Umum › Bahasa; Agen & model › CLI di PC, Model & kunci, Hemat token; Integrasi › MCP &
-// hook; Desain › Gaya desain. What a workspace runs with (executors, Model per
+// hook, Plugin; Desain › Gaya desain. What a workspace runs with (executors, Model per
 // tugas, QA) stays on the Orkestrasi page. The side list can be searched.
 import type { View } from "@app/layout/rail/rail";
 import type { Store } from "@app/state/store";
@@ -12,11 +12,13 @@ import { viewMain } from "@shared/ui/molecules/view-main/view-main";
 import { cliCount, cliList, modelKeys, type AgentsCtx } from "@domains/agent/components/agents-page";
 import { mcpPanel } from "@domains/agent/components/mcp";
 import { tokenTools } from "@domains/agent/components/token-tools";
+import type { Session } from "@shared/api/types";
+import { pluginPage } from "@domains/plugin/components/plugin-page";
 import { useDesignStyles } from "../../hooks/use-design-styles";
 import { languageSection } from "./parts/language";
 import { stylesSection } from "./parts/styles-section";
 
-export type SettingsSection = "bahasa" | "cli" | "model" | "hemat" | "mcp" | "gaya";
+export type SettingsSection = "bahasa" | "cli" | "model" | "hemat" | "mcp" | "plugin" | "gaya";
 
 /** Setelan's view, and a way to open it at one section. */
 export interface SettingsPage extends View {
@@ -37,6 +39,7 @@ const SECTIONS: Section[] = [
   { key: "model", group: "Agen & model", label: "Model & kunci", words: "jev key kunci api model lokal local ollama loopback" },
   { key: "hemat", group: "Agen & model", label: "Hemat token", words: "rtk ponytail token hemat irit saving biaya cost plugin" },
   { key: "mcp", group: "Integrasi", label: "MCP & hook", words: "mcp hook alat tools kanvas relay" },
+  { key: "plugin", group: "Integrasi", label: "Plugin", words: "plugin orca tema theme ikon icon bahasa syntax tim team extension ekstensi" },
   { key: "gaya", group: "Desain", label: "Gaya desain", words: "style look tampilan design desain spec mix campur warna font" },
 ];
 const SECTION_KEY = "jarwo.terminal.settings-section";
@@ -57,7 +60,8 @@ function trail([word, tone]: [string, Tone], prefix = ""): HTMLElement {
   return r;
 }
 
-export function settingsPage(store: Store): SettingsPage {
+/** `opened`: a session was started from here. */
+export function settingsPage(store: Store, opened: (s: Session) => void): SettingsPage {
   const side = el("div");
   const host = el("div", "set-host");
   let saved: string;
@@ -87,6 +91,7 @@ export function settingsPage(store: Store): SettingsPage {
   const cli = cliList(ctx);
   const keys = modelKeys(ctx);
   const tokens = tokenTools(store, () => drawSide());
+  const plugins = pluginPage(store, () => drawSide(), opened);
   const styles = useDesignStyles(store.backend);
 
   const language = (): Panel => {
@@ -146,6 +151,7 @@ export function settingsPage(store: Store): SettingsPage {
     model: agents(keys),
     hemat: tokens,
     mcp: mcpPanel(store),
+    plugin: plugins,
     gaya: looks(),
   };
 
@@ -154,6 +160,10 @@ export function settingsPage(store: Store): SettingsPage {
     if (key === "cli") return trail(cliCount(store.state.agents));
     if (key === "model") return trail(keys.word(), "Jev");
     if (key === "hemat") return trail(tokens.word());
+    if (key === "plugin") {
+      const n = plugins.count();
+      return n === null ? "" : el("span", "r", `${n} terpasang`);
+    }
     if (key === "gaya") {
       const c = styles.state.value.catalog;
       return c ? el("span", "r", `${c.styles.filter((e) => !e.hidden).length} gaya`) : "";
@@ -204,6 +214,7 @@ export function settingsPage(store: Store): SettingsPage {
       // The side list shows every section's state: Jev's, the token savers' and the looks' too.
       if (section !== "model") keys.enter();
       if (section !== "hemat") tokens.refresh();
+      if (section !== "plugin") plugins.refresh();
       if (!styles.state.value.catalog) styles.enter();
       show();
     },

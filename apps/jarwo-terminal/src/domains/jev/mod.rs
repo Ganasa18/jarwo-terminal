@@ -257,12 +257,12 @@ pub fn decide_many(asks: &[(String, String, Map<String, Value>)], context: &str)
 
 /// DPAPI, current Windows user: only this user on this PC can read it back.
 #[cfg(windows)]
-fn protect(plain: &[u8]) -> Result<Vec<u8>, String> {
+pub(crate) fn protect(plain: &[u8]) -> Result<Vec<u8>, String> {
     dpapi(plain, true)
 }
 
 #[cfg(windows)]
-fn unprotect(data: &[u8]) -> Result<Vec<u8>, String> {
+pub(crate) fn unprotect(data: &[u8]) -> Result<Vec<u8>, String> {
     dpapi(data, false)
 }
 
@@ -291,12 +291,12 @@ fn dpapi(data: &[u8], encrypt: bool) -> Result<Vec<u8>, String> {
 }
 
 #[cfg(not(windows))]
-fn protect(_plain: &[u8]) -> Result<Vec<u8>, String> {
+pub(crate) fn protect(_plain: &[u8]) -> Result<Vec<u8>, String> {
     Err("penyimpanan API key Jev baru tersedia di Windows".to_owned())
 }
 
 #[cfg(not(windows))]
-fn unprotect(_data: &[u8]) -> Result<Vec<u8>, String> {
+pub(crate) fn unprotect(_data: &[u8]) -> Result<Vec<u8>, String> {
     Err("penyimpanan API key Jev baru tersedia di Windows".to_owned())
 }
 

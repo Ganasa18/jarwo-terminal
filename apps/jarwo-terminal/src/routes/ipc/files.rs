@@ -8,7 +8,7 @@ use crate::helpers::params::{arg, to_value};
 
 pub fn route(method: &str, p: &Value) -> Routed {
     match method {
-        "file_read" | "file_stat" | "dir_create" | "file_write" | "file_head" | "file_list" | "file_search" => Some(call(method, p)),
+        "file_read" | "file_stat" | "dir_create" | "file_write" | "file_head" | "file_list" | "file_search" | "file_bytes_read" | "file_bytes_write" => Some(call(method, p)),
         _ => None,
     }
 }
@@ -31,6 +31,11 @@ fn call(method: &str, p: &Value) -> Result<Value, String> {
             )?;
             to_value(fingerprint)
         }
+        "file_bytes_read" => {
+            let (data, fingerprint) = ide_files::read_bytes(&root, &arg::<String>(p, "path")?)?;
+            Ok(serde_json::json!({ "data": data, "fingerprint": fingerprint }))
+        }
+        "file_bytes_write" => to_value(ide_files::write_bytes(&root, arg(p, "path")?, arg(p, "data")?, arg(p, "base")?, arg(p, "force").unwrap_or(false))?),
         "file_head" => to_value(ide_files::head(&root, &arg::<String>(p, "path")?)?),
         "file_list" => to_value(ide_files::list(&root)),
         "file_search" => to_value(ide_files::search(&root, &arg::<String>(p, "query")?)),

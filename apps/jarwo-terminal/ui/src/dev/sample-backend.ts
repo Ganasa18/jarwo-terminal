@@ -10,6 +10,8 @@ import type { DiagramAnswer, DiagramRequest } from "@domains/diagram";
 import type { RemoteStatus } from "@domains/remote";
 import type { AgentProfile, DesignStyles, ModelList, Diagram, GitState, McpStatus, HandoffChoice, HandoffPreview, HookRequest, HooksPlan, OrchestrationQa, QaMark, QaStep, HooksStatus, ReviewStage, Session, Tailnet, Transcript, TreeNode, Usage, Workspace } from "@shared/api/types";
 import { SampleKanban } from "./fixtures/kanban";
+import type { NewPlugin, PluginAnswer } from "@domains/plugin";
+import { SamplePlugins } from "./fixtures/plugins";
 import { SampleGit } from "./fixtures/git";
 import { SampleQa } from "./fixtures/qa";
 import { SampleWorktrees } from "./fixtures/worktrees";
@@ -474,6 +476,8 @@ export class SampleBackend implements Backend {
     return { text, fingerprint: String(text.length), eol: "lf", bom: false, readonly: false };
   };
   fileStat = async (_root: string, path: string) => String(this.files.get(path)?.length ?? "");
+  fileBytes = async () => ({ data: "", fingerprint: "0" });
+  fileBytesWrite = async () => "0";
   fileWrite = async (_root: string, path: string, text: string) => {
     this.files.set(path, text);
     return String(text.length);
@@ -513,6 +517,37 @@ export class SampleBackend implements Backend {
     level: "full",
     errors: [],
   };
+  private plug = new SamplePlugins();
+  plugins = () => this.plug.overview();
+  pluginCatalog = () => this.plug.catalog();
+  pluginCover = async (): Promise<string> => { throw new Error("tanpa gambar"); };
+  pluginContent = () => this.plug.content();
+  pluginInstall = (_origin: string, id: string) => this.plug.install(id);
+  pluginAllow = () => this.plug.overview();
+  pluginContributions = () => this.plug.contributions();
+  pluginDetails = (id: string) => this.plug.details(id);
+  pluginSettingSet = (id: string) => this.plug.details(id);
+  pluginServerSet = (id: string) => this.plug.details(id);
+  pluginCall = async (): Promise<PluginAnswer> => ({ ok: true, value: null });
+  pluginMethods = async (): Promise<string[]> => [];
+  pluginCommand = async (): Promise<PluginAnswer> => ({ ok: true, value: null });
+  pluginRestart = async (): Promise<void> => undefined;
+  pluginCompiled = async (): Promise<void> => undefined;
+  pluginFocus = async (): Promise<void> => undefined;
+  pluginSave = async (_workspace: string, _path: string, text: string) => text;
+  pluginTemplate = async () => "";
+  pluginOpenUrl = async (): Promise<void> => undefined;
+  pluginSaveAs = async () => "";
+  pluginCreate = (p: NewPlugin) => this.plug.create(p);
+  onPlugin = (): void => undefined;
+  pluginRemove = (id: string) => this.plug.remove(id);
+  pluginEnable = (id: string, on: boolean) => this.plug.enable(id, on);
+  pluginChoose = (what: "theme" | "icons", choice: string) => this.plug.choose(what, choice);
+  pluginSourceAdd = (url: string) => this.plug.addSource(url);
+  pluginFolderPick = async (): Promise<string | null> => "C:\\Plugin";
+  pluginFolderAdd = () => this.plug.overview();
+  pluginSourceRemove = (source: string) => this.plug.removeSource(source);
+  windowTheme = async () => undefined;
   tokenTools = async () => this.tokens;
   tokenToolSet = async (tool: TokenToolId, on: boolean) => {
     const set = this.tokens[tool];

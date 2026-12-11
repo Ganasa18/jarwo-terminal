@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "base": "dark",
+  "tokens": {
+    "--background": "#12161d",
+    "--foreground": "#e6ebf2",
+    "--card": "#1a202a",
+    "--primary": "#4fb3a5",
+    "--primary-foreground": "#07110f",
+    "--muted-foreground": "#9aa6b5",
+    "--border": "#2a323f"
+  },
+  "tokenColors": [
+    { "scope": "comment", "settings": { "foreground": "#77839a", "fontStyle": "italic" } },
+    { "scope": "keyword", "settings": { "foreground": "#c3a6ff" } },
+    { "scope": "string", "settings": { "foreground": "#9fd69a" } },
+    { "scope": "constant.numeric", "settings": { "foreground": "#f0b27a" } }
+  ]
+}

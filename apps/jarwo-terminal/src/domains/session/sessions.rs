@@ -375,6 +375,7 @@ pub fn short(text: &str, max: usize) -> String {
 
 fn changed(info: &SessionInfo) {
     save();
+    crate::domains::plugin::events::session_changed(info);
     emit("terminal-session", serde_json::to_value(info).unwrap_or(Value::Null));
     events::emit_with(|| json!({ "type": "session", "session": info }));
 }

@@ -9,8 +9,9 @@ export function paintTabs(ctx: IdeCtx): void {
     const b = el("div", `tab${t === ctx.tabs.active ? " on" : ""}`);
     b.title = t.path;
     b.append(el("span", "l", `${t.kind === "diff" ? "Δ " : ""}${t.path.split("/").pop()}`));
-    if (doc && t.kind === "file" && docs!.dirty(doc)) b.append(el("i", "ide-dirty"));
-    if (doc?.conflict) b.append(el("i", "ide-conflict", "!"));
+    const bytes = t.kind === "plugin" ? ctx.plugins.bytes(t.path) : null;
+    if (t.kind !== "diff" && (bytes ? bytes.dirty : doc && docs!.dirty(doc))) b.append(el("i", "ide-dirty"));
+    if (doc?.conflict || bytes?.conflict) b.append(el("i", "ide-conflict", "!"));
     const x = el("button", "x", "✕");
     x.type = "button";
     x.title = "Tutup (Ctrl+W)";

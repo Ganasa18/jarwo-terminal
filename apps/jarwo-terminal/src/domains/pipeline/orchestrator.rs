@@ -270,7 +270,7 @@ fn tell_worker(p: &Pipeline, card: &Card, extra: &str) -> Result<(), String> {
         format!("{extra}\n\nWhen it is fixed, report again with kanban_lapor (blueprint \"{}\", kode \"{}\", worker \"{}\", status selesai).", p.name, card.id, card.session),
     );
     let file = task_file(&here, card, "Revisi", &card.session, &text)?;
-    launch::submit_prompt(&card.session, &task_prompt(&file))
+    launch::send_prompt(&card.session, &task_prompt(&file), "orchestration")
 }
 
 /// The first message: read the task file (plain words and a relative path, safe on any command line).

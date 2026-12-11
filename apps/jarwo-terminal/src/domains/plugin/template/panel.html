@@ -1,0 +1,42 @@
+<!doctype html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <style>
+      body {
+        margin: 0;
+        padding: 24px;
+        font: 14px/1.5 system-ui, sans-serif;
+        color: var(--orca-foreground);
+        background: var(--orca-background);
+      }
+      h1 {
+        margin: 0 0 16px;
+        font-size: 18px;
+      }
+      button {
+        padding: 8px 14px;
+        border: 1px solid var(--orca-border);
+        border-radius: 8px;
+        background: var(--orca-secondary);
+        color: inherit;
+        font: inherit;
+        cursor: pointer;
+      }
+    </style>
+  </head>
+  <body>
+    <h1>__NAME__</h1>
+    <p id="where">…</p>
+    <button id="hello">Tampilkan pesan</button>
+    <script type="module">
+      // `orca` sudah disiapkan Jarwo sebelum skrip ini jalan.
+      const where = document.getElementById('where')
+      const show = (context) => {
+        where.textContent = context ? `Workspace: ${context.displayName} (${context.branch})` : 'Belum ada workspace yang dibuka.'
+      }
+      orca.on('workspace.changed', ({ context }) => show(context))
+      document.getElementById('hello').onclick = () => orca.host.call('notifications.show', { title: 'Halo dari __NAME__' })
+    </script>
+  </body>
+</html>

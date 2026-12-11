@@ -3,7 +3,7 @@
 //! area; each `route` answers the methods it owns and returns `None` for the
 //! rest.
 //!
-//!   window        window (drag/minimize/maximize/close), pick_folder, pick_files, design_export_pick
+//!   window        window (drag/minimize/maximize/close), window_theme, pick_folder, plugin_folder_pick, pick_files, design_export_pick
 //!   sessions      state, spawn, resume, write, attach_keep, submit, resize, snapshot, stop, forget, rename, transcript
 //!   agents        agents, agent_enabled, agent_add, local_models
 //!   handoff       handoff_preview, handoff_start
@@ -17,6 +17,7 @@
 //!   pipeline      flow_*
 //!   jev           jev_*
 //!   integrations  mcp_status, mcp_install, hooks_status/preview/apply, token_tools, token_tool_set, ponytail_level_set
+//!   plugins       plugins, plugin_*
 //!   remote        remote_*, tailnet, ssh_open
 //!   settings      ui_language_set, usage
 //!
@@ -33,6 +34,7 @@ mod handoff;
 mod integrations;
 mod jev;
 mod pipeline;
+mod plugins;
 mod qa;
 mod remote;
 mod sessions;
@@ -75,7 +77,7 @@ pub async fn terminal_call(app: AppHandle, window: WebviewWindow, method: String
 }
 
 fn call(method: &str, p: &Value) -> Result<Value, String> {
-    const ROUTES: [fn(&str, &Value) -> Routed; 16] = [
+    const ROUTES: [fn(&str, &Value) -> Routed; 17] = [
         sessions::route,
         agents::route,
         handoff::route,
@@ -92,6 +94,7 @@ fn call(method: &str, p: &Value) -> Result<Value, String> {
         integrations::route,
         remote::route,
         settings::route,
+        plugins::route,
     ];
     ROUTES.iter().find_map(|route| route(method, p)).unwrap_or_else(|| Err(format!("metode tidak dikenal: {method}")))
 }

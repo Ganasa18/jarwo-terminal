@@ -19,15 +19,22 @@ const EARLY_EVENTS = 2048;
 const SNAPSHOT_TIMEOUT_MS = 5000;
 
 /** xterm's theme comes from the CSS tokens. */
+const ANSI = ["black", "red", "green", "yellow", "blue", "magenta", "cyan", "white"].flatMap((c) => [c, `bright${c[0].toUpperCase()}${c.slice(1)}`]);
+
 export function themeFromCss(): ITheme {
   const css = getComputedStyle(document.documentElement);
   const v = (name: string) => css.getPropertyValue(name).trim();
+  // --xterm-*: a plugin's terminal palette (app/plugin-theme.ts).
+  const background = v("--xterm-background") || v("--term-bg");
+  const foreground = v("--xterm-foreground") || v("--term-text");
+  const ansi = ANSI.map((name) => [name, v(`--xterm-${name}`)]).filter(([, color]) => color);
   return {
-    background: v("--term-bg"),
-    foreground: v("--term-text"),
-    cursor: v("--term-text"),
-    cursorAccent: v("--term-bg"),
-    selectionBackground: v("--term-select"),
+    background,
+    foreground,
+    cursor: v("--xterm-cursor") || foreground,
+    cursorAccent: background,
+    selectionBackground: v("--xterm-selection") || v("--term-select"),
+    ...Object.fromEntries(ansi),
   };
 }
 

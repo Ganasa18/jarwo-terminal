@@ -4,6 +4,7 @@ import type { Store } from "@app/state/store";
 import type * as Monaco from "monaco-editor";
 import type { EditorTabs, TabItem } from "../../hooks/use-editor-tabs";
 import type { Doc, Docs } from "./editor/open-files";
+import type { PluginEditors } from "./editor/plugin-editors";
 import type { MonacoApi } from "./editor/monaco";
 import type { BlameLayer } from "./parts/blame";
 import type { FileHistory } from "./parts/file-history";
@@ -34,6 +35,8 @@ export interface IdeCtx {
   store: Store;
   els: IdeElements;
   tabs: EditorTabs;
+  /** The files open in plugins' editors. */
+  plugins: PluginEditors;
   /** The editor, or null before Monaco has loaded. */
   ed(): IdeEditor | null;
   workspace(): string;

@@ -19,6 +19,7 @@ use std::time::{Duration, Instant};
 use serde::{Deserialize, Serialize};
 
 use crate::domains::agent::host;
+use crate::domains::plugin::{events, hooks};
 
 /// What runs after a worktree is made.
 #[derive(Serialize, Deserialize, Clone, Default, PartialEq, Debug)]
@@ -267,7 +268,8 @@ pub fn plan(cwd: &Path) -> Plan {
 
 pub fn create(cwd: &Path, branch: &str, base: &str) -> Result<Worktree, String> {
     let root = repo_root(cwd)?;
-    let branch = branch.trim();
+    let (branch, base) = hooks::workspace(&root.display().to_string(), branch, base)?;
+    let (branch, base) = (branch.trim(), base.as_str());
     if branch.is_empty() || git(&root, &["check-ref-format", "--branch", branch], 15).is_err() {
         return Err(format!("Nama branch \"{branch}\" tidak sah"));
     }
@@ -284,6 +286,8 @@ pub fn create(cwd: &Path, branch: &str, base: &str) -> Result<Worktree, String> 
     git(&root, &["worktree", "add", "-b", branch, &target, &base], 180)?;
     let _ = git(&root, &["config", &format!("branch.{branch}.jarwobase"), &base], 15);
     let running = prepare(&root, &path);
+    events::workspace_created(&target, branch);
+    hooks::observe("workspace.create.after", serde_json::json!({ "workspaceId": target, "kind": "worktree", "path": target, "branch": branch }));
     Ok(Worktree { setup: if running { "running".into() } else { String::new() }, path: target, branch: branch.to_string(), base, files: 0, add: 0, del: 0 })
 }
 
@@ -585,7 +589,9 @@ pub fn remove(path: &str) -> Result<(), String> {
     let path = ours(path)?;
     let root = main_root(&path)?;
     let branch = crate::domains::workspace::projects::branch(&path);
-    remove_at(&root, &path, &branch)
+    remove_at(&root, &path, &branch)?;
+    events::workspace_removed(&path.display().to_string());
+    Ok(())
 }
 
 fn remove_at(root: &Path, path: &Path, branch: &str) -> Result<(), String> {

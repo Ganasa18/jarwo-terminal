@@ -61,7 +61,17 @@ interface RailActions {
   viewChanged?(key: string): void;
 }
 
-export function initRail(root: HTMLElement, store: Store, requests: Requests, views: Record<string, View>, actions: RailActions): (key: string) => void {
+/** The rail, once it is there. */
+export interface Rail {
+  /** Shows a view ("sesi" for the sessions). */
+  show(key: string): void;
+  toggleSide(): void;
+  /** A plugin's panel: a view of its own, under the window's. */
+  add(key: string, label: string, picture: SVGElement, view: View): void;
+  remove(key: string): void;
+}
+
+export function initRail(root: HTMLElement, store: Store, requests: Requests, views: Record<string, View>, actions: RailActions): Rail {
   const win = root.closest<HTMLElement>(".win")!;
   const side = document.getElementById("side")!;
   const main = document.getElementById("view")!;
@@ -95,7 +105,10 @@ export function initRail(root: HTMLElement, store: Store, requests: Requests, vi
     setSide(!hidden);
   }, true);
 
+  /** The view of last time, until a plugin brings it or another is chosen. */
+  let awaited = "";
   const show = (key: string) => {
+    awaited = "";
     const view = views[key];
     if (key !== "sesi" && !view) return;
     if (current !== "sesi") views[current]?.leave();
@@ -189,10 +202,38 @@ export function initRail(root: HTMLElement, store: Store, requests: Requests, vi
     // Sesi.
   }
   show(views[saved] ? saved : "sesi");
+  if (!views[saved]) awaited = saved;
   try {
     setSide(localStorage.getItem(SIDE_KEY) === "1");
   } catch {
     setSide(false);
   }
-  return show;
+  return {
+    show,
+    toggleSide: () => setSide(!hidden),
+    add(key, label, picture, view) {
+      views[key] = view;
+      actions.tabs?.name(key, label);
+      const b = el("button", "ri no-i18n");
+      b.type = "button";
+      b.title = label;
+      b.setAttribute("aria-label", label);
+      b.append(picture);
+      b.addEventListener("click", open(key));
+      buttons.set(key, b);
+      panel.before(b);
+      if (key === awaited) show(key);
+    },
+    remove(key) {
+      if (current === key) {
+        show("sesi");
+        // The same panel may be back at once, renewed.
+        awaited = key;
+      }
+      delete views[key];
+      buttons.get(key)?.remove();
+      buttons.delete(key);
+      actions.tabs?.name(key, null);
+    },
+  };
 }

@@ -6,6 +6,7 @@ pub mod design;
 pub mod diagram;
 pub mod jev;
 pub mod pipeline;
+pub mod plugin;
 pub mod qa;
 pub mod remote;
 pub mod session;
