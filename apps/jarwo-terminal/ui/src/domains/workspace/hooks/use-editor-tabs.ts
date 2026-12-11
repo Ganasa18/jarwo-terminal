@@ -3,7 +3,8 @@
 
 export interface TabItem {
   path: string;
-  kind: "file" | "diff";
+  /** "plugin": the file in a plugin's editor. */
+  kind: "file" | "diff" | "plugin";
 }
 
 export function useEditorTabs() {

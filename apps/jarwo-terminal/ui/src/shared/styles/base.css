@@ -133,6 +133,14 @@ kbd { font: 600 10px var(--font); color: var(--text-muted); padding: 1px 5px; bo
 .status .ask { color: var(--ask); }
 .status .r { margin-left: auto; display: flex; gap: 14px; }
 .status .sample { color: var(--ask); }
+.status .plg-item { display: inline-flex; align-items: center; gap: 5px; max-width: 240px; height: 20px; padding: 0 5px; border-radius: 5px; color: inherit; font-size: 11px; }
+.status .plg-item span { overflow: hidden; text-overflow: ellipsis; }
+.status .plg-item .icon { width: 13px; height: 13px; flex: none; }
+.status button.plg-item:hover { background: var(--card); color: var(--text); }
+.status .t-accent { color: var(--accent); }
+.status .t-success { color: var(--ok-text); }
+.status .t-warning { color: var(--ask); }
+.status .t-danger { color: var(--err-text); }
 
 /* Narrow window: the explorer goes first. */
 @media (max-width: 1100px) {

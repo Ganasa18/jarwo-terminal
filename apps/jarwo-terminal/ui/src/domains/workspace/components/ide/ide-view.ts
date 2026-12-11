@@ -15,11 +15,14 @@ import { el } from "@shared/helpers/dom";
 import { viewMain } from "@shared/ui/molecules/view-main/view-main";
 import { toast } from "@shared/ui/organisms/toast/toast";
 import type * as Monaco from "monaco-editor";
+import { followPlugins } from "./editor/plugin-code";
 import { useEditorTabs, type TabItem } from "../../hooks/use-editor-tabs";
+import { contributions } from "@domains/plugin";
 import { currentWorkspace } from "../workspace-picker/workspace-picker";
 import type { IdeCtx, IdeEditor } from "./context";
 import { loadMonaco, themeName } from "./editor/monaco";
 import { Docs, type Doc } from "./editor/open-files";
+import { PluginEditors } from "./editor/plugin-editors";
 import { IdeSide } from "./file-tree/file-tree";
 import { blameLayer } from "./parts/blame";
 import { ChatPane } from "./parts/chat-pane";
@@ -76,8 +79,12 @@ export function ideView(store: Store, requests: Requests): Kode {
   let decoTimer = 0;
   let fileList: string[] | null = null;
 
+  const plugins = new PluginEditors(store, els.hosts, () => workspace, () => ed?.docs ?? null, () => {
+    ctx.paintTabs();
+    ctx.paintChrome();
+  });
   const ctx: IdeCtx = {
-    store, els, tabs,
+    store, els, tabs, plugins,
     ed: () => ed,
     workspace: () => workspace,
     open: (path, line, kind) => open(path, line, kind),
@@ -101,6 +108,7 @@ export function ideView(store: Store, requests: Requests): Kode {
   async function start(): Promise<void> {
     els.empty.textContent = "Memuat editor…";
     const monaco = await loadMonaco();
+    followPlugins(monaco);
     const editor = monaco.editor.create(els.editorHost, { automaticLayout: true, theme: themeName(), fontFamily: "Cascadia Code, Cascadia Mono, JetBrains Mono, Consolas, monospace", fontSize: 13, minimap: { enabled: true }, renderLineHighlight: "line", scrollBeyondLastLine: false, model: null });
     const decorations = editor.createDecorationsCollection();
     const docs = new Docs(monaco, store.backend, () => workspace, (doc) => {
@@ -124,14 +132,16 @@ export function ideView(store: Store, requests: Requests): Kode {
     });
     editor.onDidChangeCursorSelection((e) => selectionMenu(ctx, e.selection));
     editor.onDidScrollChange(() => (els.float.hidden = true));
-    window.matchMedia("(prefers-color-scheme: light)").addEventListener("change", () => monaco.editor.setTheme(themeName()));
     els.empty.textContent = "";
   }
 
-  async function open(path: string, line?: number, kind: TabItem["kind"] = "file"): Promise<void> {
+  async function open(path: string, line?: number, wanted?: TabItem["kind"]): Promise<void> {
     try {
       await ready();
-      await ed!.docs.get(path);
+      const own = plugins.for(path);
+      const kind = wanted ?? (own.first && !line ? "plugin" : "file");
+      if (kind === "plugin" && own.editor?.bytes) await plugins.load(path);
+      else await ed!.docs.get(path);
       show(tabs.tabFor(path, kind));
       if (line && kind === "file") {
         ed!.editor.revealLineInCenter(line);
@@ -146,13 +156,18 @@ export function ideView(store: Store, requests: Requests): Kode {
   function show(tab: TabItem): void {
     const { editor, docs } = ed!;
     const previous = tabs.active;
-    if (previous && previous.kind === "file") views.set(previous.path, editor.saveViewState());
+    if (previous?.kind === "file") views.set(previous.path, editor.saveViewState());
     tabs.active = tab;
-    const doc = docs.open.get(tab.path)!;
+    const doc = docs.open.get(tab.path);
     side.setCurrent(tab.path);
     els.float.hidden = true;
     els.empty.hidden = true;
-    if (tab.kind === "file") {
+    plugins.hide();
+    if (tab.kind === "plugin") {
+      els.diffHost.hidden = els.diffBar.hidden = els.editorHost.hidden = true;
+      plugins.show(tab.path);
+    } else if (!doc) return;
+    else if (tab.kind === "file") {
       els.diffHost.hidden = true;
       els.diffBar.hidden = true;
       els.editorHost.hidden = false;
@@ -173,10 +188,11 @@ export function ideView(store: Store, requests: Requests): Kode {
     const docs = ed?.docs;
     const doc = docs?.open.get(tab.path);
     // Unsaved: the first ✕ warns, a second within a few seconds closes.
-    if (!tabs.mayClose(tab, tab.kind === "file" && !!doc && docs!.dirty(doc))) {
+    if (!tabs.mayClose(tab, tab.kind !== "diff" && !tabs.list().some((x) => x !== tab && x.path === tab.path && x.kind !== "diff") && (doc ? docs!.dirty(doc) : !!plugins.bytes(tab.path)?.dirty))) {
       return toast(`${tab.path.split("/").pop()} belum disimpan — Ctrl+S, atau klik ✕ lagi untuk menutup tanpa menyimpan.`);
     }
     const { next, fileStillOpen } = tabs.remove(tab);
+    if (tab.kind === "plugin") plugins.close(tab.path);
     if (!fileStillOpen) {
       docs?.close(tab.path);
       views.delete(tab.path);
@@ -195,6 +211,7 @@ export function ideView(store: Store, requests: Requests): Kode {
 
   function closeAll(): void {
     for (const t of [...tabs.list()]) ed?.docs.close(t.path);
+    plugins.closeAll();
     tabs.clear();
     fileList = null;
     ed?.editor.setModel(null);
@@ -202,11 +219,27 @@ export function ideView(store: Store, requests: Requests): Kode {
     ctx.paintChrome();
   }
 
+  /** The plugins that look at files being saved may change the text, or refuse. */
+  async function hooked(doc: Doc): Promise<void> {
+    if (!contributions.value.savesHook) return;
+    const text = doc.model.getValue();
+    const wanted = await store.backend.pluginSave(workspace, doc.path, text);
+    if (wanted !== text) doc.model.pushEditOperations([], [{ range: doc.model.getFullModelRange(), text: wanted }], () => null);
+  }
+
   async function save(force = false): Promise<void> {
-    const doc = tabs.active ? ed?.docs.open.get(tabs.active.path) : null;
+    const tab = tabs.active;
+    if (!tab || !ed) return;
+    const refused = tab.kind === "plugin" ? await plugins.flush(tab.path) : "";
+    if (refused) return toast(`${tab.path.split("/").pop()}: ${refused}`);
+    const bytes = tab.kind === "plugin" ? plugins.bytes(tab.path) : null;
+    const doc = bytes ?? ed.docs.open.get(tab.path);
     if (!doc) return;
     try {
-      await ed!.docs.save(doc, force);
+      if ("model" in doc) {
+        await hooked(doc);
+        await ed.docs.save(doc, force);
+      } else await plugins.save(doc, force);
       toast(`${doc.path.split("/").pop()} disimpan.`);
       blame.load(doc.path);
       void side.reload();
@@ -215,13 +248,14 @@ export function ideView(store: Store, requests: Requests): Kode {
         doc.conflict = true;
         ctx.paintChrome();
         ctx.paintTabs();
-      } else toast(String(e));
+      } else toast(errorMessage(e));
     }
   }
 
   async function compareDisk(doc: Doc): Promise<void> {
     const disk = await ed!.docs.diskText(doc);
     tabs.active = tabs.tabFor(doc.path, "diff");
+    plugins.hide();
     showDiff(ctx, doc, disk, "Kiri: versi di disk (agen) · kanan: punyamu");
     ctx.paintTabs();
     ctx.paintChrome();
@@ -238,6 +272,15 @@ export function ideView(store: Store, requests: Requests): Kode {
     if ((e.target as HTMLElement).closest(".monaco-editor")) return;
     e.preventDefault();
     void openQuick();
+  });
+  // In a plugin's editor: the keys Monaco has commands for.
+  document.addEventListener("keydown", (e) => {
+    if (!active || tabs.active?.kind !== "plugin" || !(e.ctrlKey || e.metaKey) || e.shiftKey || e.altKey) return;
+    const key = e.key.toLowerCase();
+    if (key !== "s" && key !== "w") return;
+    e.preventDefault();
+    if (key === "s") void save();
+    else closeTab(tabs.active);
   });
   store.subscribe(() => active && chat.paint());
 

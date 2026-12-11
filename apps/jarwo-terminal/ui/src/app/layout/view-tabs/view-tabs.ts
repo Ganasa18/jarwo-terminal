@@ -23,7 +23,7 @@ export class ViewTabs {
   constructor(private readonly store: Store, private readonly labels: Record<string, string>) {
     try {
       const saved = JSON.parse(localStorage.getItem(KEY) ?? "[]");
-      if (Array.isArray(saved)) this.open = saved.filter((k) => typeof k === "string" && k in labels);
+      if (Array.isArray(saved)) this.open = saved.filter((k) => typeof k === "string");
     } catch {
       // None open.
     }
@@ -35,6 +35,17 @@ export class ViewTabs {
     }, true);
   }
 
+  /** A plugin's view came, or went (its tab with it, until it is back). */
+  name(key: string, label: string | null): void {
+    if (label === null) delete this.labels[key];
+    else this.labels[key] = label;
+    if (this.open.includes(key)) this.changed();
+  }
+
+  private shown(): string[] {
+    return this.open.filter((k) => k in this.labels);
+  }
+
   /** The rail showed a view: its tab is there. */
   opened(key: string): void {
     if (key === "sesi" || this.open.includes(key)) return;
@@ -44,7 +55,7 @@ export class ViewTabs {
 
   /** The view tabs, for a strip ("current": the view on screen, "" in Sesi). */
   tabs(current: string): TabItem[] {
-    return this.open.map((key) => ({
+    return this.shown().map((key) => ({
       key: `view:${key}`,
       create: () => {
         const t = el("div", `tab vtab${key === current ? " on" : ""}`);
@@ -98,18 +109,18 @@ export class ViewTabs {
   }
 
   private close(key: string, current: string): void {
-    const at = this.open.indexOf(key);
+    const at = this.shown().indexOf(key);
     this.open = this.open.filter((k) => k !== key);
     this.changed();
     // The view on screen closed: the tab beside it, else the sessions.
-    if (key === current) this.show(this.open[Math.min(at, this.open.length - 1)] ?? "sesi");
+    if (key === current) this.show(this.shown()[Math.max(0, Math.min(at, this.shown().length - 1))] ?? "sesi");
   }
 
   /** Ctrl+Tab: sessions of the first group, then the views, round. */
   private cycle(by: number): void {
     const group = this.store.state.groups[0];
     const sessions = (group?.tabs ?? []).map((id) => `s:${id}`);
-    const all = [...sessions, ...this.open];
+    const all = [...sessions, ...this.shown()];
     if (all.length < 2) return;
     const view = document.querySelector<HTMLElement>(".win")?.dataset.view ?? "";
     const now = view ? all.indexOf(view) : all.indexOf(`s:${this.store.state.focused}`);

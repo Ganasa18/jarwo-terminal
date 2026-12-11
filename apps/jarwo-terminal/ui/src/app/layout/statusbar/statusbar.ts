@@ -4,12 +4,14 @@ import { badge } from "@shared/ui/atoms/badge/badge";
 import { el } from "@shared/helpers/dom";
 import type { Store } from "../../state/store";
 
-export function initStatusbar(root: HTMLElement, store: Store): void {
+/** `added`: the plugins' items of one side. Returns what draws the bar anew. */
+export function initStatusbar(root: HTMLElement, store: Store, added: (left: boolean) => HTMLElement[]): () => void {
   const refresh = () => void store.backend.usage().then((usage) => store.update((s) => (s.usage = usage)), () => undefined);
   refresh();
   window.setInterval(refresh, 60_000);
 
-  store.subscribe((state) => {
+  const draw = (): void => {
+    const { state } = store;
     const parts: HTMLElement[] = [];
     for (const u of state.usage) {
       if (u.fiveHour === null && u.week === null) continue;
@@ -24,8 +26,9 @@ export function initStatusbar(root: HTMLElement, store: Store): void {
     const ask = live.filter((s) => s.state === "ask").length;
     const count = el("span", "", `${live.length} sesi jalan · `);
     count.append(el("span", "busy", `${busy} bekerja`), " · ", el("span", "ask", `${ask} minta izin`));
-    parts.push(count);
+    parts.push(count, ...added(true));
     const right = el("span", "r");
+    right.append(...added(false));
     if (state.sample) {
       const sample = el("span", "sample", "Data contoh — dibuka di luar aplikasi");
       sample.title = "Pratinjau di browser: tidak ada proses CLI. Di aplikasi, sesi sungguhan yang tampil.";
@@ -40,7 +43,9 @@ export function initStatusbar(root: HTMLElement, store: Store): void {
     }
     parts.push(right);
     root.replaceChildren(...parts);
-  });
+  };
+  store.subscribe(draw);
+  return draw;
 }
 
 function meter(percent: number): HTMLElement {

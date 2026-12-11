@@ -10,12 +10,14 @@
 
 use std::path::{Path, PathBuf};
 
+use base64::Engine as _;
 use serde::Serialize;
 use sha2::{Digest, Sha256};
 
 use super::files::{rel, walk};
 use super::projects;
 
+const MAX_BYTES: u64 = 64 * 1024 * 1024;
 const MAX_TEXT: u64 = 5 * 1024 * 1024;
 const MAX_LIST: usize = 20_000;
 const MAX_HITS: usize = 300;
@@ -81,6 +83,32 @@ pub fn read(root: &Path, path: &str) -> Result<Opened, String> {
     let text = String::from_utf8(body.to_vec()).map_err(|_| "bukan UTF-8 — tidak dibuka agar isinya tidak rusak".to_string())?;
     let eol = if text.contains("\r\n") { "crlf" } else { "lf" };
     Ok(Opened { text: text.replace("\r\n", "\n"), fingerprint: fingerprint(&bytes), eol, bom, readonly: meta.permissions().readonly() })
+}
+
+/// A file's bytes as base64 and their fingerprint, for an editor of a plugin.
+pub fn read_bytes(root: &Path, path: &str) -> Result<(String, String), String> {
+    let full = inside(root, path)?;
+    if full.metadata().map_err(|_| "file tidak ada".to_string())?.len() > MAX_BYTES {
+        return Err("file lebih dari 64 MB".into());
+    }
+    let bytes = std::fs::read(&full).map_err(|e| e.to_string())?;
+    Ok((base64::engine::general_purpose::STANDARD.encode(&bytes), fingerprint(&bytes)))
+}
+
+/// Writes such a file back, unless it changed since `base` ("" for a new file).
+pub fn write_bytes(root: &Path, path: &str, data: &str, base: &str, force: bool) -> Result<String, String> {
+    let full = inside(root, path)?;
+    let bytes = base64::engine::general_purpose::STANDARD.decode(data).map_err(|e| e.to_string())?;
+    if let Ok(now) = std::fs::read(&full) {
+        if !force && fingerprint(&now) != base {
+            return Err(if base.is_empty() { "sudah ada" } else { "konflik" }.into());
+        }
+        if full.metadata().is_ok_and(|m| m.permissions().readonly()) {
+            return Err("file hanya-baca".into());
+        }
+    }
+    crate::infra::platform::atomic_write(&full, &bytes, "plugin-editor")?;
+    Ok(fingerprint(&bytes))
 }
 
 /// The file's fingerprint now ("" = gone): to notice an agent's edits.

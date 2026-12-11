@@ -82,7 +82,7 @@ fn installed(agent: &str) -> bool {
     installed_named(agent, NAME)
 }
 
-fn installed_named(agent: &str, name: &str) -> bool {
+pub fn installed_named(agent: &str, name: &str) -> bool {
     let Some(home) = crate::infra::platform::home() else { return false };
     match agent {
         "opencode" => opencode_config().and_then(|p| std::fs::read_to_string(p).ok()).is_some_and(|t| t.contains(&format!("\"{name}\""))),
@@ -145,7 +145,7 @@ pub fn set(agent: &str, on: bool) -> Result<Status, String> {
                 std::fs::remove_file(path).map_err(|e| e.to_string())?;
             }
         }
-        ("opencode", false) => remove_from_opencode()?,
+        ("opencode", false) => remove_from_opencode(NAME)?,
         // Its `mcp add` replaces an entry of the same name.
         ("opencode", true) => run(&profile.path, &add_args(agent))?,
         _ => {
@@ -157,6 +157,23 @@ pub fn set(agent: &str, on: bool) -> Result<Status, String> {
         }
     }
     Ok(status())
+}
+
+/// Another server's entry (a plugin's) put into an agent; one of the same name is replaced.
+pub fn add_entry(agent: &str, name: &str, args: &[String]) -> Result<(), String> {
+    let profile = scan::cached(agent).filter(|p| p.found).ok_or("CLI ini tidak ditemukan di PC")?;
+    if installed_named(agent, name) {
+        remove_entry(agent, name)?;
+    }
+    run(&profile.path, args)
+}
+
+pub fn remove_entry(agent: &str, name: &str) -> Result<(), String> {
+    if agent == "opencode" {
+        return remove_from_opencode(name);
+    }
+    let profile = scan::cached(agent).filter(|p| p.found).ok_or("CLI ini tidak ditemukan di PC")?;
+    run(&profile.path, &remove_named(agent, name))
 }
 
 /// The name the design tools had before they were jarwo-terminal. Left beside
@@ -217,10 +234,10 @@ fn write_pi_extension() -> Result<(), String> {
     std::fs::write(path, PI_BRIDGE.replace("\"__JARWO_RELAY__\"", &relay)).map_err(|e| e.to_string())
 }
 
-fn remove_from_opencode() -> Result<(), String> {
+fn remove_from_opencode(name: &str) -> Result<(), String> {
     let path = opencode_config().ok_or("config OpenCode tidak ditemukan")?;
     let text = std::fs::read_to_string(&path).map_err(|e| e.to_string())?;
-    let Some(next) = without_entry(&text, NAME) else { return Ok(()) };
+    let Some(next) = without_entry(&text, name) else { return Ok(()) };
     write_backed_up(&path, &text, &next)
 }
 

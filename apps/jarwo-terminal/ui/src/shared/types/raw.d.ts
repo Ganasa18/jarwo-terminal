@@ -9,3 +9,9 @@ declare module "*?worker" {
   const WorkerFactory: new () => Worker;
   export default WorkerFactory;
 }
+
+// Vite's `?url` imports: the file's address.
+declare module "*?url" {
+  const url: string;
+  export default url;
+}

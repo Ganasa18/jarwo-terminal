@@ -55,7 +55,7 @@ fn data_url(bytes: &[u8]) -> Result<String, String> {
 }
 
 /// One picture from a URL this module built: from the cache, or fetched and kept.
-fn picture(urls: &[String], cache: &str) -> Result<String, String> {
+pub fn picture(urls: &[String], cache: &str) -> Result<String, String> {
     let dir = cache_dir()?;
     let file = dir.join(key(cache));
     if let Ok(bytes) = std::fs::read(&file) {

@@ -5,8 +5,10 @@
 // open file's folder by default). Ctrl+Shift+F goes to the search.
 import { el } from "@shared/helpers/dom";
 import { setFileDrag } from "@shared/helpers/file-drag";
+import { contributions, fileIcon, pluginContent, type NewFile } from "@domains/plugin";
 import type { GitState, TreeNode } from "@shared/api/types";
 import type { Store } from "@app/state/store";
+import { t } from "@shared/i18n";
 import { sideHead } from "@shared/ui/molecules/side-list/side-list";
 import { workspacePicker } from "../../workspace-picker/workspace-picker";
 
@@ -42,6 +44,13 @@ export class IdeSide {
   private making: "file" | "folder" | null = null;
 
   constructor(private store: Store, private act: SideActions) {
+    // A plugin's file icons came, changed or went.
+    let icons = pluginContent.value.icons;
+    pluginContent.subscribe((c) => {
+      if (c.icons === icons) return;
+      icons = c.icons;
+      if (this.root.childElementCount) this.paint();
+    });
     document.addEventListener("keydown", (e) => {
       if (!this.root.isConnected || !e.ctrlKey || !e.shiftKey || e.key.toLowerCase() !== "f") return;
       e.preventDefault();
@@ -155,6 +164,9 @@ export class IdeSide {
   /** The name of a new file / folder, workspace-relative; the open file's folder to start with. */
   private nameBox(kind: "file" | "folder"): HTMLElement {
     const input = el("input", "vin vfilter");
+    // The files plugins know how to start.
+    const types = kind === "file" ? contributions.value.newFiles : [];
+    const type = el("select", "vsel no-i18n");
     const folder = this.current.includes("/") ? `${this.current.split("/").slice(0, -1).join("/")}/` : "";
     input.value = folder;
     input.placeholder = kind === "file" ? "Nama file, mis. src/app.ts — Enter" : "Nama folder, mis. src/components — Enter";
@@ -164,10 +176,12 @@ export class IdeSide {
         this.paint();
       }
       if (e.key !== "Enter") return;
-      const path = input.value.trim().replace(/\\/g, "/").replace(/^\/+|\/+$/g, "");
+      let path = input.value.trim().replace(/\\/g, "/").replace(/^\/+|\/+$/g, "");
       if (!path) return;
+      const kindOf = types[type.value === "" ? -1 : Number(type.value)];
+      if (kindOf && !path.toLowerCase().endsWith(kindOf.extension.toLowerCase())) path += kindOf.extension;
       const root = this.act.workspace();
-      const done = kind === "file" ? this.store.backend.fileWrite(root, path, "", "", "lf", false).then(() => undefined) : this.store.backend.dirCreate(root, path);
+      const done = kindOf ? this.fromTemplate(root, path, kindOf) : kind === "file" ? this.store.backend.fileWrite(root, path, "", "", "lf", false).then(() => undefined) : this.store.backend.dirCreate(root, path);
       void done.then(
         async () => {
           this.making = null;
@@ -188,7 +202,18 @@ export class IdeSide {
       input.focus();
       input.setSelectionRange(input.value.length, input.value.length);
     });
-    return input;
+    if (kind === "folder" || !types.length) return input;
+    type.append(new Option(t("File biasa"), ""), ...types.map((x, i) => new Option(`${x.title} (${x.extension})`, String(i))));
+    type.addEventListener("change", () => input.focus());
+    const box = el("div", "ide-new");
+    box.append(type, input);
+    return box;
+  }
+
+  /** A new file as a plugin starts it. */
+  private async fromTemplate(root: string, path: string, type: NewFile): Promise<void> {
+    const { backend } = this.store;
+    await backend.fileBytesWrite(root, path, type.template ? await backend.pluginTemplate(type.plugin, type.template) : "", "");
   }
 
   private files(body: HTMLElement): void {
@@ -200,7 +225,7 @@ export class IdeSide {
         row.style.paddingLeft = `${8 + depth * 12}px`;
         row.title = rel;
         const open = this.expanded.has(rel);
-        row.append(el("span", "ide-caret", n.dir ? (open ? "⌄" : "›") : ""), el("span", "l", n.name));
+        row.append(el("span", "ide-caret", n.dir ? (open ? "⌄" : "›") : ""), ...picture(n.name, n.dir, open), el("span", "l", n.name));
         const m = n.dir ? (this.changes().some((c) => c.startsWith(`${rel}/`)) ? "•" : "") : this.mark(rel);
         if (m) row.append(el("span", `r ide-mark ${m}`, m));
         // A file dragged onto a chat (or a terminal) goes as "@path".
@@ -263,13 +288,23 @@ export class IdeSide {
       const row = el("button", `vrow ide-node${f === this.current ? " on" : ""}`);
       row.type = "button";
       row.title = `${f} — buka perbandingan dengan commit terakhir`;
-      row.append(el("span", "l", f.split("/").pop()!), el("span", "ide-dir", f.split("/").slice(0, -1).join("/")), el("span", `r ide-mark ${this.mark(f)}`, this.mark(f)));
+      row.append(...picture(f), el("span", "l", f.split("/").pop()!), el("span", "ide-dir", f.split("/").slice(0, -1).join("/")), el("span", `r ide-mark ${this.mark(f)}`, this.mark(f)));
       row.draggable = true;
       row.addEventListener("dragstart", (e) => e.dataTransfer && setFileDrag(e.dataTransfer, { root: this.act.workspace(), path: f }));
       row.addEventListener("click", () => this.act.diff(f));
       body.append(row);
     }
   }
+}
+
+/** The icon of a plugin's icon theme, when one is in use. */
+function picture(path: string, dir = false, open = false): HTMLElement[] {
+  const src = fileIcon(pluginContent.value.icons, path.split("/").pop()!, dir, open);
+  if (!src) return [];
+  const img = el("img", "ide-fi");
+  img.alt = "";
+  img.src = src;
+  return [img];
 }
 
 /** A search hit's line with what was searched lit (case-insensitive). */

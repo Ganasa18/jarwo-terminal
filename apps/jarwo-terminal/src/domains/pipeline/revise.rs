@@ -173,5 +173,5 @@ pub(crate) fn type_into_in(root: &Path, session: &str, text: &str) -> Result<(),
     }
     if info.state == "ask" { return Err("Jawab pertanyaan di sesi agen terlebih dahulu.".into()); }
     drop(live);
-    launch::submit_prompt(session, text)
+    launch::send_prompt(session, text, "orchestration")
 }

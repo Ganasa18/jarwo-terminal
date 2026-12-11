@@ -18,6 +18,27 @@ pub async fn route(window: &WebviewWindow, method: &str, p: &Value) -> Routed {
             Ok(action) => window_action(window, &action).map(|_| Value::Null),
             Err(e) => Err(e),
         },
+        // Light or dark, "" to follow Windows: a plugin's theme is one or the other.
+        "window_theme" => {
+            let theme = match arg::<String>(p, "theme").as_deref() {
+                Ok("light") => Some(tauri::Theme::Light),
+                Ok("dark") => Some(tauri::Theme::Dark),
+                _ => None,
+            };
+            window.set_theme(theme).map(|_| Value::Null).map_err(|e| e.to_string())
+        }
+        "plugin_folder_pick" => {
+            let owner = owner(window);
+            let title = match arg::<String>(p, "for").as_deref() {
+                Ok("save") => "Simpan file dari plugin ke folder…",
+                Ok("new") => "Pilih folder tempat plugin baru disimpan",
+                _ => "Pilih folder berisi plugin",
+            };
+            match tauri::async_runtime::spawn_blocking(move || folder_picker::pick_titled(owner, title)).await {
+                Ok(picked) => picked.map(|p| p.map(Value::String).unwrap_or(Value::Null)),
+                Err(e) => Err(e.to_string()),
+            }
+        }
         "pick_folder" => pick_folder(window).await,
         "design_export_pick" => {
             let owner = owner(window);

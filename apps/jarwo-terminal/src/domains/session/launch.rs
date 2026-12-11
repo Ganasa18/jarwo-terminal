@@ -13,6 +13,7 @@ use super::sessions::SessionInfo;
 use crate::helpers::time::now_ms;
 use crate::domains::agent::scan;
 use crate::domains::agent::scan::Profile;
+use crate::domains::plugin::hooks;
 use crate::domains::workspace::projects;
 
 pub struct Start {
@@ -61,6 +62,16 @@ pub fn start_with(mut s: Start, extra: &[String]) -> Result<SessionInfo, String>
     if !cwd.is_dir() {
         return Err(format!("Folder {} tidak ada", s.cwd));
     }
+    let id = s.id.clone().unwrap_or_else(new_id);
+    let mut env = vec![("JARWO_TERMINAL_SESSION".to_string(), id.clone()), ("TERM_PROGRAM".to_string(), "JarwoTerminal".to_string())];
+    // Plugins may stop an agent's start, add to its environment, or change its first message.
+    if s.resume.is_none() && !profile.shell && ssh_args.is_none() {
+        env.extend(hooks::launch(&profile.id, &s.cwd, &id, &profile.path.display().to_string())?);
+        if let Some(text) = s.prompt.take() {
+            s.prompt = Some(hooks::prompt(&profile.id, &id, &text, "launch")?);
+        }
+    }
+    let env: Vec<(&str, String)> = env.iter().map(|(k, v)| (k.as_str(), v.clone())).collect();
     let adapter = (profile.kind == "known").then(|| adapters::find(&profile.id)).flatten();
     let (argv_prompt, typed_prompt) = match (&s.prompt, adapter.map(|a| a.first_prompt)) {
         (Some(p), Some(FirstPrompt::Positional | FirstPrompt::Flag(_))) if adapters::safe_for_argv(p) => (Some(p.as_str()), None),
@@ -68,8 +79,6 @@ pub fn start_with(mut s: Start, extra: &[String]) -> Result<SessionInfo, String>
         _ => (None, None),
     };
     let args = ssh_args.unwrap_or_else(|| extra.iter().cloned().chain(adapters::start_args(adapter, s.resume.as_ref(), argv_prompt)).collect());
-    let id = s.id.clone().unwrap_or_else(new_id);
-    let env = [("JARWO_TERMINAL_SESSION", id.clone()), ("TERM_PROGRAM", "JarwoTerminal".to_string())];
 
     // Output can arrive before the session is registered: held until then.
     let pending: Arc<Mutex<Option<Vec<u8>>>> = Arc::new(Mutex::new(Some(Vec::new())));
@@ -173,6 +182,13 @@ fn type_when_ready(id: String, text: String) {
             tracing::warn!(%id, %error, "Initial prompt delivery failed");
         }
     });
+}
+
+/// A prompt Jarwo or a plugin sends to an agent (the owner's own go straight
+/// to `submit_prompt`): plugins may change or stop it.
+pub fn send_prompt(id: &str, text: &str, kind: &str) -> Result<(), String> {
+    let agent = sessions::get(id).map(|s| s.agent).unwrap_or_default();
+    submit_prompt(id, &hooks::prompt(&agent, id, text, kind)?)
 }
 
 /// A prompt typed into an agent's session, then made sure of: a CLI with

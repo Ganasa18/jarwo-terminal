@@ -127,6 +127,7 @@ add one and list it in `ROUTES`), add the name to `route`, implement it in
 | `pipeline` | review gates, issues, the Kanban and its orchestrator — split into `model`, `store`, `review`, `designs`, `revise`, `issues`, `kanban`, `orchestrator`, `orchestration`, `qa_flow`, `view`, `tool`. `orchestration` is the workspace's settings (`.jarwo/orchestration.json`: a mode — manual, semi, dark — who works and reviews, each queue's sessions at once, QA, what happens after a report, the brakes) and the plain decisions every blueprint's Kanban follows. `qa_flow` sends a card that passed review to the QA queue (by the files it changed and its labels) or to done, and runs that queue |
 | `qa` | QA with computer use in Docker: the desktop image (`image`), one VM per run with capped RAM/CPU/disk and nothing of the PC mounted (`vm`), the tester's screen and hands `qa_layar`/`qa_aksi` (`tool`), the playground and the recordings (`playground`) |
 | `remote` | the phone link: pairing (`config`), Tailscale (`tailnet`), permission cards for the phone |
+| `plugin` | Setelan › Plugin: reads Orca's plugin lists and format (`orca-plugin.json`), says what of a plugin works here, installs from those lists, a team's Git repo or a folder, and runs them once the owner allowed what they ask for. `model`, `catalog`, `store` (what is installed and allowed), `install`, `mine`, `content` (theme, icons, languages); `active` (the plugins in use), `host` (the calls a plugin may make, by Orca's names), `frames` (the loopback server its pages come from, one host per plugin), `worker` + `runtime.mjs` (its code, in a Node process of its own), `events`, `hooks`, `data` (storage, settings, secrets), `mcp`, `desk` (its page in Setelan), `create` ("Buat plugin") |
 | `usage` | Claude Code / Codex plan usage and tokens |
 | `jev`, `settings` | the Jev decision model; the interface language |
 
@@ -253,7 +254,7 @@ hook.state.subscribe(() => draw());
 `update`, `notify`, `subscribe`) and `latest` (drop replies to replaced
 requests). Hooks today: `use-pipeline`, `use-orchestration`, `use-qa`, `use-spec`, `use-design-list`,
 `use-design-files`, `use-side-folds`, `use-library`, `use-diagram-files`, `use-diagram-chat`,
-`use-transcript`, `use-editor-tabs`, `use-git` (the Git pane), `use-parent-git` (a parent folder's), `use-pr-marks`, `use-attach` (files for an agent), and for the app shell
+`use-transcript`, `use-editor-tabs`, `use-git` (the Git pane), `use-parent-git` (a parent folder's), `use-pr-marks`, `use-attach` (files for an agent), `use-plugins` (Setelan › Plugin), `use-plugin-content` (what the plugins in use put into the window), `use-frames` (their pages on screen), and for the app shell
 `app/hooks/use-chat-modes`, `app/hooks/use-changed-files`.
 
 A panel made of many sections (the design Inspector, the design side panel)
@@ -340,3 +341,15 @@ cd apps/jarwo-terminal/ui && npx tsx scripts/<name>.test.ts      # unit tests, o
 Edge against the built UI served on `127.0.0.1:5199` (`npx vite preview --host
 127.0.0.1 --port 5199`); set `SHOTS_DIR` to keep its screenshots out of
 `design/poc-mockups`.
+
+## Plugins
+
+A plugin is written for Orca (`orca-plugin.json`) and runs here unchanged where Jarwo has a counterpart.
+
+- **Pages** (panels, file editors) are iframes on `http://p<hash>.localhost:<port>`, served by `domains/plugin/frames.rs` to this PC only. The policy on every answer lets a page reach nothing but its plugin's files. `ui/src/plugin-frame/` is the script each page loads first: `frame.ts` (`window.orca`) and `orca.ts` (`import ... from 'orca'`, with the component catalog on Preact). `npm run build` makes both after the window (`vite.frame.config.ts`). Page and window talk by messages (`domains/plugin/model/frame-protocol.ts`); `.ts`/`.tsx` files are compiled in the window (`hooks/use-frames.ts`).
+- **Code** (`main`) runs in Node through `runtime.mjs`: JSON lines over stdin and stdout.
+- **Every call** goes through `host::call`, which checks who calls and what the owner allowed. A method without a counterpart answers `unknown_method`.
+- **Consent** is kept per plugin with a fingerprint of what it asks for (`store.rs`); a version that asks for more waits for the owner again.
+- `ui/src/app/plugins.ts` puts panels on the rail, items in the status bar and commands behind Ctrl+Shift+P; `domains/workspace/components/ide/editor/plugin-editors.ts` opens files in plugins' editors.
+
+Not supported: `fonts`, `languagePacks`, `vmRecipes`, the `appearance.*` and `automation.*` calls, and changing a launch command from a hook.

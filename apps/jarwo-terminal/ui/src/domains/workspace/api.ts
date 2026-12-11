@@ -28,6 +28,9 @@ export interface WorkspaceApi {
   /** Kode (IDE): a workspace file as text, guarded saves, the committed version. */
   fileRead(root: string, path: string): Promise<OpenedFile>;
   fileStat(root: string, path: string): Promise<string>;
+  /** A file's bytes as base64 (an editor of a plugin). */
+  fileBytes(root: string, path: string): Promise<{ data: string; fingerprint: string }>;
+  fileBytesWrite(root: string, path: string, data: string, base: string, force?: boolean): Promise<string>;
   /** Fails with "konflik" when the file changed since `base`, unless `force`. */
   fileWrite(root: string, path: string, text: string, base: string, eol: string, bom: boolean, force?: boolean): Promise<string>;
   /** Kode → Folder baru (one level, inside an existing folder). */
@@ -112,6 +115,8 @@ export function createWorkspaceApi(client: ApiClient): WorkspaceApi {
     gitFileLog: (path, file) => call("git_file_log", { path, file }),
     fileRead: (root, path) => call("file_read", { root, path }),
     fileStat: (root, path) => call("file_stat", { root, path }),
+    fileBytes: (root, path) => call("file_bytes_read", { root, path }),
+    fileBytesWrite: (root, path, data, base, force = false) => call("file_bytes_write", { root, path, data, base, force }),
     fileWrite: (root, path, text, base, eol, bom, force = false) => call("file_write", { root, path, text, base, eol, bom, force }),
     dirCreate: (root, path) => call("dir_create", { root, path }),
     fileHead: (root, path) => call("file_head", { root, path }),

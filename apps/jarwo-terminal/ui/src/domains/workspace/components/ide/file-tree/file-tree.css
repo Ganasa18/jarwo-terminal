@@ -5,7 +5,10 @@
 .ide-ib:hover { color: var(--text); background: var(--card); }
 .ide-ib svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
 .ide-hit mark { padding: 0 2px; border-radius: 3px; background: color-mix(in srgb, var(--ask) 30%, var(--surface)); color: var(--text); }
+.ide-fi { width: 16px; height: 16px; flex: none; }
 .ide-tabs { display: flex; gap: 4px; padding: 3px; border-radius: 9px; background: var(--card); }
 .ide-tabs button { flex: 1; height: 28px; border-radius: 7px; color: var(--text-muted); font-size: 12.5px; }
 .ide-tabs button:hover { color: var(--text); }
 .ide-tabs button.on { background: var(--surface); color: var(--text); }
+.ide-new { display: grid; gap: 4px; }
+.ide-new .vsel { width: 100%; margin: 0; }

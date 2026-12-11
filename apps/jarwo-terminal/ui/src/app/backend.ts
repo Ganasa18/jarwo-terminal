@@ -6,6 +6,7 @@ import { createAgentApi, type AgentApi } from "@domains/agent";
 import { createDesignApi, type DesignApi } from "@domains/design";
 import { createDiagramApi, type DiagramApi } from "@domains/diagram";
 import { createOrchestrationApi, type OrchestrationApi } from "@domains/orchestration";
+import { createPluginApi, type PluginApi } from "@domains/plugin";
 import { createPipelineApi, type PipelineApi } from "@domains/pipeline";
 import { createQaApi, type QaApi } from "@domains/qa/api";
 import { createRemoteApi, type RemoteApi } from "@domains/remote";
@@ -24,7 +25,7 @@ export interface AppApi {
 }
 
 /** Everything the window asks of the backend. */
-export type Backend = AppApi & SessionApi & AgentApi & WorkspaceApi & RemoteApi & DiagramApi & DesignApi & SpecApi & PipelineApi & OrchestrationApi & QaApi & SettingsApi;
+export type Backend = AppApi & SessionApi & AgentApi & WorkspaceApi & RemoteApi & DiagramApi & DesignApi & SpecApi & PipelineApi & OrchestrationApi & QaApi & SettingsApi & PluginApi;
 
 /** The request client every call goes through: Tauri IPC behind the default middleware. */
 export function createTauriClient(): ApiClient {
@@ -46,5 +47,6 @@ export function createTauriBackend(client: ApiClient = createTauriClient()): Bac
     ...createOrchestrationApi(client),
     ...createQaApi(client),
     ...createSettingsApi(client),
+    ...createPluginApi(client),
   };
 }

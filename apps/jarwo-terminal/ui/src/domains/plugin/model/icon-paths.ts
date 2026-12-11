@@ -1,0 +1,67 @@
+// The icons plugins name (Orca's list), as outlines on a 24×24 grid: "|"
+// between paths, as shared/ui/atoms/icon draws them.
+import type { IconSpec } from "./contributions";
+
+const PATHS: Record<string, string> = {
+  activity: "M3 12h4l3-8 4 16 3-8h4",
+  "bar-chart-3": "M3 3v18h18|M8 17v-5|M13 17V7|M18 17v-8",
+  bell: "M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15z|M10 21h4",
+  blocks: "M4 10h10v10H4z|M14 4h6v6h-6z|M9 10v10|M4 15h10",
+  book: "M5 4h13v16H7a2 2 0 0 1-2-2z|M5 18a2 2 0 0 1 2-2h11",
+  bot: "M5 9h14v10H5z|M12 5v4|M9 13v2|M15 13v2|M12 3v2|M2 13v3|M22 13v3",
+  bug: "M8 9h8v6a4 4 0 0 1-8 0z|M9 9a3 3 0 0 1 6 0|M4 13h4|M16 13h4|M5 7l3 3|M19 7l-3 3|M5 20l3-3|M19 20l-3-3",
+  calendar: "M4 6h16v14H4z|M4 10h16|M8 3v4|M16 3v4",
+  cloud: "M7 18a4 4 0 0 1 0-8 6 6 0 0 1 11.5 1.5A3.5 3.5 0 0 1 18 18z",
+  code: "M8 7l-5 5 5 5|M16 7l5 5-5 5",
+  database: "M4 6c0-1.7 3.6-3 8-3s8 1.3 8 3-3.6 3-8 3-8-1.3-8-3z|M4 6v12c0 1.7 3.6 3 8 3s8-1.3 8-3V6|M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3",
+  "file-text": "M6 3h9l4 4v14H6z|M14 3v5h5|M9 12h7|M9 16h7",
+  flag: "M5 21V4h13l-2 4 2 4H5",
+  folder: "M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z",
+  gauge: "M4 18a9 9 0 1 1 16 0|M12 14l4-5",
+  globe: "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z|M3 12h18|M12 3c3 3 3 15 0 18-3-3-3-15 0-18z",
+  hammer: "M13 8l-9 9 3 3 9-9|M11 6l4-3 6 6-3 4z",
+  layers: "M12 3l9 5-9 5-9-5z|M3 13l9 5 9-5",
+  lightbulb: "M9 18h6|M10 21h4|M8 14a6 6 0 1 1 8 0c-.7.8-1 1.500-1 2.500H9c0-1-.3-1.700-1-2.500z",
+  package: "M12 3l8 4v10l-8 4-8-4V7z|M4 7l8 4 8-4|M12 11v10",
+  plug: "M9 3v5|M15 3v5|M6 8h12v3a6 6 0 0 1-12 0z|M12 17v4",
+  puzzle: "M4 8h4a2 2 0 1 1 4 0h4v4a2 2 0 1 1 0 4v4H4z",
+  rocket: "M5 15c5-11 9-12 14-12 0 5-1 9-12 14z|M9 19l-4 2 1-5|M15 9h.01",
+  star: "M12 3l2.700 5.800 6.300.800-4.600 4.300 1.200 6.200L12 17l-5.600 3.100 1.200-6.200L3 9.600l6.300-.800z",
+  terminal: "M4 5h16v14H4z|M7 9l3 3-3 3|M12 15h5",
+  wrench: "M14 6a4.500 4.500 0 0 1 6-1l-3 3 1 2 2 1 3-3a4.500 4.500 0 0 1-6 5l-8 8-3-3 8-8a4.500 4.500 0 0 1 0-4z",
+  zap: "M13 3L5 14h6l-1 7 8-11h-6z",
+  add: "M12 5v14|M5 12h14",
+  remove: "M5 12h14",
+  delete: "M4 7h16|M9 7V4h6v3|M6 7l1 13h10l1-13|M10 11v5|M14 11v5",
+  edit: "M4 20h4L19 9l-4-4L4 16z|M13 7l4 4",
+  refresh: "M20 11a8 8 0 1 0-2.300 5.700|M20 4v7h-7",
+  search: "M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14z|M20 20l-3.500-3.500",
+  settings: "M4 7h10|M18 7h2|M14 5v4h4V5z|M4 17h2|M10 17h10|M6 15v4h4v-4z",
+  check: "M5 13l4 4L19 7",
+  close: "M6 6l12 12|M18 6L6 18",
+  info: "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z|M12 11v5|M12 8h.01",
+  warning: "M12 4l9 16H3z|M12 10v4|M12 17h.01",
+  error: "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z|M9 9l6 6|M15 9l-6 6",
+  "open-external": "M14 4h6v6|M20 4l-9 9|M18 14v6H4V6h6",
+  copy: "M9 9h11v11H9z|M5 15H4V4h11v1",
+  download: "M12 4v11|M7 11l5 5 5-5|M4 20h16",
+  upload: "M12 16V5|M7 9l5-5 5 5|M4 20h16",
+  play: "M7 4l13 8-13 8z",
+  pause: "M8 5v14|M16 5v14",
+  stop: "M6 6h12v12H6z",
+  more: "M5 12h.01|M12 12h.01|M19 12h.01",
+  expand: "M6 9l6 6 6-6",
+  collapse: "M6 15l6-6 6 6",
+  next: "M9 6l6 6-6 6",
+  filter: "M4 5h16l-6 8v6l-4-2v-4z",
+  branch: "M6 4v12|M6 20a2 2 0 1 0 0-4 2 2 0 0 0 0 4z|M18 10a2 2 0 1 0 0-4 2 2 0 0 0 0 4z|M18 10c0 4-6 3-10 6",
+  file: "M6 3h9l4 4v14H6z|M14 3v5h5",
+  agent: "M4 17l6-5-6-5|M12 19h8",
+  link: "M10 14a4 4 0 0 0 6 0l3-3a4 4 0 0 0-6-6l-1 1|M14 10a4 4 0 0 0-6 0l-3 3a4 4 0 0 0 6 6l1-1",
+};
+
+/** An icon's outline; one that is not known is a puzzle piece. */
+export function pluginIcon(spec: IconSpec): { d: string; viewBox: string; fill: boolean } {
+  if (typeof spec === "object") return { d: spec.path, viewBox: spec.viewBox, fill: spec.fill };
+  return { d: (Object.hasOwn(PATHS, spec) && PATHS[spec]) || PATHS.puzzle, viewBox: "0 0 24 24", fill: false };
+}

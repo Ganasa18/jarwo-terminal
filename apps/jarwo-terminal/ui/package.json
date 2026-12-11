@@ -5,7 +5,8 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "tsc --noEmit && vite build",
+    "build": "tsc --noEmit && vite build && npm run build:frame",
+    "build:frame": "vite build -c vite.frame.config.ts --mode frame && vite build -c vite.frame.config.ts --mode orca",
     "typecheck": "tsc --noEmit",
     "lint:size": "node ../../../scripts/check-file-size.mjs"
   },
@@ -16,7 +17,11 @@
     "@xterm/xterm": "6.0.0",
     "monaco-editor": "0.57.0",
     "polygon-clipping": "^0.15.7",
-    "qrcode-generator": "2.0.4"
+    "preact": "^11.3.0",
+    "qrcode-generator": "2.0.4",
+    "sucrase": "^3.35.1",
+    "vscode-oniguruma": "^2.0.1",
+    "vscode-textmate": "^9.4.1"
   },
   "devDependencies": {
     "tsx": "^4.23.15",

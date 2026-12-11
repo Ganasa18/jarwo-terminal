@@ -32,6 +32,9 @@ import { openHandoff } from "@domains/session/components/handoff-dialog";
 import { Modal } from "@shared/ui/organisms/modal/modal";
 import { Panes } from "./layout/panes/panes";
 import { initRail, railLabels } from "./layout/rail/rail";
+import { followPluginTheme } from "./plugin-theme";
+import { startPlugins } from "./plugins";
+import { contributions } from "@domains/plugin";
 import { ViewTabs } from "./layout/view-tabs/view-tabs";
 import { openRemote } from "@domains/remote/components/remote-dialog";
 import { remoteView } from "@domains/remote/components/remote-view";
@@ -108,7 +111,6 @@ const panes = new Panes($("center"), store, newSession, requests, {
   },
 });
 panes.viewTabs = viewTabs;
-initStatusbar($("status"), store);
 // The orchestrator needs the owner (a card in Review or blocked, the queue stopped): a toast.
 backend.onAttention((e) => toast(e.text));
 
@@ -119,12 +121,16 @@ const openInSesi = (id: string) => {
   panes.focusTerminal();
 };
 const kode = ideView(store, requests);
-const settings = settingsPage(store);
+const settings = settingsPage(store, (s) => {
+  showView("sesi");
+  store.place(s);
+  panes.focusTerminal();
+});
 const openMcp = () => {
   settings.select("mcp");
   showView("setelan");
 };
-const showView = initRail($("rail"), store, requests, {
+const rail = initRail($("rail"), store, requests, {
   kode,
   desain: drawView(store, requests),
   diagram: diagramView(store),
@@ -166,7 +172,26 @@ const showView = initRail($("rail"), store, requests, {
   },
   git: () => openGit(),
 });
+const showView = rail.show;
 viewTabs.show = showView;
+
+const plugins = startPlugins({
+  store,
+  modal,
+  rail,
+  session: (id) => openInSesi(id),
+  code: (workspace, path) => {
+    showView("kode");
+    if (path) kode.open(`${workspace}/${path}`);
+    else kode.openChanged(workspace);
+  },
+  git: () => openGit(),
+  manage: () => {
+    settings.select("plugin");
+    showView("setelan");
+  },
+});
+contributions.subscribe(initStatusbar($("status"), store, plugins.status));
 
 backend.onOutput((o) => panes.output(o));
 backend.onSession((s) => store.upsert(s));
@@ -185,14 +210,14 @@ const openGit = () => {
 document.addEventListener("keydown", (e) => {
   const key = e.key.toLowerCase();
   const run = e.ctrlKey && !e.altKey
-    ? e.shiftKey ? (key === "h" ? handoff : key === "e" ? () => showView("kode") : key === "g" ? openGit : null) : key === "t" ? () => newSession() : key === "k" ? findSession : null
+    ? e.shiftKey ? (key === "h" ? handoff : key === "e" ? () => showView("kode") : key === "g" ? openGit : key === "p" ? plugins.palette : null) : key === "t" ? () => newSession() : key === "k" ? findSession : null
     : e.altKey && e.shiftKey && !e.ctrlKey
       ? e.code === "Equal" ? () => splitPane("right") : e.code === "Minus" ? () => splitPane("down") : e.code === "Digit0" && store.isSplit() ? () => { store.unsplit(); panes.focusTerminal(); } : null
       : null;
-  if (!run) return;
+  if (!run && !plugins.key(e)) return;
   e.preventDefault();
   e.stopPropagation();
-  run();
+  run?.();
 }, true);
 
 // No Windows frame: the tab strips and the sidebar title drag the window.
@@ -237,3 +262,5 @@ document.addEventListener("click", (e) => {
 
 // Light/dark follows Windows; update xterm's own theme.
 window.matchMedia("(prefers-color-scheme: light)").addEventListener("change", () => panes.retheme());
+// A plugin's theme (Setelan › Plugin) over it.
+followPluginTheme(backend, () => panes.retheme());
