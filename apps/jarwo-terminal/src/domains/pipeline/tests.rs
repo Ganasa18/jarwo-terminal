@@ -577,3 +577,19 @@ fn qa_without_a_verdict_is_tried_again_then_the_owner_decides() {
     assert_eq!(p.cards[0].status, "qa");
     assert!(p.cards[0].hold_until >= crate::helpers::time::now_ms() + LIMIT_HOLD_MS - 1000);
 }
+
+#[test]
+fn when_the_agent_says_its_limit_passes() {
+    // 2026-12-12 10:00:00 UTC; the owner's clock is UTC+7 (17:00).
+    let now = 1_797_069_600_000;
+    let at = |s: &str| limit_reset_ms(s, now, 7 * 60).map(|ms| (ms - now) / 60_000);
+    assert_eq!(at("Usage limit reached. Try again in 4h 12m."), Some(252));
+    assert_eq!(at("You've hit your usage limit, try again in 3 hours 5 minutes"), Some(185));
+    assert_eq!(at("rate limit, resets in 37 min"), Some(37));
+    assert_eq!(at("5-hour limit reached ∙ resets 8pm (Asia/Jakarta)"), Some(180));
+    assert_eq!(at("try again at 5:30 PM."), Some(30));
+    assert_eq!(at("limit reached, resets at 16:00"), Some(23 * 60), "passed today: tomorrow");
+    assert_eq!(at("Codex error: The usage limit has been reached"), None, "no time: the usual wait");
+    assert_eq!(at("resets 3"), None, "a bare number is no clock time");
+    assert_eq!(at("try again in 30 days"), None, "past a week: the usual wait");
+}

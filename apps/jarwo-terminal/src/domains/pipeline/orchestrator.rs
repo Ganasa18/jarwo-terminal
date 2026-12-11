@@ -555,9 +555,9 @@ pub(super) fn worker_failed(root: &Path, p: &mut Pipeline, s: &Orchestration, id
         c.tried = card.tried;
     }
     // A usage limit passes by itself, later than a plain failure would be worth trying again.
-    let hold = if why == LIMIT_WHY { LIMIT_HOLD_MS } else { HOLD_MS };
+    let hold = if why == LIMIT_WHY { limit_hold(&card.session) } else { HOLD_MS };
     to_backlog(p, id, hold, &format!("{who} gagal ({why}) dan tidak ada agen lain di level ini"));
-    Some(format!("{id} kembali ke Backlog: {who} gagal ({why}). Dicoba lagi otomatis dalam {} menit.", hold / 60_000))
+    Some(format!("{id} kembali ke Backlog: {who} gagal ({why}). Dicoba lagi otomatis dalam {} menit.", hold.div_ceil(60_000)))
 }
 
 /// When this run of Jarwo began (resume_all): a session started before it
@@ -609,7 +609,7 @@ fn to_backlog(p: &mut Pipeline, id: &str, hold: u64, why: &str) {
     c.ai_waiting = false;
     c.hold_until = if hold == 0 { 0 } else { now + hold };
     c.updated = now;
-    c.notes.push(if hold == 0 { format!("{why} → kembali ke Backlog.") } else { format!("{why} → kembali ke Backlog, dicoba lagi setelah {} menit.", hold / 60_000) });
+    c.notes.push(if hold == 0 { format!("{why} → kembali ke Backlog.") } else { format!("{why} → kembali ke Backlog, dicoba lagi setelah {} menit.", hold.div_ceil(60_000)) });
     p.log(format!("{id} → backlog ({why})"));
 }
 

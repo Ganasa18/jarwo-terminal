@@ -20,25 +20,120 @@ pub const LIMIT_QUIET_MS: u64 = 60 * 1000;
 /// Why, in the card's activity.
 pub const LIMIT_WHY: &str = "batas pemakaian agen tercapai";
 
+/// The last part of a screen, plain lower-case text: an old error scrolled
+/// away is not the reason now.
+fn tail(screen: &str) -> String {
+    let text = strip_ansi(screen).to_lowercase();
+    text.chars().rev().take(1500).collect::<Vec<_>>().into_iter().rev().collect()
+}
+
 /// The end of an agent's screen says its usage limit is reached
 /// (Codex, Claude, pi and the providers behind them).
 pub fn limit_hit(screen: &str) -> bool {
     const SAYS: [&str; 8] = ["usage limit", "rate limit", "limit has been reached", "limit reached", "hit your limit", "quota exceeded", "insufficient_quota", "too many requests"];
-    let text = strip_ansi(screen).to_lowercase();
-    // The last part only: an old error scrolled away is not the reason now.
-    let tail: String = text.chars().rev().take(1500).collect::<Vec<_>>().into_iter().rev().collect();
+    let tail = tail(screen);
     SAYS.iter().any(|s| tail.contains(s))
+}
+
+/// When the limit the screen talks about passes (ms since the epoch), as the
+/// agent says it: "try again in 4h 12m", "in 3 hours 5 minutes", "resets 3pm",
+/// "resets at 15:30", "try again at 3:05 PM". `offset_min`: the local time
+/// zone, for a clock time. None when it says no time.
+pub fn limit_reset_ms(screen: &str, now: u64, offset_min: i64) -> Option<u64> {
+    let tail = tail(screen);
+    let at = ["try again", "resets", "reset at", "available again", "retry after"].iter().filter_map(|k| tail.rfind(k).map(|i| i + k.len())).max()?;
+    let words: Vec<&str> = tail[at..].split(|c: char| c.is_whitespace() || c == ',').filter(|w| !w.is_empty()).take(8).collect();
+    let wait = match words.first() {
+        Some(&"in") => after_in(&words[1..]),
+        Some(&"at") => clock(&words[1..], now, offset_min),
+        _ => clock(&words, now, offset_min),
+    }?;
+    // Past a week it is not a window we know: wait the usual time instead.
+    (wait > 0 && wait <= 8 * 24 * 3600).then(|| now + wait * 1000)
+}
+
+/// "4h 12m", "3 hours 5 minutes", "37 min." → seconds.
+fn after_in(words: &[&str]) -> Option<u64> {
+    let mut total = 0;
+    let mut pending: Option<u64> = None;
+    for w in words {
+        let w = w.trim_end_matches(['.', ';', ')']);
+        let digits: String = w.chars().take_while(char::is_ascii_digit).collect();
+        let rest = &w[digits.len()..];
+        if !digits.is_empty() {
+            pending = digits.parse().ok();
+            if rest.is_empty() {
+                continue;
+            }
+        }
+        let (Some(n), Some(unit)) = (pending, unit_secs(rest)) else { break };
+        total += n * unit;
+        pending = None;
+    }
+    (total > 0).then_some(total)
+}
+
+fn unit_secs(unit: &str) -> Option<u64> {
+    match unit {
+        "d" | "day" | "days" => Some(86_400),
+        "h" | "hr" | "hrs" | "hour" | "hours" => Some(3_600),
+        "m" | "min" | "mins" | "minute" | "minutes" => Some(60),
+        "s" | "sec" | "secs" | "second" | "seconds" => Some(1),
+        _ => None,
+    }
+}
+
+/// "3pm", "3:05 pm", "15:30" → seconds from now to the next such local time.
+fn clock(words: &[&str], now: u64, offset_min: i64) -> Option<u64> {
+    let first = words.first()?.trim_end_matches(['.', ';', ')']);
+    let next = words.get(1).map(|w| w.trim_end_matches(['.', ';', ')'])).unwrap_or("");
+    let (time, half) = if let Some(t) = first.strip_suffix("am").or_else(|| first.strip_suffix("a.m")) { (t, Some(false)) }
+        else if let Some(t) = first.strip_suffix("pm").or_else(|| first.strip_suffix("p.m")) { (t, Some(true)) }
+        else if next == "am" { (first, Some(false)) }
+        else if next == "pm" { (first, Some(true)) }
+        else { (first, None) };
+    let (h, m) = match time.split_once(':') {
+        Some((h, m)) => (h.parse::<u64>().ok()?, m.parse::<u64>().ok()?),
+        // A bare number is a clock time only with am/pm ("resets 3pm").
+        None if half.is_some() => (time.parse::<u64>().ok()?, 0),
+        None => return None,
+    };
+    let h = match half {
+        Some(pm) if (1..=12).contains(&h) => h % 12 + if pm { 12 } else { 0 },
+        Some(_) => return None,
+        None => h,
+    };
+    if h > 23 || m > 59 {
+        return None;
+    }
+    let local = (now / 1000) as i64 + offset_min * 60;
+    let wait = (h * 3600 + m * 60) as i64 - local.rem_euclid(86_400);
+    Some(if wait > 0 { wait } else { wait + 86_400 } as u64)
+}
+
+/// The session's screen, live or kept after it ended.
+fn screen(session: &str) -> Option<String> {
+    if session.is_empty() {
+        return None;
+    }
+    match sessions::snapshot(session) {
+        Some((_, screen)) => Some(screen),
+        None => std::fs::read(sessions::screen_log(session)).ok().map(|b| String::from_utf8_lossy(&b).into_owned()),
+    }
 }
 
 /// The session's screen, live or kept after it ended, says its limit is reached.
 pub(super) fn limited(session: &str) -> bool {
-    if session.is_empty() {
-        return false;
-    }
-    match sessions::snapshot(session) {
-        Some((_, screen)) => limit_hit(&screen),
-        None => std::fs::read(sessions::screen_log(session)).is_ok_and(|b| limit_hit(&String::from_utf8_lossy(&b))),
-    }
+    screen(session).is_some_and(|s| limit_hit(&s))
+}
+
+/// How long to wait for the session's usage limit: until the time it says,
+/// a minute after, or the usual wait when it says none.
+pub(super) fn limit_hold(session: &str) -> u64 {
+    let now = now_ms();
+    screen(session)
+        .and_then(|s| limit_reset_ms(&s, now, crate::domains::usage::live::local_offset_minutes()))
+        .map_or(LIMIT_HOLD_MS, |at| at - now + 60_000)
 }
 
 /// A running session is stuck: quiet for `stall` ms while not asking the
@@ -69,13 +164,13 @@ pub(super) fn qa_again(root: &Path, p: &mut Pipeline, s: &Orchestration, id: &st
     if tries > max {
         return advance(root, p, s, id, Next::Status("terblokir"), &format!("{why}; QA sudah dicoba {max} kali."));
     }
-    let hold = if limit { LIMIT_HOLD_MS } else { HOLD_MS };
+    let hold = if limit { limit_hold(&card.tester) } else { HOLD_MS };
     let c = p.cards.iter_mut().find(|c| c.id == id)?;
     c.qa_tries = tries;
     c.hold_until = now_ms() + hold;
     c.updated = now_ms();
-    c.notes.push(format!("{why} → QA dicoba lagi di sesi baru setelah {} menit ({tries}/{max}).", hold / 60_000));
-    p.log(format!("{id}: {why} → QA dicoba lagi dalam {} menit ({tries}/{max})", hold / 60_000));
+    c.notes.push(format!("{why} → QA dicoba lagi di sesi baru setelah {} menit ({tries}/{max}).", hold.div_ceil(60_000)));
+    p.log(format!("{id}: {why} → QA dicoba lagi dalam {} menit ({tries}/{max})", hold.div_ceil(60_000)));
     None
 }
 
