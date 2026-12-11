@@ -13,6 +13,7 @@ import "@domains/spec/components/spec-page/spec.css";
 import "@domains/pipeline/components/pipeline-page/pipeline.css";
 import "@domains/pipeline/components/review/review.css";
 import "@domains/pipeline/components/kanban/kanban.css";
+import "@domains/pipeline/components/kanban/workflow.css";
 import "@domains/orchestration/components/orchestration-page/orchestration.css";
 import "@domains/qa/components/qa-view/qa.css";
 import "@domains/design/components/design-manager/design-manager.css";

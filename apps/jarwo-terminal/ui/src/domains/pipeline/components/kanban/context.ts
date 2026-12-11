@@ -18,9 +18,14 @@ export interface BoardUi {
   assignee: string;
   status: CardStatus | "";
   view: WorkView;
+  /** The Workflow log shows this issue only. */
   workflowIssue: string;
+  /** The card picked in the Workflow diagram. */
   workflowNode: string;
-  workflowRaw: boolean;
+  /** The Workflow log shows only errors, or only waits and revisions. */
+  workflowTone: "" | "err" | "wait";
+  /** The Workflow log scrolls to each new line. */
+  workflowFollow: boolean;
   generator: string;
   /** A card dropped on Dikerjakan with no agent to run it: the owner picks one. */
   asking: string;

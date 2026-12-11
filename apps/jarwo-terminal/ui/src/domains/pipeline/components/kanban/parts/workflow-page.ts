@@ -1,28 +1,29 @@
+// The Workflow tab: where the run stands (title, counts, start or pause), the
+// diagram of the cards at work with the picked card beside it, and the log.
 import type { FlowCard } from "@shared/api/types";
 import { el } from "@shared/helpers/dom";
-import { icon } from "@shared/ui/atoms/icon/icon";
 import { pipelineProgress } from "../../../model/progress";
 import type { Page } from "../../../model/stages";
 import type { KanbanCtx } from "../context";
 import { executionActions } from "./orch-panel";
 import { activitySection } from "./workflow-activity";
-import { workflowMap } from "./workflow-map";
+import { workflowDiagram } from "./workflow-diagram";
+import { workflowInspector } from "./workflow-inspector";
+
+const atWork = (card: FlowCard) => ["dikerjakan", "review", "qa", "terblokir"].includes(card.status);
 
 export function workflowPage(ctx: KanbanCtx, openPage: (page: Page) => void, openIssue: (card: FlowCard) => void): HTMLElement {
   const { flow } = ctx;
   const { cards, orch } = flow.pipeline;
   const progress = pipelineProgress(flow);
   const count = (status: FlowCard["status"]) => cards.filter((card) => card.status === status).length;
-  const blocked = cards.filter((card) => card.status === "terblokir");
-  const running = count("dikerjakan");
-  const review = count("review");
-  const done = count("selesai");
+  const [running, review, qa, blocked, done, queued] = (["dikerjakan", "review", "qa", "terblokir", "selesai", "backlog"] as const).map(count);
   const title = progress.phase === "review" ? "Menunggu review blueprint"
     : progress.phase === "issues" ? flow.issue_running ? "Issue Generator berjalan" : "Menunggu pembuatan issue"
     : done === cards.length ? "Workflow selesai"
     : orch.running || running ? "Eksekusi berjalan"
     : review ? "Menunggu review kode"
-    : blocked.length ? "Eksekusi terblokir"
+    : blocked ? "Eksekusi terblokir"
     : "Antrean dijeda";
 
   const page = el("div", "flow-workflow");
@@ -33,28 +34,25 @@ export function workflowPage(ctx: KanbanCtx, openPage: (page: Page) => void, ope
   if (progress.phase === "review") counts.append(el("span", "", `${progress.done}/${progress.total} review selesai`));
   if (progress.phase === "execution") {
     counts.append(el("span", "", `${done} dari ${cards.length} selesai`));
-    if (running) counts.append(el("span", "", `${running} dikerjakan`));
-    if (review) counts.append(el("span", "", `${review} dalam review`));
-    if (blocked.length) counts.append(el("span", "", `${blocked.length} terblokir`));
-    if (flow.ready.length) counts.append(el("span", "", `${flow.ready.length} siap`));
-    if (!orch.running && running) counts.append(el("span", "", "Antrean dijeda"));
+    for (const [n, label] of [[running, "dikerjakan"], [review, "dalam review"], [qa, "di QA"], [blocked, "terblokir"], [queued, "antre"]] as const) {
+      if (n) counts.append(el("span", "", `${n} ${label}`));
+    }
   }
   if (counts.childElementCount) summary.append(counts);
-  hero.append(summary, executionActions(ctx));
-  page.append(hero, workflowMap(ctx, openPage, openIssue));
-  if (blocked.length) {
-    const alert = el("div", "flow-workflow-alert");
-    const glyph = icon("M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z|M12 7v6m0 3h.01");
-    glyph.setAttribute("aria-hidden", "true");
-    alert.append(glyph, el("strong", "", `${blocked.length} terblokir · perlu ditinjau`));
-    for (const card of blocked) {
-      const inspect = ctx.button(card.id, () => { ctx.ui.workflowNode = `issue:${card.id}`; ctx.redraw(); });
-      inspect.classList.add("no-i18n");
-      inspect.dataset.flowFocus = `workflow-blocked-${card.id}`;
-      alert.append(inspect);
-    }
-    page.append(alert);
-  }
-  page.append(activitySection(ctx));
+  const actions = executionActions(ctx);
+  if (progress.phase === "review") actions.prepend(ctx.button("Buka review blueprint", () => openPage("spec")));
+  if (progress.phase === "issues") actions.prepend(ctx.button("Lihat generator", () => openPage("issues")));
+  hero.append(summary, actions);
+
+  const picked = cards.find((card) => card.id === ctx.ui.workflowNode && atWork(card)) ?? cards.find((card) => card.status === "dikerjakan");
+  const layout = el("div", "wf-layout");
+  const map = el("section", "wf-map");
+  const head = el("div", "wf-map-head");
+  const live = el("span", `wf-live${orch.running ? "" : " off"}`);
+  live.append(el("i"), el("span", "", orch.running ? "Live" : "Dijeda"));
+  head.append(el("h3", "", "Alur pengerjaan"), live);
+  map.append(head, workflowDiagram(ctx, openPage, picked?.id));
+  layout.append(map, workflowInspector(ctx, picked, openIssue));
+  page.append(hero, layout, activitySection(ctx));
   return page;
 }
