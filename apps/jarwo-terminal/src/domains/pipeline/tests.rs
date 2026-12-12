@@ -348,6 +348,11 @@ fn queues_run_three_at_once_and_qa_one_until_raised() {
     assert!(!s.qa.enabled, "QA needs Docker: the owner turns it on");
 }
 
+/// Whether the rules alone send a card to QA (undecided: tested, to be safe).
+fn needs_qa(q: &Qa, labels: &[String], files: Option<&[String]>) -> bool {
+    rule(q, labels, files).is_none_or(|(vm, _)| vm)
+}
+
 #[test]
 fn what_people_see_is_tested_docs_and_tests_are_not() {
     for path in ["src/pages/cuti.tsx", "web/components/Card.vue", "app/routes/leave.ts", "styles/site.css", "lib/screens/home.dart", "api/leave.rs"] {
