@@ -77,6 +77,14 @@ pub(super) fn report(root: &Path, name: &str, session: &str, id: &str, status: &
     let s = orchestration(root);
     let mut tell = None;
     let reply = edit(root, name, |pl| {
+        if session.is_empty() {
+            return Err("ID sesi pelapor kosong.".into());
+        }
+        // A delayed worker report must never replace a reviewer or modify QA hints.
+        if pl.cards.iter().any(|c| c.id == id && c.status == "review" && c.session == session) {
+            return if status == "selesai" { Ok("Sudah tercatat, menunggu review.".into()) }
+                else { Err("Kartu sudah diserahkan untuk review.".into()) };
+        }
         if !qa.0.is_empty() && status == "selesai" {
             if let Some(c) = pl.cards.iter_mut().find(|c| c.id == id && (c.session == session || c.reviewer == session)) {
                 c.qa_hint = qa.0.to_string();
@@ -131,7 +139,7 @@ pub(super) fn report(root: &Path, name: &str, session: &str, id: &str, status: &
         if c.status == status && matches!(status, "selesai" | "terblokir") {
             return Ok("Sudah tercatat.".into());
         }
-        if !matches!(c.status.as_str(), "dikerjakan" | "review") {
+        if c.status != "dikerjakan" {
             return Err("Tugas ini sudah tidak aktif.".into());
         }
         if status == "dikerjakan" {

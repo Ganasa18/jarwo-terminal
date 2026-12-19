@@ -82,16 +82,20 @@ pub fn transcript(info: &SessionInfo) -> Option<(String, Vec<Value>)> {
     let parts = rows.iter().filter_map(|(m, p)| {
         let m: Value = serde_json::from_str(m).ok()?;
         let p: Value = serde_json::from_str(p).ok()?;
-        Some((m["role"].as_str().unwrap_or_default().to_string(), p))
+        Some((m, p))
     });
     Some((format!("oc-{session}-{}-{}", version.0, version.1), items(parts)))
 }
 
-/// Parts in order → the phone's items. Text of one message that comes in
+/// (message, part) in order → the phone's items. Text of one message that comes in
 /// several parts stays one bubble; reasoning and step markers are left out.
-pub fn items(parts: impl Iterator<Item = (String, Value)>) -> Vec<Value> {
+/// Items carry the message's time (`at`) and, once per message, its tokens (`tok`).
+pub fn items(parts: impl Iterator<Item = (Value, Value)>) -> Vec<Value> {
     let mut out: Vec<Value> = Vec::new();
-    for (role, p) in parts {
+    let mut counted = std::collections::HashSet::new();
+    for (m, p) in parts {
+        let role = m["role"].as_str().unwrap_or_default();
+        let before = out.len();
         match p["type"].as_str() {
             Some("text") if p["synthetic"] != true && p["ignored"] != true => {
                 let text = p["text"].as_str().unwrap_or_default().trim();
@@ -117,7 +121,16 @@ pub fn items(parts: impl Iterator<Item = (String, Value)>) -> Vec<Value> {
                     "result": cap(result, RESULT_CAP),
                 }));
             }
-            _ => {}
+            _ => continue,
+        }
+        let Some(item) = (if out.len() > before { out.get_mut(before) } else { out.last_mut() }) else { continue };
+        if let Some(at) = m["time"]["completed"].as_u64().or(m["time"]["created"].as_u64()) {
+            item["at"] = json!(at);
+        }
+        let t = &m["tokens"];
+        let tok: u64 = [&t["input"], &t["output"], &t["reasoning"], &t["cache"]["read"], &t["cache"]["write"]].iter().filter_map(|v| v.as_u64()).sum();
+        if tok > 0 && counted.insert(m["id"].as_str().unwrap_or_default().to_string()) {
+            item["tok"] = json!(item["tok"].as_u64().unwrap_or(0) + tok);
         }
     }
     let skip = out.len().saturating_sub(MAX_ITEMS);
@@ -151,13 +164,27 @@ mod tests {
             ("assistant", json!({"type": "text", "text": "Selesai."})),
             ("assistant", json!({"type": "text", "text": "Ada lagi?"})),
         ];
-        let items = items(parts.into_iter().map(|(r, p)| (r.to_string(), p)));
+        let items = items(parts.into_iter().map(|(r, p)| (json!({ "role": r }), p)));
         let kinds: Vec<_> = items.iter().map(|i| i["k"].as_str().unwrap()).collect();
         assert_eq!(kinds, ["user", "agent", "tool", "agent"]);
         assert_eq!(items[2]["name"], "read");
         assert_eq!(items[2]["text"], r#"{"filePath":"D:\\a.md"}"#);
         assert_eq!(items[2]["result"], "isi");
         assert_eq!(items[3]["text"], "Selesai.\n\nAda lagi?");
+    }
+
+    #[test]
+    fn a_message_tokens_go_to_its_first_item_once() {
+        let m = json!({ "id": "a1", "role": "assistant", "time": { "created": 1000, "completed": 9000 }, "tokens": { "input": 10, "output": 5, "reasoning": 2, "cache": { "read": 100, "write": 0 } } });
+        let parts = vec![
+            (json!({ "id": "u1", "role": "user", "time": { "created": 500 } }), json!({"type": "text", "text": "cek"})),
+            (m.clone(), json!({"type": "text", "text": "Saya cek."})),
+            (m.clone(), json!({"type": "tool", "tool": "read", "state": {"input": {}, "output": "isi"}})),
+        ];
+        let items = items(parts.into_iter());
+        assert_eq!((items[0]["at"].as_u64(), items[0].get("tok")), (Some(500), None));
+        assert_eq!((items[1]["at"].as_u64(), items[1]["tok"].as_u64()), (Some(9000), Some(117)));
+        assert_eq!(items[2].get("tok"), None);
     }
 
     #[test]

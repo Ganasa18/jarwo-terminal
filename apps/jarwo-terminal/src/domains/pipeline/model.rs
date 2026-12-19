@@ -121,9 +121,22 @@ pub struct Card {
     /// Times QA sent it back.
     #[serde(default)]
     pub qa_fails: u32,
-    /// QA runs that ended without a verdict (limit, quiet, could not run the app) since it entered QA (waits.rs).
+    /// Lifetime recovery count across QA sessions and reassignments.
     #[serde(default)]
     pub qa_tries: u32,
+    /// Persist across queue transitions, agent replacements and restarts.
+    #[serde(default)]
+    pub recoveries: u32,
+    #[serde(default)]
+    pub merge_conflicts: u32,
+    #[serde(default)]
+    pub work_attempts: u32,
+    #[serde(default)]
+    pub review_attempts: u32,
+    #[serde(default)]
+    pub qa_attempts: u32,
+    #[serde(default)]
+    pub qa_revision: String,
     /// The QA runs' recordings, relative to the workspace (.jarwo/qa/…).
     #[serde(default)]
     pub recordings: Vec<String>,

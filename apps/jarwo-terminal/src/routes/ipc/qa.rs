@@ -23,6 +23,7 @@ pub fn route(method: &str, p: &Value) -> Routed {
             let vms: Vec<Value> = qa::list().into_iter().map(|mut v| {
                 let name = v["name"].as_str().unwrap_or_default().to_string();
                 v["view"] = json!(qa::live_url(&name, false));
+                v["stage"] = json!(qa::stage(&name));
                 v
             }).collect();
             let playground = qa::playground_state(&root);

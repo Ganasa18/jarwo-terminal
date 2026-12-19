@@ -102,3 +102,24 @@ fn claude_bookkeeping_lines_are_not_turns() {
     let t = from_jsonl(&jsonl, "");
     assert_eq!(t.turns, [Turn::Owner("halo".into()), Turn::Agent("siap".into())]);
 }
+
+#[test]
+fn turns_carry_their_time_and_each_model_call_is_counted_once() {
+    let jsonl = [
+        // Claude: one message logged per content block, usage repeated on each.
+        r#"{"timestamp":"2026-12-19T01:00:00Z","type":"user","message":{"role":"user","content":"cek"}}"#,
+        r#"{"timestamp":"2026-12-19T01:00:05Z","type":"assistant","message":{"id":"m1","role":"assistant","content":[{"type":"text","text":"Saya cek."}],"usage":{"input_tokens":10,"cache_read_input_tokens":100,"output_tokens":5}}}"#,
+        r#"{"timestamp":"2026-12-19T01:00:06Z","type":"assistant","message":{"id":"m1","role":"assistant","content":[{"type":"tool_use","name":"Bash","input":{"command":"ls"}}],"usage":{"input_tokens":10,"cache_read_input_tokens":100,"output_tokens":5}}}"#,
+        // Codex: the call's tokens arrive afterwards as an event.
+        r#"{"timestamp":"2026-12-19T01:01:00Z","type":"response_item","payload":{"type":"message","role":"assistant","content":[{"type":"output_text","text":"Selesai."}]}}"#,
+        r#"{"timestamp":"2026-12-19T01:01:01Z","type":"event_msg","payload":{"type":"token_count","info":{"last_token_usage":{"total_tokens":400}}}}"#,
+    ]
+    .join("\n");
+    let t = from_jsonl(&jsonl, "");
+    assert_eq!(t.meta.len(), t.turns.len());
+    let start = crate::domains::usage::live::iso_to_ms("2026-12-19T01:00:00Z").unwrap();
+    assert_eq!(t.meta[0], (start, 0));
+    assert_eq!(t.meta[1], (start + 5_000, 115));
+    assert_eq!(t.meta[2], (start + 6_000, 0));
+    assert_eq!(t.meta[3], (start + 60_000, 400));
+}

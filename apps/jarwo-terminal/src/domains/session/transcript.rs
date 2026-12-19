@@ -31,6 +31,8 @@ pub struct Transcript {
     pub todos: Vec<(bool, String)>,
     /// Files the agent edited, in order, without repeats.
     pub files: Vec<String>,
+    /// Per turn, in step with `turns`: (epoch ms of its line or 0, tokens of the model call it came from).
+    pub meta: Vec<(u64, u64)>,
 }
 
 /// The newest JSONL under `root` that is about `cwd` and was written since
@@ -83,78 +85,112 @@ fn head_mentions(path: &Path, needles: &[String]) -> bool {
 
 pub fn from_jsonl(text: &str, source: &str) -> Transcript {
     let mut t = Transcript { source: source.to_string(), ..Default::default() };
+    // Claude logs a message once per content block, with its usage each time.
+    let mut counted = std::collections::HashSet::new();
     for line in text.lines() {
         let Ok(v) = serde_json::from_str::<Value>(line) else { continue };
-        if v.get("isMeta").and_then(Value::as_bool) == Some(true) {
-            continue;
-        }
-        if matches!(v.get("type").and_then(Value::as_str), Some("event_msg" | "summary" | "file-history-snapshot" | "turn_context" | "session_meta")) {
-            continue;
-        }
-        let kind = v.get("type").and_then(Value::as_str);
-        let (m, role, content_field) = if kind == Some("attachment") {
-            // Claude records a human prompt delivered mid-turn as an
-            // attachment. Enqueue/remove and request copies are bookkeeping.
-            let Some(attachment) = v.get("attachment") else { continue };
-            if str_of(attachment, "type") != Some("queued_command")
-                || str_of(attachment, "commandMode") != Some("prompt")
-                || attachment["humanTurn"].as_bool() != Some(true)
-                || attachment["origin"]["kind"].as_str() != Some("human")
-            {
-                continue;
-            }
-            (attachment, "user", "prompt")
-        } else {
-            if v.get("message").is_some() {
-                if !matches!(kind, None | Some("user" | "assistant" | "message")) {
-                    continue;
-                }
-            } else if v.get("payload").is_none() && v.get("role").is_none() {
-                continue;
-            }
-            let m = v.get("message").or_else(|| v.get("payload")).unwrap_or(&v);
-            let role = str_of(m, "role").or(kind).unwrap_or_default();
-            (m, role, "content")
-        };
-        match m.get("type").and_then(Value::as_str) {
-            Some("function_call" | "custom_tool_call" | "local_shell_call") => {
-                let name = str_of(m, "name").unwrap_or("shell").to_string();
-                let input = m.get("arguments").or_else(|| m.get("input")).or_else(|| m.get("action")).map(text_of).unwrap_or_default();
-                t.tool(name, input);
-                continue;
-            }
-            Some("function_call_output" | "custom_tool_call_output") => {
-                t.turns.push(Turn::Result(m.get("output").map(text_of).unwrap_or_default()));
-                continue;
-            }
-            Some("reasoning") => continue,
-            _ => {}
-        }
-        match m.get(content_field) {
-            Some(Value::String(s)) => t.said(role, s),
-            Some(Value::Array(items)) => {
-                for item in items {
-                    match item.get("type").and_then(Value::as_str).unwrap_or_default() {
-                        "text" | "input_text" | "output_text" => {
-                            if let Some(s) = str_of(item, "text") {
-                                t.said(role, s);
-                            }
-                        }
-                        "tool_use" | "toolCall" => {
-                            let name = str_of(item, "name").unwrap_or("tool").to_string();
-                            let input = item.get("input").or_else(|| item.get("arguments")).map(text_of).unwrap_or_default();
-                            t.tool(name, input);
-                        }
-                        "tool_result" => t.turns.push(Turn::Result(item.get("content").map(text_of).unwrap_or_default())),
-                        "image" | "input_image" => t.said(role, "[gambar]"),
-                        _ => {}
-                    }
-                }
-            }
-            _ => {}
+        let at = v.get("timestamp").and_then(Value::as_str).and_then(crate::domains::usage::live::iso_to_ms).unwrap_or(0);
+        let tokens = line_tokens(&v, &mut counted);
+        read_line(&mut t, &v);
+        t.meta.resize(t.turns.len(), (at, 0));
+        if let Some(last) = t.meta.last_mut() {
+            last.1 += tokens;
         }
     }
     t
+}
+
+/// The tokens a line reports: Claude and Pi on the assistant message, Codex in a token_count event.
+fn line_tokens(v: &Value, counted: &mut std::collections::HashSet<String>) -> u64 {
+    if v["type"] == "event_msg" && v["payload"]["type"] == "token_count" {
+        return v["payload"]["info"]["last_token_usage"]["total_tokens"].as_u64().unwrap_or(0);
+    }
+    let usage = &v["message"]["usage"];
+    if !usage.is_object() {
+        return 0;
+    }
+    let id = v["message"]["id"].as_str().or(v["requestId"].as_str()).unwrap_or_default();
+    if !id.is_empty() && !counted.insert(id.to_string()) {
+        return 0;
+    }
+    if let Some(total) = usage["totalTokens"].as_u64() {
+        return total;
+    }
+    ["input_tokens", "output_tokens", "cache_creation_input_tokens", "cache_read_input_tokens", "input", "output", "cacheRead", "cacheWrite"]
+        .iter()
+        .filter_map(|k| usage[*k].as_u64())
+        .sum()
+}
+
+fn read_line(t: &mut Transcript, v: &Value) {
+    if v.get("isMeta").and_then(Value::as_bool) == Some(true) {
+        return;
+    }
+    if matches!(v.get("type").and_then(Value::as_str), Some("event_msg" | "summary" | "file-history-snapshot" | "turn_context" | "session_meta")) {
+        return;
+    }
+    let kind = v.get("type").and_then(Value::as_str);
+    let (m, role, content_field) = if kind == Some("attachment") {
+        // Claude records a human prompt delivered mid-turn as an
+        // attachment. Enqueue/remove and request copies are bookkeeping.
+        let Some(attachment) = v.get("attachment") else { return };
+        if str_of(attachment, "type") != Some("queued_command")
+            || str_of(attachment, "commandMode") != Some("prompt")
+            || attachment["humanTurn"].as_bool() != Some(true)
+            || attachment["origin"]["kind"].as_str() != Some("human")
+        {
+            return;
+        }
+        (attachment, "user", "prompt")
+    } else {
+        if v.get("message").is_some() {
+            if !matches!(kind, None | Some("user" | "assistant" | "message")) {
+                return;
+            }
+        } else if v.get("payload").is_none() && v.get("role").is_none() {
+            return;
+        }
+        let m = v.get("message").or_else(|| v.get("payload")).unwrap_or(&v);
+        let role = str_of(m, "role").or(kind).unwrap_or_default();
+        (m, role, "content")
+    };
+    match m.get("type").and_then(Value::as_str) {
+        Some("function_call" | "custom_tool_call" | "local_shell_call") => {
+            let name = str_of(m, "name").unwrap_or("shell").to_string();
+            let input = m.get("arguments").or_else(|| m.get("input")).or_else(|| m.get("action")).map(text_of).unwrap_or_default();
+            t.tool(name, input);
+            return;
+        }
+        Some("function_call_output" | "custom_tool_call_output") => {
+            t.turns.push(Turn::Result(m.get("output").map(text_of).unwrap_or_default()));
+            return;
+        }
+        Some("reasoning") => return,
+        _ => {}
+    }
+    match m.get(content_field) {
+        Some(Value::String(s)) => t.said(role, s),
+        Some(Value::Array(items)) => {
+            for item in items {
+                match item.get("type").and_then(Value::as_str).unwrap_or_default() {
+                    "text" | "input_text" | "output_text" => {
+                        if let Some(s) = str_of(item, "text") {
+                            t.said(role, s);
+                        }
+                    }
+                    "tool_use" | "toolCall" => {
+                        let name = str_of(item, "name").unwrap_or("tool").to_string();
+                        let input = item.get("input").or_else(|| item.get("arguments")).map(text_of).unwrap_or_default();
+                        t.tool(name, input);
+                    }
+                    "tool_result" => t.turns.push(Turn::Result(item.get("content").map(text_of).unwrap_or_default())),
+                    "image" | "input_image" => t.said(role, "[gambar]"),
+                    _ => {}
+                }
+            }
+        }
+        _ => {}
+    }
 }
 
 pub fn from_screen(raw: &[u8]) -> Transcript {

@@ -7,12 +7,22 @@
 
 use super::*;
 use crate::domains::session::transcript::strip_ansi;
+use crate::domains::qa;
 use crate::helpers::time::now_ms;
 
 /// QA runs that ended without a verdict, tried again before the owner decides.
 pub const MAX_QA_TRIES: u32 = 2;
 /// The same, when the tester's usage limit was the reason: it passes by itself.
 pub const MAX_LIMIT_TRIES: u32 = 12;
+
+/// Replacement and restart consume the same allowance, regardless of CLI.
+pub(super) fn reserve_recovery(p: &mut Pipeline, id: &str) -> bool {
+    let Some(c) = p.cards.iter_mut().find(|c| c.id == id) else { return false };
+    if c.recoveries >= MAX_LIMIT_TRIES { return false; }
+    c.recoveries += 1;
+    true
+}
+
 /// How long a card waits for an agent's usage limit to pass.
 pub const LIMIT_HOLD_MS: u64 = 30 * 60 * 1000;
 /// A session quiet this long that says its limit is reached waits no longer.
@@ -159,7 +169,7 @@ pub(super) fn qa_again(root: &Path, p: &mut Pipeline, s: &Orchestration, id: &st
     if stop && !card.tester.is_empty() {
         sessions::stop(&card.tester);
     }
-    let tries = card.qa_tries + 1;
+    let tries = card.qa_tries.saturating_add(1);
     let max = if limit { MAX_LIMIT_TRIES } else { MAX_QA_TRIES };
     if tries > max {
         return advance(root, p, s, id, Next::Status("terblokir"), &format!("{why}; QA sudah dicoba {max} kali."));
@@ -183,6 +193,8 @@ pub(super) fn recover_testers(root: &Path, p: &mut Pipeline, s: &Orchestration, 
             let limit = limited(&c.tester);
             let why = if limit { LIMIT_WHY.to_string() } else { "Sesi QA berakhir tanpa laporan".into() };
             gone.push((c.id.clone(), why, limit, false));
+        } else if let Some(why) = qa::stalled(&c.vm, &c.tester) {
+            gone.push((c.id.clone(), why, false, true));
         } else if let Some(limit) = stuck(&c.tester, STALL_MS) {
             let why = if limit { LIMIT_WHY.to_string() } else { format!("Sesi QA {} menit tanpa output", STALL_MS / 60_000) };
             gone.push((c.id.clone(), why, limit, true));

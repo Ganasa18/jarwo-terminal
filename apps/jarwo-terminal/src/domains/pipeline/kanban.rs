@@ -54,6 +54,8 @@ pub fn card_move(root: &Path, name: &str, id: &str, status: &str, agent: &str) -
                         .map_err(|e| format!("{id} bentrok dengan {dev} di {}; pekerja tidak bisa dijalankan: {e}", files.join(", ")))?;
                     let c = p.cards.iter_mut().find(|c| c.id == id).unwrap();
                     c.status = "dikerjakan".into();
+                    c.work_attempts = c.work_attempts.saturating_add(1);
+                    c.merge_conflicts = c.merge_conflicts.saturating_add(1);
                     c.session = info.id.clone();
                     c.reviewer.clear();
                     c.ai_waiting = false;
@@ -99,12 +101,7 @@ pub fn card_move(root: &Path, name: &str, id: &str, status: &str, agent: &str) -
         if status == "backlog" {
             card.session.clear();
             card.reviewer.clear();
-            card.revisions = 0;
-            card.retries = 0;
-            card.qa_fails = 0;
-            card.qa_tries = 0;
-            card.findings.clear();
-            card.reviewed.clear();
+            // Reassignment changes the owner, not the card's recovery budget.
             card.tried.clear();
             card.hold_until = 0;
         }
@@ -115,6 +112,7 @@ pub fn card_move(root: &Path, name: &str, id: &str, status: &str, agent: &str) -
         }
         if let Some(session) = &session {
             card.session = session.clone();
+            card.work_attempts = card.work_attempts.saturating_add(1);
             card.notes.push(format!("Dijalankan di sesi {session}."));
         }
         let wait_for = if open_deps.is_empty() { "sesi kosong".to_string() } else { open_deps.join(", ") };
@@ -184,6 +182,7 @@ pub fn card_revise(root: &Path, name: &str, id: &str, note: &str) -> Result<Valu
         let c = p.cards.iter_mut().find(|c| c.id == id).unwrap();
         c.status = "dikerjakan".into();
         c.session = session;
+        c.work_attempts = c.work_attempts.saturating_add(1);
         c.reviewer.clear();
         c.updated = crate::helpers::time::now_ms();
         c.notes.push(format!("Pemilik meminta revisi: {note}"));

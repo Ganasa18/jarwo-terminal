@@ -202,6 +202,17 @@ pub(super) fn qa_tick(root: &Path, p: &mut Pipeline, s: &Orchestration, tell: &m
         if free == 0 || busy(p) >= s.max_sessions.max(1) {
             break;
         }
+        let card = p.cards.iter().find(|c| c.id == id).cloned().unwrap();
+        let agent = tester_for(s, p, &card);
+        if agent.is_empty() {
+            let why = "Pilih agen penguji QA di Orkestrasi.";
+            if p.orch.qa_wait != why {
+                p.orch.qa_wait = why.into();
+                tell.push(why.into());
+                dirty = true;
+            }
+            break;
+        }
         if let Err(why) = qa::ready() {
             if p.orch.qa_wait != why {
                 p.log(format!("QA menunggu: {why}"));
@@ -213,20 +224,15 @@ pub(super) fn qa_tick(root: &Path, p: &mut Pipeline, s: &Orchestration, tell: &m
         }
         // Started below, so the change is saved with it.
         p.orch.qa_wait.clear();
-        let card = p.cards.iter().find(|c| c.id == id).cloned().unwrap();
         let vm = qa::name_for(root, &p.name, &id);
+        if let Some(c) = p.cards.iter_mut().find(|c| c.id == id) {
+            c.qa_attempts = c.qa_attempts.saturating_add(1);
+        }
         if let Err(e) = qa::start(&vm, &qa::VmSpec { ram_gb: s.qa.ram_gb, cpus: s.qa.cpus, disk_gb: s.qa.disk_gb, screen: s.qa.screen.clone(), url: s.qa.app_url.clone() }) {
             let line = format!("VM QA untuk {id} tidak bisa dijalankan: {e}");
-            p.log(line.clone());
+            qa_again(root, p, s, &id, &line, false, false);
             tell.push(line);
             p.orch.qa_wait = e;
-            return true;
-        }
-        let agent = tester_for(s, p, &card);
-        if agent.is_empty() {
-            qa::stop(&vm, None);
-            p.orch.qa_wait = "Pilih agen penguji QA di Orkestrasi.".into();
-            tell.push(p.orch.qa_wait.clone());
             return true;
         }
         // The tester runs the app from the dev branch, every merged card together (branches.rs).
@@ -234,8 +240,8 @@ pub(super) fn qa_tick(root: &Path, p: &mut Pipeline, s: &Orchestration, tell: &m
             Ok(here) => here,
             Err(e) => {
                 qa::stop(&vm, None);
-                let line = format!("Penguji QA tidak bisa dijalankan: {e}");
-                p.log(line.clone());
+                let line = format!("{id}: folder integrasi QA tidak tersedia: {e}");
+                qa_again(root, p, s, &id, &line, false, false);
                 tell.push(line);
                 return true;
             }
@@ -245,6 +251,7 @@ pub(super) fn qa_tick(root: &Path, p: &mut Pipeline, s: &Orchestration, tell: &m
                 qa::bind(&info.id, &vm);
                 let c = p.cards.iter_mut().find(|c| c.id == id).unwrap();
                 c.tester = info.id.clone();
+                c.qa_revision = crate::domains::workspace::worktrees::git_ok(&here, &["rev-parse", "HEAD"]).unwrap_or_default();
                 c.vm = vm;
                 c.updated = crate::helpers::time::now_ms();
                 c.notes.push(format!("QA di VM, sesi {}.", info.id));
@@ -253,8 +260,8 @@ pub(super) fn qa_tick(root: &Path, p: &mut Pipeline, s: &Orchestration, tell: &m
             }
             Err(e) => {
                 qa::stop(&vm, None);
-                let line = format!("Penguji QA tidak bisa dijalankan: {e}");
-                p.log(line.clone());
+                let line = format!("{id}: penguji QA tidak bisa dijalankan: {e}");
+                qa_again(root, p, s, &id, &line, false, false);
                 tell.push(line);
                 return true;
             }

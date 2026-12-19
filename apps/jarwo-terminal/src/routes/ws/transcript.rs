@@ -75,12 +75,13 @@ pub fn reply(id: &str, request_id: &str, after: &str) -> Value {
     };
     let modified = meta.modified().ok().and_then(|t| t.duration_since(UNIX_EPOCH).ok()).map_or(0, |d| d.as_millis());
     // The parser now includes Claude's delivered mid-turn prompts.
-    let version = format!("v2-{}-{modified}", meta.len());
+    let version = format!("v3-{}-{modified}", meta.len());
     if version == after {
         return json!({ "type": "transcript", "request_id": request_id, "id": id, "source": "jsonl", "version": version, "unchanged": true });
     }
     let Some(text) = read_tail(&path, meta.len()) else { return empty() };
-    let items = items(&transcript::from_jsonl(&text, "").turns, || crate::domains::design::review::list(id));
+    let read = transcript::from_jsonl(&text, "");
+    let items = items(&read.turns, &read.meta, || crate::domains::design::review::list(id));
     if items.is_empty() {
         return empty();
     }
@@ -164,12 +165,13 @@ fn read_tail(path: &Path, len: u64) -> Option<String> {
 }
 
 /// Turns as the phone draws them; a tool's result is folded into its step.
-fn items(turns: &[Turn], designs: impl Fn() -> Vec<Value>) -> Vec<Value> {
+fn items(turns: &[Turn], meta: &[(u64, u64)], designs: impl Fn() -> Vec<Value>) -> Vec<Value> {
     let mut out: Vec<Value> = Vec::new();
     let registered = OnceCell::<Vec<Value>>::new();
     let mut shown = HashSet::new();
-    for turn in turns {
-        match turn {
+    for (i, turn) in turns.iter().enumerate() {
+        let before = out.len();
+        'turn: { match turn {
             Turn::Owner(s) => out.push(json!({ "k": "user", "text": cap(s, TEXT_CAP) })),
             Turn::Agent(s) => out.push(json!({ "k": "agent", "text": cap(s, TEXT_CAP) })),
             Turn::Tool { name, input } => out.push(json!({ "k": "tool", "name": name, "text": cap(input, INPUT_CAP), "result": "" })),
@@ -187,7 +189,7 @@ fn items(turns: &[Turn], designs: impl Fn() -> Vec<Value>) -> Vec<Value> {
                     if let Some(step) = step {
                         step["result"] = json!(cap(s, RESULT_CAP));
                     }
-                    continue;
+                    break 'turn;
                 }
                 let mut cards = markers.filter(|(id, _)| shown.insert(*id)).map(|(id, design)| {
                     json!({ "k": "tool", "name": "tampilkan_desain", "text": "Menampilkan desain", "result": format!("[design:{id}]"), "design": design })
@@ -202,10 +204,28 @@ fn items(turns: &[Turn], designs: impl Fn() -> Vec<Value>) -> Vec<Value> {
                 }
             }
             Turn::Screen(_) => {}
+        } }
+        if let Some(&(at, tok)) = meta.get(i) {
+            stamp(&mut out, before, at, tok);
         }
     }
     let skip = out.len().saturating_sub(MAX_ITEMS);
     out.split_off(skip)
+}
+
+/// When and at what cost: items this turn added get its time, the first its tokens;
+/// a result folded into its step moves the step's time to its end and adds its tokens.
+fn stamp(out: &mut [Value], before: usize, at: u64, tok: u64) {
+    let from = if out.len() > before { before } else { out.len().saturating_sub(1) };
+    let Some(first) = out.get_mut(from) else { return };
+    if tok > 0 {
+        first["tok"] = json!(first["tok"].as_u64().unwrap_or(0) + tok);
+    }
+    if at > 0 {
+        for item in &mut out[from..] {
+            item["at"] = json!(at);
+        }
+    }
 }
 
 fn cap(text: &str, max: usize) -> String {
@@ -224,6 +244,19 @@ mod tests {
     use super::*;
 
     #[test]
+    fn items_carry_time_and_tokens_and_a_result_moves_its_step_to_its_end() {
+        let turns = vec![
+            Turn::Owner("cek".into()),
+            Turn::Tool { name: "Bash".into(), input: "{}".into() },
+            Turn::Result("ok".into()),
+        ];
+        let feed = items(&turns, &[(1000, 0), (2000, 50), (7000, 0)], Vec::new);
+        assert_eq!((feed[0]["at"].as_u64(), feed[0].get("tok")), (Some(1000), None));
+        assert_eq!((feed[1]["at"].as_u64(), feed[1]["tok"].as_u64()), (Some(7000), Some(50)));
+        assert!(items(&turns, &[], Vec::new)[1].get("at").is_none());
+    }
+
+    #[test]
     fn folds_results_into_tool_steps() {
         let turns = vec![
             Turn::Owner("cek".into()),
@@ -231,7 +264,7 @@ mod tests {
             Turn::Result("a\nb".into()),
             Turn::Agent("selesai".into()),
         ];
-        let items = items(&turns, || panic!("a normal tool result does not load designs"));
+        let items = items(&turns, &[], || panic!("a normal tool result does not load designs"));
         assert_eq!(items.len(), 3);
         assert_eq!(items[1]["result"], "a\nb");
         assert_eq!(items[2]["k"], "agent");
@@ -247,7 +280,7 @@ mod tests {
         ]
         .join("\n");
         let transcript = transcript::from_jsonl(&input, "");
-        let feed = items(&transcript.turns, || vec![json!({ "id": "1796191590049-pipeline" })]);
+        let feed = items(&transcript.turns, &transcript.meta, || vec![json!({ "id": "1796191590049-pipeline" })]);
         assert_eq!(feed.len(), 2);
         assert_eq!(feed[0]["result"], "Script running with cell ID 26");
         assert_eq!(feed[1]["name"], "tampilkan_desain");
@@ -262,7 +295,7 @@ mod tests {
             Turn::Result(format!("{} [design:2-pipeline] [design:3-kanban]", "x".repeat(RESULT_CAP))),
             Turn::Result("[design:2-pipeline]".into()),
         ];
-        let feed = items(&results, || vec![json!({ "id": "2-pipeline" }), json!({ "id": "3-kanban" })]);
+        let feed = items(&results, &[], || vec![json!({ "id": "2-pipeline" }), json!({ "id": "3-kanban" })]);
         let cards = feed.iter().filter(|item| item["name"] == "tampilkan_desain").collect::<Vec<_>>();
         assert_eq!(cards.len(), 2);
         assert!(cards[0]["result"].as_str().unwrap().contains("[design:2-pipeline]"));
