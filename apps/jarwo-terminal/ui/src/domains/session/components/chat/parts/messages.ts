@@ -8,7 +8,7 @@ import { el } from "@shared/helpers/dom";
 import { badge } from "@shared/ui/atoms/badge/badge";
 import { icon } from "@shared/ui/atoms/icon/icon";
 import { markdown } from "@shared/ui/organisms/markdown/markdown";
-import { baseName, delta, isPlan, shotOf, step, summarize, type Step, type ToolItem } from "../../../model/chat-model";
+import { baseName, delta, fileDeltas, isPlan, shotOf, step, summarize, type Step, type ToolItem } from "../../../model/chat-model";
 import { shotView } from "./shots";
 
 export interface ThreadCtx {
@@ -22,6 +22,7 @@ export interface ThreadCtx {
   open: Set<number>;
   openGroups: Set<number>;
   toTerminal(): void;
+  openFile?(path: string): void;
 }
 
 export const CHAT_ICONS = {
@@ -38,6 +39,30 @@ export function threadRows(ctx: ThreadCtx): HTMLElement[] {
   const rows: HTMLElement[] = [];
   let body: HTMLElement | null = null;
   let pending: { item: ToolItem; index: number }[] = [];
+  let edits: ToolItem[] = [];
+  let said: string[] = [];
+  // The turn's cost: from the owner's message (asked) to its last step, and the tokens in between.
+  let asked = 0, last = 0, tok = 0;
+  const finish = () => {
+    const files = fileDeltas(edits);
+    if (body && ctx.openFile && files.length) {
+      const grid = el("div", "turn-files");
+      for (const { path, add, del } of files) {
+        const b = el("button", "turn-file");
+        b.title = path;
+        const label = el("span", "no-i18n", baseName(path));
+        const delta = add || del ? " · +" + add + " −" + del : "";
+        b.append(icon(CHAT_ICONS.read), label, el("small", "", delta), el("span", "open", "Buka"));
+        b.onclick = () => ctx.openFile?.(path);
+        grid.append(b);
+      }
+      body.append(el("small", "turn-caption", "File diubah"), grid);
+    }
+    if (body && ctx.openFile && (said.length || asked)) body.append(turnActions(said.join("\n\n"), asked ? turnCost(tok, last - asked, last) : []));
+    edits = [];
+    said = [];
+    asked = last = tok = 0;
+  };
   const flush = () => {
     if (pending.length) body?.append(toolGroup(ctx, pending));
     pending = [];
@@ -45,10 +70,15 @@ export function threadRows(ctx: ThreadCtx): HTMLElement[] {
   ctx.items.forEach((item, index) => {
     if (item.k === "user") {
       flush();
+      finish();
+      asked = item.at ?? 0;
+      tok = item.tok ?? 0;
       body = null;
       rows.push(own(item.text));
       return;
     }
+    tok += item.tok ?? 0;
+    last = Math.max(last, item.at ?? 0);
     if (!body) {
       const turn = agentTurn(ctx);
       rows.push(turn.row);
@@ -56,18 +86,21 @@ export function threadRows(ctx: ThreadCtx): HTMLElement[] {
     }
     if (item.k !== "tool") {
       flush();
+      said.push(item.text);
       body.append(answer(item.text));
     } else if (!isPlan(item)) {
+      if (ctx.openFile) edits.push(item);
       if (item.name === "tampilkan_desain" || item.design) {
         flush();
         body.append(item.design ? designCard(item.design) : stepRow(ctx, item, index));
-      } else if (shotOf(item.result)) {
+      } else if (!ctx.openFile && shotOf(item.result)) {
         flush();
         body.append(lookCard(item));
       } else pending.push({ item, index });
     }
   });
   flush();
+  finish();
   if (!rows.length) rows.push(empty(ctx));
   return rows;
 }
@@ -76,6 +109,41 @@ function own(text: string): HTMLElement {
   const box = el("div", "msg-you");
   box.append(el("div", "bub", text));
   return box;
+}
+
+const TOKENS = new Intl.NumberFormat("id", { notation: "compact", maximumFractionDigits: 1 });
+
+/** "2,8 jt token", "5 mnt 22 dtk", "15.48" (with the date when not today); what is unknown is left out. */
+export function turnCost(tok: number, ms: number, at: number): string[] {
+  const out: string[] = [];
+  if (tok) out.push(TOKENS.format(tok) + " token");
+  if (at && ms >= 0) {
+    const s = Math.round(ms / 1000);
+    out.push(s < 60 ? s + " dtk" : s < 3600 ? Math.floor(s / 60) + " mnt " + (s % 60) + " dtk" : Math.floor(s / 3600) + " j " + Math.floor((s % 3600) / 60) + " mnt");
+  }
+  if (at) {
+    const when = new Date(at);
+    const time = when.toLocaleTimeString("id", { hour: "2-digit", minute: "2-digit" });
+    out.push(when.toDateString() === new Date().toDateString() ? time : when.toLocaleDateString("id", { day: "numeric", month: "short" }) + " " + time);
+  }
+  return out;
+}
+
+/** Under a finished turn: copy its answers, then what it cost. */
+function turnActions(text: string, cost: string[]): HTMLElement {
+  const row = el("div", "turn-actions");
+  const copy = el("button", "", "");
+  copy.type = "button";
+  copy.title = "Salin jawaban";
+  copy.setAttribute("aria-label", copy.title);
+  copy.append(icon("M9 9h11v11H9z|M5 15V4h11"));
+  copy.onclick = () => void navigator.clipboard.writeText(text).then(() => {
+    copy.classList.add("done");
+    setTimeout(() => copy.classList.remove("done"), 1200);
+  });
+  if (text) row.append(copy);
+  if (cost.length) row.append(el("small", "turn-cost", cost.join(" · ")));
+  return row;
 }
 
 /** The agent's name over its turn (the session's agent: a handoff starts a new session). */
@@ -161,7 +229,13 @@ function toolGroup(ctx: ThreadCtx, items: { item: ToolItem; index: number }[]): 
   summary.append(el("span", `cnt${running ? " run" : ""}`, running ? "Sedang bekerja" : items.length === 1 ? "1 langkah" : `${items.length} langkah`), chipRow(items.map((i) => i.item)), chevron());
   group.append(summary);
   const body = el("div", "chat-tool-items");
-  const fill = () => { if (!body.hasChildNodes()) body.append(...items.map(({ item, index }) => stepRow(ctx, item, index))); };
+  const fill = () => {
+    if (body.hasChildNodes()) return;
+    for (const { item, index } of items) {
+      body.append(stepRow(ctx, item, index));
+      if (shotOf(item.result)) body.append(lookCard(item));
+    }
+  };
   if (group.open) fill();
   group.addEventListener("toggle", () => {
     if (!group.isConnected) return;

@@ -44,6 +44,7 @@ import { SampleBackend } from "@dev/sample-backend";
 import { sampleState } from "@dev/fixtures/sample";
 import { openFindSession, openNewSession } from "@domains/session/components/session-dialogs";
 import { initSidebar } from "./layout/sidebar/sidebar";
+import { tools } from "./layout/tools";
 import { initStatusbar } from "./layout/statusbar/statusbar";
 import { Store, type Split } from "./state/store";
 import { usageView } from "@domains/agent/components/usage";
@@ -209,12 +210,30 @@ const openGit = () => {
   store.openGit(session.cwd);
 };
 
-// Shortcuts win over the terminal (capture phase: xterm would take them).
+const win = document.querySelector<HTMLElement>(".win")!;
+const dock = tools(win, store, {
+  show: showView, session: openInSesi,
+  edit: path => { showView("kode"); kode.open(path); },
+  board: name => { openPipelineNext(name); showView("pipeline"); },
+  commands: {
+    "Sesi baru": () => newSession(), "Cari sesi": findSession,
+    "Git · perubahan dan diff": openGit, "Handoff": handoff,
+    "MCP & hook": openMcp, "Perintah plugin": plugins.palette,
+    "Panel sesi": rail.toggleSide,
+    ...Object.fromEntries(Object.entries(railLabels()).map(([key, name]) => [name, () => showView(key)])),
+  },
+});
+const shortcuts: Record<string, () => void> = {
+  k: dock.menu, p: () => dock.open("files", true), b: rail.toggleSide,
+  j: dock.toggle, n: () => newSession(), t: () => newSession(),
+};
 // Splits use Windows Terminal's keys.
 document.addEventListener("keydown", (e) => {
   const key = e.key.toLowerCase();
-  const run = e.ctrlKey && !e.altKey
-    ? e.shiftKey ? (key === "h" ? handoff : key === "e" ? () => showView("kode") : key === "g" ? openGit : key === "p" ? plugins.palette : null) : key === "t" ? () => newSession() : key === "k" ? findSession : null
+  if (e.defaultPrevented || e.isComposing || document.querySelector(".scrim, dialog[open]")) return;
+  if ((e.target as Element).closest?.(".monaco-editor, .xterm") && !e.shiftKey && key !== "t") return;
+  const run = (e.ctrlKey || e.metaKey) && !e.altKey
+    ? e.shiftKey ? (key === "f" ? () => dock.open("search", true) : key === "h" ? handoff : key === "e" ? () => showView("kode") : key === "g" ? openGit : key === "p" ? plugins.palette : null) : shortcuts[key]
     : e.altKey && e.shiftKey && !e.ctrlKey
       ? e.code === "Equal" ? () => splitPane("right") : e.code === "Minus" ? () => splitPane("down") : e.code === "Digit0" && store.isSplit() ? () => { store.unsplit(); panes.focusTerminal(); } : null
       : null;
@@ -234,8 +253,6 @@ document.addEventListener("dblclick", (e) => {
   const target = e.target as HTMLElement;
   if (target.closest("[data-drag]") && !target.closest("button, .tab")) void backend.window("maximize");
 });
-const win = document.querySelector<HTMLElement>(".win")!;
-
 // Window buttons sit in the top-right corner of the whole window, so they
 // stay whatever view is open.
 const caps = document.createElement("div");

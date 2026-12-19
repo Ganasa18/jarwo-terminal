@@ -31,7 +31,10 @@
 @media (prefers-color-scheme: light) { .tn .ch.multi, .tn .ch.wt { color: #6a58b8; } }
 
 /* A session */
-.tn.sess { gap: 7px; }
+.tn.sess { gap: 7px; min-height: 30px; }
+.session-actions { margin: 0; width: 208px; padding: 4px; border-radius: 6px; background: var(--surface); color: var(--text); border: 1px solid var(--border); }
+.session-actions :is(button,input) { width: 100%; text-align: left; height: 32px; padding: 0 8px; color: var(--text); border-radius: 4px; }
+.session-actions :is(button:hover,button:focus-visible,input) { background: var(--surface-2); }
 .tn.sess .st { width: 6px; height: 6px; }
 .tn.sess .st.ended { border: 1.5px solid var(--text-muted); opacity: 0.6; }
 .tn.sess .nm { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-size: 12px; }

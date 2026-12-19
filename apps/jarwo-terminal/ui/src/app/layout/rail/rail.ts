@@ -150,6 +150,7 @@ export function initRail(root: HTMLElement, store: Store, requests: Requests, vi
     b.title = item.action ? "Git — pane Git sesi ini, di sampingnya (Ctrl+Shift+G)" : item.label;
     b.setAttribute("aria-label", b.title);
     b.append(icon(item.d));
+    if (!["sesi", "git", "kode"].includes(item.key)) b.classList.add("secondary");
     if (item.action) b.addEventListener("click", () => actions[item.action!]());
     else b.addEventListener("click", open(item.key));
     buttons.set(item.key, b);

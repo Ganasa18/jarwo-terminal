@@ -48,6 +48,7 @@ export interface ChatOptions {
 export class ChatView {
   readonly host = el("div", "chatv");
   private head = el("div", "chat-head");
+  private conversation = el("button", "", "Chat");
   private thread = el("div", "thread");
   /** "Sedang bekerja", after the rows; redrawn on status changes without redrawing the rows. */
   private working = el("div", "working");
@@ -55,6 +56,8 @@ export class ChatView {
   private aside = el("aside", "chat-aside");
   private activity = el("button", "chat-activity");
   private input = el("textarea", "chat-in");
+  private latest = el("button", "chat-latest", "↓ Terbaru");
+  private draftKey = "";
   private send = el("button", "chat-send");
   private chips = el("div", "chat-chips");
   /** What goes with the next message: attached files and pasted pictures, over the box. */
@@ -93,21 +96,55 @@ export class ChatView {
       this.showActivity = !this.showActivity;
       this.updateActivity();
     });
+    this.conversation.onclick = () => {
+      this.showActivity = false;
+      this.updateActivity();
+      this.focus();
+    };
     this.clip.type = "button";
     this.clip.title = "Lampirkan file dari PC (path lokal, tidak diunggah) — atau seret file ke sini, ketik @ untuk file workspace";
     this.clip.append(icon("M21 11l-9 9a5 5 0 0 1-7-7l9-9a3.5 3.5 0 0 1 5 5l-9 9a2 2 0 0 1-3-3l8-8"));
     this.clip.addEventListener("click", () => void this.pickFiles());
-    bar.append(this.clip, this.chips, el("span", "fill"), el("span", "chat-hint", "Enter kirim · @ file · Shift+Enter baris baru"));
+    if (options.header) {
+      const more = el("button", "chat-clip");
+      more.title = "Perintah dan alat (Ctrl+K)";
+      more.setAttribute("aria-label", more.title);
+      more.append(icon("M5 12h14|M12 5v14"));
+      more.onclick = () => document.dispatchEvent(new Event("jarwo-menu"));
+      bar.append(more, this.clip, el("span", "fill"), this.chips);
+    } else bar.append(this.clip, this.chips, el("span", "fill"), el("span", "chat-hint", "Enter kirim · @ file · Shift+Enter baris baru"));
     if (!options.header) bar.append(this.activity);
     bar.append(this.send);
     // Only while the agent asks: a card on top of the box.
     this.ask.hidden = true;
     this.working.hidden = true;
-    compose.append(this.ask, this.extras, this.input, bar);
-    if (options.header) main.append(this.head);
+    this.latest.hidden = true;
+    this.latest.type = "button";
+    this.latest.onclick = () => { this.thread.scrollTop = this.thread.scrollHeight; };
+    this.thread.addEventListener("scroll", () => { this.latest.hidden = this.atBottom(); }, { passive: true });
+    compose.append(this.latest, this.ask, this.extras, this.input, bar);
+    if (options.header && !context) {
+      this.draftKey = "jarwo.chat.draft." + id;
+      try {
+        const draft = JSON.parse(sessionStorage.getItem(this.draftKey) ?? "null");
+        if (typeof draft?.text === "string") this.input.value = draft.text;
+        if (Array.isArray(draft?.files)) this.files = draft.files.filter((p: unknown) => typeof p === "string");
+      } catch { /* optional window-local draft */ }
+    }
+    if (options.header) {
+      const nav = el("nav", "chat-nav");
+      nav.setAttribute("aria-label", "Tampilan sesi");
+      const terminal = el("button", "", "Terminal");
+      terminal.onclick = this.toTerminal;
+      this.conversation.setAttribute("aria-pressed", "true");
+      nav.append(this.conversation, this.activity, terminal);
+      main.append(this.head, nav, this.aside);
+    }
     main.append(this.thread, compose);
     this.host.classList.toggle("with-head", !!options.header);
-    this.host.append(main, this.aside);
+    this.host.append(main);
+    if (!options.header) this.host.append(this.aside);
+    this.aside.hidden = true;
     this.input.addEventListener("keydown", (e) => {
       if (e.key === "Enter" && !e.shiftKey && !e.isComposing) {
         e.preventDefault();
@@ -126,6 +163,7 @@ export class ChatView {
   /** In the document: read the conversation and keep it current. */
   start(): void {
     if (!this.transcript.running) {
+      if (this.input.value) this.grow();
       this.unsubscribe = this.requests.subscribe(() => this.drawAsk());
       this.transcript.start();
       this.pictures.watch();
@@ -195,16 +233,32 @@ export class ChatView {
       version: t.version,
       open: this.open,
       openGroups: this.openGroups,
+      openFile: this.options.header ? path => {
+        if (this.store.focused()?.id !== this.id) this.store.focus(this.id);
+        document.dispatchEvent(new CustomEvent("jarwo-file", { detail: { id: this.id, path } }));
+      } : undefined,
       toTerminal: this.toTerminal,
     }), this.working);
     drawWorking(this.working, this.store, this.session());
     if (stick) this.thread.scrollTop = this.thread.scrollHeight;
-    this.count = drawAside(this.aside, t.items);
+    if (!this.options.header || this.showActivity) this.count = drawAside(this.aside, t.items);
+    else this.count = t.items.filter(i => i.k === "tool").length;
     this.updateActivity();
     this.pictures.watch();
   }
 
   private updateActivity(): void {
+    if (this.options.header) {
+      if (this.showActivity && this.aside.hidden) this.count = drawAside(this.aside, this.transcript.items);
+      this.activity.textContent = "Aktivitas";
+      this.activity.hidden = !this.count && !this.showActivity;
+      this.activity.setAttribute("aria-pressed", String(this.showActivity));
+      this.activity.setAttribute("aria-expanded", String(this.showActivity));
+      this.conversation.setAttribute("aria-pressed", String(!this.showActivity));
+      this.aside.hidden = !this.showActivity;
+      this.host.classList.toggle("show-log", this.showActivity);
+      return;
+    }
     this.activity.replaceChildren(icon(SIDE_ICON), el("span", "", "Aktivitas"), ...(this.count ? [el("b", "no-i18n", String(this.count))] : []));
     this.activity.hidden = !this.aside.childElementCount;
     const shown = this.showActivity && !this.activity.hidden;
@@ -220,7 +274,10 @@ export class ChatView {
     this.input.placeholder = alive ? `Pesan untuk ${agent?.name ?? "agen"}…` : "Sesi ini sudah berakhir — lanjutkan dari Terminal";
     this.input.disabled = !alive;
     this.send.disabled = !alive;
-    if (this.options.header) drawHead(this.head, this.store, session, this.activity);
+    if (this.options.header) {
+      drawHead(this.head, this.store, session);
+      if (alive) this.input.placeholder = "Tulis pesan, / perintah, atau @ file";
+    }
     const who = el("span", "chip");
     who.append(badge(agent, true), el("span", "no-i18n", agent?.name ?? "agen"));
     // The owner could not tell whether the picked element went with the message (2026-11-11).
@@ -233,7 +290,11 @@ export class ChatView {
       second = el("span", "chip no-i18n");
       second.append(icon(BRANCH_ICON), el("span", "", whereText(session, this.store.state.workspaces)));
     }
-    this.chips.replaceChildren(who, second);
+    if (this.options.header && !on) {
+      who.replaceChildren(el("span", "no-i18n", session?.model || agent?.name || "Agen"));
+      who.title = agent?.name || "";
+      this.chips.replaceChildren(who);
+    } else this.chips.replaceChildren(who, second);
     this.extras.replaceChildren();
     for (const path of this.files) {
       const chip = el("span", "chip on file");
@@ -243,6 +304,7 @@ export class ChatView {
       x.title = "Lepas";
       x.addEventListener("click", () => {
         this.files = this.files.filter((p) => p !== path);
+        this.remember();
         this.drawChrome();
       });
       // A dropped file is kept as "<time>-<name>": the name is what the owner knows.
@@ -263,6 +325,7 @@ export class ChatView {
   addFiles(paths: string[]): void {
     if (!paths.length) return;
     this.files = [...new Set([...this.files, ...paths])];
+    this.remember();
     this.drawChrome();
     this.input.focus();
   }
@@ -314,7 +377,13 @@ export class ChatView {
     if (!onlyPicture(e.clipboardData)) return;
     e.preventDefault();
     const key = imagePasteKey(this.store.agent(this.session()?.agent ?? ""));
-    if (!key || !this.session()?.alive) return;
+    if (!key || !this.session()?.alive) {
+      const notice = el("p", "chat-send-error", "Tempel gambar tidak tersedia untuk sesi ini. Lampirkan file lokal atau jelaskan isi gambar.");
+      notice.role = "alert";
+      this.thread.append(notice);
+      notice.scrollIntoView({ block: "nearest" });
+      return;
+    }
     const file = [...(e.clipboardData?.items ?? [])].find((i) => i.kind === "file" && i.type.startsWith("image/"))?.getAsFile();
     void this.store.backend.write(this.id, key).then(async () => {
       // A data: URL (the window's CSP allows no blob: pictures).
@@ -333,14 +402,23 @@ export class ChatView {
   }
 
   private submit(): void {
-    const text = this.input.value.replace(/\s*\n\s*/g, " ").trim();
+    const original = this.input.value;
+    const text = original.replace(/\s*\n\s*/g, " ").trim();
     const pics = this.pasted.length;
     const files = this.files;
     if ((!text && !pics && !files.length) || !this.session()?.alive) return;
+    if (!pics && !files.length && this.draftKey && text.startsWith("/")) {
+      const command = new CustomEvent("jarwo-command", { cancelable: true, detail: text });
+      if (!document.dispatchEvent(command)) {
+        this.input.value = "";
+        this.grow();
+        return;
+      }
+    }
     this.input.value = "";
-    this.grow();
     this.pasted = [];
     this.files = [];
+    this.grow();
     this.drawChrome();
     const said = withAttachments(text, files);
     const sent = this.context ? this.context.wrap(said).replace(/\s*\n\s*/g, " ") : said;
@@ -350,14 +428,28 @@ export class ChatView {
       const notice = el("p", "chat-send-error", `Pesan belum terkonfirmasi terkirim: ${String(error)}`);
       notice.setAttribute("role", "alert");
       this.thread.append(notice);
-      if (!this.input.value) { this.input.value = text; this.grow(); }
+      if (!this.input.value) {
+        this.input.value = original;
+        this.files = [...new Set([...files, ...this.files])];
+        this.grow();
+        this.drawChrome();
+      }
     });
     this.transcript.addOwn(pics ? `${said}${said ? " " : ""}[${pics} gambar]` : said);
     this.draw();
     this.thread.scrollTop = this.thread.scrollHeight;
   }
 
+  private remember(): void {
+    if (!this.draftKey) return;
+    try {
+      if (!this.input.value && !this.files.length) sessionStorage.removeItem(this.draftKey);
+      else sessionStorage.setItem(this.draftKey, JSON.stringify({ text: this.input.value, files: this.files }));
+    } catch { /* retain the in-memory draft */ }
+  }
+
   private grow(): void {
+    this.remember();
     this.input.style.height = "auto";
     this.input.style.height = `${Math.min(160, this.input.scrollHeight)}px`;
   }

@@ -69,7 +69,7 @@ export class Panes {
 
   constructor(private root: HTMLElement, private store: Store, newSession: (split?: Split) => void, private requests: Requests, actions: PaneActions) {
     this.changed = useChangedFiles(store.backend, { known: () => this.render(this.store.state), expired: () => this.render(this.store.state) });
-    this.modes = useChatModes();
+    this.modes = useChatModes(store.state.sample ? [] : store.state.sessions.map(s => s.id));
     this.attach = useAttach(store.backend, toast);
     this.ctx = {
       store, actions, newSession,
