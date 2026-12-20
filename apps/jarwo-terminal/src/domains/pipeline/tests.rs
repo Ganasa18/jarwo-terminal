@@ -152,6 +152,26 @@ fn issues_from_the_generator() {
 }
 
 #[test]
+fn a_late_worker_cannot_replace_a_reviewer_or_refill_recoveries() {
+    let root = std::env::temp_dir().join(format!("jt-late-{}-{}", std::process::id(), crate::helpers::time::now_ms()));
+    let name = "Late report";
+    spec::create(&root, name, "Review ownership", "").unwrap();
+    edit(&root, name, |p| {
+        p.cards = vec![Card { session: "worker".into(), reviewer: "reviewer".into(),
+            recoveries: MAX_LIMIT_TRIES - 1, ..card("ISS-001", "P0", &[], "review") }];
+        assert!(reserve_recovery(p, "ISS-001"));
+        Ok(())
+    }).unwrap();
+    assert!(report(&root, name, "worker", "ISS-001", "selesai", "", ("vm", "late")).is_ok());
+    assert!(report(&root, name, "worker", "ISS-001", "dikerjakan", "", ("", "")).is_err());
+    let mut saved = load(&root, name).unwrap();
+    assert!(!reserve_recovery(&mut saved, "ISS-001"));
+    let c = &saved.cards[0];
+    assert_eq!((c.status.as_str(), c.reviewer.as_str(), c.qa_hint.as_str()), ("review", "reviewer", ""));
+    std::fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
 fn a_card_moved_into_progress_needs_an_agent_to_run_it() {
     let root = std::env::temp_dir().join(format!("jt-move-run-{}-{}", std::process::id(), crate::helpers::time::now_ms()));
     let name = "Move runs";
@@ -168,13 +188,18 @@ fn a_card_moved_into_progress_needs_an_agent_to_run_it() {
     // Other moves need no agent.
     card_move(&root, name, "ISS-001", "review", "").unwrap();
     assert_eq!(load(&root, name).unwrap().cards[0].status, "review");
-    // Back in the backlog a card starts over: what QA sent back no longer counts.
+    // Moving a card must not replenish execution budgets.
     edit(&root, name, |p| {
         p.cards[0].qa_fails = 1;
+        p.cards[0].qa_tries = 2;
+        p.cards[0].revisions = 1;
+        p.cards[0].retries = 1;
         Ok(())
     }).unwrap();
     card_move(&root, name, "ISS-001", "backlog", "").unwrap();
-    assert_eq!(load(&root, name).unwrap().cards[0].qa_fails, 0);
+    let saved = load(&root, name).unwrap();
+    let c = &saved.cards[0];
+    assert_eq!((c.qa_fails, c.qa_tries, c.revisions, c.retries), (1, 2, 1, 1));
     assert!(root.starts_with(std::env::temp_dir()));
     std::fs::remove_dir_all(root).unwrap();
 }

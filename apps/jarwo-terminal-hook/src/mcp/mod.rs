@@ -41,7 +41,8 @@ pub fn run() {
         if line.trim().is_empty() {
             continue;
         }
-        let Ok(message) = serde_json::from_str::<Value>(&line) else {
+        // Windows PowerShell puts a BOM before text it pipes in (the build script's check).
+        let Ok(message) = serde_json::from_str::<Value>(line.trim_start_matches('\u{feff}')) else {
             send(&mut out, &json!({ "jsonrpc": "2.0", "id": null, "error": { "code": -32700, "message": "parse error" } }));
             continue;
         };

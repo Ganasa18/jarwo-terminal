@@ -9,7 +9,7 @@ import { useDiffView } from "../../hooks/use-diff-view";
 import { useGit, type GitHook, type GitTabName, type GitView } from "../../hooks/use-git";
 import type { GitCtx } from "./context";
 import { changesPart } from "./parts/changes";
-import { header } from "./parts/header";
+import { branchPicker, header } from "./parts/header";
 import { historyPart } from "./parts/history";
 import { pullRequestPart } from "./parts/pull-request";
 
@@ -25,6 +25,7 @@ export class GitPane {
   readonly host = el("div", "gitp");
   private readonly hook: GitHook;
   private readonly ctx: GitCtx;
+  private readonly branches: ReturnType<typeof branchPicker>;
   private readonly head = el("div", "gitp-head-host");
   private readonly parts: Record<GitTabName, Part>;
   private timer = 0;
@@ -34,8 +35,9 @@ export class GitPane {
   constructor(store: Store, readonly folder: string, notify: (text: string) => void) {
     this.hook = useGit(store, folder, notify);
     this.ctx = { store, hook: this.hook, folder, view: useDiffView(store), detailView: useDiffView(store) };
+    this.branches = branchPicker(this.ctx);
     this.parts = { changes: changesPart(this.ctx), history: historyPart(this.ctx), pr: pullRequestPart(this.ctx) };
-    this.host.append(this.head, ...Object.values(this.parts).map((p) => p.root));
+    this.host.append(this.head, this.branches.root, ...Object.values(this.parts).map((p) => p.root));
     for (const s of [this.hook.state, this.ctx.view.state, this.ctx.detailView.state]) s.subscribe(() => this.draw());
     this.draw();
     window.addEventListener("focus", this.onFocus);
@@ -58,6 +60,7 @@ export class GitPane {
   stop(): void {
     this.running = false;
     window.clearTimeout(this.timer);
+    if (this.branches.root.matches(":popover-open")) this.branches.root.hidePopover();
   }
 
   /** The tab closed: nothing of it stays behind. */
@@ -69,7 +72,7 @@ export class GitPane {
 
   private draw(): void {
     const v = this.hook.state.value;
-    this.head.replaceChildren(header(this.ctx, v));
+    this.head.replaceChildren(header(this.ctx, v, this.branches));
     for (const [tab, part] of Object.entries(this.parts) as [GitTabName, Part][]) {
       part.root.hidden = v.tab !== tab;
       if (!part.root.hidden) part.update(v);

@@ -1,0 +1,55 @@
+.chat-latest { position: absolute; bottom: calc(100% + 6px); right: 12px; background: var(--surface-2); color: var(--text); padding: 5px 10px; border-radius: 6px; z-index: 2; }
+.chat-main > :has(> .chat-latest) { position: relative; }
+.win:not([data-view]) {
+  --session-width: min(var(--dock-left, 240px), 27vw);
+  --tool-width: 0px;
+  grid-template-columns: 46px var(--session-width) minmax(0, 1fr) var(--tool-width);
+}
+.win.side-hidden:not([data-view]) { --session-width: 0px; }
+.win.tools-open:not([data-view]) { --tool-width: min(var(--dock-right, 380px), max(280px, 100vw - var(--session-width) - 446px)); }
+.win.tools-wide:not([data-view]) { --tool-width: calc(100vw - 46px - var(--session-width)); }
+.win.tools-wide:not([data-view]) .center { visibility: hidden; overflow: hidden; }
+.win:not([data-view]) #side { position: relative; min-width: 0; }
+.rail .ri.secondary, .tool-dock, .win[data-view] .tool-grip { display: none; }
+.win.tools-open:not([data-view]) .tool-dock {
+  grid-column: 4; grid-row: 1; display: flex; flex-direction: column;
+  min-height: 0; min-width: 0; position: relative; background: var(--surface);
+  border-left: 1px solid var(--border); font-size: 13px;
+}
+.tool-grip { position: absolute; inset: 0 -3px 0 auto; width: 6px; cursor: col-resize; z-index: 3; touch-action: none; }
+.tool-dock .tool-grip { right: auto; left: -3px; }
+.tool-grip:is(:hover,:focus-visible) { background: var(--focus); }
+.tool-head, .tool-tabs { display: flex; align-items: center; }
+.tool-head { min-height: 38px; padding-right: calc(3 * var(--pane-cap-width, 46px)); border-bottom: 1px solid var(--border); }
+.tool-tabs { overflow: auto; scrollbar-width: thin; flex: 1; }
+.tool-tabs button[aria-pressed=true] { box-shadow: inset 0 -2px var(--accent); color: var(--text); }
+:is(.tool-dock,.tool-menu) button {
+  flex: none; min-height: 32px; padding: 4px 8px; text-align: left;
+  color: var(--text); font-size: 13px; border-radius: 4px; overflow-wrap: anywhere;
+}
+.tool-head button { color: var(--text-muted); white-space: nowrap; }
+:is(.tool-dock,.tool-menu) button:is(:hover,:focus-visible) { background: var(--surface-2); }
+.tool-body { flex: 1; overflow: auto; padding: 12px; }
+.tool-body :is(p,summary) { margin: 4px 0 12px; color: var(--text-muted); overflow-wrap: anywhere; }
+.tool-body summary { cursor: pointer; color: var(--text); }
+.tool-body pre { font: 13px/1.55 var(--mono); tab-size: 2; }
+.tool-body .tool-doc { white-space: pre-wrap; overflow-wrap: anywhere; font: 13px/1.6 var(--font); }
+.tool-body button,.tool-menu button { display: block; width: 100%; }
+:is(.tool-body,.tool-menu) :is(input,select) {
+  width: 100%; height: 34px; border-radius: 6px; padding: 0 8px;
+  background: var(--card); color: var(--text); border: 1px solid var(--border);
+}
+.tool-menu {
+  margin: 12vh auto auto; width: min(460px,90vw); padding: 8px;
+  background: var(--surface); color: var(--text); border: 1px solid var(--border); border-radius: 8px;
+}
+.tool-menu > div { max-height: 54vh; overflow: auto; margin-top: 8px; }
+.tool-menu::backdrop { background: rgb(0 0 0 / 20%); }
+@media (max-width: 1150px) {
+  .win.tools-open:not([data-view]) { --session-width: 0px; }
+  .win.tools-open:not([data-view]) #side { display: none; }
+}
+@media (max-width: 700px) {
+  .win.tools-open:not([data-view]) { --tool-width: calc(100vw - 46px); }
+  .win.tools-open:not([data-view]) .center { visibility: hidden; overflow: hidden; }
+}

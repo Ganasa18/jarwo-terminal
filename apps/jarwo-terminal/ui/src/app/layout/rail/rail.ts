@@ -7,12 +7,14 @@ import { el } from "@shared/helpers/dom";
 import { icon } from "@shared/ui/atoms/icon/icon";
 import type { Requests } from "@domains/session";
 import type { Store } from "../../state/store";
+import { viewTabId, viewTabKey } from "../../state/view-id";
 
 export interface View {
   side: HTMLElement;
   main: HTMLElement;
   enter(): void;
   leave(): void;
+  pairedChats?(sessions: readonly string[]): void;
 }
 
 interface Item {
@@ -53,12 +55,11 @@ export function railLabels(): Record<string, string> {
 
 interface RailActions {
   /** One row of tabs for sessions and views (app/layout/view-tabs/view-tabs.ts). */
-  tabs?: ViewTabs;
+  tabs: ViewTabs;
   /** Bell: bring the first session waiting for the owner forward. */
   waiting(): void;
   /** Git: the focused session's folder in a Git pane (Ctrl+Shift+G). */
   git(): void;
-  viewChanged?(key: string): void;
 }
 
 /** The rail, once it is there. */
@@ -74,11 +75,9 @@ export interface Rail {
 export function initRail(root: HTMLElement, store: Store, requests: Requests, views: Record<string, View>, actions: RailActions): Rail {
   const win = root.closest<HTMLElement>(".win")!;
   const side = document.getElementById("side")!;
-  const main = document.getElementById("view")!;
   const buttons = new Map<string, HTMLButtonElement>();
   let current = "sesi";
-  /** Above a view's page: the session and view tabs. */
-  let strip: HTMLElement | null = null;
+  let shownSide: HTMLElement | null = null;
   // The side column folds away (like VS Code): the active item clicked again,
   // the panel button, or Ctrl+Shift+B. Another item opens it again.
   let hidden = false;
@@ -109,35 +108,44 @@ export function initRail(root: HTMLElement, store: Store, requests: Requests, vi
   let awaited = "";
   const show = (key: string) => {
     awaited = "";
-    const view = views[key];
-    if (key !== "sesi" && !view) return;
-    if (current !== "sesi") views[current]?.leave();
-    current = key;
-    for (const [k, b] of buttons) {
-      b.classList.toggle("on", k === key);
-      b.setAttribute("aria-pressed", String(k === key));
+    if (views[key]) return store.focus(viewTabId(key));
+    if (key !== "sesi" || current === key) return;
+    const session = store.focused() ?? store.state.sessions.find((s) => store.groupOf(s.id)) ?? store.state.sessions[0];
+    if (session) store.focus(session.id);
+    else {
+      store.update((state) => {
+        state.focused = "";
+        const group = state.groups.find((g) => !g.slot);
+        if (group) group.active = "";
+      });
     }
-    side.querySelector(".vside")?.remove();
-    if (view) {
-      win.dataset.view = key;
-      view.side.classList.add("vside");
-      side.append(view.side);
-      actions.tabs?.opened(key);
-      strip = actions.tabs?.strip(key) ?? null;
-      main.replaceChildren(...(strip ? [strip] : []), view.main);
-      view.enter();
-    } else {
-      delete win.dataset.view;
-      strip = null;
-      main.replaceChildren();
+  };
+
+  function reflectFocus(): void {
+    const selected = viewTabKey(store.state.focused);
+    const view = views[selected];
+    current = view ? selected : "sesi";
+    for (const [key, button] of buttons) {
+      button.classList.toggle("on", key === current);
+      button.setAttribute("aria-pressed", String(key === current));
     }
-    actions.viewChanged?.(key);
+    const next = view?.side ?? null;
+    if (shownSide !== next) {
+      shownSide?.remove();
+      shownSide = next;
+      if (next) {
+        next.classList.add("vside");
+        side.append(next);
+      }
+    }
+    if (view) win.dataset.view = current;
+    else delete win.dataset.view;
     try {
-      localStorage.setItem(VIEW_KEY, key);
+      localStorage.setItem(VIEW_KEY, current);
     } catch {
       // Only the choice is lost.
     }
-  };
+  }
 
   const open = (key: string) => () => {
     if (key === current) return setSide(!hidden);
@@ -150,6 +158,7 @@ export function initRail(root: HTMLElement, store: Store, requests: Requests, vi
     b.title = item.action ? "Git — pane Git sesi ini, di sampingnya (Ctrl+Shift+G)" : item.label;
     b.setAttribute("aria-label", b.title);
     b.append(icon(item.d));
+    if (!["sesi", "git", "kode", "remote"].includes(item.key)) b.classList.add("secondary");
     if (item.action) b.addEventListener("click", () => actions[item.action!]());
     else b.addEventListener("click", open(item.key));
     buttons.set(item.key, b);
@@ -186,13 +195,6 @@ export function initRail(root: HTMLElement, store: Store, requests: Requests, vi
     sesi.querySelector<HTMLElement>(".dot")!.hidden = !live.some((s) => s.state === "busy");
   };
   store.subscribe(badge);
-  // A session's state changed (busy dot, title): the strip above a view follows.
-  store.subscribe(() => {
-    if (!strip || current === "sesi" || !actions.tabs) return;
-    const next = actions.tabs.strip(current);
-    if (next !== strip) strip.replaceWith(next);
-    strip = next;
-  });
   requests.subscribe(badge);
 
   let saved = "sesi";
@@ -201,8 +203,11 @@ export function initRail(root: HTMLElement, store: Store, requests: Requests, vi
   } catch {
     // Sesi.
   }
-  show(views[saved] ? saved : "sesi");
-  if (!views[saved]) awaited = saved;
+  actions.tabs.register(views);
+  const savedFocus = viewTabKey(store.state.focused) || saved;
+  if (views[savedFocus]) show(savedFocus);
+  else if (savedFocus !== "sesi") awaited = savedFocus;
+  store.subscribe(reflectFocus);
   try {
     setSide(localStorage.getItem(SIDE_KEY) === "1");
   } catch {
@@ -213,7 +218,7 @@ export function initRail(root: HTMLElement, store: Store, requests: Requests, vi
     toggleSide: () => setSide(!hidden),
     add(key, label, picture, view) {
       views[key] = view;
-      actions.tabs?.name(key, label);
+      actions.tabs.register({ [key]: view }, { [key]: label });
       const b = el("button", "ri no-i18n");
       b.type = "button";
       b.title = label;
@@ -223,17 +228,14 @@ export function initRail(root: HTMLElement, store: Store, requests: Requests, vi
       buttons.set(key, b);
       panel.before(b);
       if (key === awaited) show(key);
+      else reflectFocus();
     },
     remove(key) {
-      if (current === key) {
-        show("sesi");
-        // The same panel may be back at once, renewed.
-        awaited = key;
-      }
+      if (current === key) awaited = key;
       delete views[key];
       buttons.get(key)?.remove();
       buttons.delete(key);
-      actions.tabs?.name(key, null);
+      actions.tabs.forget(key);
     },
   };
 }

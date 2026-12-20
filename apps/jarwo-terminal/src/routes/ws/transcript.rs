@@ -34,7 +34,7 @@ const RESULT_CAP: usize = 4 * 1024;
 const LOOKUP_EVERY: Duration = Duration::from_secs(6);
 
 enum Found {
-    Path(PathBuf),
+    Path(PathBuf, Option<String>, Option<String>),
     Missing(Instant),
 }
 
@@ -74,13 +74,13 @@ pub fn reply(id: &str, request_id: &str, after: &str) -> Value {
         return empty();
     };
     let modified = meta.modified().ok().and_then(|t| t.duration_since(UNIX_EPOCH).ok()).map_or(0, |d| d.as_millis());
-    // The parser now includes Claude's delivered mid-turn prompts.
-    let version = format!("v2-{}-{modified}", meta.len());
+    let version = format!("v4-{}-{modified}", meta.len());
     if version == after {
         return json!({ "type": "transcript", "request_id": request_id, "id": id, "source": "jsonl", "version": version, "unchanged": true });
     }
     let Some(text) = read_tail(&path, meta.len()) else { return empty() };
-    let items = items(&transcript::from_jsonl(&text, "").turns, || crate::domains::design::review::list(id));
+    let read = transcript::from_jsonl(&text, "");
+    let items = items(&read.turns, &read.meta, &read.pics, || crate::domains::design::review::list(id));
     if items.is_empty() {
         return empty();
     }
@@ -102,7 +102,9 @@ pub fn desktop_image(id: &str, path: &str) -> Result<Value, String> {
     let (_, root) = crate::domains::design::tool::session_root(&json!({ "jarwo_terminal": id }))?;
     let path = Path::new(image_source(path));
     let full = Path::new(&session.cwd).join(path).canonicalize().map_err(|_| "Gambar tidak ditemukan.")?;
-    if !full.starts_with(&root) || crate::infra::platform::refused(&full) { return Err("Gambar harus berada di workspace sesi.".into()); }
+    let pasted = pasted_dir().canonicalize().is_ok_and(|dir| full.starts_with(dir));
+    // The state folder is refused as a whole; only its folder of pasted pictures is open, and only to pictures (image()).
+    if !pasted && (!full.starts_with(&root) || crate::infra::platform::refused(&full)) { return Err("Gambar harus berada di workspace sesi.".into()); }
     let result = image("", &full.to_string_lossy());
     if result["data"].as_str().is_none_or(str::is_empty) { return Err(result["message"].as_str().unwrap_or("Gambar tidak dapat dibuka.").into()); }
     Ok(result)
@@ -132,15 +134,16 @@ pub fn image(request_id: &str, path: &str) -> Value {
 }
 
 fn path_for(id: &str) -> Option<PathBuf> {
+    let info = sessions::get(id)?;
     let mut guard = PATHS.lock().ok()?;
     let cache = guard.get_or_insert_with(HashMap::new);
     match cache.get(id) {
-        Some(Found::Path(p)) => return Some(p.clone()),
+        Some(Found::Path(p, thread, explicit)) if *thread == info.cli_session && *explicit == info.transcript => return Some(p.clone()),
         Some(Found::Missing(at)) if at.elapsed() < LOOKUP_EVERY => return None,
         _ => {}
     }
-    let found = sessions::get(id).and_then(|info| handoff::jsonl_path(&info));
-    cache.insert(id.to_string(), found.clone().map_or(Found::Missing(Instant::now()), Found::Path));
+    let found = handoff::jsonl_path(&info);
+    cache.insert(id.to_string(), found.clone().map_or(Found::Missing(Instant::now()), |p| Found::Path(p, info.cli_session, info.transcript)));
     found
 }
 
@@ -164,17 +167,29 @@ fn read_tail(path: &Path, len: u64) -> Option<String> {
 }
 
 /// Turns as the phone draws them; a tool's result is folded into its step.
-fn items(turns: &[Turn], designs: impl Fn() -> Vec<Value>) -> Vec<Value> {
+fn items(turns: &[Turn], meta: &[(u64, u64)], pics: &[(usize, String)], designs: impl Fn() -> Vec<Value>) -> Vec<Value> {
     let mut out: Vec<Value> = Vec::new();
     let registered = OnceCell::<Vec<Value>>::new();
     let mut shown = HashSet::new();
-    for turn in turns {
-        match turn {
-            Turn::Owner(s) => out.push(json!({ "k": "user", "text": cap(s, TEXT_CAP) })),
+    for (i, turn) in turns.iter().enumerate() {
+        let before = out.len();
+        'turn: { match turn {
+            Turn::Owner(s) => {
+                let mut item = json!({ "k": "user", "text": cap(s, TEXT_CAP) });
+                let saved: Vec<String> = pics.iter().filter(|(at, _)| *at == i).filter_map(|(_, url)| pasted(url)).collect();
+                if !saved.is_empty() {
+                    item["pics"] = json!(saved);
+                }
+                out.push(item);
+            }
             Turn::Agent(s) => out.push(json!({ "k": "agent", "text": cap(s, TEXT_CAP) })),
             Turn::Tool { name, input } => out.push(json!({ "k": "tool", "name": name, "text": cap(input, INPUT_CAP), "result": "" })),
+            Turn::FileChange { path, add, del } => out.push(json!({
+                "k": "tool", "name": "file_change", "text": json!({ "path": path, "add": add, "del": del }).to_string(), "result": ""
+            })),
             Turn::Result(s) => {
-                let step = out.last_mut().filter(|l| l["k"] == "tool" && l["result"] == "");
+                let step = out.iter_mut().rev().find(|l| l["name"] != "file_change")
+                    .filter(|l| l["k"] == "tool" && l["result"] == "");
                 // A yielded exec returns the design marker in its wait result.
                 // Recognize saved designs before capping output, regardless of the tool name.
                 let mut markers = s
@@ -187,7 +202,7 @@ fn items(turns: &[Turn], designs: impl Fn() -> Vec<Value>) -> Vec<Value> {
                     if let Some(step) = step {
                         step["result"] = json!(cap(s, RESULT_CAP));
                     }
-                    continue;
+                    break 'turn;
                 }
                 let mut cards = markers.filter(|(id, _)| shown.insert(*id)).map(|(id, design)| {
                     json!({ "k": "tool", "name": "tampilkan_desain", "text": "Menampilkan desain", "result": format!("[design:{id}]"), "design": design })
@@ -202,10 +217,50 @@ fn items(turns: &[Turn], designs: impl Fn() -> Vec<Value>) -> Vec<Value> {
                 }
             }
             Turn::Screen(_) => {}
+        } }
+        if let Some(&(at, tok)) = meta.get(i) {
+            stamp(&mut out, before, at, tok);
         }
     }
     let skip = out.len().saturating_sub(MAX_ITEMS);
     out.split_off(skip)
+}
+
+/// Where pasted pictures are kept: outside any workspace, one file per picture (named by its content).
+pub fn pasted_dir() -> PathBuf {
+    crate::infra::platform::state_dir().join("pasted")
+}
+
+/// A pasted picture (a data URL) saved once to `pasted_dir()`; its path, or None when it cannot be.
+// shortcut: files are never removed; prune by age if the folder grows large.
+fn pasted(url: &str) -> Option<String> {
+    let (head, data) = url.strip_prefix("data:image/")?.split_once(";base64,")?;
+    let ext = match head { "jpeg" | "jpg" => "jpg", "png" | "gif" | "webp" | "bmp" => head, _ => return None };
+    let path = pasted_dir().join(format!("{}.{ext}", crate::helpers::diff::fnv(data.as_bytes())));
+    if !path.is_file() {
+        let bytes = base64::engine::general_purpose::STANDARD.decode(data).ok()?;
+        if bytes.len() as u64 > MAX_IMAGE_BYTES {
+            return None;
+        }
+        std::fs::create_dir_all(pasted_dir()).ok()?;
+        std::fs::write(&path, bytes).ok()?;
+    }
+    Some(path.to_string_lossy().into_owned())
+}
+
+/// When and at what cost: items this turn added get its time, the first its tokens;
+/// a result folded into its step moves the step's time to its end and adds its tokens.
+fn stamp(out: &mut [Value], before: usize, at: u64, tok: u64) {
+    let from = if out.len() > before { before } else { out.len().saturating_sub(1) };
+    let Some(first) = out.get_mut(from) else { return };
+    if tok > 0 {
+        first["tok"] = json!(first["tok"].as_u64().unwrap_or(0) + tok);
+    }
+    if at > 0 {
+        for item in &mut out[from..] {
+            item["at"] = json!(at);
+        }
+    }
 }
 
 fn cap(text: &str, max: usize) -> String {
@@ -224,6 +279,40 @@ mod tests {
     use super::*;
 
     #[test]
+    fn completed_codex_file_changes_keep_the_exec_result() {
+        let log = [
+            r#"{"type":"response_item","payload":{"type":"custom_tool_call","name":"exec","input":"edit files"}}"#,
+            r#"{"type":"event_msg","payload":{"type":"item_completed","item":{"type":"FileChange","status":"completed","changes":{"src/old.rs":{"type":"update","move_path":"src/new.rs","unified_diff":"--- old\n+++ new\n@@ -1 +1,2 @@\n-before\n+after\n+next"}}}}}"#,
+        ];
+        let parsed = transcript::from_jsonl(&log.join("\n"), "");
+        assert_eq!(parsed.files, ["src/new.rs"]);
+        let feed = items(&parsed.turns, &parsed.meta, &parsed.pics, Vec::new);
+        assert_eq!(feed[1]["name"], "file_change");
+        let change: Value = serde_json::from_str(feed[1]["text"].as_str().unwrap()).unwrap();
+        assert_eq!(change, json!({ "path": "src/new.rs", "add": 2, "del": 1 }));
+
+        let with_result = format!("{}\n{}", log.join("\n"),
+            r#"{"type":"response_item","payload":{"type":"custom_tool_call_output","output":"done"}}"#);
+        let parsed = transcript::from_jsonl(&with_result, "");
+        let feed = items(&parsed.turns, &parsed.meta, &parsed.pics, Vec::new);
+        assert_eq!(feed[0]["result"], "done");
+        assert_eq!(feed[1]["name"], "file_change");
+    }
+
+    #[test]
+    fn items_carry_time_and_tokens_and_a_result_moves_its_step_to_its_end() {
+        let turns = vec![
+            Turn::Owner("cek".into()),
+            Turn::Tool { name: "Bash".into(), input: "{}".into() },
+            Turn::Result("ok".into()),
+        ];
+        let feed = items(&turns, &[(1000, 0), (2000, 50), (7000, 0)], &[], Vec::new);
+        assert_eq!((feed[0]["at"].as_u64(), feed[0].get("tok")), (Some(1000), None));
+        assert_eq!((feed[1]["at"].as_u64(), feed[1]["tok"].as_u64()), (Some(7000), Some(50)));
+        assert!(items(&turns, &[], &[], Vec::new)[1].get("at").is_none());
+    }
+
+    #[test]
     fn folds_results_into_tool_steps() {
         let turns = vec![
             Turn::Owner("cek".into()),
@@ -231,7 +320,7 @@ mod tests {
             Turn::Result("a\nb".into()),
             Turn::Agent("selesai".into()),
         ];
-        let items = items(&turns, || panic!("a normal tool result does not load designs"));
+        let items = items(&turns, &[], &[], || panic!("a normal tool result does not load designs"));
         assert_eq!(items.len(), 3);
         assert_eq!(items[1]["result"], "a\nb");
         assert_eq!(items[2]["k"], "agent");
@@ -247,7 +336,7 @@ mod tests {
         ]
         .join("\n");
         let transcript = transcript::from_jsonl(&input, "");
-        let feed = items(&transcript.turns, || vec![json!({ "id": "1796191590049-pipeline" })]);
+        let feed = items(&transcript.turns, &transcript.meta, &transcript.pics, || vec![json!({ "id": "1796191590049-pipeline" })]);
         assert_eq!(feed.len(), 2);
         assert_eq!(feed[0]["result"], "Script running with cell ID 26");
         assert_eq!(feed[1]["name"], "tampilkan_desain");
@@ -262,7 +351,7 @@ mod tests {
             Turn::Result(format!("{} [design:2-pipeline] [design:3-kanban]", "x".repeat(RESULT_CAP))),
             Turn::Result("[design:2-pipeline]".into()),
         ];
-        let feed = items(&results, || vec![json!({ "id": "2-pipeline" }), json!({ "id": "3-kanban" })]);
+        let feed = items(&results, &[], &[], || vec![json!({ "id": "2-pipeline" }), json!({ "id": "3-kanban" })]);
         let cards = feed.iter().filter(|item| item["name"] == "tampilkan_desain").collect::<Vec<_>>();
         assert_eq!(cards.len(), 2);
         assert!(cards[0]["result"].as_str().unwrap().contains("[design:2-pipeline]"));

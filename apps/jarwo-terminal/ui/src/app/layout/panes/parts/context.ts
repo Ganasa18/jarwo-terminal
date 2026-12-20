@@ -3,6 +3,7 @@ import type { Session } from "@shared/api/types";
 import type { Split, Store } from "../../../state/store";
 
 export interface PaneActions {
+  edits?(id: string, paths: string[]): void;
   /** "File N": the session's changed files in the Kode view. */
   files(session: Session): void;
   /** "Pindah agen": hand the session's work to another CLI. */

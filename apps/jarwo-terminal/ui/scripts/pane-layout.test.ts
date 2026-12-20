@@ -41,6 +41,14 @@ test("the middle or a tab strip joins the tabs, at the marked place", () => {
   assert.deepEqual(reordered[0].tabs, ["b", "a", "c"]);
 });
 
+test("a page dragged to the end stays at the end and can move below a session", () => {
+  const tabs = [{ tabs: ["view:kode", "s1", "view:diagram"], active: "s1" }];
+  const end = dropSession(tabs, "view:kode", { group: 0, below: false, edge: "center", index: 3 })!;
+  assert.deepEqual(end[0].tabs, ["s1", "view:diagram", "view:kode"]);
+  const split = dropSession(end, "view:diagram", { group: 0, below: false, edge: "bottom" })!;
+  assert.equal(split[0].below, "view:diagram");
+});
+
 test("a lower pane dragged away; the last tab gone moves the lower pane up", () => {
   const split: PaneGroup[] = [{ tabs: ["a"], active: "a", below: "b", split: 0.5 }, { tabs: ["c"], active: "c" }];
   const moved = dropSession(split, "b", { group: 1, below: false, edge: "center" })!;

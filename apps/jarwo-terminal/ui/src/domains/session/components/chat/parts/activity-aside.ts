@@ -4,7 +4,7 @@
 import type { ChatItem } from "@shared/api/types";
 import { el } from "@shared/helpers/dom";
 import { icon } from "@shared/ui/atoms/icon/icon";
-import { baseName, fileDeltas, shotOf, todos, tools } from "../../../model/chat-model";
+import { baseName, fileDeltas, isPlan, shotOf, step, todos, tools } from "../../../model/chat-model";
 import { CHAT_ICONS } from "./messages";
 
 const CHECK = "M5 12l5 5 9-10";
@@ -18,7 +18,7 @@ function card(title: string, count: string | number, rows: HTMLElement[]): HTMLE
 }
 
 /** Fills `aside` with the cards that have something in them; returns how many items in all. */
-export function drawAside(aside: HTMLElement, items: ChatItem[]): number {
+export function drawAside(aside: HTMLElement, items: ChatItem[], openFile: (path: string, changes?: boolean) => void): number {
   const cards: HTMLElement[] = [];
   let total = 0;
   const plan = todos(items);
@@ -38,8 +38,10 @@ export function drawAside(aside: HTMLElement, items: ChatItem[]): number {
   const files = fileDeltas(items);
   if (files.length) {
     cards.push(card("File berubah", files.length, files.slice(-8).map((f) => {
-      const row = el("div", "fr");
+      const row = el("button", "fr");
+      row.type = "button";
       row.title = f.path;
+      row.onclick = () => openFile(f.path, true);
       row.append(el("span", "fp no-i18n", baseName(f.path)));
       if (f.add || f.del) row.append(el("span", "add no-i18n", `+${f.add}`), el("span", "del no-i18n", `−${f.del}`));
       return row;
@@ -55,6 +57,20 @@ export function drawAside(aside: HTMLElement, items: ChatItem[]): number {
       return row;
     })));
     total += shells.length;
+  }
+  const recent = items.flatMap((item) => {
+    if (item.k !== "tool" || isPlan(item)) return [];
+    const action = step(item);
+    return action.kind === "other" || action.kind === "search" || action.verb === "read" ? [action] : [];
+  }).slice(-8);
+  if (recent.length) {
+    cards.push(card("Alat", recent.length, recent.map((action) => {
+      const row = el("div", "cmd");
+      row.title = action.target || action.verb;
+      row.append(icon(CHAT_ICONS.other), el("code", "no-i18n", action.target || action.verb));
+      return row;
+    })));
+    total += recent.length;
   }
   const agents = tools(items, "agent");
   if (agents.length) {

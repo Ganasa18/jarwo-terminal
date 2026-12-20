@@ -15,9 +15,10 @@ import { EN_QA } from "./en/qa";
 import { EN_DIAGRAM } from "./en/diagram";
 import { EN_SETTINGS } from "./en/settings";
 import { EN_PLUGIN } from "./en/plugin";
+import { EN_TOOLS } from "./en/tools";
 import { ID_KANVAS } from "./id/canvas";
 
-export const EN: Record<string, string> = { ...EN_QA, ...EN_A, ...EN_B, ...EN_LIBRARY, ...EN_ORCHESTRATION, ...EN_SPLIT, ...EN_CHAT, ...EN_WORKTREE, ...EN_GIT, ...EN_PARENT, ...EN_DIAGRAM, ...EN_PLUGIN, ...EN_SETTINGS };
+export const EN: Record<string, string> = { ...EN_QA, ...EN_A, ...EN_B, ...EN_LIBRARY, ...EN_ORCHESTRATION, ...EN_SPLIT, ...EN_CHAT, ...EN_WORKTREE, ...EN_GIT, ...EN_PARENT, ...EN_DIAGRAM, ...EN_PLUGIN, ...EN_SETTINGS, ...EN_TOOLS };
 
 // Design metadata contains interface time and usage labels as well as names.
 // Spell out those labels so placeholder values can preserve people's names.

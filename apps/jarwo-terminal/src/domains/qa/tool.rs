@@ -18,7 +18,8 @@ static BOUND: Mutex<Vec<(String, String)>> = Mutex::new(Vec::new());
 
 pub fn bind(session: &str, vm: &str) {
     let mut b = BOUND.lock().unwrap();
-    b.retain(|(s, _)| s != session);
+    b.retain(|(s, v)| s != session && v != vm);
+    super::progress::bind(vm, session);
     b.push((session.to_string(), vm.to_string()));
 }
 
@@ -29,6 +30,7 @@ pub fn bound() -> Vec<(String, String)> {
 
 pub(super) fn unbind_vm(vm: &str) {
     BOUND.lock().unwrap().retain(|(_, v)| v != vm);
+    super::progress::clear(vm);
 }
 
 /// The VM of the calling session; a session the app no longer knows (it
@@ -73,25 +75,26 @@ pub fn handle(payload: &Value) -> String {
 fn run(vm: &str, payload: &Value) -> Result<Value, String> {
     let a = &payload["arguments"];
     match payload["tool"].as_str().unwrap_or_default() {
-        "qa_layar" => screen(vm, "layar".into()),
+        "qa_layar" => screen(vm, payload, "layar".into(), false),
         "qa_aksi" => {
             let done = act(vm, a)?;
             std::thread::sleep(Duration::from_millis(450));
-            screen(vm, done)
+            screen(vm, payload, done, a["aksi"] != "tunggu")
         }
         "qa_app" => match super::app::call(vm, &folder_of(vm, payload), a)? {
-            Some(said) => screen(vm, said),
+            Some(said) => screen(vm, payload, said, false),
             None => Ok(super::app::waiting(vm)),
         },
         other => Err(format!("alat tidak dikenal: {other}")),
     }
 }
 
-fn screen(vm: &str, said: String) -> Result<Value, String> {
-    let png = exec(vm, &["import", "-window", "root", "png:-"])?;
-    if png.len() < 8 {
-        return Err("Layar VM kosong.".into());
-    }
+fn screen(vm: &str, payload: &Value, said: String, action: bool) -> Result<Value, String> {
+    use std::hash::{DefaultHasher, Hash, Hasher};
+    let png = super::vm::capture(vm)?;
+    let mut hash = DefaultHasher::new();
+    png.hash(&mut hash);
+    super::progress::observe(vm, payload["jarwo_terminal"].as_str().unwrap_or_default(), hash.finish(), action);
     let size = exec(vm, &["xdotool", "getdisplaygeometry"]).map(|b| String::from_utf8_lossy(&b).trim().replace(' ', "×")).unwrap_or_default();
     Ok(json!({
         "ok": true,

@@ -144,9 +144,15 @@ export interface TerminalState {
 
 /** One step of a conversation as the Chat view draws it
  *  (routes/ws/transcript.rs items): a tool's result is folded into its step. */
-export type ChatItem =
-  | { k: "user" | "agent"; text: string }
-  | { k: "tool"; name: string; text: string; result: string; design?: { title: string; note: string; kind: string; screens: { name: string; images: { path: string }[] }[] } };
+export type ChatItem = (
+  | { k: "user" | "agent"; text: string; /** Pictures the owner pasted, saved on the PC (user only). */ pics?: string[] }
+  | { k: "tool"; name: string; text: string; result: string; design?: { title: string; note: string; kind: string; screens: { name: string; images: { path: string }[] }[] } }
+) & {
+  /** Epoch ms of the line it came from (a tool step: when its result came). */
+  at?: number;
+  /** Tokens of the model call it came from, on its first item only. */
+  tok?: number;
+};
 
 export interface Transcript {
   /** "jsonl": read from the CLI; "screen": none, read the terminal. */
@@ -380,6 +386,10 @@ export type CardStatus = "backlog" | "dikerjakan" | "review" | "qa" | "terblokir
 export type CardPriority = "P0" | "P1" | "P2" | "P3";
 
 export interface FlowCard {
+  work_attempts?: number;
+  review_attempts?: number;
+  qa_attempts?: number;
+  qa_revision?: string;
   id: string;
   title: string;
   body: string;
@@ -650,6 +660,7 @@ export interface GitBlame {
 
 /** QA: Docker, the VMs that run, the playground and the recordings (routes/ipc/qa.rs). */
 export interface QaVm {
+  stage?: string;
   name: string;
   since: string;
   status: string;

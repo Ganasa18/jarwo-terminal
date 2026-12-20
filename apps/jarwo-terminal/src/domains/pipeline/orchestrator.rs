@@ -327,6 +327,9 @@ pub(super) fn advance(root: &Path, p: &mut Pipeline, s: &Orchestration, id: &str
                     (status, card.session.clone(), String::new(), false, false)
                 }
                 Err(branches::Unmerged::Conflict(files)) => {
+                    if card.merge_conflicts >= MAX_REVISIONS {
+                        return advance(root, p, s, id, Next::Status("terblokir"), "Konflik integrasi berulang. Periksa cabang issue dan dev.");
+                    }
                     conflict = true;
                     let agent = agent_for(s, p, &card, "");
                     match start_card(root, p, &card, &agent, &branches::conflict_note(p, &card, &files)) {
@@ -403,6 +406,13 @@ pub(super) fn advance(root: &Path, p: &mut Pipeline, s: &Orchestration, id: &str
     c.status = status.into();
     c.session = session;
     c.reviewer = reviewer;
+    if status == "dikerjakan" && !c.session.is_empty() {
+        c.work_attempts = c.work_attempts.saturating_add(1);
+    }
+    if !c.reviewer.is_empty() {
+        c.review_attempts = c.review_attempts.saturating_add(1);
+    }
+    if conflict { c.merge_conflicts += 1; }
     c.revisions += u32::from(revised);
     c.retries += u32::from(retried);
     c.qa_fails += u32::from(qa_failed);
@@ -426,7 +436,6 @@ pub(super) fn advance(root: &Path, p: &mut Pipeline, s: &Orchestration, id: &str
     if status == "qa" {
         c.tester.clear();
         c.vm.clear();
-        c.qa_tries = 0;
     }
     c.updated = now;
     if !note.is_empty() {
@@ -526,6 +535,9 @@ pub(super) const HOLD_MS: u64 = 15 * 60 * 1000;
 /// next agent takes it over in the same folder; with none left the card goes
 /// back to the backlog, held for a while. What the owner should hear, if anything.
 pub(super) fn worker_failed(root: &Path, p: &mut Pipeline, s: &Orchestration, id: &str, why: &str) -> Option<String> {
+    if !reserve_recovery(p, id) {
+        return advance(root, p, s, id, Next::Status("terblokir"), &format!("Batas pemulihan agen tercapai. {why}"));
+    }
     let mut card = p.cards.iter().find(|c| c.id == id)?.clone();
     let failed = sessions::get(&card.session).map(|x| levels::key(&x.agent, &x.model)).unwrap_or_default();
     if !failed.is_empty() && !card.tried.contains(&failed) {
@@ -543,6 +555,7 @@ pub(super) fn worker_failed(root: &Path, p: &mut Pipeline, s: &Orchestration, id
             Ok(info) => {
                 let c = p.cards.iter_mut().find(|c| c.id == id)?;
                 c.tried = card.tried;
+                c.work_attempts = c.work_attempts.saturating_add(1);
                 c.session = info.id.clone();
                 c.updated = crate::helpers::time::now_ms();
                 c.notes.push(format!("{who} gagal ({why}); diteruskan ke agen berikutnya di sesi {}{line}.", info.id));
@@ -571,6 +584,9 @@ fn from_before_start(session: &str) -> bool {
 
 /// A worker cut off when Jarwo closed: the same agent carries on in a new session.
 fn worker_resumed(root: &Path, p: &mut Pipeline, s: &Orchestration, id: &str) -> Option<String> {
+    if !reserve_recovery(p, id) {
+        return advance(root, p, s, id, Next::Status("terblokir"), "Batas pemulihan setelah mulai ulang tercapai.");
+    }
     let card = p.cards.iter().find(|c| c.id == id)?.clone();
     let agent = agent_for(s, p, &card, "");
     let extra = say(
@@ -582,6 +598,7 @@ fn worker_resumed(root: &Path, p: &mut Pipeline, s: &Orchestration, id: &str) ->
             let line = run_line(s, &card, &agent);
             let c = p.cards.iter_mut().find(|c| c.id == id)?;
             c.session = info.id.clone();
+            c.work_attempts = c.work_attempts.saturating_add(1);
             c.updated = crate::helpers::time::now_ms();
             c.notes.push(format!("Jarwo ditutup saat dikerjakan; dilanjutkan di sesi {}{line}.", info.id));
             p.log(format!("{id} dilanjutkan setelah Jarwo dibuka lagi"));
@@ -633,6 +650,7 @@ fn start_waiting(root: &Path, p: &mut Pipeline, s: &Orchestration, tell: &mut Ve
             Ok(info) => {
                 let c = p.cards.iter_mut().find(|c| c.id == id).unwrap();
                 c.session = info.id.clone();
+                c.work_attempts = c.work_attempts.saturating_add(1);
                 c.updated = crate::helpers::time::now_ms();
                 c.notes.push(format!("Dependensi selesai; dijalankan di sesi {}{line}.", info.id));
                 p.log(format!("{id} dijalankan setelah menunggu ({agent})"));
@@ -640,9 +658,9 @@ fn start_waiting(root: &Path, p: &mut Pipeline, s: &Orchestration, tell: &mut Ve
             }
             Err(e) => {
                 let line = format!("{id} tidak bisa dijalankan: {e}");
-                p.log(line.clone());
+                advance(root, p, s, &id, Next::Status("terblokir"), &line);
                 tell.push(line);
-                break;
+                return true;
             }
         }
     }
@@ -733,6 +751,7 @@ pub(super) fn tick(root: &Path, name: &str) -> Result<(), String> {
             Ok(info) => {
                 let c = p.cards.iter_mut().find(|c| c.id == id).unwrap();
                 c.status = "dikerjakan".into();
+                c.work_attempts = c.work_attempts.saturating_add(1);
                 c.session = info.id.clone();
                 c.updated = crate::helpers::time::now_ms();
                 c.notes.push(format!("Dijalankan orchestrator di sesi {}{run}.", info.id));

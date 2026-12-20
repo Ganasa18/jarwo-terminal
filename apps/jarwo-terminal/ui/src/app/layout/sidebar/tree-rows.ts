@@ -26,7 +26,7 @@ export function workspaceRow(ws: Workspace | null, open: boolean, toggle: () => 
   row.setAttribute("role", "treeitem");
   row.setAttribute("aria-expanded", String(open));
   const parent = !!ws?.repos?.length;
-  row.title = ws ? (parent ? `${ws.name} · folder induk\n${ws.path}` : ws.branch ? `${ws.name} · ${ws.branch}\n${ws.path}` : ws.path) : "Sesi di luar workspace";
+  row.title = ws ? (parent ? `${ws.name} · ${t("folder induk")}\n${ws.path}` : ws.branch ? `${ws.name} · ${ws.branch}\n${ws.path}` : ws.path) : "Sesi di luar workspace";
   row.append(caret(open), icon(ws ? (parent ? STACK : ICONS.folder) : ICONS.search, "icon ico"), el("b", ws ? "no-i18n" : "", ws?.name ?? "Lainnya"));
   if (parent) row.append(el("span", "ch multi", `${ws!.repos!.length} repo`));
   else if (ws?.branch) row.append(el("span", "ch no-i18n", ws.branch));
@@ -58,7 +58,7 @@ export function childRow(c: TreeChild, open: boolean, toggle: () => void, review
     if (c.branch) row.append(el("span", "ch no-i18n", c.branch));
   } else if (c.worktree) {
     const wt = c.worktree;
-    row.title = `${wt.path}\nKlik untuk meninjau dan menggabung`;
+    row.title = `${wt.path}\n${t("Klik untuk meninjau dan menggabung")}`;
     row.append(el("span", "ch wt", "worktree"));
     const stat = wt.setup === "running" ? el("span", "tn-st busy", "menyiapkan…") : wt.setup ? el("span", "tn-st err", "setup gagal") : wt.files ? el("span", "tn-st add no-i18n", `+${wt.add} −${wt.del}`) : null;
     if (stat) row.append(stat);
@@ -75,7 +75,7 @@ export function sessionRow(store: Store, s: Session, depth: number, focused: boo
   row.setAttribute("role", "treeitem");
   // Dragged onto the panes it opens there, split as dropped (app/layout/panes/parts/drag.ts).
   row.dataset.sessionDrag = s.id;
-  row.title = `${s.title}\n${stateText(s.state, s.detail)}${s.branch ? ` · ${s.branch}` : ""}`;
+  row.title = `${s.title}\n${t(stateText(s.state, s.detail))}${s.branch ? ` · ${s.branch}` : ""}`;
   row.append(el("span", `st ${s.alive ? s.state : "ended"}`), badge(store.agent(s.agent), true), el("span", "nm no-i18n", s.title));
   const pr = s.branch ? prOf(s.workspace, s.branch) : undefined;
   if (pr) {

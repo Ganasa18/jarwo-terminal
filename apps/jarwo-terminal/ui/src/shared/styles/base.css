@@ -163,8 +163,5 @@ kbd { font: 600 10px var(--font); color: var(--text-muted); padding: 1px 5px; bo
 .toast { position: absolute; left: 50%; bottom: 44px; transform: translateX(-50%); z-index: 20; max-width: 70%; padding: 9px 14px; border-radius: 9px; background: var(--surface); border: 1px solid var(--border); box-shadow: 0 10px 30px rgb(0 0 0 / 0.4); font-size: 12px; }
 
 /* One row of tabs for sessions and views (app/layout/view-tabs/view-tabs.ts). */
-.view { flex-direction: column; }
-.view > .vtabs { flex: none; }
-.view > .vtabs + * { flex: 1; min-height: 0; }
 .tab.vtab .l { color: inherit; }
 .tab-busy { flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--busy); }

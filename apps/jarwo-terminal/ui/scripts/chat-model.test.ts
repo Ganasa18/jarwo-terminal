@@ -1,6 +1,19 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { delta, fileDeltas, summarize, type ToolItem } from "../src/domains/session/model/chat-model.ts";
+import { delta, fileDeltas, ownerMessage, summarize, type ToolItem } from "../src/domains/session/model/chat-model.ts";
+
+test("phone uploads and desktop pastes share one gallery without duplicate paths", () => {
+  const a = "D:\\Orange Pi\\.jarwo\\attachments\\1-phone.jpg";
+  const b = "/tmp/my project/.jarwo/attachments/2-phone.PNG";
+  const line = (path: string) => 'Gambar terlampir dari HP: "' + path + '"';
+  assert.deepEqual(ownerMessage("cek\r\n\r\n" + line(a) + "\r\n" + line(b), ["pc.png", a]),
+    { words: "cek", pictures: ["pc.png", a, b] });
+  assert.deepEqual(ownerMessage(line(a)), { words: "", pictures: [a] });
+  assert.deepEqual(ownerMessage("", [a]), { words: "", pictures: [a] });
+  for (const text of ["contoh " + line(a), line("/tmp/private.png"), line(a + ".txt")]) {
+    assert.deepEqual(ownerMessage(text), { words: text, pictures: [] });
+  }
+});
 
 const tool = (name: string, input: unknown, result = "ok"): ToolItem => ({ k: "tool", name, text: typeof input === "string" ? input : JSON.stringify(input), result });
 

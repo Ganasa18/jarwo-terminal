@@ -93,6 +93,14 @@ pub(super) fn run_args(name: &str, spec: &VmSpec, disk: bool) -> Vec<String> {
     a
 }
 
+pub(super) fn capture(name: &str) -> Result<Vec<u8>, String> {
+    let png = exec(name, &["import", "-window", "root", "-strip", "png:-"])?;
+    if !png.starts_with(b"\x89PNG\r\n\x1a\n") || !png.ends_with(b"IEND\xaeB`\x82") {
+        return Err("Tangkapan layar VM kosong atau tidak lengkap.".into());
+    }
+    Ok(png)
+}
+
 /// Starts a VM and waits until its screen answers.
 pub fn start(name: &str, spec: &VmSpec) -> Result<(), String> {
     if !ours(name) {
@@ -115,7 +123,10 @@ pub fn start(name: &str, spec: &VmSpec) -> Result<(), String> {
     }
     for _ in 0..40 {
         if exec(name, &["xdotool", "getdisplaygeometry"]).is_ok() {
-            return Ok(());
+            return capture(name).map(|_| ()).map_err(|why| {
+                let _ = docker(&["rm", "-f", name], 30);
+                format!("Display aktif tetapi tangkapan layar gagal: {why}")
+            });
         }
         std::thread::sleep(Duration::from_millis(300));
     }
@@ -200,5 +211,19 @@ mod tests {
         assert!(ours(&n) && n.ends_with("-iss-007"), "{n}");
         assert_ne!(n, name_for(Path::new("D:/Dev/other"), "OfficeHub", "ISS-007"));
         assert!(!ours("postgres") && !ours("jarwo-qa-") && !ours("jarwo-qa-x;rm -rf"));
+    }
+
+    /// Needs Docker and the QA image: `cargo test a_started_vm_gives_a_whole_screenshot -- --ignored`
+    #[test]
+    #[ignore]
+    fn a_started_vm_gives_a_whole_screenshot() {
+        let vm = "jarwo-qa-test-capture";
+        ready().unwrap();
+        let started = start(vm, &VmSpec { url: "about:blank".into(), ..spec() });
+        let shot = capture(vm);
+        stop(vm, None);
+        started.unwrap();
+        // capture() already checks the PNG's start and end; a blank screen is a tiny PNG.
+        shot.unwrap();
     }
 }

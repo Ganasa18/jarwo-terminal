@@ -23,12 +23,13 @@ import { themeFromCss, TermView } from "@domains/session/components/terminal";
 import { gitTabFolder, isGitTab, samePath } from "@domains/workspace";
 import { GitPane, ParentGitPane } from "@domains/workspace/components/git-pane";
 import type { PaneGroup, Session, TerminalState } from "@shared/api/types";
-import { el } from "@shared/helpers/dom";
+import { el, reconcile } from "@shared/helpers/dom";
 import { dragsFiles } from "@shared/helpers/file-drag";
 import { toast } from "@shared/ui/organisms/toast/toast";
 import { useChangedFiles } from "../../hooks/use-changed-files";
 import { useChatModes } from "../../hooks/use-chat-modes";
 import type { Split, Store } from "../../state/store";
+import { isViewTab } from "../../state/view-id";
 import type { ViewTabs } from "../view-tabs/view-tabs";
 import type { PaneActions, PanesCtx } from "./parts/context";
 import { sessionDrag } from "./parts/drag";
@@ -43,14 +44,6 @@ export type { PaneActions } from "./parts/context";
 interface GroupView { root: HTMLElement; tabs: PaneTabStrip; stack: HTMLElement; divider: HTMLElement; active: string }
 interface PaneView { root: HTMLElement; extras: string }
 const HIDDEN_VIEWS = 2;
-
-/** Keep unchanged children connected: detaching xterm's textarea loses focus. */
-function reconcile(parent: HTMLElement, children: HTMLElement[]): void {
-  children.forEach((child, index) => {
-    if (parent.children[index] !== child) parent.insertBefore(child, parent.children[index] ?? null);
-  });
-  while (parent.children.length > children.length) parent.lastElementChild!.remove();
-}
 
 export class Panes {
   private views = new Map<string, TermView>();
@@ -85,7 +78,7 @@ export class Panes {
     layoutHover((id, name, zone) => {
       store.applyLayout(name, zone, id);
       this.focusTerminal();
-    }, (id) => store.session(id)?.title ?? "");
+    }, (id) => store.session(id)?.title ?? this.viewTabs?.title(id) ?? "");
     // Esc with sides waiting (not typed into a terminal): they fold away.
     window.addEventListener("keydown", (e) => {
       if (e.key !== "Escape" || !this.shown || !store.hasSlots() || document.querySelector(".modal")) return;
@@ -109,6 +102,7 @@ export class Panes {
     else {
       for (const chat of this.chats.values()) chat.dispose();
       for (const git of this.gits.values()) git.pane.stop();
+      this.viewTabs?.sync(new Set(), []);
     }
   }
 
@@ -149,7 +143,10 @@ export class Panes {
   private chat(id: string): ChatView {
     let chat = this.chats.get(id);
     if (!chat) {
-      chat = new ChatView(id, this.store, this.requests, () => this.setMode(id, false), undefined, { header: true });
+      chat = new ChatView(id, this.store, this.requests, () => this.setMode(id, false), undefined, {
+        header: true,
+        edits: (paths) => this.ctx.actions.edits?.(id, paths),
+      });
       this.chats.set(id, chat);
     }
     return chat;
@@ -164,7 +161,7 @@ export class Panes {
   focusTerminal(): void {
     if (!this.shown) return;
     const id = this.store.state.focused;
-    if (isGitTab(id)) return;
+    if (isGitTab(id) || isViewTab(id)) return;
     if (this.isChat(id)) this.chats.get(id)?.focus();
     else this.views.get(id)?.focus();
   }
@@ -176,7 +173,7 @@ export class Panes {
 
   /** The focused terminal's size, for a session started from here. */
   size(): { cols: number; rows: number } {
-    return this.views.get(this.store.state.focused)?.size() ?? { cols: 120, rows: 30 };
+    return this.views.get(this.store.focused()?.id ?? "")?.size() ?? { cols: 120, rows: 30 };
   }
 
   private view(id: string, className = ""): TermView {
@@ -201,6 +198,7 @@ export class Panes {
     this.keepChats(state, shown, open);
     this.keepTerminals(state, shown, open);
     this.keepGits(shown, open);
+    if (this.shown) this.viewTabs?.sync(shown, [...shown].filter((id) => this.isChat(id)));
     for (const id of this.panes.keys()) {
       if (!shown.has(id) && !this.views.has(id) && !this.chats.has(id)) this.panes.delete(id);
     }
@@ -312,8 +310,11 @@ export class Panes {
       const session = this.store.session(id);
       if (session) items.push(sessionTab(this.ctx, session));
       else if (isGitTab(id)) items.push(gitTab(this.ctx, id));
+      else {
+        const page = this.viewTabs?.tab(id);
+        if (page) items.push(page);
+      }
     }
-    if (index === 0 && this.viewTabs) items.push(...this.viewTabs.tabs(""));
     tabs.update(items, group.active);
     const active = this.store.session(group.active);
     root.querySelector(":scope > .vgrip")?.remove();
@@ -323,13 +324,14 @@ export class Panes {
     if (group.slot) children.push(assistPane(this.ctx, index, false));
     else if (active) children.push(this.pane(active, state));
     else if (isGitTab(group.active)) children.push(this.git(group.active, state, false));
-    else children.push(emptyPane(this.ctx));
+    else children.push(this.viewTabs?.pane(group.active, false, state.focused === group.active) ?? emptyPane(this.ctx));
     const below = group.below ? this.store.session(group.below) : undefined;
     const gitBelow = group.below && isGitTab(group.below) ? group.below : "";
-    if (below || gitBelow || group.belowSlot) {
+    const pageBelow = group.below && this.viewTabs?.pane(group.below, true, state.focused === group.below);
+    if (below || gitBelow || pageBelow || group.belowSlot) {
       const share = group.split ?? 0.5;
       children[0].style.flex = `${share} 1 0`;
-      const lower = below ? this.pane(below, state, true) : gitBelow ? this.git(gitBelow, state, true) : assistPane(this.ctx, index, true);
+      const lower = below ? this.pane(below, state, true) : gitBelow ? this.git(gitBelow, state, true) : pageBelow || assistPane(this.ctx, index, true);
       lower.style.flex = `${1 - share} 1 0`;
       rowGrip(this.store, view.divider, index);
       children.push(view.divider, lower);
@@ -346,6 +348,9 @@ export class Panes {
     let view = this.panes.get(session.id);
     if (!view) {
       view = { root: el("div"), extras: "" };
+      view.root.addEventListener("mousedown", () => {
+        if (this.store.state.focused !== session.id) this.store.focus(session.id);
+      });
       this.panes.set(session.id, view);
       this.acceptDrops(view.root, session.id);
     }
@@ -362,7 +367,7 @@ export class Panes {
     if (view.extras === extras) return pane;
     view.extras = extras;
     while (pane.children.length > 1) pane.lastElementChild!.remove();
-    if (!session.alive && !chat) pane.append(endedBar(this.ctx, session));
+    if (!session.alive) pane.append(endedBar(this.ctx, session));
     if (below) pane.append(belowFoot(this.ctx, session));
     return pane;
   }

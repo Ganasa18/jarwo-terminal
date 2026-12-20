@@ -18,6 +18,7 @@ pub enum Turn {
     Agent(String),
     Tool { name: String, input: String },
     Result(String),
+    FileChange { path: String, add: usize, del: usize },
     /// The terminal's text, when no transcript could be read.
     Screen(String),
 }
@@ -31,6 +32,10 @@ pub struct Transcript {
     pub todos: Vec<(bool, String)>,
     /// Files the agent edited, in order, without repeats.
     pub files: Vec<String>,
+    /// Per turn, in step with `turns`: (epoch ms of its line or 0, tokens of the model call it came from).
+    pub meta: Vec<(u64, u64)>,
+    /// Pictures the owner pasted: (index of their Owner turn, data URL).
+    pub pics: Vec<(usize, String)>,
 }
 
 /// The newest JSONL under `root` that is about `cwd` and was written since
@@ -50,6 +55,64 @@ pub fn find_jsonl(root: &Path, cwd: &str, since_ms: u64) -> Option<PathBuf> {
     candidates.sort_by(|a, b| b.0.cmp(&a.0));
     let needles = cwd_needles(cwd);
     candidates.into_iter().map(|(_, p)| p).find(|p| head_mentions(p, &needles))
+}
+
+/// Codex guardian and other child rollouts mention the same project and may
+/// be newer than the user's thread. Only trust the first metadata record.
+pub(super) fn codex_path(root: &Path, cwd: &str, started: u64, thread: Option<&str>, explicit: Option<&Path>) -> Option<PathBuf> {
+    use std::io::{BufRead, BufReader, Read};
+
+    fn norm(path: &str) -> String {
+        let path = path.trim_start_matches(r"\\?\").replace('\\', "/");
+        if cfg!(windows) { path.to_lowercase() } else { path }
+    }
+
+    let folder = norm(cwd);
+    let thread = thread.filter(|s| !s.is_empty());
+    let rank = |path: &Path| -> Option<u64> {
+        let mut line = String::new();
+        BufReader::new(std::fs::File::open(path).ok()?.take(256 * 1024)).read_line(&mut line).ok()?;
+        let header: Value = serde_json::from_str(&line).ok()?;
+        let meta = &header["payload"];
+        let source = &meta["source"];
+        if header["type"] != "session_meta" || source.get("subagent").is_some() || source == "subagent" {
+            return None;
+        }
+        if let Some(id) = thread {
+            return (meta["id"] == id).then_some(0);
+        }
+        if folder.is_empty() || norm(meta["cwd"].as_str()?) != folder {
+            return None;
+        }
+        let at = header["timestamp"].as_str().and_then(crate::domains::usage::live::iso_to_ms)
+            .or_else(|| path.metadata().ok()?.created().ok()?.duration_since(SystemTime::UNIX_EPOCH).ok().map(|d| d.as_millis() as u64))?;
+        Some(at.abs_diff(started))
+    };
+    if let Some(path) = explicit.filter(|p| rank(p).is_some()) {
+        return Some(path.to_path_buf());
+    }
+    // Without a hook ID, prefer the launch nearest this terminal's start,
+    // not whichever session last wrote output in the same workspace.
+    let since = SystemTime::UNIX_EPOCH + Duration::from_millis(started.saturating_sub(60_000));
+    let mut best: Option<(u64, PathBuf)> = None;
+    walk(root, 0, &mut |path| {
+        if path.extension().is_none_or(|ext| ext != "jsonl") {
+            return;
+        }
+        if let Some(id) = thread {
+            if !path.file_stem().and_then(|s| s.to_str()).is_some_and(|s| s.ends_with(id)) {
+                return;
+            }
+        } else if !path.metadata().and_then(|m| m.modified()).is_ok_and(|m| m >= since) {
+            return;
+        }
+        if let Some(distance) = rank(path) {
+            if best.as_ref().is_none_or(|(old, _)| distance < *old) {
+                best = Some((distance, path.to_path_buf()));
+            }
+        }
+    });
+    best.map(|(_, path)| path)
 }
 
 fn walk(dir: &Path, depth: usize, found: &mut dyn FnMut(&Path)) {
@@ -83,78 +146,241 @@ fn head_mentions(path: &Path, needles: &[String]) -> bool {
 
 pub fn from_jsonl(text: &str, source: &str) -> Transcript {
     let mut t = Transcript { source: source.to_string(), ..Default::default() };
+    // Claude logs a message once per content block, with its usage each time.
+    let mut counted = std::collections::HashSet::new();
     for line in text.lines() {
         let Ok(v) = serde_json::from_str::<Value>(line) else { continue };
-        if v.get("isMeta").and_then(Value::as_bool) == Some(true) {
-            continue;
-        }
-        if matches!(v.get("type").and_then(Value::as_str), Some("event_msg" | "summary" | "file-history-snapshot" | "turn_context" | "session_meta")) {
-            continue;
-        }
-        let kind = v.get("type").and_then(Value::as_str);
-        let (m, role, content_field) = if kind == Some("attachment") {
-            // Claude records a human prompt delivered mid-turn as an
-            // attachment. Enqueue/remove and request copies are bookkeeping.
-            let Some(attachment) = v.get("attachment") else { continue };
-            if str_of(attachment, "type") != Some("queued_command")
-                || str_of(attachment, "commandMode") != Some("prompt")
-                || attachment["humanTurn"].as_bool() != Some(true)
-                || attachment["origin"]["kind"].as_str() != Some("human")
-            {
-                continue;
-            }
-            (attachment, "user", "prompt")
-        } else {
-            if v.get("message").is_some() {
-                if !matches!(kind, None | Some("user" | "assistant" | "message")) {
-                    continue;
-                }
-            } else if v.get("payload").is_none() && v.get("role").is_none() {
-                continue;
-            }
-            let m = v.get("message").or_else(|| v.get("payload")).unwrap_or(&v);
-            let role = str_of(m, "role").or(kind).unwrap_or_default();
-            (m, role, "content")
-        };
-        match m.get("type").and_then(Value::as_str) {
-            Some("function_call" | "custom_tool_call" | "local_shell_call") => {
-                let name = str_of(m, "name").unwrap_or("shell").to_string();
-                let input = m.get("arguments").or_else(|| m.get("input")).or_else(|| m.get("action")).map(text_of).unwrap_or_default();
-                t.tool(name, input);
-                continue;
-            }
-            Some("function_call_output" | "custom_tool_call_output") => {
-                t.turns.push(Turn::Result(m.get("output").map(text_of).unwrap_or_default()));
-                continue;
-            }
-            Some("reasoning") => continue,
-            _ => {}
-        }
-        match m.get(content_field) {
-            Some(Value::String(s)) => t.said(role, s),
-            Some(Value::Array(items)) => {
-                for item in items {
-                    match item.get("type").and_then(Value::as_str).unwrap_or_default() {
-                        "text" | "input_text" | "output_text" => {
-                            if let Some(s) = str_of(item, "text") {
-                                t.said(role, s);
-                            }
-                        }
-                        "tool_use" | "toolCall" => {
-                            let name = str_of(item, "name").unwrap_or("tool").to_string();
-                            let input = item.get("input").or_else(|| item.get("arguments")).map(text_of).unwrap_or_default();
-                            t.tool(name, input);
-                        }
-                        "tool_result" => t.turns.push(Turn::Result(item.get("content").map(text_of).unwrap_or_default())),
-                        "image" | "input_image" => t.said(role, "[gambar]"),
-                        _ => {}
-                    }
-                }
-            }
-            _ => {}
+        let at = v.get("timestamp").and_then(Value::as_str).and_then(crate::domains::usage::live::iso_to_ms).unwrap_or(0);
+        let tokens = line_tokens(&v, &mut counted);
+        read_line(&mut t, &v);
+        t.meta.resize(t.turns.len(), (at, 0));
+        if let Some(last) = t.meta.last_mut() {
+            last.1 += tokens;
         }
     }
     t
+}
+
+/// The tokens a line reports: Claude and Pi on the assistant message, Codex in a token_count event.
+fn line_tokens(v: &Value, counted: &mut std::collections::HashSet<String>) -> u64 {
+    if v["type"] == "event_msg" && v["payload"]["type"] == "token_count" {
+        return v["payload"]["info"]["last_token_usage"]["total_tokens"].as_u64().unwrap_or(0);
+    }
+    let usage = &v["message"]["usage"];
+    if !usage.is_object() {
+        return 0;
+    }
+    let id = v["message"]["id"].as_str().or(v["requestId"].as_str()).unwrap_or_default();
+    if !id.is_empty() && !counted.insert(id.to_string()) {
+        return 0;
+    }
+    if let Some(total) = usage["totalTokens"].as_u64() {
+        return total;
+    }
+    ["input_tokens", "output_tokens", "cache_creation_input_tokens", "cache_read_input_tokens", "input", "output", "cacheRead", "cacheWrite"]
+        .iter()
+        .filter_map(|k| usage[*k].as_u64())
+        .sum()
+}
+
+fn read_line(t: &mut Transcript, v: &Value) {
+    if v.get("isMeta").and_then(Value::as_bool) == Some(true) {
+        return;
+    }
+    if v["type"] == "event_msg" {
+        let event = &v["payload"];
+        let item = &event["item"];
+        if event["type"] == "item_completed" && item["type"] == "FileChange" && item["status"] == "completed" {
+            codex_file_changes(t, item);
+        }
+        return;
+    }
+    if matches!(v.get("type").and_then(Value::as_str), Some("summary" | "file-history-snapshot" | "turn_context" | "session_meta")) {
+        return;
+    }
+    let kind = v.get("type").and_then(Value::as_str);
+    let (m, role, content_field) = if kind == Some("attachment") {
+        // Claude records a human prompt delivered mid-turn as an
+        // attachment. Enqueue/remove and request copies are bookkeeping.
+        let Some(attachment) = v.get("attachment") else { return };
+        if str_of(attachment, "type") != Some("queued_command")
+            || str_of(attachment, "commandMode") != Some("prompt")
+            || attachment["humanTurn"].as_bool() != Some(true)
+            || attachment["origin"]["kind"].as_str() != Some("human")
+        {
+            return;
+        }
+        (attachment, "user", "prompt")
+    } else {
+        if v.get("message").is_some() {
+            if !matches!(kind, None | Some("user" | "assistant" | "message")) {
+                return;
+            }
+        } else if v.get("payload").is_none() && v.get("role").is_none() {
+            return;
+        }
+        let m = v.get("message").or_else(|| v.get("payload")).unwrap_or(&v);
+        let role = str_of(m, "role").or(kind).unwrap_or_default();
+        // Instructions the CLI gives its model (Codex: tools, skills, hooks), not the conversation.
+        if matches!(role, "developer" | "system") {
+            return;
+        }
+        (m, role, "content")
+    };
+    match m.get("type").and_then(Value::as_str) {
+        Some("function_call" | "custom_tool_call" | "local_shell_call") => {
+            let name = str_of(m, "name").unwrap_or("shell").to_string();
+            let input = m.get("arguments").or_else(|| m.get("input")).or_else(|| m.get("action")).map(text_of).unwrap_or_default();
+            t.tool(name, input);
+            return;
+        }
+        Some("function_call_output" | "custom_tool_call_output") => {
+            t.turns.push(Turn::Result(m.get("output").map(text_of).unwrap_or_default()));
+            return;
+        }
+        Some("reasoning") => return,
+        _ => {}
+    }
+    let start = t.turns.len();
+    let mut pics = Vec::new();
+    if kind == Some("response_item") && role == "user" {
+        if let Some(items) = m[content_field].as_array() {
+            if codex_picture_message(t, items) {
+                return;
+            }
+        }
+    }
+    match m.get(content_field) {
+        Some(Value::String(s)) => t.said(role, s),
+        Some(Value::Array(items)) => {
+            for item in items {
+                match item.get("type").and_then(Value::as_str).unwrap_or_default() {
+                    "text" | "input_text" | "output_text" => {
+                        if let Some(s) = str_of(item, "text") {
+                            t.said(role, s);
+                        }
+                    }
+                    "tool_use" | "toolCall" => {
+                        let name = str_of(item, "name").unwrap_or("tool").to_string();
+                        let input = item.get("input").or_else(|| item.get("arguments")).map(text_of).unwrap_or_default();
+                        t.tool(name, input);
+                    }
+                    "tool_result" => t.turns.push(Turn::Result(item.get("content").map(text_of).unwrap_or_default())),
+                    "image" | "input_image" if role == "user" => match picture(item) {
+                        Some(url) => pics.push(url),
+                        None => t.said(role, "[gambar]"),
+                    },
+                    "image" | "input_image" => t.said(role, "[gambar]"),
+                    _ => {}
+                }
+            }
+        }
+        _ => {}
+    }
+    if pics.is_empty() {
+        return;
+    }
+    // The pictures go with the message they were pasted into, in place of Claude's "[Image #1]".
+    let owner = (start..t.turns.len()).rev().find(|&i| matches!(t.turns[i], Turn::Owner(_)));
+    let at = owner.unwrap_or_else(|| {
+        t.turns.push(Turn::Owner(String::new()));
+        t.turns.len() - 1
+    });
+    if let Turn::Owner(text) = &mut t.turns[at] {
+        *text = strip_image_marks(text);
+    }
+    t.pics.extend(pics.into_iter().map(|url| (at, url)));
+}
+
+fn codex_picture_message(t: &mut Transcript, items: &[Value]) -> bool {
+    let is_image = |item: &Value| item["type"] == "input_image";
+    if !items.iter().any(is_image) {
+        return false;
+    }
+    let mut text = Vec::new();
+    let mut pics = Vec::new();
+    for (index, item) in items.iter().enumerate() {
+        if is_image(item) {
+            match picture(item) {
+                Some(url) => pics.push(url),
+                None => text.push("[gambar]"),
+            }
+        } else if let Some(s) = str_of(item, "text").map(str::trim).filter(|s| !s.is_empty() && !is_injected(s)) {
+            let opens = s.starts_with("<image ") && s.ends_with('>') && items.get(index + 1).is_some_and(is_image);
+            let closes = s == "</image>" && index > 0 && is_image(&items[index - 1]);
+            if !opens && !closes {
+                text.push(s);
+            }
+        }
+    }
+    let at = t.turns.len();
+    t.turns.push(Turn::Owner(strip_image_marks(&text.join("\n"))));
+    t.pics.extend(pics.into_iter().map(|url| (at, url)));
+    true
+}
+
+fn codex_file_changes(t: &mut Transcript, item: &Value) {
+    // Older Codex logs can include both the patch call and its file-change event.
+    if matches!(t.turns.last(), Some(Turn::Tool { name, .. }) if name == "apply_patch") {
+        return;
+    }
+    let Some(changes) = item["changes"].as_object() else { return };
+    for (path, change) in changes {
+        let content_lines = || change["content"].as_str().map_or(0, |content| content.lines().count());
+        let (add, del) = match str_of(change, "type") {
+            Some("add") => (content_lines(), 0),
+            Some("delete") => (0, content_lines()),
+            Some("update") => {
+                let mut add = 0;
+                let mut del = 0;
+                let mut in_hunk = false;
+                for line in change["unified_diff"].as_str().unwrap_or_default().lines() {
+                    if line.starts_with("@@") { in_hunk = true; }
+                    if line.starts_with('+') && (in_hunk || !line.starts_with("+++ ")) { add += 1; }
+                    if line.starts_with('-') && (in_hunk || !line.starts_with("--- ")) { del += 1; }
+                }
+                (add, del)
+            }
+            _ => continue,
+        };
+        let path = str_of(change, "move_path").unwrap_or(path).to_string();
+        if !t.files.contains(&path) {
+            t.files.push(path.clone());
+        }
+        t.turns.push(Turn::FileChange { path, add, del });
+    }
+}
+
+/// A pasted picture as a data URL: Claude `{source:{type:"base64",media_type,data}}`, Codex `{image_url:"data:…"}`.
+fn picture(item: &Value) -> Option<String> {
+    if let Some(url) = str_of(item, "image_url").filter(|u| u.starts_with("data:image/")) {
+        return Some(url.to_string());
+    }
+    let source = item.get("source")?;
+    if str_of(source, "type") != Some("base64") {
+        return None;
+    }
+    let mime = str_of(source, "media_type").filter(|m| m.starts_with("image/"))?;
+    Some(format!("data:{mime};base64,{}", str_of(source, "data")?))
+}
+
+/// "[Image #1] cek ini" → "cek ini".
+fn strip_image_marks(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut rest = text;
+    while let Some(i) = rest.find("[Image #") {
+        out.push_str(&rest[..i]);
+        let tail = &rest[i + "[Image #".len()..];
+        let digits = tail.len() - tail.trim_start_matches(|c: char| c.is_ascii_digit()).len();
+        if digits > 0 && tail[digits..].starts_with(']') {
+            rest = &tail[digits + 1..];
+        } else {
+            out.push_str("[Image #");
+            rest = tail;
+        }
+    }
+    out.push_str(rest);
+    out.trim().to_string()
 }
 
 pub fn from_screen(raw: &[u8]) -> Transcript {

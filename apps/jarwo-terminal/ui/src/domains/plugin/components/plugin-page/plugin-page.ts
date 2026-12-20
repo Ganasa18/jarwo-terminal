@@ -13,7 +13,7 @@ import { askPage } from "./parts/ask";
 import { createPage } from "./parts/create";
 import { detailPage } from "./parts/detail";
 import { minePage } from "./parts/mine";
-import { orcaPage, scanPage } from "./parts/orca";
+import { orcaPage, previewPage, scanPage } from "./parts/orca";
 
 export interface PluginPage {
   main: HTMLElement;
@@ -81,6 +81,8 @@ export function pluginPage(store: Store, changed: () => void, opened: (s: Sessio
         return orcaPage(hook, s, store.backend);
       case "scan":
         return scanPage(hook, s);
+      case "preview":
+        return previewPage(hook, s, store.backend);
       case "ask":
         return askPage(hook, s);
       case "detail":
@@ -107,10 +109,16 @@ export function pluginPage(store: Store, changed: () => void, opened: (s: Sessio
     if (document.activeElement !== search) input.focus();
   }
   let tabShown = s.tab;
+  let orcaScroll = 0;
   hook.state.subscribe(() => {
-    if (tabShown !== s.tab) body.scrollTop = 0;
+    const switched = tabShown !== s.tab;
+    if (switched) {
+      if (tabShown === "orca") orcaScroll = body.scrollTop;
+      body.scrollTop = 0;
+    }
     tabShown = s.tab;
     draw();
+    if (switched && s.tab === "orca") body.scrollTop = orcaScroll;
   });
 
   return {

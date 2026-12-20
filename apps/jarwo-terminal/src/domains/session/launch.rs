@@ -78,7 +78,16 @@ pub fn start_with(mut s: Start, extra: &[String]) -> Result<SessionInfo, String>
         (Some(p), _) => (None, Some(p.clone())),
         _ => (None, None),
     };
-    let args = ssh_args.unwrap_or_else(|| extra.iter().cloned().chain(adapters::start_args(adapter, s.resume.as_ref(), argv_prompt)).collect());
+    let args = ssh_args.unwrap_or_else(|| {
+        let mut args = extra.to_vec();
+        if cfg!(windows) && adapter.is_some_and(|a| a.id == "codex") {
+            // On ConPTY, Codex can treat Enter after typing or a paste as part
+            // of a paste burst. Jarwo already frames pastes and sends Enter separately.
+            args.extend(["-c".to_string(), "tui.disable_paste_burst=true".to_string()]);
+        }
+        args.extend(adapters::start_args(adapter, s.resume.as_ref(), argv_prompt));
+        args
+    });
 
     // Output can arrive before the session is registered: held until then.
     let pending: Arc<Mutex<Option<Vec<u8>>>> = Arc::new(Mutex::new(Some(Vec::new())));

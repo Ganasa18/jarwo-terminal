@@ -77,10 +77,10 @@ export function dropSession(groups: PaneGroup[], id: string, to: DropTarget): Pa
         target.split ??= 0.5;
         return after;
       } else {
-        const index = Math.max(0, Math.min(to.index ?? target.tabs.length, target.tabs.length));
         // Dropped after its old place in the same strip: that place is gone now.
         const shift = to.index !== undefined && groups[to.group].tabs.indexOf(id) >= 0 && groups[to.group].tabs.indexOf(id) < to.index ? 1 : 0;
-        target.tabs.splice(Math.max(0, index - shift), 0, id);
+        const index = Math.max(0, Math.min((to.index ?? target.tabs.length) - shift, target.tabs.length));
+        target.tabs.splice(index, 0, id);
         target.slot = false;
       }
       target.active = id;

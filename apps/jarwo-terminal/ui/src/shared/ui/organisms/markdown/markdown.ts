@@ -3,6 +3,22 @@
 // *italic* inline. Built as elements, never as HTML from the text, so a
 // document cannot run anything in the window.
 import { el } from "../../../helpers/dom";
+import { t } from "../../../i18n";
+import { icon } from "../../atoms/icon/icon";
+
+/** A button that copies `text`, and shows it did. */
+export function copyButton(text: string, title: string): HTMLButtonElement {
+  const copy = el("button", "copy", "");
+  copy.type = "button";
+  copy.title = t(title);
+  copy.setAttribute("aria-label", copy.title);
+  copy.append(icon("M9 9h11v11H9z|M5 15V4h11"));
+  copy.onclick = () => void navigator.clipboard.writeText(text).then(() => {
+    copy.classList.add("done");
+    setTimeout(() => copy.classList.remove("done"), 1200);
+  });
+  return copy;
+}
 
 export function markdown(text: string): HTMLElement {
   const root = el("div", "md");
@@ -18,7 +34,7 @@ export function markdown(text: string): HTMLElement {
       i++;
       const pre = el("pre", "md-code");
       if (fence[1]) pre.dataset.lang = fence[1];
-      pre.append(el("code", "", code.join("\n")));
+      pre.append(el("code", "", code.join("\n")), copyButton(code.join("\n"), "Salin kode"));
       root.append(pre);
       continue;
     }

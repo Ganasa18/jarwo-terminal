@@ -1,0 +1,12 @@
+# Progress
+Base d5f0288. Preserve unrelated untracked design, docs and export files. Docker daemon unavailable.
+
+1. Recorded [sample baseline](before.jpg) at 929×861. Reviewed the supplied 314s video, especially the tool picker and adjacent tabs around 98–120s.
+2. Pipeline budgets survive manual reassignment and QA re-entry. Startup failures now use bounded QA recovery. Rust tests passed outside sandbox (231 passed, 2 ignored). The initial Git failure was a Windows sandbox pipe error.
+3. Added a compact tool menu, resizable dock, file previews, project search, context and task summaries in ui/src/app/layout/tools.ts. Production frontend build passed. Checked 1280×720 in sample mode.
+4. Chat defaults and window-local drafts added. Recheck production build and keyboard behavior. Next inspect QA readiness and distinguish real interaction from idle output.
+5. Chat restyled after the DeepSeek example: centered reading column, frameless answers, Chat/Aktivitas/Terminal tabs, "File diubah" cards with a Buka button, a copy button under each answer. Checked at 1280×760 and 560×760 in sample mode.
+6. QA readiness: per-VM progress (qa/progress.rs) feeds the QA run bar and the pipeline stall check; a screenshot must be a complete PNG before a VM counts as started. Verified: cargo test 233 passed / 2 ignored, production UI build and file-size check pass.
+7. Step 5: the session Tasks panel offers "Setujui PRD/ALUR/UI" for the next gate once its document or design exists; revisions stay on the full board. Empty review status reads "belum". Checked all four sample blueprints (approve moves PRD to disetujui and offers ALUR).
+8. Step 7: keyboard order through chat tabs, steps, file cards, copy, stop, composer and send, all with a focus ring; Ctrl+J toggles the dock. No horizontal overflow at 1024×640, 1366×768, 1920×1080 with the dock open. Sample run: 0 long tasks in 10 s, 24 MB heap, 563 nodes, DOMContentLoaded 540 ms. Desktop debug build clean. Docker 25.0.3 now available: ignored test a_started_vm_gives_a_whole_screenshot passes against jarwo/qa-desktop:5 and leaves no container. cargo test 233 passed / 3 ignored.
+9. Chat turns show tokens, duration and time like the DeepSeek example. The JSONL reader keeps per-turn (time, tokens) beside the turns (Claude usage once per message id, Codex token_count, Pi usage); OpenCode takes them from its messages; the ws feed adds optional at/tok to items (version prefix v3). cargo test 236 passed / 3 ignored.

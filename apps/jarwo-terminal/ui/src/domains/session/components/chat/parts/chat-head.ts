@@ -3,7 +3,6 @@
 import type { Store } from "@app/state/store";
 import type { Session, SessionState, Workspace } from "@shared/api/types";
 import { el } from "@shared/helpers/dom";
-import { badge } from "@shared/ui/atoms/badge/badge";
 import { icon } from "@shared/ui/atoms/icon/icon";
 
 export const BRANCH_ICON = "M6 3v12|M18 9a3 3 0 1 0 0-6 3 3 0 0 0 0 6z|M6 21a3 3 0 1 0 0-6 3 3 0 0 0 0 6z|M18 9a9 9 0 0 1-9 9";
@@ -23,12 +22,11 @@ export function whereText(session: Session | undefined, workspaces: Workspace[] 
   return [session?.workspace, session?.branch].filter(Boolean).join(" · ");
 }
 
-export function drawHead(head: HTMLElement, store: Store, session: Session | undefined, activity: HTMLElement): void {
-  const agent = store.agent(session?.agent ?? "");
+export function drawHead(head: HTMLElement, store: Store, session: Session | undefined): void {
   const where = el("span", "where no-i18n");
   where.append(icon(BRANCH_ICON), el("span", "", whereText(session, store.state.workspaces)));
   const [label, tone] = session?.alive ? STATE[session.state] : ["berakhir", "done"];
   const pill = el("span", `state ${tone}`);
   pill.append(el("i"), el("span", "", label));
-  head.replaceChildren(badge(agent, true), el("b", "no-i18n", session?.title ?? ""), where, pill, el("span", "fill"), activity);
+  head.replaceChildren(el("b", "no-i18n", session?.title ?? ""), where, el("span", "fill"), pill);
 }

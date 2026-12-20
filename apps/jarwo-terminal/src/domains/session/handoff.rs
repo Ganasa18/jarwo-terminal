@@ -45,6 +45,15 @@ const RESULT_CAP: usize = 8 * 1024;
 pub fn jsonl_path(info: &SessionInfo) -> Option<PathBuf> {
     let adapter = adapters::find(&info.agent);
     let home = crate::infra::platform::home();
+    if let Some(adapters::Adapter { id: "codex", transcripts: Transcripts::Jsonl(dir), .. }) = adapter {
+        return transcript::codex_path(
+            &home?.join(dir),
+            &info.cwd,
+            info.started_ms,
+            info.cli_session.as_deref(),
+            info.transcript.as_deref().map(Path::new),
+        );
+    }
     info.transcript.as_ref().map(PathBuf::from).filter(|p| p.is_file()).or_else(|| match (adapter.map(|a| a.transcripts), &home) {
         (Some(Transcripts::Jsonl(dir)), Some(home)) => transcript::find_jsonl(&home.join(dir), &info.cwd, info.started_ms),
         _ => None,
@@ -204,6 +213,7 @@ pub fn transcript_markdown(info: &SessionInfo, t: &Transcript) -> String {
             Turn::Owner(s) => out.push(format!("## owner\n{s}\n")),
             Turn::Agent(s) => out.push(format!("## {name}\n{s}\n")),
             Turn::Tool { name, input } => out.push(format!("> tool **{name}** {}\n", clip(&input.replace('\n', " "), 400))),
+            Turn::FileChange { path, add, del } => out.push(format!("> edit **{path}** +{add} -{del}\n")),
             Turn::Result(s) => {
                 let body = clip(s, RESULT_CAP);
                 let fence = if body.contains("```") { "````" } else { "```" };

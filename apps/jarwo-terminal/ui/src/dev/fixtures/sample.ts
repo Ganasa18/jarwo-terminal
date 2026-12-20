@@ -190,23 +190,25 @@ export function pendingScreen(agent: AgentProfile, handoffFile: string | null): 
   );
 }
 
+const AGO = Date.now() - 20 * 60_000;
+
 /** The Chat view of the sample Claude session (the mockup's thread). */
 export const SAMPLE_CHAT: ChatItem[] = [
-  { k: "user", text: "lanjutkan backup dlmodule, simpan ke folder backup dengan checksum" },
+  { k: "user", text: "lanjutkan backup dlmodule, simpan ke folder backup dengan checksum", at: AGO },
   { k: "tool", name: "TodoWrite", text: JSON.stringify({ todos: [{ content: "Baca modul backup lama", status: "completed" }, { content: "Tulis manifest + checksum", status: "completed" }, { content: "Simpan ke folder backup", status: "completed" }, { content: "Jalankan cargo test", status: "in_progress" }] }), result: "" },
   { k: "tool", name: "Read", text: JSON.stringify({ file_path: "apps/band-tool/src/backup.rs" }), result: "212 baris" },
   { k: "tool", name: "Grep", text: JSON.stringify({ pattern: "checksum", path: "apps/band-tool/" }), result: "src/backup.rs:41" },
   { k: "tool", name: "Write", text: JSON.stringify({ file_path: "apps/band-tool/src/manifest.rs", content: "pub struct Manifest {…}" }), result: "File created" },
   { k: "tool", name: "Edit", text: JSON.stringify({ file_path: "apps/band-tool/src/backup.rs", old_string: "fs::write(out, bytes)?;", new_string: "manifest.push(Entry { name, sum });" }), result: "Updated" },
   { k: "tool", name: "Task", text: JSON.stringify({ description: "Tulis tes manifest", prompt: "Tulis tes untuk manifest md5" }), result: "Tes manifest ditulis: 4 kasus." },
-  { k: "tool", name: "Bash", text: JSON.stringify({ command: "cargo check -p band-tool" }), result: "Finished dev [unoptimized] target(s) in 4.1s" },
-  { k: "agent", text: "Manifest kini menyimpan `md5` tiap entri; `backup.rs` menulis ke `backup/` dengan nama bertanggal." },
-  { k: "user", text: "kartu harga di HP berantakan, rapikan jaraknya jadi 24px" },
+  { k: "tool", name: "Bash", text: JSON.stringify({ command: "cargo check -p band-tool" }), result: "Finished dev [unoptimized] target(s) in 4.1s", tok: 1_240_000 },
+  { k: "agent", text: "Manifest kini menyimpan `md5` tiap entri; `backup.rs` menulis ke `backup/` dengan nama bertanggal.", at: AGO + 322_000, tok: 86_000 },
+  { k: "user", text: "kartu harga di HP berantakan, rapikan jaraknya jadi 24px", at: AGO + 600_000 },
   { k: "tool", name: "mcp__jarwo-terminal__lihat_halaman", text: JSON.stringify({ file: "web/pricing.html", lebar: 390 }), result: "web/pricing.html · lebar 390px · tema terang · y 0–922 dari tinggi halaman 922px\ntangkapan: sample:bad\n[gambar]" },
   { k: "tool", name: "mcp__jarwo-terminal__info_elemen", text: JSON.stringify({ file: "web/pricing.html", selector: ".plan.pro .cta", lebar: 390 }), result: "web/pricing.html @ 390px: 1 elemen cocok dengan `.plan.pro .cta` (lebar halaman 407px).\n1. <a.cta> x 75 y 592 · 332×38 · KELUAR DARI LAYAR KANAN" },
   { k: "tool", name: "Edit", text: JSON.stringify({ file_path: "web/pricing.css", old_string: "gap: 0", new_string: "gap: 24px" }), result: "Updated" },
   { k: "tool", name: "mcp__jarwo-terminal__lihat_halaman", text: JSON.stringify({ file: "web/pricing.html", lebar: 390 }), result: "web/pricing.html · lebar 390px · tema terang · y 0–980 dari tinggi halaman 980px\ntangkapan: sample:good\n[gambar]" },
-  { k: "agent", text: "Jarak antar kartu kini `24px` dan tombol `.cta` tidak lagi keluar kartu. Dicek di 390px dan 1280px." },
+  { k: "agent", text: "Jarak antar kartu kini `24px` dan tombol `.cta` tidak lagi keluar kartu. Dicek di 390px dan 1280px.", at: AGO + 647_000, tok: 412_500 },
 ];
 
 export const SAMPLE_TAILNET: Tailnet = {

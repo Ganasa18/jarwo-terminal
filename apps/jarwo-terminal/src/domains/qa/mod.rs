@@ -19,6 +19,8 @@ mod examples;
 mod image;
 mod playground;
 mod tool;
+mod progress;
+pub use progress::{stage, stalled};
 mod vm;
 
 pub use examples::{delete as example_delete, list as examples, save as example_save, Mark};

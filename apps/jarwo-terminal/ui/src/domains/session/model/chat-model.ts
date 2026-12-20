@@ -7,6 +7,18 @@ import type { ChatItem } from "@shared/api/types";
 
 export type ToolItem = Extract<ChatItem, { k: "tool" }>;
 
+/** Phone uploads travel as prompt lines. Keep the raw transcript for the CLI,
+ * but show the same clickable pictures as desktop pastes in the chat. */
+export function ownerMessage(text: string, saved: readonly string[] = []) {
+  const pics = new Set(saved);
+  const marker = /^Gambar terlampir dari HP: "([^"\r\n]*[\\/]\.jarwo[\\/]attachments[\\/][^"\\/\r\n]+\.(?:png|jpe?g|webp|gif|bmp))"[ \t]*$/gim;
+  const words = text.replace(marker, (_, path: string) => {
+    pics.add(path);
+    return "";
+  });
+  return { words: words === text ? text : words.trim(), pictures: [...pics] };
+}
+
 export interface Step {
   /** Short verb: read, edit, bash, grep, agent, web, or the tool's name. */
   verb: string;
@@ -21,7 +33,7 @@ export interface Todo {
 }
 
 const FILE_READ = new Set(["read", "view", "read_file", "notebookread"]);
-const FILE_WRITE = new Set(["write", "edit", "multiedit", "notebookedit", "apply_patch", "write_file", "edit_file", "patch"]);
+const FILE_WRITE = new Set(["write", "edit", "multiedit", "notebookedit", "apply_patch", "write_file", "edit_file", "patch", "file_change"]);
 const SHELL = new Set(["bash", "powershell", "shell", "exec_command", "local_shell", "run_command", "bashoutput"]);
 const SEARCH = new Set(["grep", "glob", "search", "find", "ls", "list"]);
 const AGENT = new Set(["task", "agent", "subagent"]);
@@ -58,6 +70,12 @@ export function shotOf(result: string): string {
   return result.match(/^tangkapan: (.+)$/m)?.[1].trim() ?? "";
 }
 
+/** The path in an input cut short (a long Write's content is cut, so it no longer parses as JSON). */
+function pathIn(text: string): string {
+  const m = /"(?:file_path|path|notebook_path|filePath)"\s*:\s*("(?:[^"\\]|\\.)*")/.exec(text);
+  try { return m ? String(JSON.parse(m[1])) : ""; } catch { return ""; }
+}
+
 export function step(item: ToolItem): Step {
   const name = item.name.toLowerCase();
   const input = parseInput(item.text);
@@ -73,7 +91,7 @@ export function step(item: ToolItem): Step {
   if (AGENT.has(name)) return { verb: "agent", target: pick("description", "subagent_type", "prompt") || item.text, kind: "agent" };
   if (name === "apply_patch" || name === "patch") return { verb: "edit", target: patchFiles(item.text).join(", ") || "patch", kind: "file" };
   if (FILE_READ.has(name) || FILE_WRITE.has(name)) {
-    return { verb: FILE_READ.has(name) ? "read" : name === "write" || name === "write_file" ? "write" : "edit", target: pick("file_path", "path", "notebook_path", "filePath") || item.text, kind: "file" };
+    return { verb: FILE_READ.has(name) ? "read" : name === "write" || name === "write_file" ? "write" : "edit", target: pick("file_path", "path", "notebook_path", "filePath") || pathIn(item.text) || item.text, kind: "file" };
   }
   if (SEARCH.has(name)) return { verb: name === "glob" || name === "ls" ? name : "grep", target: [pick("pattern", "query"), pick("path")].filter(Boolean).join("  ") || item.text, kind: "search" };
   if (name.startsWith("web")) return { verb: "web", target: pick("url", "query") || item.text, kind: "other" };
@@ -84,6 +102,11 @@ function patchFiles(text: string): string[] {
   const raw = parseInput(text);
   const body = str(raw?.input ?? raw?.patch) || text;
   return [...body.matchAll(/\*\*\* (?:Update|Add|Delete) File: (.+)/g)].map((m) => m[1].trim().replace(/\\n.*$/, ""));
+}
+
+function filePaths(item: ToolItem, action = step(item)): string[] {
+  const name = item.name.toLowerCase();
+  return name === "apply_patch" || name === "patch" ? patchFiles(item.text) : action.target ? [action.target] : [];
 }
 
 /** The latest plan the agent kept (TodoWrite / update_plan). */
@@ -107,11 +130,10 @@ export function changedFiles(items: ChatItem[]): string[] {
   const out: string[] = [];
   for (const item of items) {
     if (item.k !== "tool" || !FILE_WRITE.has(item.name.toLowerCase())) continue;
-    const s = step(item);
-    for (const f of s.target.split(", ")) {
+    for (const f of filePaths(item)) {
       const at = out.indexOf(f);
       if (at >= 0) out.splice(at, 1);
-      if (f && f !== "patch") out.push(f);
+      out.push(f);
     }
   }
   return out;
@@ -150,6 +172,7 @@ export function delta(item: ToolItem): Delta | null {
   }
   const input = parseInput(item.text);
   if (!input) return null;
+  if (name === "file_change") return { add: Number(input.add) || 0, del: Number(input.del) || 0 };
   if (name === "write" || name === "write_file") return { add: lineCount(str(input.content)), del: 0 };
   const edits = Array.isArray(input.edits) ? (input.edits as Record<string, unknown>[]) : [input];
   let add = 0;
@@ -184,7 +207,7 @@ export function summarize(items: ToolItem[]): Summary {
   for (const item of items) {
     const s = step(item);
     if (s.kind === "file") {
-      const files = s.target.split(", ");
+      const files = filePaths(item, s);
       if (s.verb === "read") files.forEach((f) => read.add(f));
       else {
         files.forEach((f) => edited.add(f));
@@ -209,7 +232,7 @@ export function fileDeltas(items: ChatItem[]): { path: string; add: number; del:
   const out = new Map<string, { path: string; add: number; del: number }>();
   for (const item of items) {
     if (item.k !== "tool" || !FILE_WRITE.has(item.name.toLowerCase())) continue;
-    const files = step(item).target.split(", ").filter((f) => f && f !== "patch");
+    const files = filePaths(item);
     const d = files.length === 1 ? delta(item) : null;
     for (const f of files) {
       const row = out.get(f) ?? { path: f, add: 0, del: 0 };

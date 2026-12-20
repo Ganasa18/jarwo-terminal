@@ -3,7 +3,6 @@
 import type { QaRecording, QaStatus, QaVm } from "@shared/api/types";
 import { el } from "@shared/helpers/dom";
 import { button } from "@shared/ui/atoms/button/button";
-import { pill } from "@shared/ui/atoms/pill/pill";
 import { tile } from "@shared/ui/molecules/tile/tile";
 import type { QaHook, QaState } from "../../../hooks/use-qa";
 import { setScreen } from "./screen";
@@ -34,7 +33,7 @@ export function runs(hook: QaHook, s: QaState, head: HTMLElement): HTMLElement[]
   }
   out.push(pick);
   const bar = el("div", "qa-vm-bar");
-  bar.append(el("b", "no-i18n", vmLabel(vm, status)), pill("● LIVE", "ok"), el("small", "no-i18n", vm.name));
+  bar.append(el("b", "no-i18n", vmLabel(vm, status)), el("small", "", vm.stage || vm.status));
   const stop = button(s.busy === "stop" ? "Menghentikan…" : "Hentikan VM", () => void hook.stopVm(vm.name));
   stop.disabled = Boolean(s.busy);
   stop.title = "Tes kartu ini berhenti; kartunya menunggu kamu di Kanban.";
@@ -43,7 +42,7 @@ export function runs(hook: QaHook, s: QaState, head: HTMLElement): HTMLElement[]
   for (const name of [...boxes.keys()]) if (!tests.some((v) => v.name === name)) boxes.delete(name);
   let box = boxes.get(vm.name);
   if (!box) boxes.set(vm.name, (box = el("div", "qa-screen")));
-  setScreen(box, vm.view, `Layar VM ${vmLabel(vm, status)}`, "Live view tampil di sini saat VM jalan di aplikasi.");
+  setScreen(box, vm.view, `Layar VM ${vmLabel(vm, status)}`, "Layar belum tersedia. Periksa Docker, port noVNC dan sesi penguji.");
   out.push(bar, box);
   return out;
 }
