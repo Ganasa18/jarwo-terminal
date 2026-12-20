@@ -6,7 +6,8 @@ import { el } from "@shared/helpers/dom";
 import { empty, GRID, height, newId, SHAPES, snap, type Kind, type Route } from "../../model/diagram";
 import { doubleClick, editText, keyDown, pointerDown, pointerMove, pointerUp, type Drag } from "./parts/input";
 import { drawLayer } from "./parts/render";
-import { markerDefs, SVG, svg } from "./parts/svg";
+import { markerDefs, svg } from "./parts/svg";
+import { flowPng } from "./picture";
 
 const HISTORY = 100;
 const MIME = "application/x-jarwo-shape";
@@ -264,46 +265,9 @@ export class DiagramCanvas {
     this.placeWorld();
   }
 
-  /** The drawing as a PNG (base64), without the selection: what is on screen. */
-  async png(): Promise<string> {
-    const nodes = this.doc.nodes;
-    if (!nodes.length) return "";
-    const pad = 24;
-    const x0 = Math.min(...nodes.map((n) => n.x)) - pad;
-    const y0 = Math.min(...nodes.map((n) => n.y)) - pad;
-    const x1 = Math.max(...nodes.map((n) => n.x + n.w)) + pad;
-    const y1 = Math.max(...nodes.map((n) => n.y + height(n))) + pad;
-    const keepSel = new Set(this.selected);
-    const keepEdge = this.selectedEdge;
-    this.selected.clear();
-    this.selectedEdge = null;
-    this.render();
-    const copy = this.board.cloneNode(true) as SVGSVGElement;
-    this.selected = keepSel;
-    this.selectedEdge = keepEdge;
-    this.render();
-    copy.setAttribute("xmlns", SVG);
-    copy.setAttribute("width", String(x1 - x0));
-    copy.setAttribute("height", String(y1 - y0));
-    copy.setAttribute("viewBox", `${x0} ${y0} ${x1 - x0} ${y1 - y0}`);
-    copy.querySelector("g")?.removeAttribute("transform");
-    const back = svg("rect", { x: x0, y: y0, width: x1 - x0, height: y1 - y0, fill: "#0b0b0e" });
-    copy.insertBefore(back, copy.firstChild!.nextSibling);
-    // A data: URL: the window's CSP allows images from 'self' and data: only.
-    const url = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(new XMLSerializer().serializeToString(copy))}`;
-    const img = new Image();
-    await new Promise((ok, fail) => {
-      img.onload = ok;
-      img.onerror = fail;
-      img.src = url;
-    });
-    const scale = Math.min(2, 2400 / Math.max(x1 - x0, y1 - y0));
-    const canvas = document.createElement("canvas");
-    canvas.width = Math.round((x1 - x0) * scale);
-    canvas.height = Math.round((y1 - y0) * scale);
-    const ctx = canvas.getContext("2d")!;
-    ctx.scale(scale, scale);
-    ctx.drawImage(img, 0, 0);
-    return canvas.toDataURL("image/png").split(",")[1];
+  /** The drawing as a PNG (base64), without the selection, in the page's colours. */
+  png(): Promise<string> {
+    const css = getComputedStyle(this.root);
+    return flowPng(this.doc, css.getPropertyValue("--text").trim() || undefined, css.getPropertyValue("--text-muted").trim() || undefined);
   }
 }

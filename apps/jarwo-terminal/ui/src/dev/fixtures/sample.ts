@@ -209,7 +209,58 @@ export const SAMPLE_CHAT: ChatItem[] = [
   { k: "tool", name: "Edit", text: JSON.stringify({ file_path: "web/pricing.css", old_string: "gap: 0", new_string: "gap: 24px" }), result: "Updated" },
   { k: "tool", name: "mcp__jarwo-terminal__lihat_halaman", text: JSON.stringify({ file: "web/pricing.html", lebar: 390 }), result: "web/pricing.html · lebar 390px · tema terang · y 0–980 dari tinggi halaman 980px\ntangkapan: sample:good\n[gambar]" },
   { k: "agent", text: "Jarak antar kartu kini `24px` dan tombol `.cta` tidak lagi keluar kartu. Dicek di 390px dan 1280px.", at: AGO + 647_000, tok: 412_500 },
+  // Picture cards (routes/ws/cards.rs): the sample backend draws their pictures (chatImage).
+  { k: "user", text: "buatkan diagram alur backup dlmodule, termasuk jalur kalau file rusak", at: AGO + 700_000 },
+  { k: "tool", name: "Read", text: JSON.stringify({ file_path: "apps/band-tool/src/backup.rs" }), result: "212 baris" },
+  {
+    k: "tool", name: "mcp__jarwo-terminal__diagram_tulis", text: JSON.stringify({ nama: "alur backup", mermaid: "flowchart TD" }),
+    result: "Saved \"alur backup\" as a flow (8 shapes, 7 lines). The owner's chat shows it as a picture: [diagram:alur backup @ .jarwo/previews/diagram-alur-backup-sample.png]",
+    card: { kind: "diagram", title: "alur backup", name: "alur backup", root: "D:/Dev/my-app", images: [{ path: "D:/Dev/my-app/.jarwo/previews/diagram-alur-backup-sample.png", name: "alur backup.diag" }], pending: 0, shapes: 8, lines: 7, sequence: false },
+  },
+  { k: "agent", text: "Diagram `alur backup` sudah dibuat: file yang md5-nya tidak cocok dicatat lalu pemilik dapat peringatan.", at: AGO + 760_000, tok: 96_000 },
+  { k: "user", text: "tulis PRD untuk fitur backup dengan checksum", at: AGO + 800_000 },
+  { k: "tool", name: "Write", text: JSON.stringify({ file_path: "docs/spec/backup-checksum/PRD.md", content: "# PRD" }), result: "File created" },
+  {
+    k: "tool", name: "Write", text: JSON.stringify({ file_path: "docs/spec/backup-checksum/USER_FLOW.md", content: "# Alur" }), result: "File created",
+    card: {
+      kind: "spec", title: "Backup dengan checksum", name: "Backup dengan checksum", root: "D:/Dev/my-app", pending: 0, stage: "menulis", docs: ["PRD.md", "USER_FLOW.md"],
+      images: [{ path: "D:/Dev/my-app/.jarwo/previews/spec-backup-checksum-prd-sample.png", name: "PRD.md" }, { path: "D:/Dev/my-app/.jarwo/previews/spec-backup-checksum-user_flow-sample.png", name: "USER_FLOW.md" }],
+    },
+  },
+  { k: "agent", text: "PRD dan alur pengguna sudah ditulis. Satu hal yang perlu kamu putuskan: peringatan dikirim lewat email atau notifikasi aplikasi?", at: AGO + 880_000, tok: 120_000 },
 ];
+
+/** The sample spec documents the cards above show. */
+export const SAMPLE_SPEC_DOCS: Record<string, string> = {
+  "PRD.md": `# Backup dengan checksum
+
+## Tujuan
+Setiap file backup bisa dicek utuh tanpa membuka isinya.
+
+## Pengguna
+Admin yang memulihkan data setelah server gagal.
+
+## Fitur
+- Manifest md5 per file
+- Jalur file rusak dicatat
+- Peringatan ke pemilik
+
+## Di luar cakupan
+Backup ke cloud dan enkripsi.`,
+  "USER_FLOW.md": `# Alur pengguna
+
+## Alur 1 · Backup
+| Langkah | Siapa | Apa |
+|---|---|---|
+| 1 | Admin | Menjalankan backup dari menu Data |
+| 2 | Sistem | Menghitung md5 tiap file |
+| 3 | Sistem | Mencatat file rusak dan memberi peringatan |
+
+\`\`\`mermaid
+flowchart TD
+A-->B
+\`\`\``,
+};
 
 export const SAMPLE_TAILNET: Tailnet = {
   installed: true,

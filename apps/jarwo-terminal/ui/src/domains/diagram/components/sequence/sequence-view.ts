@@ -6,6 +6,7 @@
 // colours are fixed (like the other diagrams), so its PNG looks the same.
 import { el } from "@shared/helpers/dom";
 import { parse, type Sequence } from "../../model/sequence";
+import { sequencePng } from "../diagram-canvas/picture";
 import { draw } from "./parts/sequence-svg";
 import { colour } from "./parts/syntax";
 
@@ -71,23 +72,7 @@ export class SequenceView {
     if (!this.svg) throw new Error("diagram kosong");
     const copy = this.svg.cloneNode(true) as SVGSVGElement;
     copy.querySelectorAll(".hot").forEach((n) => n.classList.remove("hot"));
-    const w = Number(copy.getAttribute("width"));
-    const h = Number(copy.getAttribute("height"));
-    // A data: URL: the window's CSP allows images from 'self' and data: only.
-    const url = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(new XMLSerializer().serializeToString(copy))}`;
-    const img = new Image();
-    await new Promise((ok, fail) => {
-      img.onload = ok;
-      img.onerror = fail;
-      img.src = url;
-    });
-    const canvas = document.createElement("canvas");
-    canvas.width = w * 2;
-    canvas.height = h * 2;
-    const ctx = canvas.getContext("2d")!;
-    ctx.scale(2, 2);
-    ctx.drawImage(img, 0, 0);
-    return canvas.toDataURL("image/png").split(",")[1];
+    return sequencePng(copy);
   }
 
   private paint(): void {

@@ -98,6 +98,8 @@ fn window_action(window: &WebviewWindow, action: &str) -> Result<(), String> {
             _ => window.maximize(),
         },
         "close" => window.close(),
+        // Brought forward from the tray or behind other windows (a phone's "Buka di PC").
+        "focus" => window.unminimize().and_then(|_| window.show()).and_then(|_| window.set_focus()),
         _ => return Err("aksi tidak dikenal".into()),
     };
     result.map_err(|e| e.to_string())

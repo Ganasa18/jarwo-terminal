@@ -21,6 +21,8 @@ use super::settings::design_styles;
 use super::session::sessions;
 use super::workspace::docs as project_docs;
 
+pub mod preview;
+
 const DIR: &str = "docs/spec";
 const STATE: &str = "spec.json";
 /// The owner may take a while to read a question; the agent waits this long.

@@ -142,11 +142,30 @@ export interface TerminalState {
   conpty?: boolean;
 }
 
+/** A picture card on a Chat step (routes/ws/cards.rs): a diagram an agent
+ *  wrote, or the spec documents it wrote in a turn, each drawn as a PNG. */
+export interface ChatCard {
+  kind: "diagram" | "spec";
+  title: string;
+  /** The diagram's or blueprint's name, to open it on its page. */
+  name: string;
+  /** The workspace it is in. */
+  root: string;
+  images: { path: string; name: string }[];
+  /** Pictures the window is still drawing. */
+  pending: number;
+  shapes?: number;
+  lines?: number;
+  sequence?: boolean;
+  stage?: string;
+  docs?: string[];
+}
+
 /** One step of a conversation as the Chat view draws it
  *  (routes/ws/transcript.rs items): a tool's result is folded into its step. */
 export type ChatItem = (
   | { k: "user" | "agent"; text: string; /** Pictures the owner pasted, saved on the PC (user only). */ pics?: string[] }
-  | { k: "tool"; name: string; text: string; result: string; design?: { title: string; note: string; kind: string; screens: { name: string; images: { path: string }[] }[] } }
+  | { k: "tool"; name: string; text: string; result: string; design?: { title: string; note: string; kind: string; screens: { name: string; images: { path: string }[] }[] }; card?: ChatCard }
 ) & {
   /** Epoch ms of the line it came from (a tool step: when its result came). */
   at?: number;

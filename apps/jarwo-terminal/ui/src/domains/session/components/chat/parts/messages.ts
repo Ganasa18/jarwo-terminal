@@ -1,9 +1,10 @@
 // The conversation as rows: the owner's messages as bubbles, the agent's
 // turns (its name, the steps it took folded into one line of counts, its
-// answers with the pictures they name, design cards, what it looked at),
+// answers with the pictures they name, design cards, diagram and spec
+// picture cards (routes/ws/cards.rs), what it looked at),
 // and while it works a line that says so, with Esc to stop it.
 import type { Store } from "@app/state/store";
-import type { ChatItem, Session } from "@shared/api/types";
+import type { ChatCard, ChatItem, Session } from "@shared/api/types";
 import { el, reconcile } from "@shared/helpers/dom";
 import { getLang, t } from "@shared/i18n";
 import { badge } from "@shared/ui/atoms/badge/badge";
@@ -37,6 +38,10 @@ export const CHAT_ICONS = {
   agent: "M12 8V4H8|M4 8h16v12H4z|M9 13h.01|M15 13h.01",
   look: "M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z|M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z",
   other: "M12 3v18|M3 12h18",
+  diagram: "M3 4h6v5H3z|M15 15h6v5h-6z|M6 9v6h9",
+  doc: "M6 3h9l4 4v14H6z|M14 3v5h5|M9 12h7|M9 16h7",
+  open: "M14 4h6v6|M20 4l-9 9|M18 14v6H4V6h6",
+  save: "M12 4v11|M7 10l5 5 5-5|M5 20h14",
 };
 
 type KeepRow = (key: string, content: unknown, render: () => HTMLElement) => HTMLElement;
@@ -141,6 +146,11 @@ function threadRows(ctx: ThreadCtx, keep: KeepRow): HTMLElement[] {
         flush();
         bodyRows.push(keep(`shot:${index}`, item, () => lookCard(item)));
       } else pending.push({ item, index });
+      if (item.card) {
+        flush();
+        const card = item.card;
+        bodyRows.push(keep(`card:${index}`, card, () => artCard(card)));
+      }
     }
   });
   flush(ctx.busy);
@@ -227,6 +237,34 @@ function designCard(design: NonNullable<ToolItem["design"]>): HTMLElement {
   }
   card.append(grid);
   return card;
+}
+
+/** A diagram or the spec documents an agent wrote, as pictures, with a way to
+ *  its page and to Downloads (chat-view.ts handles `data-card-act`). */
+export function artCard(card: ChatCard): HTMLElement {
+  const box = el("section", "chat-art");
+  box.dataset.card = JSON.stringify({ kind: card.kind, name: card.name, root: card.root, title: card.title, images: card.images, docs: card.docs });
+  const head = el("div", "art-h");
+  const meta = card.kind === "diagram"
+    ? card.sequence ? "Diagram urutan" : `Diagram · ${card.shapes ?? 0} bentuk · ${card.lines ?? 0} garis`
+    : `Spec · ${card.docs?.length ?? card.images.length} dokumen${card.stage ? ` · tahap ${card.stage}` : ""}`;
+  head.append(icon(card.kind === "diagram" ? CHAT_ICONS.diagram : CHAT_ICONS.doc), el("b", "no-i18n", card.title), el("small", "", meta));
+  const pics = el("div", "art-pics");
+  for (const image of card.images) pics.append(shotView(image.path, image.name, true));
+  for (let n = 0; n < card.pending; n++) pics.append(el("div", "art-wait", "Menyiapkan gambar…"));
+  const foot = el("div", "art-f");
+  const button = (act: string, path: string, text: string, primary = false) => {
+    const b = el("button", primary ? "art-b pri" : "art-b");
+    b.type = "button";
+    b.dataset.cardAct = act;
+    b.append(icon(path), el("span", "", text));
+    return b;
+  };
+  const save = button("save", CHAT_ICONS.save, "Simpan PNG");
+  save.disabled = !card.images.length;
+  foot.append(button("open", CHAT_ICONS.open, card.kind === "diagram" ? "Buka di Diagram" : "Buka di Spec", true), save, el("small", "art-src", "Jarwo Terminal · MCP"));
+  box.append(head, pics, foot);
+  return box;
 }
 
 /** What the agent looked at through Jarwo's design tools: a small picture (a click makes it big) and where. */

@@ -13,13 +13,14 @@
 // Polling: hooks/use-transcript.ts. Rows, pictures, the aside, the header
 // and the ask card: parts/.
 import type { Store } from "@app/state/store";
-import type { Session } from "@shared/api/types";
+import type { ChatCard, Session } from "@shared/api/types";
 import { el, reconcile } from "@shared/helpers/dom";
 import { t } from "@shared/i18n";
 import { badge } from "@shared/ui/atoms/badge/badge";
 import { icon } from "@shared/ui/atoms/icon/icon";
 import { dragsFiles, fileDragOf } from "@shared/helpers/file-drag";
 import { toast } from "@shared/ui/organisms/toast/toast";
+import { errorMessage } from "@shared/helpers/error";
 import { useAttach } from "../../hooks/use-attach";
 import { useTranscript, type Transcript } from "../../hooks/use-transcript";
 import { withAttachments } from "../../model/attach";
@@ -48,6 +49,8 @@ export interface ChatOptions {
   /** A header with the session, its state and the Aktivitas toggle (a session pane; not beside the canvas or the code). */
   header?: boolean;
   edits?(paths: string[]): void;
+  /** "Buka di Diagram/Spec" on a picture card: its page, on that diagram or blueprint. */
+  openCard?(card: Pick<ChatCard, "kind" | "name" | "root" | "docs">): void;
 }
 
 export class ChatView {
@@ -102,6 +105,11 @@ export class ChatView {
       gone: () => this.dispose(),
     });
     this.pictures = new ShotLoader(this.host, store, id, () => this.transcript);
+    this.thread.addEventListener("click", (event) => {
+      const button = (event.target as Element).closest<HTMLButtonElement>("button[data-card-act]");
+      const box = button?.closest<HTMLElement>(".chat-art");
+      if (button && box?.dataset.card) void this.cardAction(button.dataset.cardAct ?? "", JSON.parse(box.dataset.card) as ChatCard);
+    });
     const main = el("div", "chat-main");
     const compose = el("div", "compose");
     const bar = el("div", "bar");
@@ -351,6 +359,25 @@ export class ChatView {
   }
 
   /** The agent works and the box is empty: send turns into stop. */
+
+  /** A picture card's buttons: its page, or its pictures to Downloads. */
+  private async cardAction(act: string, card: ChatCard): Promise<void> {
+    if (act === "open") {
+      this.options.openCard?.(card);
+      return;
+    }
+    if (act !== "save" || !card.images.length) return;
+    try {
+      let last = "";
+      for (const image of card.images) {
+        const name = card.kind === "diagram" ? card.title : `${card.title} ${image.name.replace(/\.md$/i, "")}`;
+        last = await this.store.backend.chatImageSave(this.id, image.path, name);
+      }
+      toast(card.images.length > 1 ? `${card.images.length} gambar disimpan di Downloads` : `Disimpan: ${last}`);
+    } catch (e) {
+      toast(errorMessage(e));
+    }
+  }
   private stopping(): boolean {
     const s = this.session();
     return !!s?.alive && s.state === "busy" && !this.input.value.trim() && !this.pasted.length && !this.files.length;
