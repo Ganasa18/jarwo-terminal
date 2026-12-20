@@ -21,7 +21,7 @@ function pill(path: string, text: string, title: string, run: (() => void) | nul
   return b;
 }
 
-export function header(ctx: GitCtx, v: GitView): HTMLElement {
+export function header(ctx: GitCtx, v: GitView, branches: ReturnType<typeof branchPicker>): HTMLElement {
   const { hook } = ctx;
   const head = el("div", "gitp-head");
   const row = el("div", "gitp-top");
@@ -30,7 +30,11 @@ export function header(ctx: GitCtx, v: GitView): HTMLElement {
   branch.type = "button";
   branch.title = "Pindah branch";
   branch.append(icon(ICONS.branch), el("span", "no-i18n", s ? s.branch || "HEAD terlepas" : "…"), icon(CARET, "icon caret"));
-  branch.addEventListener("click", () => void branchMenu(ctx, branch));
+  branch.popoverTargetElement = branches.root;
+  branch.addEventListener("click", (event) => {
+    event.preventDefault();
+    void branches.toggle(branch);
+  });
   row.append(branch);
   if (s) {
     const busy = !!v.busy;
@@ -68,32 +72,45 @@ export function header(ctx: GitCtx, v: GitView): HTMLElement {
   return head;
 }
 
-/** The branches to switch to, under the branch chip. */
-async function branchMenu(ctx: GitCtx, anchor: HTMLElement): Promise<void> {
-  document.querySelector(".gitp-menu")?.remove();
-  const branches = await ctx.hook.loadBranches();
-  const current = ctx.hook.state.value.status?.branch ?? "";
-  const menu = el("div", "gitp-menu pane-menu");
-  menu.append(el("div", "pm-head", "Pindah ke branch"));
-  for (const b of branches.slice(0, 30)) {
-    const item = el("button", `pm-item${b === current ? " on" : ""}`);
-    item.type = "button";
-    item.disabled = b === current;
-    item.append(icon(ICONS.branch), el("span", "t no-i18n", b));
-    item.addEventListener("click", () => {
-      menu.remove();
-      void ctx.hook.switchBranch(b);
-    });
-    menu.append(item);
+/** The popover stays mounted when Git refreshes and replaces its header. */
+export function branchPicker(ctx: GitCtx) {
+  const root = el("div", "gitp-menu pane-menu");
+  root.popover = "auto";
+  const title = el("div", "pm-head", "Pindah ke branch");
+  const list = el("div");
+  root.append(title, list);
+  let request = 0;
+
+  async function toggle(anchor: HTMLButtonElement): Promise<void> {
+    if (root.matches(":popover-open")) return root.hidePopover();
+
+    const rect = anchor.getBoundingClientRect();
+    const top = rect.bottom + 4;
+    const above = top + 160 > window.innerHeight && rect.top > window.innerHeight - top;
+    list.replaceChildren();
+    root.style.top = above ? "auto" : `${top}px`;
+    root.style.bottom = above ? `${window.innerHeight - rect.top + 4}px` : "auto";
+    root.style.maxHeight = `min(70vh, ${Math.max(0, above ? rect.top - 12 : window.innerHeight - top - 8)}px)`;
+    root.showPopover();
+    root.style.left = `${Math.max(8, Math.min(rect.left, window.innerWidth - root.offsetWidth - 8))}px`;
+
+    const ticket = ++request;
+    const branches = await ctx.hook.loadBranches();
+    if (ticket !== request || !root.matches(":popover-open")) return;
+    const current = ctx.hook.state.value.status?.branch;
+    for (const branch of branches.slice(0, 30)) {
+      const item = el("button", `pm-item${branch === current ? " on" : ""}`);
+      item.type = "button";
+      item.disabled = branch === current;
+      item.append(icon(ICONS.branch), el("span", "t no-i18n", branch));
+      item.addEventListener("click", () => {
+        root.hidePopover();
+        void ctx.hook.switchBranch(branch);
+      });
+      list.append(item);
+    }
+    if (!branches.length) list.append(el("div", "pm-head", "Tidak ada branch lain."));
   }
-  if (!branches.length) menu.append(el("div", "pm-head", "Tidak ada branch lain."));
-  document.body.append(menu);
-  const r = anchor.getBoundingClientRect();
-  Object.assign(menu.style, { left: `${r.left}px`, top: `${r.bottom + 4}px` });
-  const away = (e: PointerEvent) => {
-    if (menu.contains(e.target as Node)) return;
-    menu.remove();
-    document.removeEventListener("pointerdown", away, true);
-  };
-  document.addEventListener("pointerdown", away, true);
+
+  return { root, toggle };
 }

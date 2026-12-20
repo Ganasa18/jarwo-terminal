@@ -175,3 +175,9 @@
 .sp-style-opt.on .cb { background: var(--accent); border-color: var(--accent); box-shadow: inset 0 0 0 2px var(--side); }
 .sp-style-opt .n { color: var(--text-muted); font-size: 11px; text-align: right; }
 .sp-style-foot { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; color: var(--text-muted); font-size: 11.5px; padding: 0 4px; }
+.md-code { position: relative; }
+.md-code .copy { position: absolute; top: 8px; right: 8px; display: grid; place-items: center; width: 26px; height: 26px; border-radius: 6px; color: var(--text-muted); background: var(--side); opacity: 0; }
+.md-code:hover .copy, .md-code .copy:focus-visible { opacity: 1; }
+.md-code .copy:hover { color: var(--text); background: var(--card); }
+.md-code .copy.done { opacity: 1; color: var(--ok-text); }
+.md-code .copy svg { width: 14px; height: 14px; }

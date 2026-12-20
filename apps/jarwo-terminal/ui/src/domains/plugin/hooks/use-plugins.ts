@@ -11,7 +11,8 @@ import { mustAsk } from "../model/permissions";
 import { loadPluginContent } from "./use-plugin-content";
 
 export interface PluginsState {
-  tab: "mine" | "orca" | "scan" | "ask" | "detail" | "new";
+  tab: "mine" | "orca" | "scan" | "ask" | "detail" | "new" | "preview";
+  preview: PluginItem | null;
   /** The plugin whose permissions are asked for. */
   asked: { item: PluginItem; installed: boolean } | null;
   /** The plugin whose page is open (null: being read). */
@@ -47,7 +48,7 @@ export const PLUGIN_PAGE = 24;
 /** `opened`: an agent began on a new plugin. */
 export function usePlugins(backend: Backend, opened: (s: Session) => void) {
   const state = createState<PluginsState>({
-    tab: "mine", asked: null, detail: null, draft: { name: "", folder: "", parts: ["panel"], wish: "", agent: "" }, overview: null, catalog: null, scanning: false, busy: new Set(), error: "", mineQuery: "", shown: PLUGIN_PAGE, adding: false,
+    tab: "mine", preview: null, asked: null, detail: null, draft: { name: "", folder: "", parts: ["panel"], wish: "", agent: "" }, overview: null, catalog: null, scanning: false, busy: new Set(), error: "", mineQuery: "", shown: PLUGIN_PAGE, adding: false,
     filter: { support: "ok", kind: "", origin: "all", query: "" },
   });
   const s = state.value;
@@ -99,9 +100,9 @@ export function usePlugins(backend: Backend, opened: (s: Session) => void) {
   }
 
   /** The list to go back to. */
-  let before: "mine" | "orca" = "mine";
+  let before: "mine" | "orca" | "preview" = "mine";
   const leaveList = () => {
-    if (s.tab === "mine" || s.tab === "orca") before = s.tab;
+    if (s.tab === "mine" || s.tab === "orca" || s.tab === "preview") before = s.tab;
   };
 
   function ask(item: PluginItem, installed: boolean): void {
@@ -136,6 +137,7 @@ export function usePlugins(backend: Backend, opened: (s: Session) => void) {
     filter: (patch: Partial<PluginFilter>) => state.set({ filter: { ...s.filter, ...patch }, shown: PLUGIN_PAGE }),
     searchMine: (mineQuery: string) => state.set({ mineQuery }),
     more: () => state.set({ shown: s.shown + PLUGIN_PAGE }),
+    preview: (item: PluginItem) => state.set({ tab: "preview", preview: item, error: "" }),
     /** Installs it, after asking when it asks for something. */
     install(p: PluginItem): void {
       if (mustAsk(p)) ask(p, false);

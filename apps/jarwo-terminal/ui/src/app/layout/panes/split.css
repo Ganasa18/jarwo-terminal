@@ -5,6 +5,7 @@
 body.session-dragging, body.session-dragging * { cursor: grabbing !important; user-select: none; }
 body.pane-resizing, body.pane-resizing * { user-select: none; }
 body.pane-resizing .term, body.session-dragging .term { pointer-events: none; }
+body.pane-resizing .plg-page-frame, body.session-dragging .plg-page-frame { pointer-events: none; }
 .tab[data-session-drag], .termfoot[data-session-drag] { touch-action: none; }
 .tab.lifted, .tn.lifted, .assist-pick.lifted { opacity: 0.4; }
 .tabs.drop { background: color-mix(in srgb, var(--side) 82%, var(--accent) 18%); box-shadow: inset 0 -2px 0 var(--accent); }

@@ -10,6 +10,7 @@ import { badge } from "@shared/ui/atoms/badge/badge";
 import { icon, ICONS } from "@shared/ui/atoms/icon/icon";
 import type { DropTarget, Edge, LayoutName } from "../../../state/layout";
 import type { Store } from "../../../state/store";
+import { isViewTab } from "../../../state/view-id";
 import { layoutPicker } from "./snap-layouts";
 
 /** Past this many pixels a press becomes a drag. */
@@ -48,7 +49,7 @@ export function sessionDrag(store: Store, root: HTMLElement, focusTerminal: () =
     if (!press || e.pointerId !== press.pointer) return;
     if (!drag) {
       if (Math.hypot(e.clientX - press.x, e.clientY - press.y) < THRESHOLD) return;
-      if (!store.session(press.id) && !isGitTab(press.id)) return void (press = null);
+      if (!store.session(press.id) && !isGitTab(press.id) && !isViewTab(press.id)) return void (press = null);
       drag = start(press.id, press.source);
     }
     move(drag, e.clientX, e.clientY, e.shiftKey);
@@ -91,9 +92,10 @@ export function sessionDrag(store: Store, root: HTMLElement, focusTerminal: () =
   let lastY = 0;
 
   /** What a dragged tab is called: a session's title, or "Git · my-app". */
-  function label(id: string): { title: string; sub: string; mark: Element } {
+  function label(id: string, source: HTMLElement): { title: string; sub: string; mark: Element } {
     const session = store.session(id);
     if (session) return { title: session.title, sub: session.workspace, mark: badge(store.agent(session.agent), true) };
+    if (isViewTab(id)) return { title: source.title, sub: "", mark: icon("M4 4h16v16H4z|M4 9h16") };
     const folder = gitTabFolder(id);
     return { title: `Git · ${gitTabName(folder, store.state.workspaces)}`, sub: folder, mark: icon(ICONS.git) };
   }
@@ -101,7 +103,7 @@ export function sessionDrag(store: Store, root: HTMLElement, focusTerminal: () =
   function start(id: string, source: HTMLElement): Drag {
     document.body.classList.add("session-dragging");
     source.classList.add("lifted");
-    const { title, sub, mark } = label(id);
+    const { title, sub, mark } = label(id, source);
     const ghost = el("div", "drag-tab");
     ghost.append(mark, el("b", "no-i18n", title), el("small", "no-i18n", sub));
     const hint = el("div", "drag-hint");
@@ -187,7 +189,7 @@ export function sessionDrag(store: Store, root: HTMLElement, focusTerminal: () =
   function layoutsAt(d: Drag, x: number, y: number): void {
     d.hint.hidden = true;
     if (!d.picker) {
-      d.picker = layoutPicker(label(d.id).title, null);
+      d.picker = layoutPicker(label(d.id, d.source).title, null);
       d.picker.classList.add("floating", "dragging");
       document.body.append(d.picker);
       const area = root.getBoundingClientRect();

@@ -14,7 +14,8 @@
 // and the ask card: parts/.
 import type { Store } from "@app/state/store";
 import type { Session } from "@shared/api/types";
-import { el } from "@shared/helpers/dom";
+import { el, reconcile } from "@shared/helpers/dom";
+import { t } from "@shared/i18n";
 import { badge } from "@shared/ui/atoms/badge/badge";
 import { icon } from "@shared/ui/atoms/icon/icon";
 import { dragsFiles, fileDragOf } from "@shared/helpers/file-drag";
@@ -28,7 +29,10 @@ import { drawAside } from "./parts/activity-aside";
 import { drawAsk } from "./parts/ask-bar";
 import { BRANCH_ICON, drawHead, SIDE_ICON, whereText } from "./parts/chat-head";
 import { mentionPicker } from "./parts/mention";
-import { drawWorking, threadRows } from "./parts/messages";
+import { slashPicker } from "./parts/slash";
+import { slashCommands, slashOf } from "../../model/slash-commands";
+import { fileDeltas } from "../../model/chat-model";
+import { ChatRows, drawWorking } from "./parts/messages";
 import { ShotLoader } from "./parts/shots";
 
 /** Beside the canvas: what a message is about (the picked screen or element), shown as a chip and sent with it. */
@@ -43,6 +47,7 @@ export interface ChatContext {
 export interface ChatOptions {
   /** A header with the session, its state and the Aktivitas toggle (a session pane; not beside the canvas or the code). */
   header?: boolean;
+  edits?(paths: string[]): void;
 }
 
 export class ChatView {
@@ -50,8 +55,13 @@ export class ChatView {
   private head = el("div", "chat-head");
   private conversation = el("button", "", "Chat");
   private thread = el("div", "thread");
+  private readonly rows = new ChatRows();
+  private seenEdits: Set<string> | null = null;
   /** "Sedang bekerja", after the rows; redrawn on status changes without redrawing the rows. */
   private working = el("div", "working");
+  private workingKey = "";
+  private busy = false;
+  private sendError = el("p", "chat-send-error");
   private ask = el("div", "chat-ask");
   private aside = el("aside", "chat-aside");
   private activity = el("button", "chat-activity");
@@ -72,23 +82,32 @@ export class ChatView {
   /** The workspace's files for "@", read once a minute at most. */
   private fileCache: { root: string; at: number; list: Promise<string[]> } | null = null;
   private open = new Set<number>();
-  private openGroups = new Set<number>();
+  private openGroups = new Map<number, boolean>();
   private showActivity = false;
+  /** Following the newest message: true until the owner scrolls up. */
+  private stuck = true;
   private transcript: Transcript;
   private pictures: ShotLoader;
+  private readonly threadSize: ResizeObserver;
   private unsubscribe: (() => void) | null = null;
 
   constructor(private id: string, private store: Store, private requests: Requests, private toTerminal: () => void, private context?: ChatContext, private options: ChatOptions = {}) {
     this.attach = useAttach(store.backend, toast);
-    this.transcript = useTranscript(store, id, { isConnected: () => this.host.isConnected, changed: () => this.draw(), gone: () => this.dispose() });
+    this.transcript = useTranscript(store, id, {
+      isConnected: () => this.host.isConnected,
+      changed: () => {
+        this.draw();
+        this.reportEdits();
+      },
+      gone: () => this.dispose(),
+    });
     this.pictures = new ShotLoader(this.host, store, id, () => this.transcript);
     const main = el("div", "chat-main");
     const compose = el("div", "compose");
     const bar = el("div", "bar");
     this.input.rows = 1;
     this.send.type = "button";
-    this.send.title = "Kirim (Enter) — Shift+Enter untuk baris baru";
-    this.send.append(icon("M12 19V5|M6 11l6-6 6 6"));
+    this.sendLook();
     this.activity.type = "button";
     this.activity.hidden = true;
     this.activity.setAttribute("aria-expanded", "false");
@@ -118,10 +137,21 @@ export class ChatView {
     // Only while the agent asks: a card on top of the box.
     this.ask.hidden = true;
     this.working.hidden = true;
+    this.sendError.hidden = true;
+    this.sendError.role = "alert";
     this.latest.hidden = true;
     this.latest.type = "button";
     this.latest.onclick = () => { this.thread.scrollTop = this.thread.scrollHeight; };
-    this.thread.addEventListener("scroll", () => { this.latest.hidden = this.atBottom(); }, { passive: true });
+    this.thread.addEventListener("scroll", () => {
+      // A hidden thread (another tab) has no size: that is not the owner scrolling up.
+      if (this.thread.clientHeight) this.stuck = this.atBottom();
+      this.latest.hidden = this.atBottom();
+    }, { passive: true });
+    // Shown again, resized, or a picture loaded: stay at the newest message.
+    const follow = () => { if (this.stuck) this.thread.scrollTop = this.thread.scrollHeight; };
+    this.threadSize = new ResizeObserver(follow);
+    this.threadSize.observe(this.thread);
+    this.thread.addEventListener("load", follow, true);
     compose.append(this.latest, this.ask, this.extras, this.input, bar);
     if (options.header && !context) {
       this.draftKey = "jarwo.chat.draft." + id;
@@ -154,8 +184,17 @@ export class ChatView {
     this.input.addEventListener("input", () => this.grow());
     this.input.addEventListener("paste", (e) => this.pastePicture(e));
     mentionPicker(this.input, compose, () => this.workspaceFiles());
+    slashPicker(this.input, compose, () => {
+      const s = this.session();
+      return s ? { id: s.agent, name: this.store.agent(s.agent)?.name ?? s.agent } : undefined;
+    });
     this.acceptDrops(compose);
-    this.send.addEventListener("click", () => this.submit());
+    this.send.addEventListener("click", () => {
+      // While the agent works and nothing is typed, the button stops it (Esc, as in the CLI).
+      if (this.stopping()) void this.store.backend.write(this.id, "");
+      else this.submit();
+    });
+    this.input.addEventListener("input", () => this.sendLook());
     // The picked element may have changed since: the chip says what goes with the message.
     this.input.addEventListener("focus", () => this.drawChrome());
   }
@@ -188,9 +227,14 @@ export class ChatView {
   refresh(): void {
     this.drawChrome();
     this.drawAsk();
-    const stick = this.atBottom();
-    drawWorking(this.working, this.store, this.session());
-    if (stick) this.thread.scrollTop = this.thread.scrollHeight;
+    const session = this.session();
+    if (this.busy !== (!!session?.alive && session.state === "busy")) {
+      this.transcript.refresh();
+      this.draw();
+      return;
+    }
+    this.refreshWorking();
+    if (this.stuck) this.thread.scrollTop = this.thread.scrollHeight;
   }
 
   dispose(): void {
@@ -204,8 +248,10 @@ export class ChatView {
   /** A renderer evicted from the cache: release its transcript and DOM too. */
   destroy(): void {
     this.dispose();
+    this.threadSize.disconnect();
     this.pictures.drop();
     this.transcript.forget();
+    this.rows.clear();
     this.open.clear();
     this.openGroups.clear();
     this.thread.replaceChildren();
@@ -222,10 +268,44 @@ export class ChatView {
     return this.thread.scrollHeight - this.thread.scrollTop - this.thread.clientHeight < 40;
   }
 
+  private readonly openFile = (path: string, changes = false): void => {
+    const cwd = this.session()?.cwd;
+    const full = cwd && !/^(?:[a-z]:[\\/]|[\\/])/i.test(path) ? `${cwd}/${path}` : path;
+    window.dispatchEvent(new CustomEvent("jarwo-open-file", { detail: { path: full, changes } }));
+  };
+
+  private refreshWorking(): void {
+    const session = this.session();
+    const key = this.busy ? `${session?.agent}:${session?.detail}` : "";
+    if (key === this.workingKey) return;
+    this.workingKey = key;
+    drawWorking(this.working, this.store, session);
+  }
+
+  private reportEdits(): void {
+    if (!this.options.edits) return;
+    const seen = new Set<string>();
+    const fresh = new Set<string>();
+    for (const item of this.transcript.items) {
+      if (item.k !== "tool" || (!item.result && item.name !== "file_change")) continue;
+      const changes = fileDeltas([item]);
+      if (!changes.length) continue;
+      const key = JSON.stringify([item.at, item.name, item.text, item.result]);
+      seen.add(key);
+      if (this.seenEdits && !this.seenEdits.has(key)) {
+        for (const change of changes) fresh.add(change.path);
+      }
+    }
+    this.seenEdits = seen;
+    if (fresh.size) this.options.edits([...fresh]);
+  }
+
   private draw(): void {
-    const stick = this.atBottom();
+    const stick = this.stuck;
     const t = this.transcript;
-    this.thread.replaceChildren(...threadRows({
+    const session = this.session();
+    this.busy = !!session?.alive && session.state === "busy";
+    const rows = this.rows.render({
       store: this.store,
       session: () => this.session(),
       items: t.items,
@@ -233,15 +313,16 @@ export class ChatView {
       version: t.version,
       open: this.open,
       openGroups: this.openGroups,
-      openFile: this.options.header ? path => {
-        if (this.store.focused()?.id !== this.id) this.store.focus(this.id);
-        document.dispatchEvent(new CustomEvent("jarwo-file", { detail: { id: this.id, path } }));
-      } : undefined,
+      fileCards: !!this.options.header,
+      openFile: this.openFile,
+      busy: this.busy,
+      watchPictures: () => this.pictures.watch(),
       toTerminal: this.toTerminal,
-    }), this.working);
-    drawWorking(this.working, this.store, this.session());
+    });
+    reconcile(this.thread, [...rows, this.working, this.sendError]);
+    this.refreshWorking();
     if (stick) this.thread.scrollTop = this.thread.scrollHeight;
-    if (!this.options.header || this.showActivity) this.count = drawAside(this.aside, t.items);
+    if (!this.options.header || this.showActivity) this.count = drawAside(this.aside, t.items, this.openFile);
     else this.count = t.items.filter(i => i.k === "tool").length;
     this.updateActivity();
     this.pictures.watch();
@@ -249,7 +330,7 @@ export class ChatView {
 
   private updateActivity(): void {
     if (this.options.header) {
-      if (this.showActivity && this.aside.hidden) this.count = drawAside(this.aside, this.transcript.items);
+      if (this.showActivity && this.aside.hidden) this.count = drawAside(this.aside, this.transcript.items, this.openFile);
       this.activity.textContent = "Aktivitas";
       this.activity.hidden = !this.count && !this.showActivity;
       this.activity.setAttribute("aria-pressed", String(this.showActivity));
@@ -257,6 +338,7 @@ export class ChatView {
       this.conversation.setAttribute("aria-pressed", String(!this.showActivity));
       this.aside.hidden = !this.showActivity;
       this.host.classList.toggle("show-log", this.showActivity);
+      if (this.showActivity) this.pictures.watch();
       return;
     }
     this.activity.replaceChildren(icon(SIDE_ICON), el("span", "", "Aktivitas"), ...(this.count ? [el("b", "no-i18n", String(this.count))] : []));
@@ -265,15 +347,32 @@ export class ChatView {
     this.aside.hidden = !shown;
     this.host.classList.toggle("with-activity", shown);
     this.activity.setAttribute("aria-expanded", String(shown));
+    if (shown) this.pictures.watch();
+  }
+
+  /** The agent works and the box is empty: send turns into stop. */
+  private stopping(): boolean {
+    const s = this.session();
+    return !!s?.alive && s.state === "busy" && !this.input.value.trim() && !this.pasted.length && !this.files.length;
+  }
+
+  private sendLook(): void {
+    const stop = this.stopping();
+    if (this.send.classList.contains("stop") === stop && this.send.firstChild) return;
+    this.send.classList.toggle("stop", stop);
+    this.send.title = t(stop ? "Hentikan agen (Esc)" : "Kirim (Enter) — Shift+Enter untuk baris baru");
+    this.send.setAttribute("aria-label", this.send.title);
+    this.send.replaceChildren(stop ? icon("M7 7h10v10H7z", "icon fill") : icon("M12 19V5|M6 11l6-6 6 6"));
   }
 
   private drawChrome(): void {
     const session = this.session();
     const agent = this.store.agent(session?.agent ?? "");
     const alive = !!session?.alive;
-    this.input.placeholder = alive ? `Pesan untuk ${agent?.name ?? "agen"}…` : "Sesi ini sudah berakhir — lanjutkan dari Terminal";
+    this.input.placeholder = alive ? `Pesan untuk ${agent?.name ?? "agen"}…` : "Sesi ini sudah berakhir — klik Lanjutkan";
     this.input.disabled = !alive;
     this.send.disabled = !alive;
+    this.sendLook();
     if (this.options.header) {
       drawHead(this.head, this.store, session);
       if (alive) this.input.placeholder = "Tulis pesan, / perintah, atau @ file";
@@ -407,7 +506,9 @@ export class ChatView {
     const pics = this.pasted.length;
     const files = this.files;
     if ((!text && !pics && !files.length) || !this.session()?.alive) return;
-    if (!pics && !files.length && this.draftKey && text.startsWith("/")) {
+    // The agent's own command goes to its CLI as typed; Jarwo's are handled here.
+    const own = slashCommands(this.session()?.agent ?? "").find((c) => !c.app && c.name === slashOf(text));
+    if (!own && !pics && !files.length && this.draftKey && text.startsWith("/")) {
       const command = new CustomEvent("jarwo-command", { cancelable: true, detail: text });
       if (!document.dispatchEvent(command)) {
         this.input.value = "";
@@ -421,21 +522,28 @@ export class ChatView {
     this.grow();
     this.drawChrome();
     const said = withAttachments(text, files);
-    const sent = this.context ? this.context.wrap(said).replace(/\s*\n\s*/g, " ") : said;
+    const sent = this.context && !own ? this.context.wrap(said).replace(/\s*\n\s*/g, " ") : said;
     this.context?.sent?.();
-    // The backend owns paste + Enter as one serialized delivery.
-    void this.store.backend.submit(this.id, sent).catch((error) => {
-      const notice = el("p", "chat-send-error", `Pesan belum terkonfirmasi terkirim: ${String(error)}`);
-      notice.setAttribute("role", "alert");
-      this.thread.append(notice);
+    this.sendError.hidden = true;
+    const discard = this.transcript.addOwn(pics ? `${said}${said ? " " : ""}[${pics} gambar]` : said);
+    // For an image-only message, the clipboard shortcut already put it in the CLI.
+    const delivery = sent ? this.store.backend.submit(this.id, sent) : this.store.backend.write(this.id, "\r");
+    void delivery.catch((error) => {
+      discard();
+      this.sendError.textContent = `Pesan belum terkonfirmasi terkirim: ${String(error)}`;
+      this.sendError.hidden = false;
+      this.files = [...new Set([...files, ...this.files])];
       if (!this.input.value) {
         this.input.value = original;
-        this.files = [...new Set([...files, ...this.files])];
-        this.grow();
-        this.drawChrome();
       }
+      this.grow();
+      this.drawChrome();
+      this.draw();
     });
-    this.transcript.addOwn(pics ? `${said}${said ? " " : ""}[${pics} gambar]` : said);
+    // Its picker or panel opens inside the CLI's screen, which only Terminal shows.
+    if (own?.tui) this.toTerminal();
+    // Sent from the Activity view: show the conversation the message went into.
+    this.showActivity = false;
     this.draw();
     this.thread.scrollTop = this.thread.scrollHeight;
   }

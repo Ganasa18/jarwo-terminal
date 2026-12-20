@@ -102,6 +102,7 @@ initSidebar($("side"), store, { newSession: () => newSession(), findSession, add
 // Sessions and the views opened from the rail share one row of tabs.
 const viewTabs = new ViewTabs(store, railLabels());
 const panes = new Panes($("center"), store, newSession, requests, {
+  edits: (id, paths) => kode.followEdits(id, paths),
   files: (s) => {
     showView("kode");
     kode.openChanged(s.cwd);
@@ -170,7 +171,6 @@ const rail = initRail($("rail"), store, requests, {
   }),
 }, {
   tabs: viewTabs,
-  viewChanged: (key) => panes.setVisible(key === "sesi"),
   waiting: () => {
     const waiting = store.state.sessions.find((s) => s.alive && (s.state === "ask" || requests.of(s.id)));
     if (waiting) openInSesi(waiting.id);
@@ -178,7 +178,6 @@ const rail = initRail($("rail"), store, requests, {
   git: () => openGit(),
 });
 const showView = rail.show;
-viewTabs.show = showView;
 
 const plugins = startPlugins({
   store,
@@ -213,7 +212,7 @@ const openGit = () => {
 const win = document.querySelector<HTMLElement>(".win")!;
 const dock = tools(win, store, {
   show: showView, session: openInSesi,
-  edit: path => { showView("kode"); kode.open(path); },
+  edit: (path, line) => { showView("kode"); kode.open(path, line); },
   board: name => { openPipelineNext(name); showView("pipeline"); },
   commands: {
     "Sesi baru": () => newSession(), "Cari sesi": findSession,
@@ -272,9 +271,9 @@ win.append(caps);
 
 // A file path in a chat step (or anywhere that asks) opens in Kode.
 window.addEventListener("jarwo-open-file", (e) => {
-  const { path, line } = (e as CustomEvent<{ path: string; line?: number }>).detail;
+  const { path, line, changes } = (e as CustomEvent<{ path: string; line?: number; changes?: boolean }>).detail;
   showView("kode");
-  kode.open(path, line);
+  kode.open(path, line, changes);
 });
 document.addEventListener("click", (e) => {
   const cap = (e.target as HTMLElement).closest<HTMLElement>("[data-cap]");

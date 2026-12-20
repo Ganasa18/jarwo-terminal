@@ -6,6 +6,7 @@ import { gitTabId, isGitTab } from "@domains/workspace";
 import type { Backend } from "../backend";
 import type { AgentProfile, PaneGroup, Session, TerminalState } from "@shared/api/types";
 import { applyPreset, DEFAULT_SPLIT, detach, dropSession, dropSlot, dropSlots, evenColumns, fillSlot, isSplit, MAX_COLUMNS, mergeAll, resizeColumns, type DropTarget, type LayoutName } from "./layout";
+import { isViewTab } from "./view-id";
 
 export type Split = "right" | "down";
 const LAYOUT_KEY = "jarwo.terminal.layout";
@@ -14,6 +15,7 @@ type Listener = (state: TerminalState) => void;
 
 export class Store {
   private listeners: Listener[] = [];
+  private lastSession = "";
   /** A waiting side's "Sesi baru di sini": the next new session fills it. */
   private slotTarget: { group: PaneGroup; below: boolean } | null = null;
 
@@ -25,6 +27,7 @@ export class Store {
   }
 
   update(change: (state: TerminalState) => void): void {
+    if (this.session(this.state.focused)) this.lastSession = this.state.focused;
     change(this.state);
     this.saveLayout();
     for (const listener of this.listeners) listener(this.state);
@@ -39,7 +42,10 @@ export class Store {
   }
 
   focused(): Session | undefined {
-    return this.session(this.state.focused);
+    const id = this.state.focused;
+    if (!isViewTab(id)) return this.session(id);
+    const nearby = this.state.groups.flatMap((g) => [g.active, g.below ?? "", ...g.tabs]);
+    return this.session(this.lastSession) ?? nearby.map((tab) => this.session(tab)).find((session) => !!session);
   }
 
   /** The group a session's tab lives in (or shows it below the tabs). */
@@ -70,7 +76,8 @@ export class Store {
       const group = this.groupOf(id);
       if (group?.tabs.includes(id)) group.active = id;
       else if (!group) {
-        const target = this.groupOf(state.focused) ?? state.groups.find((g) => !g.slot) ?? state.groups[0];
+        const target = this.groupOf(state.focused) ?? state.groups.find((g) => !g.slot) ?? state.groups[0] ?? { tabs: [], active: "" };
+        if (!state.groups.includes(target)) state.groups.push(target);
         target.tabs.push(id);
         target.active = id;
         target.slot = false;
@@ -149,7 +156,7 @@ export class Store {
     if (!next) return;
     this.update((state) => {
       state.groups = next;
-      if (!state.sessions.some((s) => s.id === id) && !isGitTab(id)) return;
+      if (!state.sessions.some((s) => s.id === id) && !isGitTab(id) && !isViewTab(id)) return;
       state.focused = id;
     });
   }
@@ -228,7 +235,7 @@ export class Store {
       // A fresh layout below.
     }
     const ids = new Set(this.state.sessions.map((s) => s.id));
-    const known = { has: (id: string) => ids.has(id) || isGitTab(id) };
+    const known = { has: (id: string) => ids.has(id) || isGitTab(id) || isViewTab(id) };
     const groups: PaneGroup[] = (saved.groups ?? [])
       .map((g) => ({ tabs: g.tabs.filter((t) => known.has(t)), active: g.active, below: g.below && known.has(g.below) ? g.below : undefined, size: g.size, split: g.split }))
       .map((g) => ({ ...g, active: g.tabs.includes(g.active) ? g.active : g.tabs[0] ?? "" }))

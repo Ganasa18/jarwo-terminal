@@ -22,6 +22,7 @@ import { currentWorkspace } from "../workspace-picker/workspace-picker";
 import type { IdeCtx, IdeEditor } from "./context";
 import { loadMonaco, themeName } from "./editor/monaco";
 import { Docs, type Doc } from "./editor/open-files";
+import { changedSpan, liveDecorations, type ChangedSpan } from "./editor/live-edits";
 import { PluginEditors } from "./editor/plugin-editors";
 import { IdeSide } from "./file-tree/file-tree";
 import { blameLayer } from "./parts/blame";
@@ -34,9 +35,10 @@ import { selectionMenu } from "./parts/selection-menu";
 import { paintTabs } from "./parts/tabs-bar";
 
 export interface Kode extends View {
-  open(path: string, line?: number): void;
+  open(path: string, line?: number, changes?: boolean): void;
   /** The files a session changed: the workspace it runs in, first change open. */
   openChanged(cwd: string): void;
+  followEdits(id: string, paths: string[]): void;
 }
 
 export function ideView(store: Store, requests: Requests): Kode {
@@ -75,6 +77,10 @@ export function ideView(store: Store, requests: Requests): Kode {
   const tabs = useEditorTabs();
   const views = new Map<string, Monaco.editor.ICodeEditorViewState | null>();
   const chat = new ChatPane(chatSide, store, requests, () => workspace);
+  let paired: readonly string[] = [];
+  let editRequest = 0;
+  let liveMarks: Monaco.editor.IEditorDecorationsCollection | null = null;
+  let liveTimer = 0;
   let ed: IdeEditor | null = null;
   let decoTimer = 0;
   let fileList: string[] | null = null;
@@ -119,7 +125,7 @@ export function ideView(store: Store, requests: Requests): Kode {
         decoTimer = window.setTimeout(() => ed && markChanges(ed, doc), 300);
       }
       ctx.paintTabs();
-    });
+    }, revealDiskEdit);
     ed = { monaco, editor, docs, decorations, diff: null };
     const K = monaco.KeyMod;
     const C = monaco.KeyCode;
@@ -153,7 +159,7 @@ export function ideView(store: Store, requests: Requests): Kode {
     }
   }
 
-  function show(tab: TabItem): void {
+  function show(tab: TabItem, focus = true): void {
     const { editor, docs } = ed!;
     const previous = tabs.active;
     if (previous?.kind === "file") views.set(previous.path, editor.saveViewState());
@@ -177,7 +183,7 @@ export function ideView(store: Store, requests: Requests): Kode {
       if (v) editor.restoreViewState(v);
       markChanges(ed!, doc);
       blame.load(tab.path);
-      editor.focus();
+      if (focus) editor.focus();
     } else showDiff(ctx, doc);
     history.follow(tab.path);
     ctx.paintTabs();
@@ -267,6 +273,8 @@ export function ideView(store: Store, requests: Requests): Kode {
   }
 
   let active = false;
+  let changesTimer = 0;
+  let changesRun = 0;
   document.addEventListener("keydown", (e) => {
     if (!active || !(e.ctrlKey || e.metaKey) || e.key.toLowerCase() !== "p" || e.shiftKey) return;
     if ((e.target as HTMLElement).closest(".monaco-editor")) return;
@@ -282,7 +290,56 @@ export function ideView(store: Store, requests: Requests): Kode {
     if (key === "s") void save();
     else closeTab(tabs.active);
   });
-  store.subscribe(() => active && chat.paint());
+  store.subscribe(() => active && !paired.length && chat.paint());
+
+  function revealDiskEdit(doc: Doc, span: ChangedSpan): void {
+    const editor = ed?.editor;
+    if (!active || !paired.length || !editor || editor.getModel() !== doc.model || tabs.active?.kind !== "file") return;
+    liveMarks ??= editor.createDecorationsCollection();
+    liveMarks.set(liveDecorations(doc.model, span));
+    window.clearTimeout(liveTimer);
+    liveTimer = window.setTimeout(() => liveMarks?.clear(), 1100);
+    if (!editor.hasTextFocus()) editor.revealPositionInCenterIfOutsideViewport(doc.model.getPositionAt(span.start));
+  }
+
+  async function followEdits(id: string, paths: string[]): Promise<void> {
+    if (!active || !paired.includes(id)) return;
+    const session = store.session(id);
+    if (!session) return;
+    const norm = (path: string) => path.replaceAll("\\", "/").replace(/\/+$/, "");
+    const cwd = norm(session.cwd);
+    const absolute = paths.map((p) => /^(?:[a-z]:[\\/]|[\\/])/i.test(p) ? norm(p) : `${cwd}/${norm(p).replace(/^\.\//, "")}`);
+    const within = (path: string, root: string) => !!root && path.toLowerCase().startsWith(`${norm(root).toLowerCase()}/`);
+    if (!tabs.list().length && !absolute.some((path) => within(path, workspace))) {
+      workspace = store.state.workspaces.find((w) => absolute.some((path) => within(path, w.path)))?.path ?? session.cwd;
+      void side.reload();
+    }
+    const path = absolute.filter((p) => within(p, workspace)).at(-1);
+    if (!path) return;
+
+    const request = ++editRequest;
+    const prior = tabs.active;
+    const root = workspace;
+    const safe = () => {
+      const selected = prior && ed?.docs.open.get(prior.path);
+      return active && request === editRequest && paired.includes(id) && root === workspace && prior === tabs.active
+        && !ed?.editor.hasTextFocus() && !ed?.diff?.getModifiedEditor().hasTextFocus() && !(selected && ed?.docs.dirty(selected));
+    };
+    try {
+      await ready();
+      if (!safe()) return;
+      const file = side.fromAny(path);
+      const known = ed!.docs.open.get(file);
+      const doc = await ed!.docs.get(file);
+      if (!safe() || ed!.docs.dirty(doc) || doc.conflict) return;
+      if (prior?.path !== file || prior.kind !== "file") show(tabs.tabFor(file, "file"), false);
+      if (known) await ed!.docs.refresh(doc);
+      else {
+        const span = changedSpan(doc.head.replace(/\r?\n/g, doc.model.getEOL()), doc.model.getValue());
+        if (span) revealDiskEdit(doc, span);
+      }
+    } catch { /* A changed file may have been removed before it was opened. */ }
+  }
 
   return {
     side: side.root,
@@ -292,7 +349,14 @@ export function ideView(store: Store, requests: Requests): Kode {
       if (!workspace) workspace = currentWorkspace(store);
       side.paint();
       void side.reload();
-      chat.paint();
+      const run = ++changesRun;
+      window.clearTimeout(changesTimer);
+      const pollChanges = async () => {
+        if (!document.hidden) await side.refreshChanges();
+        if (run === changesRun) changesTimer = window.setTimeout(pollChanges, 2500);
+      };
+      changesTimer = window.setTimeout(pollChanges, 2500);
+      if (!paired.length) chat.paint();
       if (!tabs.list().length) {
         els.empty.hidden = false;
         els.empty.textContent = "Buka file dari kiri, atau Ctrl+P.";
@@ -301,13 +365,30 @@ export function ideView(store: Store, requests: Requests): Kode {
     },
     leave() {
       active = false;
+      editRequest++;
+      window.clearTimeout(liveTimer);
+      liveMarks?.clear();
+      changesRun++;
+      window.clearTimeout(changesTimer);
       els.float.hidden = true;
       chat.dispose();
     },
-    open(path, line) {
+    pairedChats(sessions) {
+      if (paired.join("\n") === sessions.join("\n")) return;
+      const wasPaired = !!paired.length;
+      paired = sessions;
+      editRequest++;
+      layout.classList.toggle("with-paired-chat", !!sessions.length);
+      chatSide.hidden = !!sessions.length;
+      if (sessions.length) chat.dispose();
+      else if (wasPaired && active) chat.paint();
+    },
+    followEdits: (id, paths) => void followEdits(id, paths),
+    open(path, line, changes = false) {
       // A file of another workspace (the Git pane's "Edit di Kode"): that workspace first.
       const norm = (p: string) => p.replace(/\\/g, "/").replace(/\/+$/, "").toLowerCase();
       const ws = store.state.workspaces.find((w) => norm(path).startsWith(`${norm(w.path)}/`));
+      if (changes) side.showChanges();
       if (!ws || norm(ws.path) === norm(workspace)) return void open(side.fromAny(path), line);
       workspace = ws.path;
       closeAll();
@@ -319,6 +400,7 @@ export function ideView(store: Store, requests: Requests): Kode {
         workspace = ws.path;
         closeAll();
       }
+      side.showChanges();
       void side.reload().then(() => {
         const first = side.changes()[0];
         if (first) void open(first, undefined, "diff");

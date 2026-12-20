@@ -70,7 +70,7 @@ export function mentionPicker(input: HTMLTextAreaElement, compose: HTMLElement, 
   input.addEventListener("blur", () => setTimeout(close, 120));
   // Capture, on the box's parent: before the box's own Enter (send).
   compose.addEventListener("keydown", (e) => {
-    if (list.hidden || e.target !== input) return;
+    if (list.hidden || e.target !== input || e.isComposing) return;
     const keys: Record<string, () => void> = {
       ArrowDown: () => (active = (active + 1) % Math.max(1, shown.length)),
       ArrowUp: () => (active = (active - 1 + shown.length) % Math.max(1, shown.length)),

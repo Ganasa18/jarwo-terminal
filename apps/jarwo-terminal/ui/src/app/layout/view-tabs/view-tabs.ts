@@ -1,143 +1,120 @@
-// One row of tabs for sessions and views (mockup tab-menyatu.png): Desain,
-// Diagram, Spec, Kode… opened from the rail become tabs beside the session
-// tabs, like an editor's. In Sesi they sit after the first group's session
-// tabs; in a view, the same row is drawn above the page (sessions first).
-// Back to a session's chat = its tab; × takes a view's tab away (the rail
-// opens it again); Ctrl+Tab goes to the next tab. The open views are
-// remembered. Above a view the row is the panes' own strip (the active tab
-// joins the page and glides between tabs: panes/parts/tab-motion.ts).
-import { badge } from "@shared/ui/atoms/badge/badge";
+// Page tabs use the same pane layout and drag handles as session and Git tabs.
 import { el } from "@shared/helpers/dom";
 import type { Store } from "../../state/store";
-import { PaneTabStrip, type TabItem } from "../panes/parts/tab-motion";
+import { isViewTab, viewTabId } from "../../state/view-id";
+import type { TabItem } from "../panes/parts/tab-motion";
+import type { View } from "../rail/rail";
 
-const KEY = "jarwo.terminal.view-tabs";
+const LEGACY_TABS = "jarwo.terminal.view-tabs";
+
+interface Page {
+  label: string;
+  view: View;
+  host: HTMLElement;
+  footer: HTMLElement;
+}
 
 export class ViewTabs {
-  private open: string[] = [];
-  /** The row above a view, kept so the active tab moves instead of being redrawn. */
-  private row: PaneTabStrip | null = null;
-  /** Set by app/bootstrap.ts once the rail exists: shows a view ("sesi" for the sessions). */
-  show: (key: string) => void = () => {};
+  private pages = new Map<string, Page>();
+  private visible = new Set<string>();
+  private legacy = new Set<string>();
 
   constructor(private readonly store: Store, private readonly labels: Record<string, string>) {
     try {
-      const saved = JSON.parse(localStorage.getItem(KEY) ?? "[]");
-      if (Array.isArray(saved)) this.open = saved.filter((k) => typeof k === "string");
-    } catch {
-      // None open.
-    }
+      const saved = JSON.parse(localStorage.getItem(LEGACY_TABS) ?? "[]");
+      if (Array.isArray(saved)) this.legacy = new Set(saved.filter((key) => typeof key === "string" && key !== "sesi"));
+    } catch { /* Start without legacy tabs. */ }
+
     document.addEventListener("keydown", (e) => {
       if (!e.ctrlKey || e.key !== "Tab") return;
+      const all = this.store.state.groups.flatMap((group) => [...group.tabs, ...(group.below ? [group.below] : [])])
+        .filter((id) => !isViewTab(id) || this.pages.has(id));
+      if (all.length < 2) return;
       e.preventDefault();
       e.stopPropagation();
-      this.cycle(e.shiftKey ? -1 : 1);
+      const current = all.indexOf(this.store.state.focused);
+      const offset = e.shiftKey ? -1 : 1;
+      this.store.focus(all[(Math.max(0, current) + offset + all.length) % all.length]);
     }, true);
   }
 
-  /** A plugin's view came, or went (its tab with it, until it is back). */
-  name(key: string, label: string | null): void {
-    if (label === null) delete this.labels[key];
-    else this.labels[key] = label;
-    if (this.open.includes(key)) this.changed();
-  }
-
-  private shown(): string[] {
-    return this.open.filter((k) => k in this.labels);
-  }
-
-  /** The rail showed a view: its tab is there. */
-  opened(key: string): void {
-    if (key === "sesi" || this.open.includes(key)) return;
-    this.open.push(key);
-    this.changed();
-  }
-
-  /** The view tabs, for a strip ("current": the view on screen, "" in Sesi). */
-  tabs(current: string): TabItem[] {
-    return this.shown().map((key) => ({
-      key: `view:${key}`,
-      create: () => {
-        const t = el("div", `tab vtab${key === current ? " on" : ""}`);
-        t.title = this.labels[key];
-        t.append(el("span", "l", this.labels[key]));
-        const close = el("button", "x", "✕");
-        close.type = "button";
-        close.title = "Tutup tab — buka lagi dari rel";
-        close.addEventListener("click", (e) => {
-          e.stopPropagation();
-          // The view on screen now (the tab may have been drawn for another one).
-          this.close(key, document.querySelector<HTMLElement>(".win")?.dataset.view ?? "");
-        });
-        t.append(close);
-        t.addEventListener("click", () => this.show(key));
-        return t;
-      },
-    }));
-  }
-
-  /** Above a view's page: the session tabs (the first group's) and the view tabs, in the panes' strip. */
-  strip(current: string): HTMLElement {
-    if (!this.row) {
-      this.row = new PaneTabStrip();
-      this.row.root.classList.add("vtabs");
+  register(views: Record<string, View>, names: Record<string, string> = this.labels): void {
+    const migrate: string[] = [];
+    for (const [key, view] of Object.entries(views)) {
+      const id = viewTabId(key);
+      if (this.visible.delete(id)) this.pages.get(id)?.view.leave();
+      const label = names[key] ?? key;
+      const host = el("div", "pane page-pane");
+      const footer = this.tabNode(id, "termfoot page-foot", label);
+      host.addEventListener("mousedown", (e) => {
+        if (!(e.target as Element).closest(".x") && this.store.state.focused !== id) this.store.focus(id);
+      });
+      host.append(view.main);
+      this.pages.set(id, { label, view, host, footer });
+      if (this.legacy.delete(key) && !this.store.groupOf(id)) migrate.push(id);
     }
-    const sessions: TabItem[] = (this.store.state.groups[0]?.tabs ?? []).flatMap((id) => {
-      const s = this.store.session(id);
-      if (!s) return [];
-      return [{
-        key: `s:${s.id}`,
-        revision: JSON.stringify([s.title, s.workspace, s.agent, s.alive && s.state === "busy"]),
-        create: () => {
-          const t = el("div", "tab");
-          t.title = `${s.title} · ${s.workspace} — kembali ke sesi ini`;
-          if (s.alive && s.state === "busy") t.append(el("i", "tab-busy"));
-          t.append(badge(this.store.agent(s.agent), true), el("span", "l no-i18n", s.title));
-          t.addEventListener("click", () => {
-            this.store.focus(s.id);
-            this.show("sesi");
-          });
-          return t;
-        },
-      }];
+    this.store.update((state) => {
+      if (!state.groups.length) state.groups.push({ tabs: [], active: "" });
+      const group = state.groups.find((candidate) => !candidate.slot) ?? state.groups[0];
+      group.tabs.push(...migrate);
+      if (!group.active && !group.slot) group.active = group.tabs[0] ?? "";
     });
-    const row = this.row;
-    row.update([...sessions, ...this.tabs(current)], `view:${current}`);
-    // Once the row is on the page: scroll the active tab into sight when the row is full.
-    requestAnimationFrame(() => row.reveal());
-    return row.root;
-  }
-
-  private close(key: string, current: string): void {
-    const at = this.shown().indexOf(key);
-    this.open = this.open.filter((k) => k !== key);
-    this.changed();
-    // The view on screen closed: the tab beside it, else the sessions.
-    if (key === current) this.show(this.shown()[Math.max(0, Math.min(at, this.shown().length - 1))] ?? "sesi");
-  }
-
-  /** Ctrl+Tab: sessions of the first group, then the views, round. */
-  private cycle(by: number): void {
-    const group = this.store.state.groups[0];
-    const sessions = (group?.tabs ?? []).map((id) => `s:${id}`);
-    const all = [...sessions, ...this.shown()];
-    if (all.length < 2) return;
-    const view = document.querySelector<HTMLElement>(".win")?.dataset.view ?? "";
-    const now = view ? all.indexOf(view) : all.indexOf(`s:${this.store.state.focused}`);
-    const next = all[(now + by + all.length) % all.length];
-    if (next.startsWith("s:")) {
-      this.store.focus(next.slice(2));
-      this.show("sesi");
-    } else this.show(next);
-  }
-
-  private changed(): void {
     try {
-      localStorage.setItem(KEY, JSON.stringify(this.open));
-    } catch {
-      // Only the list is lost.
+      localStorage.setItem(LEGACY_TABS, JSON.stringify([...this.legacy]));
+    } catch { /* Only migration is affected. */ }
+  }
+
+  forget(key: string): void {
+    const id = viewTabId(key);
+    const page = this.pages.get(id);
+    if (!page) return;
+    if (this.visible.delete(id)) page.view.leave();
+    this.pages.delete(id);
+    this.store.closeTab(id);
+  }
+
+  private tabNode(id: string, className: string, label: string): HTMLElement {
+    const node = el("div", className);
+    node.dataset.sessionDrag = id;
+    node.title = label;
+    const close = el("button", "x", "×");
+    close.type = "button";
+    close.title = "Tutup tab — buka lagi dari rel";
+    close.onclick = (event) => {
+      event.stopPropagation();
+      this.store.closeTab(id);
+    };
+    node.append(el("span", "l", label), close);
+    node.onclick = () => this.store.focus(id);
+    return node;
+  }
+
+  tab(id: string): TabItem | undefined {
+    const page = this.pages.get(id);
+    return page && { key: id, revision: page.label, create: () => this.tabNode(id, "tab vtab", page.label) };
+  }
+
+  title(id: string): string { return this.pages.get(id)?.label ?? ""; }
+
+  pane(id: string, below: boolean, focused: boolean): HTMLElement | undefined {
+    const page = this.pages.get(id);
+    if (!page) return;
+    page.host.classList.toggle("below", below);
+    page.host.classList.toggle("focus", focused);
+    if (below && page.footer.parentElement !== page.host) page.host.append(page.footer);
+    if (!below) page.footer.remove();
+    return page.host;
+  }
+
+  sync(shown: Set<string>, chats: readonly string[]): void {
+    const next = new Set([...shown].filter((id) => this.pages.has(id)));
+    for (const id of this.visible) if (!next.has(id)) this.pages.get(id)?.view.leave();
+    const was = this.visible;
+    this.visible = next;
+    for (const id of next) {
+      const view = this.pages.get(id)!.view;
+      view.pairedChats?.(chats);
+      if (!was.has(id)) view.enter();
     }
-    // Sesi's tab rows are drawn from the store: redraw them.
-    this.store.update(() => {});
   }
 }

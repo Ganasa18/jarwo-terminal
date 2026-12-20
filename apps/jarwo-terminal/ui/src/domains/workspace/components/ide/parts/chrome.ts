@@ -22,10 +22,11 @@ export function paintChrome(ctx: IdeCtx): void {
   const pos = ed.editor.getPosition();
   const parts = active.path.split("/");
   const where = active.kind === "diff" ? "dibanding commit terakhir · " : active.kind === "file" && pos ? `Ln ${pos.lineNumber}, Kol ${pos.column} · ` : "";
+  const info = el("span", "r", `${where}${doc.model.getLanguageId()} · ${doc.eol.toUpperCase()}${doc.readonly ? " · hanya-baca" : ""}${ed.docs.dirty(doc) ? " · ● belum disimpan (Ctrl+S)" : ""}`);
   crumb.replaceChildren(
     el("span", "ide-path", parts.slice(0, -1).join(" › ")),
     el("b", "", `${parts.length > 1 ? " › " : ""}${parts[parts.length - 1]}`),
-    el("span", "r", `${where}${doc.model.getLanguageId()} · ${doc.eol.toUpperCase()}${doc.readonly ? " · hanya-baca" : ""}${ed.docs.dirty(doc) ? " · ● belum disimpan (Ctrl+S)" : ""}`),
+    info,
   );
   // The file's other look: its text, or a plugin's editor.
   const own = ctx.plugins.for(active.path).editor;
@@ -37,6 +38,13 @@ export function paintChrome(ctx: IdeCtx): void {
     crumb.append(b);
   }
   // Who wrote the file (git blame) and its history, like GitLens's lens.
+  if (active.kind === "file") {
+    const changes = el("button", "ide-lens-btn", "Perubahan");
+    changes.type = "button";
+    changes.title = "Perubahan sejak commit terakhir";
+    changes.addEventListener("click", () => void ctx.open(active.path, undefined, "diff"));
+    info.before(changes);
+  }
   const who = ctx.blame?.summary() ?? "";
   if (who) crumb.append(el("span", "ide-lens no-i18n", who));
   if (ctx.history) {

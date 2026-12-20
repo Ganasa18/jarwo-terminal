@@ -28,6 +28,7 @@ export function useTranscript(store: Store, id: string, events: TranscriptEvents
 
   function poll(run: number): void {
     if (!running || run !== generation) return;
+    timer = 0;
     if (!events.isConnected() || !session()) return events.gone();
     void store.backend.transcript(id, version).then(
       (t) => {
@@ -66,9 +67,16 @@ export function useTranscript(store: Store, id: string, events: TranscriptEvents
       window.clearTimeout(timer);
       timer = 0;
     },
+    refresh() {
+      if (!timer) return;
+      window.clearTimeout(timer);
+      poll(generation);
+    },
     /** The owner's message shows at once, before the CLI has written it down. */
     addOwn(text: string) {
-      items = [...items, { k: "user", text }];
+      const entry: ChatItem = { k: "user", text };
+      items = [...items, entry];
+      return () => { items = items.filter((item) => item !== entry); };
     },
     forget() {
       items = [];

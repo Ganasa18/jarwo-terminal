@@ -6,6 +6,7 @@
 import type { Backend } from "@app/backend";
 import { lineDiff } from "../../../model/line-diff";
 import { languageOf, type MonacoApi } from "./monaco";
+import { changedSpan, type ChangedSpan } from "./live-edits";
 import type * as Monaco from "monaco-editor";
 
 export interface Doc {
@@ -28,8 +29,15 @@ const POLL = 2000;
 export class Docs {
   readonly open = new Map<string, Doc>();
   private timer = 0;
+  private checking = false;
 
-  constructor(private monaco: MonacoApi, private backend: Backend, private root: () => string, private changed: (doc: Doc) => void) {}
+  constructor(
+    private monaco: MonacoApi,
+    private backend: Backend,
+    private root: () => string,
+    private changed: (doc: Doc) => void,
+    private diskChanged: (doc: Doc, span: ChangedSpan) => void,
+  ) {}
 
   dirty(doc: Doc): boolean {
     return doc.model.getAlternativeVersionId() !== doc.saved;
@@ -40,6 +48,9 @@ export class Docs {
     if (known) return known;
     const root = this.root();
     const [file, head] = await Promise.all([this.backend.fileRead(root, path), this.backend.fileHead(root, path).catch(() => "")]);
+    if (root !== this.root()) throw "Workspace sudah berubah.";
+    const opened = this.open.get(path);
+    if (opened) return opened;
     const uri = this.monaco.Uri.parse(`jarwo:///${encodeURI(path)}`);
     const model = this.monaco.editor.getModel(uri) ?? this.monaco.editor.createModel(file.text, languageOf(this.monaco, path), uri);
     model.setValue(file.text);
@@ -55,6 +66,7 @@ export class Docs {
     if (!doc) return;
     doc.model.dispose();
     this.open.delete(path);
+    if (!this.open.size) this.stop();
   }
 
   /** Saves; "konflik" when the disk moved on (unless `force`). */
@@ -70,12 +82,43 @@ export class Docs {
   /** Takes the disk's version (the agent's), dropping unsaved edits. */
   async reload(doc: Doc): Promise<void> {
     const file = await this.backend.fileRead(this.root(), doc.path);
-    // An edit, so Ctrl+Z still brings the owner's text back.
-    doc.model.pushEditOperations([], [{ range: doc.model.getFullModelRange(), text: file.text }], () => null);
+    this.applyDisk(doc, file);
+  }
+
+  /** Apply an external edit only if the editor is still on the same clean snapshot. */
+  async refresh(doc: Doc): Promise<void> {
+    const root = this.root();
+    const base = doc.base;
+    const file = await this.backend.fileRead(root, doc.path);
+    if (root !== this.root() || this.open.get(doc.path) !== doc || doc.base !== base || file.fingerprint === base || doc.conflict) return;
+    if (this.dirty(doc)) {
+      doc.conflict = true;
+      this.changed(doc);
+      return;
+    }
+    const span = this.applyDisk(doc, file);
+    if (span) this.diskChanged(doc, span);
+  }
+
+  private applyDisk(doc: Doc, file: Awaited<ReturnType<Backend["fileRead"]>>) {
+    const model = doc.model;
+    const text = file.text.replace(/\r?\n/g, model.getEOL());
+    const span = changedSpan(model.getValue(), text);
+    if (span) {
+      const start = model.getPositionAt(span.start);
+      const end = model.getPositionAt(span.endBefore);
+      // One undoable edit, leaving the rest of the model and its cursor in place.
+      const range = new this.monaco.Range(start.lineNumber, start.column, end.lineNumber, end.column);
+      model.pushEditOperations([], [{ range, text: text.slice(span.start, span.endAfter) }], () => null);
+    }
     doc.base = file.fingerprint;
+    doc.eol = file.eol;
+    doc.bom = file.bom;
+    doc.readonly = file.readonly;
     doc.saved = doc.model.getAlternativeVersionId();
     doc.conflict = false;
     this.changed(doc);
+    return span;
   }
 
   async diskText(doc: Doc): Promise<string> {
@@ -99,14 +142,18 @@ export class Docs {
   }
 
   private async poll(): Promise<void> {
-    for (const doc of this.open.values()) {
-      const now = await this.backend.fileStat(this.root(), doc.path).catch(() => doc.base);
-      if (!now || now === doc.base || doc.conflict) continue;
-      if (!this.dirty(doc)) await this.reload(doc).catch(() => undefined);
-      else {
-        doc.conflict = true;
-        this.changed(doc);
+    if (this.checking) return;
+    this.checking = true;
+    try {
+      const root = this.root();
+      for (const doc of this.open.values()) {
+        const now = await this.backend.fileStat(root, doc.path).catch(() => doc.base);
+        if (root !== this.root()) return;
+        if (!now || now === doc.base || doc.conflict || this.open.get(doc.path) !== doc) continue;
+        await this.refresh(doc).catch(() => undefined);
       }
+    } finally {
+      this.checking = false;
     }
   }
 }

@@ -10,3 +10,4 @@
 .ri.sp { margin-top: auto; }
 .ri .dot { position: absolute; top: 6px; right: 6px; width: 6px; height: 6px; border-radius: 50%; background: var(--busy); }
 .ri .n { position: absolute; top: 3px; right: 2px; min-width: 14px; height: 14px; padding: 0 3px; border-radius: 7px; background: var(--ask); color: #111; font: 700 9px/14px var(--font); text-align: center; }
+.ri:focus-visible { outline-offset: -2px; }

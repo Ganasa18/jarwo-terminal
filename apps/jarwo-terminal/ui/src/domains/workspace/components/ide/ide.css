@@ -1,5 +1,6 @@
 /* Kode (domains/workspace/components/ide/ide-view.ts, domains/workspace/components/ide/file-tree/file-tree.ts). */
 .ide { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) 340px; }
+.ide.with-paired-chat { grid-template-columns: minmax(0, 1fr); }
 .ide-center { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
 .ide-tabsbar { padding-right: 148px; }
 .ide-tabsbar .tab { position: relative; }
@@ -8,6 +9,8 @@
 .ide-crumb { display: flex; align-items: center; gap: 4px; height: 26px; flex: none; padding: 0 14px; border-bottom: 1px solid var(--border); color: var(--text-muted); font: 11.5px var(--mono); white-space: nowrap; overflow: hidden; }
 .ide-crumb b { color: var(--text); font-weight: 400; }
 .ide-crumb .r { margin-left: auto; font-family: var(--font); }
+.ide-crumb > :is(.ide-path, b, .r) { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.ide-crumb .ide-lens-btn { flex: none; }
 .ide-banner { display: flex; align-items: center; gap: 10px; padding: 7px 14px; background: color-mix(in srgb, var(--ask) 10%, transparent); border-bottom: 1px solid color-mix(in srgb, var(--ask) 40%, transparent); font-size: 12px; flex: none; }
 .ide-banner[hidden], .ide-diffbar[hidden] { display: none; }
 .ide-warn { color: var(--ask); }
@@ -28,6 +31,19 @@
 .ide-g-mod { background: #d9a54a; width: 3px !important; margin-left: 3px; }
 .ide-g-del { border-left: 5px solid transparent; border-top: 5px solid #e08a8a; width: 0 !important; height: 0 !important; margin-left: 2px; margin-top: 16px; }
 .ide-chat { display: flex; flex-direction: column; min-height: 0; border-left: 1px solid var(--border); background: var(--side); }
+.ide-chat[hidden] { display: none; }
+.ide-live-lines { background: color-mix(in srgb, var(--accent) 17%, transparent); }
+@media (prefers-reduced-motion: no-preference) {
+  .ide-live-reveal { animation: ide-live-reveal 35ms steps(1, end) both; }
+  .ide-live-phase-1 { animation-delay: 45ms; }
+  .ide-live-phase-2 { animation-delay: 90ms; }
+  .ide-live-phase-3 { animation-delay: 135ms; }
+  .ide-live-phase-4 { animation-delay: 180ms; }
+  .ide-live-phase-5 { animation-delay: 225ms; }
+  .ide-live-phase-6 { animation-delay: 270ms; }
+  .ide-live-phase-7 { animation-delay: 315ms; }
+  @keyframes ide-live-reveal { from { opacity: 0; } to { opacity: 1; } }
+}
 .ide-chat .ide-chat-pick { margin: 8px 8px 0; }
 .ide-chat .chatv { grid-template-columns: minmax(0, 1fr); flex: 1; min-height: 0; }
 .ide-chat .chat-aside, .ide-chat .chat-activity { display: none; }

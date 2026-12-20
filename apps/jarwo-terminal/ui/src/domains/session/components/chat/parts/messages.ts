@@ -4,11 +4,12 @@
 // and while it works a line that says so, with Esc to stop it.
 import type { Store } from "@app/state/store";
 import type { ChatItem, Session } from "@shared/api/types";
-import { el } from "@shared/helpers/dom";
+import { el, reconcile } from "@shared/helpers/dom";
+import { getLang, t } from "@shared/i18n";
 import { badge } from "@shared/ui/atoms/badge/badge";
 import { icon } from "@shared/ui/atoms/icon/icon";
-import { markdown } from "@shared/ui/organisms/markdown/markdown";
-import { baseName, delta, fileDeltas, isPlan, shotOf, step, summarize, type Step, type ToolItem } from "../../../model/chat-model";
+import { copyButton, markdown } from "@shared/ui/organisms/markdown/markdown";
+import { baseName, delta, fileDeltas, isPlan, ownerMessage, shotOf, step, summarize, type Step, type ToolItem } from "../../../model/chat-model";
 import { shotView } from "./shots";
 
 export interface ThreadCtx {
@@ -20,9 +21,12 @@ export interface ThreadCtx {
   version: string;
   /** Steps and step groups the owner opened, kept across redraws. */
   open: Set<number>;
-  openGroups: Set<number>;
+  openGroups: Map<number, boolean>;
+  busy: boolean;
   toTerminal(): void;
-  openFile?(path: string): void;
+  openFile(path: string, changes?: boolean): void;
+  fileCards: boolean;
+  watchPictures(): void;
 }
 
 export const CHAT_ICONS = {
@@ -35,36 +39,75 @@ export const CHAT_ICONS = {
   other: "M12 3v18|M3 12h18",
 };
 
-export function threadRows(ctx: ThreadCtx): HTMLElement[] {
+type KeepRow = (key: string, content: unknown, render: () => HTMLElement) => HTMLElement;
+
+/** Keep earlier answers, pictures and controls mounted when new steps arrive. */
+export class ChatRows {
+  private rows = new Map<string, { signature: string; node: HTMLElement }>();
+
+  render(ctx: ThreadCtx): HTMLElement[] {
+    const next = new Map<string, { signature: string; node: HTMLElement }>();
+    const rows = threadRows(ctx, (key, content, render) => {
+      const signature = JSON.stringify(content);
+      const old = this.rows.get(key);
+      const entry = old?.signature === signature ? old : { signature, node: render() };
+      next.set(key, entry);
+      return entry.node;
+    });
+    this.rows = next;
+    return rows;
+  }
+
+  clear(): void { this.rows.clear(); }
+}
+
+function threadRows(ctx: ThreadCtx, keep: KeepRow): HTMLElement[] {
   const rows: HTMLElement[] = [];
   let body: HTMLElement | null = null;
+  let bodyRows: HTMLElement[] = [];
+  let turnIndex = 0;
   let pending: { item: ToolItem; index: number }[] = [];
   let edits: ToolItem[] = [];
   let said: string[] = [];
   // The turn's cost: from the owner's message (asked) to its last step, and the tokens in between.
   let asked = 0, last = 0, tok = 0;
-  const finish = () => {
+  const finish = (active = false) => {
     const files = fileDeltas(edits);
-    if (body && ctx.openFile && files.length) {
-      const grid = el("div", "turn-files");
-      for (const { path, add, del } of files) {
-        const b = el("button", "turn-file");
-        b.title = path;
-        const label = el("span", "no-i18n", baseName(path));
-        const delta = add || del ? " · +" + add + " −" + del : "";
-        b.append(icon(CHAT_ICONS.read), label, el("small", "", delta), el("span", "open", "Buka"));
-        b.onclick = () => ctx.openFile?.(path);
-        grid.append(b);
-      }
-      body.append(el("small", "turn-caption", "File diubah"), grid);
+    if (body && ctx.fileCards && files.length) {
+      bodyRows.push(keep(`files:${turnIndex}`, files, () => {
+        const section = el("div", "turn-changes");
+        const grid = el("div", "turn-files");
+        for (const { path, add, del } of files) {
+          const b = el("button", "turn-file");
+          b.type = "button";
+          b.title = path;
+          const label = el("span", "no-i18n", baseName(path));
+          const lines = add || del ? " +" + add + " −" + del : "";
+          b.append(icon(CHAT_ICONS.read), label, el("small", "", lines), el("span", "open", "Buka"));
+          b.onclick = () => ctx.openFile(path, true);
+          grid.append(b);
+        }
+        section.append(el("small", "turn-caption", "File diubah"), grid);
+        return section;
+      }));
     }
-    if (body && ctx.openFile && (said.length || asked)) body.append(turnActions(said.join("\n\n"), asked ? turnCost(tok, last - asked, last) : []));
+    if (body && ctx.fileCards && !active && (said.length || asked)) {
+      const text = said.join("\n\n");
+      const cost = asked ? turnCost(tok, last - asked, last) : [];
+      bodyRows.push(keep(`cost:${turnIndex}`, [text, cost], () => turnActions(text, cost)));
+    }
+    if (body) reconcile(body, bodyRows);
+    bodyRows = [];
     edits = [];
     said = [];
     asked = last = tok = 0;
   };
-  const flush = () => {
-    if (pending.length) body?.append(toolGroup(ctx, pending));
+  const flush = (active = false) => {
+    const group = pending;
+    if (group.length) {
+      const steps = group.map(({ item }) => [item.name, item.text, item.result, item.design]);
+      bodyRows.push(keep(`tools:${group[0].index}`, [steps, active], () => toolGroup(ctx, group, active)));
+    }
     pending = [];
   };
   ctx.items.forEach((item, index) => {
@@ -74,57 +117,64 @@ export function threadRows(ctx: ThreadCtx): HTMLElement[] {
       asked = item.at ?? 0;
       tok = item.tok ?? 0;
       body = null;
-      rows.push(own(item.text));
+      rows.push(keep(`user:${index}`, [item.text, item.pics], () => own(item.text, item.pics)));
       return;
     }
     tok += item.tok ?? 0;
     last = Math.max(last, item.at ?? 0);
     if (!body) {
-      const turn = agentTurn(ctx);
-      rows.push(turn.row);
-      body = turn.body;
+      turnIndex = index;
+      const row = keep(`agent:${index}`, ctx.session()?.agent, () => agentTurn(ctx));
+      rows.push(row);
+      body = row.lastElementChild as HTMLElement;
     }
     if (item.k !== "tool") {
       flush();
       said.push(item.text);
-      body.append(answer(item.text));
+      bodyRows.push(keep(`answer:${index}`, item.text, () => answer(item.text)));
     } else if (!isPlan(item)) {
-      if (ctx.openFile) edits.push(item);
+      if (ctx.fileCards) edits.push(item);
       if (item.name === "tampilkan_desain" || item.design) {
         flush();
-        body.append(item.design ? designCard(item.design) : stepRow(ctx, item, index));
-      } else if (!ctx.openFile && shotOf(item.result)) {
+        bodyRows.push(keep(`design:${index}`, item, () => item.design ? designCard(item.design) : stepRow(ctx, item, index)));
+      } else if (!ctx.fileCards && shotOf(item.result)) {
         flush();
-        body.append(lookCard(item));
+        bodyRows.push(keep(`shot:${index}`, item, () => lookCard(item)));
       } else pending.push({ item, index });
     }
   });
-  flush();
-  finish();
-  if (!rows.length) rows.push(empty(ctx));
+  flush(ctx.busy);
+  finish(ctx.busy);
+  if (!rows.length) rows.push(keep("empty", [ctx.source, !!ctx.version, ctx.session()?.agent], () => empty(ctx)));
   return rows;
 }
 
-function own(text: string): HTMLElement {
+function own(raw: string, saved: string[] = []): HTMLElement {
+  const { words: text, pictures: pics } = ownerMessage(raw, saved);
   const box = el("div", "msg-you");
-  box.append(el("div", "bub", text));
+  if (pics.length) {
+    const grid = el("div", "chat-design-grid you-pics");
+    for (const path of pics) grid.append(shotView(path, "Gambar yang ditempel", true));
+    box.append(grid);
+  }
+  if (text) box.append(el("div", "bub", text));
   return box;
 }
 
-const TOKENS = new Intl.NumberFormat("id", { notation: "compact", maximumFractionDigits: 1 });
-
-/** "2,8 jt token", "5 mnt 22 dtk", "15.48" (with the date when not today); what is unknown is left out. */
+/** "2.8M tokens · 5 min 22 s · 15:48" (Indonesian: "2,8 jt token · 5 mnt 22 dtk · 15.48"), with the date when not today; what is unknown is left out. */
 export function turnCost(tok: number, ms: number, at: number): string[] {
+  const en = getLang() === "en";
+  const [sec, min, hr] = en ? ["s", "min", "h"] : ["dtk", "mnt", "j"];
   const out: string[] = [];
-  if (tok) out.push(TOKENS.format(tok) + " token");
+  if (tok) out.push(new Intl.NumberFormat(getLang(), { notation: "compact", maximumFractionDigits: 1 }).format(tok) + (en ? " tokens" : " token"));
   if (at && ms >= 0) {
     const s = Math.round(ms / 1000);
-    out.push(s < 60 ? s + " dtk" : s < 3600 ? Math.floor(s / 60) + " mnt " + (s % 60) + " dtk" : Math.floor(s / 3600) + " j " + Math.floor((s % 3600) / 60) + " mnt");
+    out.push(s < 60 ? `${s} ${sec}` : s < 3600 ? `${Math.floor(s / 60)} ${min} ${s % 60} ${sec}` : `${Math.floor(s / 3600)} ${hr} ${Math.floor((s % 3600) / 60)} ${min}`);
   }
   if (at) {
     const when = new Date(at);
-    const time = when.toLocaleTimeString("id", { hour: "2-digit", minute: "2-digit" });
-    out.push(when.toDateString() === new Date().toDateString() ? time : when.toLocaleDateString("id", { day: "numeric", month: "short" }) + " " + time);
+    const time = when.toLocaleTimeString(getLang(), { hour: "2-digit", minute: "2-digit" });
+    out.push(when.toDateString() === new Date().toDateString() ? time : when.toLocaleDateString(getLang(), { day: "numeric", month: "short" }) + " " + time);
   }
   return out;
 }
@@ -132,29 +182,20 @@ export function turnCost(tok: number, ms: number, at: number): string[] {
 /** Under a finished turn: copy its answers, then what it cost. */
 function turnActions(text: string, cost: string[]): HTMLElement {
   const row = el("div", "turn-actions");
-  const copy = el("button", "", "");
-  copy.type = "button";
-  copy.title = "Salin jawaban";
-  copy.setAttribute("aria-label", copy.title);
-  copy.append(icon("M9 9h11v11H9z|M5 15V4h11"));
-  copy.onclick = () => void navigator.clipboard.writeText(text).then(() => {
-    copy.classList.add("done");
-    setTimeout(() => copy.classList.remove("done"), 1200);
-  });
-  if (text) row.append(copy);
-  if (cost.length) row.append(el("small", "turn-cost", cost.join(" · ")));
+  if (text) row.append(copyButton(text, "Salin jawaban"));
+  if (cost.length) row.append(el("small", "turn-cost no-i18n", cost.join(" · ")));
   return row;
 }
 
 /** The agent's name over its turn (the session's agent: a handoff starts a new session). */
-function agentTurn(ctx: ThreadCtx): { row: HTMLElement; body: HTMLElement } {
+function agentTurn(ctx: ThreadCtx): HTMLElement {
   const row = el("div", "turn");
   const agent = ctx.store.agent(ctx.session()?.agent ?? "");
   const who = el("div", "who");
   who.append(badge(agent, true), el("b", "no-i18n", agent?.name ?? "Agen"));
   const body = el("div", "tb");
   row.append(who, body);
-  return { row, body };
+  return row;
 }
 
 /** Markdown, with up to four pictures it names shown below it. */
@@ -219,14 +260,12 @@ function chips(items: ToolItem[]): HTMLElement[] {
 }
 
 /** Consecutive tool steps folded into one line of counts; the rows are filled only when opened. */
-function toolGroup(ctx: ThreadCtx, items: { item: ToolItem; index: number }[]): HTMLElement {
+function toolGroup(ctx: ThreadCtx, items: { item: ToolItem; index: number }[], active: boolean): HTMLElement {
   const group = el("details", "chat-tools");
   const key = items[0].index;
-  group.open = ctx.openGroups.has(key);
-  const last = items.at(-1)!;
-  const running = last.index === ctx.items.length - 1 && !last.item.result;
+  group.open = ctx.openGroups.get(key) ?? active;
   const summary = el("summary");
-  summary.append(el("span", `cnt${running ? " run" : ""}`, running ? "Sedang bekerja" : items.length === 1 ? "1 langkah" : `${items.length} langkah`), chipRow(items.map((i) => i.item)), chevron());
+  summary.append(el("span", `cnt${active ? " run" : ""}`, items.length === 1 ? "1 langkah" : `${items.length} langkah`), chipRow(items.map((i) => i.item)), chevron());
   group.append(summary);
   const body = el("div", "chat-tool-items");
   const fill = () => {
@@ -237,10 +276,14 @@ function toolGroup(ctx: ThreadCtx, items: { item: ToolItem; index: number }[]): 
     }
   };
   if (group.open) fill();
-  group.addEventListener("toggle", () => {
-    if (!group.isConnected) return;
-    if (group.open) { ctx.openGroups.add(key); fill(); }
-    else ctx.openGroups.delete(key);
+  summary.addEventListener("click", (event) => {
+    event.preventDefault();
+    group.open = !group.open;
+    ctx.openGroups.set(key, group.open);
+    if (group.open) {
+      fill();
+      ctx.watchPictures();
+    }
   });
   group.append(body);
   return group;
@@ -262,7 +305,7 @@ function empty(ctx: ThreadCtx): HTMLElement {
   return box;
 }
 
-/** While the agent works: what it is on, and Esc (sent to the CLI) to stop it. Empty otherwise. */
+/** While the agent works: what it is on. Empty otherwise. */
 export function drawWorking(box: HTMLElement, store: Store, session: Session | undefined): void {
   box.hidden = !session?.alive || session.state !== "busy";
   if (box.hidden || !session) return void box.replaceChildren();
@@ -270,13 +313,9 @@ export function drawWorking(box: HTMLElement, store: Store, session: Session | u
   dots.append(el("i"), el("i"), el("i"));
   const what = el("span", "what");
   what.append(el("b", "", "Sedang bekerja"));
-  if (session.detail) what.append(el("span", "no-i18n", ` · ${session.detail}`));
-  const stop = el("button", "stop");
-  stop.type = "button";
-  stop.title = "Kirim Esc ke agen: menghentikan langkahnya sekarang";
-  stop.append(el("span", "a-kbd", "Esc"), el("span", "", "hentikan"));
-  stop.addEventListener("click", () => void store.backend.write(session.id, "\x1b"));
-  box.replaceChildren(badge(store.agent(session.agent), true), dots, what, stop);
+  if (session.detail) what.append(el("span", "no-i18n", ` · ${t(session.detail)}`));
+  // Stopping is the send button's job while the agent works (chat-view.ts).
+  box.replaceChildren(badge(store.agent(session.agent), true), dots, what);
 }
 
 const VERB: Record<string, string> = { read: "Baca", edit: "Ubah", write: "Tulis", bash: "Jalankan", grep: "Cari", glob: "Cari", ls: "Daftar", agent: "Sub-agen", web: "Web" };
@@ -289,8 +328,8 @@ function stepRow(ctx: ThreadCtx, item: ToolItem, index: number): HTMLElement {
   const head = el("button", "sh-row");
   head.type = "button";
   head.setAttribute("aria-expanded", String(ctx.open.has(index)));
-  const done = item.result !== "" || index < ctx.items.length - 1;
-  head.append(done ? icon(kindIcon(s)) : el("span", "spin"), el("b", "", VERB[s.verb] ?? s.verb), el("span", "p no-i18n", s.target));
+  const done = item.name === "file_change" || item.result !== "" || index < ctx.items.length - 1;
+  head.append(done ? icon(kindIcon(s)) : el("span", "spin"), el("b", "", t(VERB[s.verb] ?? s.verb)), el("span", "p no-i18n", s.target));
   const d = delta(item);
   if (d) head.append(el("span", "add no-i18n", `+${d.add}`), el("span", "del no-i18n", `−${d.del}`));
   if (s.kind === "look") head.append(el("span", "src", "MCP"));
@@ -301,7 +340,7 @@ function stepRow(ctx: ThreadCtx, item: ToolItem, index: number): HTMLElement {
     link.title = "Buka di Kode";
     link.addEventListener("click", (e) => {
       e.stopPropagation();
-      window.dispatchEvent(new CustomEvent("jarwo-open-file", { detail: { path: s.target } }));
+      ctx.openFile(s.target, s.verb !== "read");
     });
   }
   head.addEventListener("click", () => {
@@ -311,8 +350,8 @@ function stepRow(ctx: ThreadCtx, item: ToolItem, index: number): HTMLElement {
     head.setAttribute("aria-expanded", String(ctx.open.has(index)));
   });
   row.append(head);
-  const detail = el("pre", "out no-i18n", item.result || "(belum ada hasil)");
-  if (s.kind !== "shell" && s.kind !== "agent" && item.text.length < 600) detail.prepend(el("span", "in", `${item.text}\n\n`));
+  const detail = el("pre", "out no-i18n", item.name === "file_change" ? s.target : item.result || "(belum ada hasil)");
+  if (item.name !== "file_change" && s.kind !== "shell" && s.kind !== "agent" && item.text.length < 600) detail.prepend(el("span", "in", `${item.text}\n\n`));
   row.append(detail);
   return row;
 }

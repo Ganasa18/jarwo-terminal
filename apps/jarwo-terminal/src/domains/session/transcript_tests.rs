@@ -29,6 +29,8 @@ fn codex_rollout_items_and_patches_are_read() {
         r#"{"type":"response_item","payload":{"type":"function_call_output","output":"done"}}"#,
         r#"{"type":"response_item","payload":{"type":"function_call","name":"update_plan","arguments":"{\"plan\":[{\"step\":\"pisah modul\",\"status\":\"completed\"}]}"}}"#,
         r#"{"type":"event_msg","payload":{"type":"agent_message","message":"dup"}}"#,
+        r#"{"type":"response_item","payload":{"type":"message","role":"developer","content":[{"type":"input_text","text":"<tools>
+Added deferred tool namespaces"}]}}"#,
     ]
     .join("\n");
     let t = from_jsonl(&jsonl, "rollout.jsonl");
@@ -36,7 +38,7 @@ fn codex_rollout_items_and_patches_are_read() {
     assert_eq!(t.files, ["src/a.rs", "src/b.rs"]);
     assert_eq!(t.todos, [(true, "pisah modul".to_string())]);
     assert!(t.turns.contains(&Turn::Result("done".into())));
-    assert!(!t.turns.iter().any(|x| matches!(x, Turn::Agent(s) if s == "dup")));
+    assert!(!t.turns.iter().any(|x| matches!(x, Turn::Agent(s) if s == "dup" || s.contains("<tools>"))));
 }
 
 #[test]
@@ -122,4 +124,61 @@ fn turns_carry_their_time_and_each_model_call_is_counted_once() {
     assert_eq!(t.meta[1], (start + 5_000, 115));
     assert_eq!(t.meta[2], (start + 6_000, 0));
     assert_eq!(t.meta[3], (start + 60_000, 400));
+}
+
+#[test]
+fn pasted_pictures_stay_with_their_message() {
+    let jsonl = [
+        r#"{"type":"user","message":{"role":"user","content":[{"type":"text","text":"[Image #1] belum ada\ntombol salin?"},{"type":"image","source":{"type":"base64","media_type":"image/png","data":"iVBORw0KGgo="}}]}}"#,
+        r#"{"type":"response_item","payload":{"type":"message","role":"user","content":[{"type":"input_image","image_url":"data:image/jpeg;base64,/9j/4A=="}]}}"#,
+        r#"{"type":"assistant","message":{"role":"assistant","content":[{"type":"image","source":{"type":"base64","media_type":"image/png","data":"x"}}]}}"#,
+    ]
+    .join("\n");
+    let t = from_jsonl(&jsonl, "");
+    assert_eq!(t.turns, [Turn::Owner("belum ada\ntombol salin?".into()), Turn::Owner(String::new()), Turn::Agent("[gambar]".into())]);
+    assert_eq!(t.pics, [(0, "data:image/png;base64,iVBORw0KGgo=".to_string()), (1, "data:image/jpeg;base64,/9j/4A==".to_string())]);
+    assert_eq!(t.meta.len(), t.turns.len());
+    assert_eq!(strip_image_marks("lihat [Image #12] dan [Image #x]"), "lihat  dan [Image #x]");
+}
+
+#[test]
+fn codex_image_wrappers_stay_with_the_owners_message() {
+    let line = r#"{"type":"response_item","payload":{"type":"message","role":"user","content":[
+        {"type":"input_text","text":"<image name=[Image #1] path=\"C:\\Temp\\shot.png\">"},
+        {"type":"input_image","image_url":"data:image/png;base64,abc"},
+        {"type":"input_text","text":"</image>"},
+        {"type":"input_text","text":"cek screenshot"},
+        {"type":"input_text","text":"dan posisi menu"}
+    ]}}"#.replace('\n', "");
+    let t = from_jsonl(&line, "test");
+    assert_eq!(t.turns, vec![Turn::Owner("cek screenshot\ndan posisi menu".into())]);
+    assert_eq!(t.pics, vec![(0, "data:image/png;base64,abc".into())]);
+
+    let text = r#"{"type":"response_item","payload":{"type":"message","role":"user","content":[{"type":"input_text","text":"</image>"}]}}"#;
+    assert_eq!(from_jsonl(text, "test").turns, vec![Turn::Owner("</image>".into())]);
+}
+
+#[test]
+fn codex_lookup_ignores_reviewers_and_unrelated_workspaces() {
+    let root = std::env::temp_dir().join(format!("jt-codex-{}", std::process::id()));
+    std::fs::create_dir_all(&root).unwrap();
+    let write = |id: &str, cwd: &str, source: Value, second: u8| {
+        let path = root.join(format!("rollout-{id}.jsonl"));
+        let record = serde_json::json!({
+            "type":"session_meta", "timestamp":format!("2026-01-01T00:00:{second:02}.000Z"),
+            "payload":{"id":id,"source":source,"cwd":cwd,"note":"D:/project"}
+        });
+        std::fs::write(&path, record.to_string()).unwrap();
+        path
+    };
+    let start = crate::domains::usage::live::iso_to_ms("2026-01-01T00:00:00.000Z").unwrap();
+    let guardian = write("review", "D:/project", serde_json::json!({"subagent":{"other":"guardian"}}), 0);
+    write("other", "D:/project-extra", Value::from("vscode"), 0);
+    assert_eq!(codex_path(&root, "D:/project", start, None, Some(&guardian)), None);
+    let primary = write("primary", r"D:\project", Value::from("vscode"), 1);
+    let second = write("second", "D:/project", Value::from("cli"), 10);
+    assert_eq!(codex_path(&root, "D:/project", start, None, Some(&guardian)), Some(primary));
+    assert_eq!(codex_path(&root, "D:/project", start, Some("second"), None), Some(second));
+    assert_eq!(codex_path(&root, "D:/project", start, Some("review"), None), None);
+    let _ = std::fs::remove_dir_all(root);
 }

@@ -36,6 +36,7 @@ export class IdeSide {
   private expanded = new Set<string>();
   private children = new Map<string, TreeNode[]>();
   private git: GitState | null = null;
+  private gitRequest = 0;
   private query = "";
   private hits: { path: string; line: number; text: string }[] = [];
   private current = "";
@@ -95,10 +96,44 @@ export class IdeSide {
 
   async reload(): Promise<void> {
     this.children.clear();
-    const root = this.act.workspace();
-    this.git = root ? await this.store.backend.git(root).catch(() => null) : null;
+    await this.loadGit();
     await this.loadOpen();
     this.paint();
+  }
+
+  showChanges(): void {
+    if (this.tab === "git") return;
+    this.tab = "git";
+    this.paint();
+  }
+
+  async refreshChanges(): Promise<void> {
+    if (!await this.loadGit()) return;
+    if (this.tab === "search") {
+      this.updateChangesCount();
+      return;
+    }
+    if (this.tab === "files") {
+      this.children.clear();
+      await this.loadOpen();
+    }
+    this.paint();
+  }
+
+  private async loadGit(): Promise<boolean> {
+    const request = ++this.gitRequest;
+    const root = this.act.workspace();
+    const result = root ? await this.store.backend.git(root).catch(() => null) : null;
+    if (request !== this.gitRequest || root !== this.act.workspace()) return false;
+    const changed = JSON.stringify(this.git) !== JSON.stringify(result);
+    this.git = result;
+    return changed;
+  }
+
+  private updateChangesCount(): void {
+    const count = this.root.querySelector(".ide-changes-count");
+    const changed = this.changes().length;
+    if (count) count.textContent = changed ? ` · ${changed}` : "";
   }
 
   private async loadOpen(): Promise<void> {
@@ -119,10 +154,11 @@ export class IdeSide {
       void this.reload();
     });
     const tabs = el("div", "segb ide-tabs");
-    const changed = this.changes().length;
-    for (const [t, label] of [["files", "File"], ["search", "Cari"], ["git", `Git${changed ? ` · ${changed}` : ""}`]] as const) {
-      const b = el("button", t === this.tab ? "on" : "", label);
+    for (const [t, label] of [["files", "File"], ["search", "Cari"], ["git", "Perubahan"]] as const) {
+      const b = el("button", t === this.tab ? "on" : "");
       b.type = "button";
+      b.append(el("span", "", label));
+      if (t === "git") b.append(el("span", "ide-changes-count no-i18n"));
       b.addEventListener("click", () => {
         this.tab = t;
         this.paint();
@@ -138,6 +174,7 @@ export class IdeSide {
     ws.classList.add("ide-ws");
     top.append(ws, this.iconButton(ICONS.reload, "Muat ulang", () => void this.reload()), this.iconButton(ICONS.file, "File baru", () => this.make("file")), this.iconButton(ICONS.folder, "Folder baru", () => this.make("folder")));
     this.root.replaceChildren(sideHead("Kode"), top, tabs, body);
+    this.updateChangesCount();
   }
 
   private iconButton(d: string, title: string, run: () => void): HTMLButtonElement {

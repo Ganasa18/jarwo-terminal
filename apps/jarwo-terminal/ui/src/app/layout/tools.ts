@@ -1,4 +1,5 @@
 import { el } from "@shared/helpers/dom";
+import { t } from "@shared/i18n";
 import type { Store } from "../state/store";
 import { icon } from "@shared/ui/atoms/icon/icon";
 import { samePath } from "@domains/workspace";
@@ -6,7 +7,7 @@ import "./tools.css";
 
 type Actions = {
   show(key: string): void;
-  edit(path: string): void;
+  edit(path: string, line?: number): void;
   session(id: string): void;
   board(name: string): void;
   commands: Record<string, () => void>;
@@ -181,7 +182,7 @@ export function tools(win: HTMLElement, store: Store, actions: Actions) {
         Sesi: s.title, Agen: s.agent, Model: s.model, Workspace: s.workspace,
         Folder: s.cwd, Cabang: s.branch, Aktivitas: s.detail || s.state,
         "Token sesi": "Tidak tersedia",
-      })) page.append(el("strong", "", name), note(value || "Tidak tersedia"));
+      })) page.append(el("strong", "", name), value ? el("p", "no-i18n", value) : note("Tidak tersedia"));
       page.append(button("Pemakaian akun", () => actions.show("pemakaian")));
       return;
     }
@@ -232,7 +233,7 @@ export function tools(win: HTMLElement, store: Store, actions: Actions) {
         const has = (file: string) => spec.files.some(f => f.file === file);
         const ready = gate === "prd" ? has("PRD.md") || has("PROJECT.md") : gate === "alur" ? has("USER_FLOW.md") : flow.design_ready;
         if (gate && ready) {
-          const approve = button("Setujui " + gate.toUpperCase(), async () => {
+          const approve = button("Setujui " + (gate === "alur" ? gate : gate.toUpperCase()), async () => {
             approve.disabled = true;
             try { await api.flowReviewDecide(cwd, name, gate, "setuju", ""); refresh(tool); }
             catch (e) { approve.disabled = false; error(e); }
@@ -262,22 +263,12 @@ export function tools(win: HTMLElement, store: Store, actions: Actions) {
       input.placeholder = tool === "files" ? "Cari file" : "Cari teks lalu tekan Enter";
       input.setAttribute("aria-label", input.placeholder);
       const list = el("div");
-      const preview = el("div");
-      page.append(input, list, preview);
+      page.append(input, list);
       let request = 0;
-      function entry(path: string, label: string) {
-        return button(label, async () => {
-          const seq = ++request;
-          preview.replaceChildren(button("Kembali", () => { ++request; list.hidden = false; preview.replaceChildren(); input.focus(); }),
-            button("Buka di Kode", () => actions.edit(cwd + "/" + path)), note(path));
-          list.hidden = true;
-          try {
-            const file = await api.fileRead(cwd, path);
-            if (current() && seq === request) preview.append(el("pre", "", file.text.slice(0, 64000) + (file.text.length > 64000 ? "\n… pratinjau dipotong" : "")));
-          } catch (e) { if (seq === request) preview.append(note(String(e))); }
-        });
+      function entry(path: string, label: string, line?: number) {
+        return button(label, () => actions.edit(cwd + "/" + path, line));
       }
-      input.oninput = () => { ++request; list.hidden = false; list.replaceChildren(); preview.replaceChildren(); };
+      input.oninput = () => { ++request; list.replaceChildren(); };
       if (tool === "files") {
         const files = await api.fileList(cwd);
         if (!current()) return;
@@ -286,11 +277,6 @@ export function tools(win: HTMLElement, store: Store, actions: Actions) {
           const matches = files.filter(f => f.toLowerCase().includes(q));
           list.replaceChildren(note(matches.length + " file" + (matches.length > 100 ? " · 100 pertama" : "")),
             ...matches.slice(0, 100).map(f => entry(f, f)));
-          if (input.dataset.open === input.value) {
-            delete input.dataset.open;
-            const exact = matches.find(f => f.toLowerCase() === q);
-            if (exact) entry(exact, exact).click();
-          }
         };
         input.addEventListener("input", filter);
         filter();
@@ -301,7 +287,7 @@ export function tools(win: HTMLElement, store: Store, actions: Actions) {
         try {
           const hits = await api.fileSearch(cwd, input.value.trim());
           if (current() && seq === request) list.replaceChildren(note(hits.length + " hasil"),
-            ...hits.slice(0, 100).map(h => entry(h.path, h.path + ":" + h.line + " · " + h.text)));
+            ...hits.slice(0, 100).map(h => entry(h.path, h.path + ":" + h.line + " · " + h.text, h.line)));
         } catch (e) { if (seq === request) list.replaceChildren(note(String(e))); }
       };
     } catch (e) { error(e); }
@@ -309,20 +295,6 @@ export function tools(win: HTMLElement, store: Store, actions: Actions) {
 
   const commands = new Map(Object.entries(actions.commands));
   document.addEventListener("jarwo-menu", () => menu());
-  document.addEventListener("jarwo-file", event => {
-    const { id, path } = (event as CustomEvent<{ id: string; path: string }>).detail;
-    if (id !== store.focused()?.id || !root) return;
-    const clean = path.replaceAll("\\", "/");
-    const base = root.replaceAll("\\", "/").replace(/\/$/, "") + "/";
-    const relative = clean.toLowerCase().startsWith(base.toLowerCase()) ? clean.slice(base.length) : clean;
-    open("files", true);
-    const input = pages.get("files")?.querySelector("input");
-    if (input) {
-      input.value = relative;
-      input.dataset.open = relative;
-      input.dispatchEvent(new Event("input"));
-    }
-  });
   commands.set("Sematkan / lepas tab alat aktif", () => { if (visible) pin(active); });
   const slash = new Map<string, () => void>([
     ["/context", () => open("context")], ["/tasks", () => open("tasks")],
@@ -342,7 +314,8 @@ export function tools(win: HTMLElement, store: Store, actions: Actions) {
     query.value = "";
     const draw = () => {
       results.replaceChildren();
-      for (const [name, run] of commands) if (name.toLowerCase().includes(query.value.toLowerCase()))
+      // Found by the words on screen (translated) as well as their source.
+      for (const [name, run] of commands) if ((name + " " + t(name)).toLowerCase().includes(query.value.toLowerCase()))
         results.append(button(name, () => { palette.close(); run(); }));
       if (query.value.startsWith("/")) for (const [name, run] of slash)
         if (name.startsWith(query.value)) results.append(button(name, () => { palette.close(); run(); }));

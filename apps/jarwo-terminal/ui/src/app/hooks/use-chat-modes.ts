@@ -3,15 +3,15 @@
 
 const CHAT_KEY = "jarwo.terminal.chat";
 
-export function useChatModes(existing: string[]) {
+export function useChatModes() {
   let ids = new Set<string>();
-  const terminalKey = "jarwo.terminal.explicit-terminal";
-  let terminal = new Set(existing);
+  // Chat is the default: only sessions the owner switched to Terminal are kept
+  // (a new key, since the old one listed every session that existed before Chat).
+  const terminalKey = "jarwo.terminal.terminal-mode";
+  let terminal = new Set<string>();
   try {
     ids = new Set(JSON.parse(localStorage.getItem(CHAT_KEY) ?? "[]"));
-    const saved = localStorage.getItem(terminalKey);
-    if (saved !== null) terminal = new Set(JSON.parse(saved));
-    else localStorage.setItem(terminalKey, JSON.stringify(existing));
+    terminal = new Set(JSON.parse(localStorage.getItem(terminalKey) ?? "[]"));
   } catch {
     // All sessions in Terminal.
   }
