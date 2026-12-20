@@ -108,7 +108,7 @@ pub fn welcome(device: &str) -> Value {
         "sessions": session::sessions::list(),
         "workspaces": workspace::projects::workspaces(),
         "capabilities": ["keys", "upload", "transcript", "image", "forget", "folders", "usage", "tokens", "handoff", "permissions", "files", "file_diff", "summary", "designs",
-            "pipeline_read_v1", "spec_v1", "pipeline_review_v1", "pipeline_control_v1"],
+            "pipeline_read_v1", "spec_v1", "pipeline_review_v1", "pipeline_control_v1", "pipeline_diagram_v1", "pipeline_manage_v1"],
         "permissions": remote::permissions::snapshot(),
     })
 }
@@ -160,7 +160,7 @@ mod tests {
     #[test]
     fn pipeline_capabilities_are_advertised() {
         let caps = welcome("")["capabilities"].clone();
-        for cap in ["pipeline_read_v1", "spec_v1", "pipeline_review_v1", "pipeline_control_v1"] {
+        for cap in ["pipeline_read_v1", "spec_v1", "pipeline_review_v1", "pipeline_control_v1", "pipeline_diagram_v1", "pipeline_manage_v1"] {
             assert!(caps.as_array().unwrap().iter().any(|c| c == cap), "{cap}");
         }
     }
