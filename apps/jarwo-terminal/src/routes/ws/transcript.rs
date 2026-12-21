@@ -59,11 +59,13 @@ pub fn reply(id: &str, request_id: &str, after: &str) -> Value {
     let empty = || json!({ "type": "transcript", "request_id": request_id, "id": id, "source": "screen", "version": "", "items": [] });
     // OpenCode keeps its conversation in a database, not a JSONL.
     if let Some(info) = sessions::get(id).filter(|i| crate::domains::session::adapters::find(&i.agent).is_some_and(|a| a.id == "opencode")) {
-        if let Some((version, items)) = crate::domains::session::opencode::transcript(&info) {
+        if let Some((version, mut items)) = crate::domains::session::opencode::transcript(&info) {
+            let version = format!("{version}-p{}", crate::domains::workspace::previews::generation());
             if version == after {
                 return json!({ "type": "transcript", "request_id": request_id, "id": id, "source": "jsonl", "version": version, "unchanged": true });
             }
             if !items.is_empty() {
+                with_cards(id, &mut items);
                 return json!({ "type": "transcript", "request_id": request_id, "id": id, "source": "jsonl", "version": version, "items": items });
             }
         }
@@ -74,17 +76,25 @@ pub fn reply(id: &str, request_id: &str, after: &str) -> Value {
         return empty();
     };
     let modified = meta.modified().ok().and_then(|t| t.duration_since(UNIX_EPOCH).ok()).map_or(0, |d| d.as_millis());
-    let version = format!("v4-{}-{modified}", meta.len());
+    let version = format!("v4-{}-{modified}-p{}", meta.len(), crate::domains::workspace::previews::generation());
     if version == after {
         return json!({ "type": "transcript", "request_id": request_id, "id": id, "source": "jsonl", "version": version, "unchanged": true });
     }
     let Some(text) = read_tail(&path, meta.len()) else { return empty() };
     let read = transcript::from_jsonl(&text, "");
-    let items = items(&read.turns, &read.meta, &read.pics, || crate::domains::design::review::list(id));
+    let mut items = items(&read.turns, &read.meta, &read.pics, || crate::domains::design::review::list(id));
     if items.is_empty() {
         return empty();
     }
+    with_cards(id, &mut items);
     json!({ "type": "transcript", "request_id": request_id, "id": id, "source": "jsonl", "version": version, "items": items })
+}
+
+/// Diagram and spec picture cards (cards.rs), in the session's workspace.
+fn with_cards(id: &str, items: &mut [Value]) {
+    if let Ok((_, root)) = crate::domains::design::tool::session_root(&json!({ "jarwo_terminal": id })) {
+        super::cards::attach(items, &root);
+    }
 }
 
 const MAX_IMAGE_BYTES: u64 = 10 * 1024 * 1024;
@@ -98,6 +108,34 @@ fn image_source(path: &str) -> &str {
 }
 
 pub fn desktop_image(id: &str, path: &str) -> Result<Value, String> {
+    let full = desktop_file(id, path)?;
+    let result = image("", &full.to_string_lossy());
+    if result["data"].as_str().is_none_or(str::is_empty) { return Err(result["message"].as_str().unwrap_or("Gambar tidak dapat dibuka.").into()); }
+    Ok(result)
+}
+
+/// "Simpan PNG" in a chat card: a picture the PC chat may show, copied to the
+/// owner's Downloads as `<name>.png` (a number added when taken) and shown in Explorer.
+pub fn save_desktop_image(id: &str, path: &str, name: &str) -> Result<String, String> {
+    let full = desktop_file(id, path)?;
+    if !full.extension().is_some_and(|e| e.eq_ignore_ascii_case("png")) { return Err("Hanya gambar PNG yang bisa disimpan.".into()); }
+    let home = crate::infra::platform::home().ok_or("Folder Downloads tidak ditemukan.")?;
+    let downloads = home.join("Downloads");
+    std::fs::create_dir_all(&downloads).map_err(|e| e.to_string())?;
+    let base = crate::domains::workspace::previews::stem_part(name);
+    let base = if base.is_empty() { "gambar".to_string() } else { base };
+    let target = (0..100).map(|n| downloads.join(if n == 0 { format!("{base}.png") } else { format!("{base}-{n}.png") }))
+        .find(|p| !p.exists()).ok_or("Folder Downloads penuh dengan nama ini.")?;
+    std::fs::copy(&full, &target).map_err(|e| e.to_string())?;
+    #[cfg(windows)]
+    {
+        let _ = std::process::Command::new("explorer.exe").arg(format!("/select,{}", target.display())).spawn();
+    }
+    Ok(target.to_string_lossy().into_owned())
+}
+
+/// A picture the PC chat may open: in the session's workspace, or a pasted one.
+fn desktop_file(id: &str, path: &str) -> Result<PathBuf, String> {
     let session = sessions::get(id).ok_or("Sesi tidak ditemukan.")?;
     let (_, root) = crate::domains::design::tool::session_root(&json!({ "jarwo_terminal": id }))?;
     let path = Path::new(image_source(path));
@@ -105,9 +143,7 @@ pub fn desktop_image(id: &str, path: &str) -> Result<Value, String> {
     let pasted = pasted_dir().canonicalize().is_ok_and(|dir| full.starts_with(dir));
     // The state folder is refused as a whole; only its folder of pasted pictures is open, and only to pictures (image()).
     if !pasted && (!full.starts_with(&root) || crate::infra::platform::refused(&full)) { return Err("Gambar harus berada di workspace sesi.".into()); }
-    let result = image("", &full.to_string_lossy());
-    if result["data"].as_str().is_none_or(str::is_empty) { return Err(result["message"].as_str().unwrap_or("Gambar tidak dapat dibuka.").into()); }
-    Ok(result)
+    Ok(full)
 }
 
 pub fn image(request_id: &str, path: &str) -> Value {

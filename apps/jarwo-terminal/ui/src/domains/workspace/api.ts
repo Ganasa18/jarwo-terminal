@@ -19,6 +19,8 @@ export interface PickedFolder {
 
 export interface WorkspaceApi {
   pickFolder(): Promise<PickedFolder | null>;
+  /** A Chat card's picture the window drew (base64 PNG), as `.jarwo/previews/<stem>.png`: its absolute path. */
+  previewSave(root: string, stem: string, png: string): Promise<string>;
   /** After a scan: "parent" (one parent folder with `repos`), "each" (every repo alone) or "single". */
   workspaceAdd(path: string, mode: "parent" | "each" | "single", repos: string[]): Promise<Workspace[]>;
   removeWorkspace(path: string): Promise<Workspace[]>;
@@ -80,6 +82,7 @@ export interface WorkspaceApi {
 export function createWorkspaceApi(client: ApiClient): WorkspaceApi {
   const call = client.call;
   return {
+    previewSave: (root, stem, png) => call("preview_save", { root, stem, png }),
     pickFolder: () => call("pick_folder"),
     workspaceAdd: (path, mode, repos) => call("workspace_add", { path, mode, repos }),
     removeWorkspace: (path) => call("workspace_remove", { path }),

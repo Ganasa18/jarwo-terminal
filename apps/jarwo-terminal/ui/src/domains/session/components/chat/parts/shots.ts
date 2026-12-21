@@ -65,6 +65,8 @@ export class ShotLoader {
     const dialog = el("dialog", "shot-viewer");
     const pic = el("img");
     const caption = el("small", "no-i18n");
+    // A picture card's buttons (Buka di …, Simpan PNG) over the picture; they press the card's own.
+    const actions = el("div", "shot-actions");
     const go = (label: string, d: string, step: number) => {
       const b = el("button", "", "");
       b.type = "button";
@@ -91,9 +93,17 @@ export class ShotLoader {
       pic.alt = img.alt;
       pic.removeAttribute("src");
       caption.textContent = `${t(img.alt)}${all.length > 1 ? ` · ${at + 1} / ${all.length}` : ""}`;
+      actions.replaceChildren(...[...img.closest(".chat-art")?.querySelectorAll<HTMLButtonElement>("button[data-card-act]") ?? []].map((own) => {
+        const copy = own.cloneNode(true) as HTMLButtonElement;
+        copy.onclick = () => {
+          own.click();
+          if (own.dataset.cardAct === "open") dialog.close();
+        };
+        return copy;
+      }));
       void this.picture(img).then((src) => { if (all[at] === img) pic.src = src; }, () => { caption.textContent = t("Gambar ini sudah tidak ada"); });
     };
-    dialog.append(pic, caption, prev, next, close);
+    dialog.append(pic, caption, prev, next, actions, close);
     dialog.addEventListener("keydown", (event) => {
       if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
         event.preventDefault();

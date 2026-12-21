@@ -7,6 +7,7 @@ pub mod docs;
 pub mod files;
 pub mod git;
 pub mod ide_files;
+pub mod previews;
 pub mod import_graph;
 pub mod projects;
 pub mod repos;

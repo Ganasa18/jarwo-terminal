@@ -2,3 +2,4 @@
 
 export { platformLabel } from "./parts/platform-picker";
 export { specView } from "./spec-view";
+export { openSpecNext } from "../../hooks/use-spec";

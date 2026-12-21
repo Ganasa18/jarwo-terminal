@@ -35,6 +35,12 @@ export interface SpecState {
   draft: { title: string; description: string; platform: string; existing: boolean; flows: boolean; design: boolean };
 }
 
+/** Asked for by another view (a Chat card): the blueprint, and a document to read, opened the next time Spec is shown. */
+let wanted: { name: string; doc: string } | null = null;
+export function openSpecNext(name: string, doc = ""): void {
+  wanted = { name, doc };
+}
+
 export function useSpec(store: Store, options: { notify(text: string): void; workspace(): string }) {
   const backend = store.backend;
   const state = createState<SpecState>({
@@ -52,9 +58,13 @@ export function useSpec(store: Store, options: { notify(text: string): void; wor
     const entries = path ? await backend.specList(path).catch(() => []) : [];
     if (path !== s.workspace) return;
     s.list = entries;
+    const want = wanted;
+    wanted = null;
+    if (want && s.list.some((entry) => entry.name === want.name)) Object.assign(s, { name: want.name, mode: "progress" });
     if (!s.list.some((entry) => entry.name === s.name)) s.name = s.list[0]?.name ?? "";
     if (!s.list.length) s.mode = "new";
     await open();
+    if (want?.doc && s.name === want.name) await showDoc(want.doc);
   }
 
   async function open(): Promise<void> {

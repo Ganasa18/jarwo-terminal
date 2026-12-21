@@ -92,4 +92,14 @@ export const EN_CHAT: Record<string, string> = {
   "Buka halaman QA": "Open the QA page",
   "Buka halaman Spec": "Open the Spec page",
   "Buka halaman Desain": "Open the Design page",
+  // Picture cards: a diagram or spec documents an agent wrote.
+  "Diagram urutan": "Sequence diagram",
+  "Diagram · {0} bentuk · {1} garis": "Diagram · {0} shapes · {1} lines",
+  "Spec · {0} dokumen": "Spec · {0} documents",
+  "Spec · {0} dokumen · tahap {1}": "Spec · {0} documents · stage {1}",
+  "Menyiapkan gambar…": "Preparing the picture…",
+  "Buka di Diagram": "Open in Diagram",
+  "Buka di Spec": "Open in Spec",
+  "{0} gambar disimpan di Downloads": "{0} pictures saved in Downloads",
+  "Disimpan: {0}": "Saved: {0}",
 };

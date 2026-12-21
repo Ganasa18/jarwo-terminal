@@ -19,6 +19,18 @@ export function currentWorkspace(store: Store): string {
   return list.find((w) => focused?.cwd.toLowerCase().startsWith(w.path.toLowerCase()))?.path ?? list[0]?.path ?? "";
 }
 
+/** Another view sends the owner to a workspace (a Chat card): the pages read it on entering. */
+export function rememberWorkspace(store: Store, path: string): void {
+  const norm = (p: string) => p.replace(/[\\/]+/g, "/").replace(/\/$/, "").toLowerCase();
+  const found = store.state.workspaces.find((w) => norm(w.path) === norm(path));
+  if (!found) return;
+  try {
+    localStorage.setItem(WORKSPACE_KEY, found.path);
+  } catch {
+    // The focused session's workspace is read instead.
+  }
+}
+
 export function workspacePicker(store: Store, onChange: (path: string) => void): HTMLSelectElement {
   const select = el("select", "vsel");
   select.title = "Workspace";

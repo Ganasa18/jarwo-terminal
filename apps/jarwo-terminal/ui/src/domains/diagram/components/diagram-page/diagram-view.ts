@@ -20,6 +20,7 @@ import { viewMain } from "@shared/ui/molecules/view-main/view-main";
 import { toast } from "@shared/ui/organisms/toast/toast";
 import { errorMessage } from "@shared/helpers/error";
 import { bindDiagramAgent } from "../../agent/agent";
+import { diagramPng } from "../diagram-canvas/picture";
 import { useDiagramChat } from "../../hooks/use-diagram-chat";
 import { sameRoot, useDiagramFiles } from "../../hooks/use-diagram-files";
 import type { AgentChange } from "../../model/agent-change";
@@ -102,6 +103,7 @@ export function diagramView(store: Store): View {
       // A sequence made from the open flow is opened; the flow stays in the list.
       if (sameRoot(change.root, ctx.s.workspace)) void files.written(change.name, !!change.from && change.from === ctx.s.name);
     },
+    picture: diagramPng,
   });
   const agent = new DiagramAgentPanel(store, chat, {
     async send(session, request, toSequence) {

@@ -5,16 +5,18 @@
 //!   sessions     sessions, agents, attach, detach, input, keys, resize, stop, forget, spawn, resume, upload
 //!   permissions  permissions, permission_ack, permission_answer
 //!   review       files, file_diff, summary
-//!   transcript   transcript, image
+//!   transcript   transcript, image (with picture cards: cards.rs)
 //!   folders      folders
 //!   usage        usage, tokens
 //!   designs      designs
+//!   cards        open_card (picture cards ride on transcript items)
 //!   handoff      handoff_preview, handoff_start
 //!   pipeline     pipeline_*, spec_create, spec_answer
 //!
 //! Every error answers its request (`request_id`): without it the phone
 //! only sees a general error and waits for the request until it times out.
 
+mod cards;
 mod designs;
 pub mod folders;
 mod handoff;
@@ -108,7 +110,9 @@ pub fn welcome(device: &str) -> Value {
         "sessions": session::sessions::list(),
         "workspaces": workspace::projects::workspaces(),
         "capabilities": ["keys", "upload", "transcript", "image", "forget", "folders", "usage", "tokens", "handoff", "permissions", "files", "file_diff", "summary", "designs",
-            "pipeline_read_v1", "spec_v1", "pipeline_review_v1", "pipeline_control_v1"],
+            "pipeline_read_v1", "spec_v1", "pipeline_review_v1", "pipeline_control_v1", "pipeline_diagram_v1", "pipeline_manage_v1",
+            // Diagram and spec picture cards in the transcript, and open_card (routes/ws/cards.rs).
+            "picture_cards_v1"],
         "permissions": remote::permissions::snapshot(),
     })
 }
@@ -141,6 +145,7 @@ pub async fn handle(body: &Value, device: &str, attached: &mut HashSet<String>, 
         "folders" => folders::route(&req).await,
         "usage" | "tokens" => usage::route(kind, &req).await,
         "designs" => designs::route(&req).await,
+        "open_card" => Some(vec![cards::open(&req)]),
         "handoff_preview" | "handoff_start" => handoff::route(kind, &req).await,
         _ => sessions::route(kind, &req, attached).await,
     };
@@ -160,7 +165,7 @@ mod tests {
     #[test]
     fn pipeline_capabilities_are_advertised() {
         let caps = welcome("")["capabilities"].clone();
-        for cap in ["pipeline_read_v1", "spec_v1", "pipeline_review_v1", "pipeline_control_v1"] {
+        for cap in ["pipeline_read_v1", "spec_v1", "pipeline_review_v1", "pipeline_control_v1", "pipeline_diagram_v1", "pipeline_manage_v1"] {
             assert!(caps.as_array().unwrap().iter().any(|c| c == cap), "{cap}");
         }
     }

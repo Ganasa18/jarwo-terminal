@@ -13,6 +13,17 @@ export interface SpecApi {
   specDoc(root: string, name: string, file: string): Promise<string>;
   specAnswer(id: number, answer: string): Promise<void>;
   onSpec(changed: (e: { root: string; name: string }) => void, asked: (q: SpecQuestion) => void, done: (id: number) => void): void;
+  /** A spec document the Chat card shows: draw its first page (saved with previewSave as `stem`). */
+  onSpecPreview(f: (r: SpecPreviewRequest) => void): void;
+}
+
+/** backend: domains/spec/preview.rs */
+export interface SpecPreviewRequest {
+  root: string;
+  stem: string;
+  file: string;
+  title: string;
+  markdown: string;
 }
 
 export function createSpecApi(client: ApiClient): SpecApi {
@@ -30,5 +41,6 @@ export function createSpecApi(client: ApiClient): SpecApi {
       on<SpecQuestion>("spec-question", asked);
       on<{ id: number }>("spec-question-done", (e) => done(e.id));
     },
+    onSpecPreview: (f) => on<SpecPreviewRequest>("spec-preview-request", f),
   };
 }

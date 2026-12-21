@@ -3,7 +3,9 @@
 // writes one from Mermaid or Urutan text. The diagram open on the page is
 // read as it is on screen and shown again when written; every write is kept
 // as an AgentChange so the owner can see it and take it back. One request
-// at a time, so two writes cannot overwrite each other.
+// at a time, so two writes cannot overwrite each other. A written diagram is
+// also drawn as a PNG for the Chat card (routes/ws/cards.rs reads the
+// `[diagram:<name> @ <png>]` marker in the answer).
 import type { Store } from "@app/state/store";
 import type { Diagram } from "@shared/api/types";
 import { errorMessage } from "@shared/helpers/error";
@@ -20,7 +22,12 @@ export interface OpenDiagram {
   activity(r: DiagramRequest): void;
   /** A diagram was written: the page shows it and the change. */
   written(change: AgentChange): void;
+  /** The diagram as a PNG (base64; "" when there is nothing to draw). */
+  picture(doc: Diagram): Promise<string>;
 }
+
+/** "Alur Backup" → "alur-backup", for the picture's file name. */
+const stemPart = (name: string) => name.toLowerCase().replace(/[^a-z0-9_]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 60) || "diagram";
 
 const text = (v: unknown) => (typeof v === "string" ? v : v === undefined || v === null ? "" : String(v));
 
@@ -80,8 +87,22 @@ export function bindDiagramAgent(store: Store, open: OpenDiagram): void {
       at: Date.now(),
     };
     open.written(change);
+    const shown = await chatPicture(r.root, name, made.doc);
     const kind = typeof made.doc.sequence === "string" ? "sequence diagram" : `flow (${made.doc.nodes.length} shapes, ${made.doc.edges.length} lines, laid out top to bottom)`;
-    return { text: `Saved "${name}" as a ${kind}: ${what.line}. The owner sees it on the Diagram page and can undo it.${from ? ` "${from}" was not changed.` : ""}` };
+    return { text: `Saved "${name}" as a ${kind}: ${what.line}. The owner sees it on the Diagram page and can undo it.${from ? ` "${from}" was not changed.` : ""}${shown}` };
+  }
+
+  /** The Chat card's picture of what was written, and its marker for the answer ("" when it cannot be drawn). */
+  async function chatPicture(root: string, name: string, doc: Diagram): Promise<string> {
+    try {
+      const png = await open.picture(doc);
+      if (!png) return "";
+      const stem = `diagram-${stemPart(name)}-${Date.now().toString(36)}`;
+      await backend.previewSave(root, stem, png);
+      return ` The owner's chat shows it as a picture: [diagram:${name} @ .jarwo/previews/${stem}.png]`;
+    } catch {
+      return "";
+    }
   }
 
   async function answer(r: DiagramRequest): Promise<DiagramAnswer> {

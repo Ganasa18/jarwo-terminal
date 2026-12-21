@@ -15,7 +15,7 @@ import { createSettingsApi, type SettingsApi } from "@domains/settings";
 import { createSpecApi, type SpecApi } from "@domains/spec";
 import { createWorkspaceApi, type WorkspaceApi } from "@domains/workspace";
 
-export type WindowAction = "drag" | "minimize" | "maximize" | "close";
+export type WindowAction = "drag" | "minimize" | "maximize" | "close" | "focus";
 
 /** The window itself (the title bar is drawn by the page). */
 export interface AppApi {
