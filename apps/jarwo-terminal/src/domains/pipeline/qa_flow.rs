@@ -188,7 +188,7 @@ fn queued(p: &Pipeline) -> Vec<String> {
 pub(super) fn qa_tick(root: &Path, p: &mut Pipeline, s: &Orchestration, tell: &mut Vec<String>) -> bool {
     // Testers that ended or went quiet without a verdict: tested again later (waits.rs).
     let mut dirty = recover_testers(root, p, s, tell);
-    let waiting: Vec<String> = p.cards.iter().filter(|c| c.status == "review" && c.ai_waiting).map(|c| c.id.clone()).collect();
+    let waiting: Vec<String> = p.cards.iter().filter(|c| c.status == "review" && c.ai_waiting && c.reviewer.is_empty()).map(|c| c.id.clone()).collect();
     for id in waiting {
         if !review_slot(p, s) {
             break;
@@ -205,15 +205,19 @@ pub(super) fn qa_tick(root: &Path, p: &mut Pipeline, s: &Orchestration, tell: &m
         let card = p.cards.iter().find(|c| c.id == id).cloned().unwrap();
         let agent = tester_for(s, p, &card);
         if agent.is_empty() {
-            let why = "Pilih agen penguji QA di Orkestrasi.";
-            if p.orch.qa_wait != why {
-                p.orch.qa_wait = why.into();
-                tell.push(why.into());
-                dirty = true;
-            }
-            break;
+            tell.extend(advance(root, p, s, &id, Next::Status("terblokir"), "Pilih agen penguji QA di Orkestrasi."));
+            dirty = true;
+            continue;
         }
         if let Err(why) = qa::ready() {
+            let now = crate::helpers::time::now_ms();
+            if p.orch.qa_wait.is_empty() {
+                p.cards.iter_mut().find(|c| c.id == id).unwrap().updated = now;
+            } else if now.saturating_sub(card.updated.max(card.hold_until)) >= HOLD_MS {
+                tell.extend(advance(root, p, s, &id, Next::Status("terblokir"), &format!("Infrastruktur QA belum siap: {why}")));
+                p.orch.qa_wait.clear();
+                return true;
+            }
             if p.orch.qa_wait != why {
                 p.log(format!("QA menunggu: {why}"));
                 tell.push(format!("QA menunggu: {why}"));
@@ -246,12 +250,26 @@ pub(super) fn qa_tick(root: &Path, p: &mut Pipeline, s: &Orchestration, tell: &m
                 return true;
             }
         };
-        match start(root, &here, &agent, &card, "QA ", |tester| qa_prompt(root, &here, p, &card, s, tester, &vm)) {
+        let (head, tree, context) = match branches::snapshot(&here).and_then(|(head, tree)| {
+            Ok((head, tree, convergence::context(root, p, &card)?))
+        }) {
+            Ok(pair) => pair,
+            Err(e) => {
+                qa::stop(&vm, None);
+                tell.extend(advance(root, p, s, &id, Next::Status("terblokir"), &format!("Revisi QA tidak tersedia: {e}")));
+                return true;
+            }
+        };
+        match start(root, &here, &agent, &card, "QA ", |tester| {
+            qa_prompt(root, &here, p, &card, s, tester, &vm) + convergence::instructions(ui_language::agent_language().english())
+        }) {
             Ok(info) => {
                 qa::bind(&info.id, &vm);
                 let c = p.cards.iter_mut().find(|c| c.id == id).unwrap();
                 c.tester = info.id.clone();
-                c.qa_revision = crate::domains::workspace::worktrees::git_ok(&here, &["rev-parse", "HEAD"]).unwrap_or_default();
+                c.qa_revision = head;
+                c.verification_tree = tree;
+                c.verification_context = context;
                 c.vm = vm;
                 c.updated = crate::helpers::time::now_ms();
                 c.notes.push(format!("QA di VM, sesi {}.", info.id));

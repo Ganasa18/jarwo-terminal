@@ -48,6 +48,7 @@ mod issues;
 mod kanban;
 mod orchestrator;
 mod orchestration;
+mod convergence;
 pub mod levels;
 mod qa_flow;
 mod waits;

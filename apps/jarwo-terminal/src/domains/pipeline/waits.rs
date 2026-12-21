@@ -174,6 +174,9 @@ pub(super) fn qa_again(root: &Path, p: &mut Pipeline, s: &Orchestration, id: &st
     if tries > max {
         return advance(root, p, s, id, Next::Status("terblokir"), &format!("{why}; QA sudah dicoba {max} kali."));
     }
+    if !reserve_recovery(p, id) {
+        return advance(root, p, s, id, Next::Status("terblokir"), &format!("{why}. Batas pemulihan kartu tercapai."));
+    }
     let hold = if limit { limit_hold(&card.tester) } else { HOLD_MS };
     let c = p.cards.iter_mut().find(|c| c.id == id)?;
     c.qa_tries = tries;
@@ -221,4 +224,75 @@ pub(super) fn quota_line(agent: &str, used: f64, limit: u32) -> String {
         .map(|ms| format!(", pulih dalam ±{} menit", (ms - now_ms()).div_ceil(60_000)))
         .unwrap_or_default();
     format!("Menunggu kuota {agent} pulih ({used:.0}%, batas {limit}%{at}). Lanjut otomatis.")
+}
+
+/// A provider timeout must not immediately launch the same CLI. Respect the
+/// owner's stop: a held backlog card runs only while orchestration runs.
+pub(super) fn retry_later(root: &Path, p: &mut Pipeline, s: &Orchestration, id: &str, why: &str) -> Option<String> {
+    if !reserve_recovery(p, id) {
+        return advance(root, p, s, id, Next::Status("terblokir"), &format!("Batas pemulihan kartu tercapai. {why}"));
+    }
+    let c = p.cards.iter_mut().find(|c| c.id == id)?;
+    c.retries += 1;
+    let hold = if limit_hit(why) { limit_hold(&c.session) } else { HOLD_MS };
+    to_backlog(p, id, hold, why);
+    Some(format!("{id} menunggu pemulihan layanan. {why}"))
+}
+
+/// Explicit cancellation takes priority over recovery for every queue.
+pub(super) fn cancel_stopped(root: &Path, p: &mut Pipeline, s: &Orchestration, tell: &mut Vec<String>, stopped: impl Fn(&str) -> bool) -> bool {
+    let ids: Vec<_> = p.cards.iter().filter_map(|c| {
+        let session = match c.status.as_str() {
+            "dikerjakan" => &c.session,
+            "review" => &c.reviewer,
+            "qa" => &c.tester,
+            _ => return None,
+        };
+        (!session.is_empty() && stopped(session)).then(|| c.id.clone())
+    }).collect();
+    for id in &ids {
+        end_run(root, p, id);
+        tell.extend(advance(root, p, s, id, Next::Status("terblokir"), "Sesi dihentikan pemilik. Pindahkan ke backlog untuk melanjutkan."));
+    }
+    !ids.is_empty()
+}
+
+/// Inspect each assignment once. A session can exit while its quiet time is
+/// being read. It must not count as both a stall and a second failed worker.
+pub(super) fn recover_ended(root: &Path, p: &mut Pipeline, s: &Orchestration, tell: &mut Vec<String>) -> bool {
+    let cancelled = cancel_stopped(root, p, s, tell, sessions::stopped_by_owner);
+    let mut pending = Vec::new();
+    for c in &p.cards {
+        let session = match c.status.as_str() {
+            "dikerjakan" => &c.session,
+            "review" => &c.reviewer,
+            _ => continue,
+        };
+        if session.is_empty() { continue; }
+        let dead = !sessions::get(session).is_some_and(|x| x.alive);
+        let stall = if dead { None } else { stuck(session, STALL_MS) };
+        if dead || stall.is_some() {
+            pending.push((c.id.clone(), session.clone(), c.status == "review", stall));
+        }
+    }
+    let moved = cancelled || !pending.is_empty();
+    for (id, session, reviewer, stall) in pending {
+        if sessions::stopped_by_owner(&session) {
+            tell.extend(advance(root, p, s, &id, Next::Status("terblokir"), "Sesi dihentikan pemilik. Pindahkan ke backlog untuk melanjutkan."));
+        } else if reviewer {
+            let why = if stall.is_some() { "AI reviewer tidak merespons." } else { "AI reviewer berakhir tanpa laporan." };
+            if stall.is_some() { sessions::stop(&session); }
+            tell.extend(advance(root, p, s, &id, Next::Status("terblokir"), why));
+        } else if let Some(limit) = stall {
+            let why = if limit { LIMIT_WHY.to_string() } else { format!("{} menit tanpa output", STALL_MS / 60_000) };
+            sessions::stop(&session);
+            tell.extend(worker_failed(root, p, s, &id, &why));
+        } else if from_before_start(&session) {
+            tell.extend(worker_resumed(root, p, s, &id));
+        } else {
+            let why = if limited(&session) { LIMIT_WHY } else { "sesi agen berakhir sebelum melapor selesai" };
+            tell.extend(worker_failed(root, p, s, &id, why));
+        }
+    }
+    moved
 }

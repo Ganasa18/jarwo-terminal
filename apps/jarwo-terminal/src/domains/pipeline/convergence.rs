@@ -1,0 +1,182 @@
+//! Deterministic checks before report side effects. The original evidence stays
+//! in Card.notes. A repeated finding is compared by location and evidence,
+//! independent of wording in the recommendation or ordering of other findings.
+use super::*;
+
+pub(super) fn instructions(english: bool) -> &'static str {
+    if english {
+        " Use revisi only for reproducible blockers, one per line: BLOCKING | location | defect | evidence | requirement | expected | recheck. Use NON_BLOCKING, SUGGESTION or INFORMATIONAL for other notes. Never reopen without new evidence. For selesai include PASS | check | observed result. For terblokir prefix REQUIREMENT, ENVIRONMENT or TRANSIENT and give the question or cause."
+    } else {
+        " Gunakan revisi hanya untuk hambatan yang terbukti, satu per baris: BLOCKING | lokasi | cacat | bukti | syarat | harapan | cara uji ulang. Gunakan NON_BLOCKING, SUGGESTION atau INFORMATIONAL untuk catatan lain. Jangan buka ulang tanpa bukti baru. Untuk selesai sertakan PASS | pemeriksaan | hasil pengamatan. Untuk terblokir awali REQUIREMENT, ENVIRONMENT atau TRANSIENT dan tulis pertanyaan atau sebab."
+    }
+}
+
+fn normalized(s: &str) -> String {
+    s.split_whitespace().collect::<Vec<_>>().join(" ").to_lowercase()
+}
+
+fn blocking(line: &str) -> bool {
+    line.trim_start_matches([' ', '\t', '-', '*', '[']).split(['|', ':', ' ', ']']).next().is_some_and(|s| s.eq_ignore_ascii_case("BLOCKING"))
+}
+
+fn passed_check(note: &str) -> bool {
+    note.lines().any(|line| {
+        let mut fields = line.splitn(3, '|').map(str::trim);
+        fields.next().is_some_and(|s| s.eq_ignore_ascii_case("PASS"))
+            && fields.next().is_some_and(|s| !s.is_empty())
+            && fields.next().is_some_and(|s| !s.is_empty())
+    })
+}
+
+fn evidence(line: &str) -> Option<(String, String)> {
+    let parts: Vec<_> = line.splitn(7, '|').map(str::trim).collect();
+    (parts.len() == 7 && parts.iter().all(|s| !s.is_empty()) && parts[0].eq_ignore_ascii_case("BLOCKING"))
+        .then(|| (normalized(parts[1]), normalized(parts[3])))
+}
+
+pub(super) fn correction(c: &Card, s: &Orchestration, note: &str) -> Result<String, &'static str> {
+    let mut actionable = Vec::new();
+    let mut unique = HashSet::new();
+    for line in note.lines().filter(|line| blocking(line)) {
+        let key = evidence(line).ok_or("Temuan tidak lengkap. Periksa bukti dan cara uji ulang.")?;
+        let seen = c.rejections.iter().filter_map(|r| c.notes.get(r.note))
+            .chain(std::iter::once(&c.findings))
+            .any(|old| old.lines().filter_map(evidence).any(|prior| prior == key));
+        if !seen && unique.insert(key) {
+            actionable.push(line);
+        }
+    }
+    if actionable.is_empty() {
+        return Err("Tidak ada bukti BLOCKING baru. Pemilik perlu memeriksa temuan.");
+    }
+    // Keep the configured QA allowance, without stacking review, QA and conflict loops.
+    if rework_spent(c, s) {
+        return Err("Batas perbaikan otomatis kartu tercapai. Periksa bukti terakhir.");
+    }
+    Ok(actionable.join("\n"))
+}
+
+pub(super) fn rework_spent(c: &Card, s: &Orchestration) -> bool {
+    c.revisions.saturating_add(c.qa_fails).saturating_add(c.merge_conflicts) >= MAX_REVISIONS.max(s.qa.max_fails)
+}
+
+/// Bind the active verifier to the issue and approved inputs. Other cards,
+/// activity notes and phone revisions must not invalidate the assignment.
+pub(super) fn context(root: &Path, p: &Pipeline, c: &Card) -> Result<String, String> {
+    use sha2::{Digest, Sha256};
+    let mut hash = Sha256::new();
+    hash.update(json!([c.id, c.title, c.body, c.criteria, c.deps, c.labels,
+        p.prd.round, p.prd.status, p.alur.round, p.alur.status, p.ui.round, p.ui.status, p.ui.target]).to_string());
+    let dir = spec::folder(root, &p.name)?;
+    for doc in [brief_doc(p), "USER_FLOW.md", "DECISIONS.md"] {
+        if (doc == "USER_FLOW.md" && p.alur.status == "dilewati") || (doc == "DECISIONS.md" && p.existing) {
+            continue;
+        }
+        match std::fs::read(dir.join(doc)) {
+            Ok(bytes) => {
+                hash.update(doc);
+                hash.update(Sha256::digest(bytes));
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+            Err(e) => return Err(format!("{doc}: {e}")),
+        }
+    }
+    Ok(format!("{:x}", hash.finalize()))
+}
+
+/// A non-empty return is a reason for owner intervention. Empty snapshots are
+/// supported outside Git. A previously recorded revision must never disappear.
+pub(super) fn stale(root: &Path, p: &Pipeline, s: &Orchestration, c: &Card, qa: bool) -> Option<String> {
+    if !c.verification_context.is_empty() && context(root, p, c).as_ref() != Ok(&c.verification_context) {
+        return Some("Kriteria atau dokumen blueprint berubah. Verifikasi ulang.".into());
+    }
+    let expected = if qa { &c.qa_revision } else { &c.review_revision };
+    let (head, tree) = match branches::current(root, s, p, c, qa) {
+        Ok(pair) => pair,
+        Err(e) => return Some(format!("Revisi tidak dapat diperiksa: {e}")),
+    };
+    if *expected != head || (!c.verification_tree.is_empty() && c.verification_tree != tree) {
+        return Some(format!("Revisi berubah selama verifikasi ({expected} → {head}). Periksa perubahan lokal dan verifikasi ulang."));
+    }
+    None
+}
+
+pub(super) fn permanent(note: &str) -> bool {
+    let lower = normalized(note);
+    ["requirement", "environment", "ambiguous requirement", "missing dependency", "invalid configuration",
+     "perlu klarifikasi", "konfigurasi tidak valid"].iter().any(|tag| lower.starts_with(tag))
+}
+
+pub(super) fn transient(note: &str) -> bool {
+    let lower = normalized(note);
+    ["transient", "rate limit", "429", "service unavailable", "temporary network"].iter().any(|tag| lower.starts_with(tag))
+}
+
+pub(super) fn rejected(c: &Card, tree: &str) -> bool {
+    !tree.is_empty() && c.rejections.iter().any(|r| !r.resolved && r.tree == tree)
+}
+
+/// Called under store::LOCK after role checks, before any new session or merge.
+pub(super) fn decide(root: &Path, p: &mut Pipeline, s: &Orchestration, id: &str, next: Next, status: &str, note: &str) -> (Next, String) {
+    let c = p.cards.iter().find(|c| c.id == id).unwrap();
+    let verifier = matches!(c.status.as_str(), "qa" | "review");
+    let block = |why: &str| (Next::Status("terblokir"), format!("{why}\n{note}"));
+    if status == "selesai" {
+        if note.lines().any(blocking) {
+            return block("Laporan selesai masih memuat BLOCKING.");
+        }
+        if note.lines().any(|l| matches!(normalized(l.split('|').next().unwrap_or_default()).as_str(), "fail" | "failed" | "gagal")) {
+            return block("Pemeriksaan gagal. Periksa bukti sebelum melanjutkan.");
+        }
+        if verifier && !passed_check(note) {
+            return block("Hasil verifikasi belum lengkap. Periksa bukti.");
+        }
+        if !verifier && next == Next::Passed && s.tests_required && !passed_check(note) {
+            return (Next::Status("review"), format!("Hasil tes wajib belum dilaporkan. Periksa sebelum menyetujui.\n{note}"));
+        }
+        if !verifier && c.rejections.iter().any(|r| !r.resolved && !r.tree.is_empty()) {
+            match branches::current(root, s, p, c, false) {
+                Ok((_, tree)) if rejected(c, &tree) => return block("Isi pekerjaan sama dengan versi yang ditolak. Periksa temuan."),
+                Ok((_, tree)) if !tree.is_empty() => {}
+                _ => return block("Perubahan setelah penolakan tidak dapat diverifikasi."),
+            }
+        }
+        if verifier {
+            let c = p.cards.iter_mut().find(|c| c.id == id).unwrap();
+            for r in &mut c.rejections {
+                if r.source == c.status { r.resolved = true; }
+            }
+            if c.status == "review" {
+                c.findings.clear();
+                c.reviewed.clear();
+            }
+        }
+        return (next, note.into());
+    }
+    if status == "revisi" {
+        if !matches!(next, Next::Revise | Next::QaFail) {
+            return block("Batas revisi atau QA tercapai. Periksa temuan.");
+        }
+        let extra = match correction(c, s, note) {
+            Ok(extra) => extra,
+            Err(why) => return block(why),
+        };
+        if !reserve_recovery(p, id) { return block("Batas pemulihan kartu tercapai."); }
+        let c = p.cards.iter_mut().find(|c| c.id == id).unwrap();
+        c.rejections.push(Rejection { source: c.status.clone(), note: c.notes.len(), tree: c.verification_tree.clone(), resolved: false });
+        c.notes.push(note.into());
+        return (next, extra);
+    }
+    if next == Next::Retry {
+        if permanent(note) {
+            return block("Perlu keputusan atau perbaikan lingkungan dari pemilik.");
+        }
+        let mut fields = note.splitn(4, '|').map(str::trim);
+        if !fields.next().is_some_and(|tag| tag.eq_ignore_ascii_case("IMPLEMENTATION"))
+            || !(0..3).all(|_| fields.next().is_some_and(|field| !field.is_empty())) {
+            return block("Tidak ada strategi perbaikan dan pemeriksaan baru. Periksa penyebab hambatan.");
+        }
+        if !reserve_recovery(p, id) { return block("Batas pemulihan kartu tercapai."); }
+    }
+    (next, note.into())
+}

@@ -207,7 +207,7 @@ pub fn snapshot(id: &str) -> Option<(u64, String)> {
 }
 
 /// Sessions the owner stopped (■ in the sidebar, Hapus), not ended by
-/// themselves or by Jarwo: a Kanban card it worked on goes back to the backlog.
+/// themselves or by Jarwo. The ticker must not relaunch cancelled cards.
 static BY_OWNER: Mutex<Vec<String>> = Mutex::new(Vec::new());
 
 /// The owner stops a session.

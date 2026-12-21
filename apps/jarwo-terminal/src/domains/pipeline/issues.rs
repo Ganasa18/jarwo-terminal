@@ -56,7 +56,12 @@ pub(super) fn submit_issues(root: &Path, name: &str, session: &str, list: &[Valu
     // Cards that will run on a model config get their level now (Jev, in a few requests);
     // one Jev did not answer for is graded when it starts.
     let s = orchestration(root);
-    let graded = load(root, name).map(|p| levels::assign(&s, &p, &mut cards, false, levels::ask_jev)).unwrap_or(0);
+    // Reject stale/duplicate generator deliveries before any paid model classification.
+    // Check again in edit since another delivery may have won while Jev ran.
+    let snapshot = load(root, name)?;
+    if session.is_empty() || snapshot.issue_session != session { return Err("Sesi ini bukan Issue Generator aktif.".into()); }
+    if !snapshot.cards.is_empty() && !snapshot.issue_asked { return Err("Issue sudah tercatat di Kanban.".into()); }
+    let graded = levels::assign(&s, &snapshot, &mut cards, false, levels::ask_jev);
     let first = edit(root, name, |p| {
         gate(root, p, "issues")?;
         if p.issue_session != session { return Err("Sesi ini bukan Issue Generator aktif.".into()); }
@@ -189,6 +194,22 @@ pub fn waiting_ready(p: &Pipeline) -> Vec<String> {
         .collect();
     out.sort();
     out.into_iter().map(|(_, _, id)| id).collect()
+}
+
+/// Follow prerequisites of manually queued cards, including indirect ones.
+pub(super) fn prerequisite(p: &Pipeline, id: &str) -> bool {
+    let mut seen = HashSet::new();
+    let mut deps: Vec<_> = p.cards.iter().filter(|c| c.status == "dikerjakan" && c.session.is_empty())
+        .flat_map(|c| &c.deps).collect();
+    while let Some(dep) = deps.pop() {
+        if dep == id { return true; }
+        if seen.insert(dep) {
+            if let Some(c) = p.cards.iter().find(|c| c.id == *dep && c.status != "selesai") {
+                deps.extend(&c.deps);
+            }
+        }
+    }
+    false
 }
 
 /// Cards whose dependencies are all done, in the order they should start:

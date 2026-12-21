@@ -11,12 +11,12 @@ pub fn card_move(root: &Path, name: &str, id: &str, status: &str, agent: &str) -
     let s = orchestration(root);
     let mut to_qa = false;
     let mut watch_after = false;
-    edit(root, name, |p| {
+    let moved = edit_if_changed(root, name, |p| {
         let card = p.cards.iter().find(|c| c.id == id).ok_or("kartu tidak ditemukan")?;
-        if card.status == status { return Ok(()); }
+        if card.status == status { return Ok((false, false)); }
         // The owner approves Review: tested first when it needs QA (qa_flow.rs).
         let (status, why_qa) = if card.status == "review" && status == "selesai" { passed(root, &s, p, card) } else { (status, String::new()) };
-        if card.status == status { return Ok(()); }
+        if card.status == status { return Ok((false, false)); }
         if card.status == "dikerjakan" && !card.session.is_empty() {
             return Err("Tugas dikunci selama dikerjakan agen. Tunggu laporan agen atau pemulihan sesi menjadi terblokir.".into());
         }
@@ -38,7 +38,7 @@ pub fn card_move(root: &Path, name: &str, id: &str, status: &str, agent: &str) -
         if matches!(status, "qa" | "selesai") && !matches!(card.status.as_str(), "qa" | "selesai") {
             let card = card.clone();
             let dev = branches::dev_branch(p);
-            match branches::merge(root, &s, p, &card) {
+            match branches::merge(root, &s, p, &card, None) {
                 Ok(line) => {
                     if !line.is_empty() {
                         folder = branches::folder(root, &card);
@@ -63,14 +63,15 @@ pub fn card_move(root: &Path, name: &str, id: &str, status: &str, agent: &str) -
                     c.notes.push(format!("Bentrok dengan {dev} di {}; dikembalikan ke pekerja (sesi {}).", files.join(", "), info.id));
                     p.log(format!("{id} bentrok dengan {dev} → dikembalikan ke pekerja"));
                     watch_after = true;
-                    return Ok(());
+                    return Ok((true, true));
                 }
                 Err(branches::Unmerged::Failed(e)) => return Err(format!("{id} tidak bisa digabung ke {dev}: {e}")),
             }
         }
         // Moved into progress: an agent starts on it right away, as the orchestrator would;
         // while its dependencies are open or no session is free it waits there and starts by itself.
-        let waits = status == "dikerjakan" && (!open_deps.is_empty() || busy(p) >= s.max_sessions.max(1));
+        let waits = status == "dikerjakan" && (!open_deps.is_empty() || busy(p) >= s.max_sessions.max(1)
+            || (card.status != "qa" && card.reviewer.is_empty() && branches::shared_busy(root, &s, p)));
         let session = if status == "dikerjakan" {
             let card = p.cards.iter().find(|c| c.id == id).cloned().unwrap();
             let agent = agent_for(&s, p, &card, agent);
@@ -103,6 +104,7 @@ pub fn card_move(root: &Path, name: &str, id: &str, status: &str, agent: &str) -
             card.reviewer.clear();
             // Reassignment changes the owner, not the card's recovery budget.
             card.tried.clear();
+            card.last_failure.clear();
             card.hold_until = 0;
         }
         card.reviewer.clear();
@@ -138,8 +140,9 @@ pub fn card_move(root: &Path, name: &str, id: &str, status: &str, agent: &str) -
         if !merged.is_empty() {
             p.log(format!("{id}: {merged}"));
         }
-        Ok(())
+        Ok((true, true))
     })?;
+    if !moved { return open(root, name); }
     // A session started on the card (or QA waiting): noticed when it ends, orchestrator or not.
     if to_qa || watch_after || status == "dikerjakan" {
         watch(root, name);
@@ -184,6 +187,7 @@ pub fn card_revise(root: &Path, name: &str, id: &str, note: &str) -> Result<Valu
         c.session = session;
         c.work_attempts = c.work_attempts.saturating_add(1);
         c.reviewer.clear();
+        c.ai_waiting = false;
         c.updated = crate::helpers::time::now_ms();
         c.notes.push(format!("Pemilik meminta revisi: {note}"));
         p.log(format!("{id} dikembalikan pemilik: {}", sessions::short(note, 80)));
@@ -228,6 +232,15 @@ pub fn cards_clear(root: &Path, name: &str) -> Result<Value, String> {
         if p.orch.running || p.cards.iter().any(|c| c.status == "dikerjakan") {
             return Err("Hentikan orchestrator dan tunggu issue yang dikerjakan selesai dulu.".into());
         }
+        let active: Vec<_> = p.cards.iter().filter(|c| c.status == "qa" || c.status == "review")
+            .map(|c| (c.id.clone(), c.reviewer.clone(), c.tester.clone())).collect();
+        for (id, reviewer, tester) in active {
+            if !reviewer.is_empty() { sessions::stop(&reviewer); }
+            if !tester.is_empty() { sessions::stop(&tester); }
+            end_run(root, p, &id);
+        }
+        p.issue_session.clear();
+        p.issue_asked = false;
         p.cards.clear();
         p.log("Kanban dikosongkan pemilik");
         Ok(())

@@ -128,6 +128,8 @@ pub struct Card {
     #[serde(default)]
     pub recoveries: u32,
     #[serde(default)]
+    pub last_failure: String,
+    #[serde(default)]
     pub merge_conflicts: u32,
     #[serde(default)]
     pub work_attempts: u32,
@@ -137,6 +139,17 @@ pub struct Card {
     pub qa_attempts: u32,
     #[serde(default)]
     pub qa_revision: String,
+    /// Git commit under AI review. Separate from the base of a re-review diff.
+    #[serde(default)]
+    pub review_revision: String,
+    /// Content at verifier start, including local edits in a shared checkout.
+    #[serde(default)]
+    pub verification_tree: String,
+    #[serde(default)]
+    pub verification_context: String,
+    /// Rejected proposals reference the original evidence in notes.
+    #[serde(default)]
+    pub rejections: Vec<Rejection>,
     /// The QA runs' recordings, relative to the workspace (.jarwo/qa/…).
     #[serde(default)]
     pub recordings: Vec<String>,
@@ -163,6 +176,15 @@ pub struct Card {
     /// the orchestrator before this time (ms).
     #[serde(default)]
     pub hold_until: u64,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug)]
+pub struct Rejection {
+    pub tree: String,
+    pub note: usize,
+    pub source: String,
+    #[serde(default)]
+    pub resolved: bool,
 }
 
 #[derive(Serialize, Deserialize, Clone, Default, Debug)]
