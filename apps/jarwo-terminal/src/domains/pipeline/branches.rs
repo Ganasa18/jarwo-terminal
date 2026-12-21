@@ -25,7 +25,6 @@ pub fn issue_branch(c: &Card) -> String {
     format!("issue/{}", c.id)
 }
 
-/// Branches are used: asked for, and the workspace is a git repo's own folder.
 /// The commit the card's work is at now: its branch, else the workspace's
 /// HEAD (empty outside git), for a re-review's diff.
 pub(super) fn head(root: &Path, s: &Orchestration, c: &Card) -> String {
@@ -33,9 +32,62 @@ pub(super) fn head(root: &Path, s: &Orchestration, c: &Card) -> String {
     worktrees::git_ok(root, &["rev-parse", "--short=12", &at]).unwrap_or_default()
 }
 
+/// Use managed worktrees only at the root of an opted-in repository.
 pub(super) fn active(root: &Path, s: &Orchestration) -> bool {
     s.branch_per_issue
+        && root.join(".git").exists()
         && worktrees::git_ok(root, &["rev-parse", "--show-toplevel"]).is_some_and(|top| worktrees::norm(&top) == worktrees::norm(&root.display().to_string()))
+}
+
+/// The fallback checkout has no isolation. Do not start a second writer
+/// there or modify a revision another session is checking.
+pub(super) fn shared_busy(root: &Path, s: &Orchestration, p: &Pipeline) -> bool {
+    busy(p) > 0 && !active(root, s)
+}
+
+/// A commit identifies a verdict. Its tree also catches empty commits and A→B→A.
+/// A shared checkout may contain uncommitted work. Include local edits, excluding
+/// the board's own writes. Never stage, stash or modify the user's index here.
+pub(super) fn snapshot(here: &Path) -> Result<(String, String), String> {
+    use sha2::{Digest, Sha256};
+    if !here.ancestors().any(|p| p.join(".git").exists()) {
+        return Ok(Default::default());
+    }
+    let log = worktrees::git(here, &["log", "-1", "--format=%H:%T"], 15)?;
+    let (head, tree) = log.trim().split_once(':').ok_or("HEAD tidak terbaca")?;
+    let exclude = ":(exclude)docs/spec/*/pipeline.json";
+    let status = worktrees::git(here, &["status", "--porcelain", "--no-renames", "-z", "-uall", "--", ".", exclude], 15)?;
+    if status.is_empty() {
+        return Ok((head.into(), tree.into()));
+    }
+    let mut hash = Sha256::new();
+    hash.update(tree);
+    hash.update(&status);
+    // Stream changed files rather than materializing a binary patch. Deleted
+    // paths and their original contents are covered by status and HEAD.
+    for entry in status.split_terminator('\0') {
+        let file = entry.get(3..).ok_or("Status git tidak valid")?;
+        let path = here.join(file);
+        if entry[..2].contains('D') && !path.exists() { continue; }
+        let meta = path.symlink_metadata().map_err(|e| e.to_string())?;
+        if !meta.is_file() {
+            return Err(format!("Tidak dapat memeriksa {file}"));
+        }
+        hash.update(meta.len().to_le_bytes());
+        let mut input = std::fs::File::open(path).map_err(|e| e.to_string())?;
+        std::io::copy(&mut input, &mut hash).map_err(|e| e.to_string())?;
+    }
+    Ok((head.into(), format!("dirty-{:x}", hash.finalize())))
+}
+
+pub(super) fn current(root: &Path, s: &Orchestration, p: &Pipeline, c: &Card, qa: bool) -> Result<(String, String), String> {
+    let here = if active(root, s) {
+        let branch = if qa { dev_branch(p) } else { issue_branch(c) };
+        worktrees::checked_out(root, &branch).ok_or_else(|| format!("Worktree {branch} tidak tersedia"))?
+    } else {
+        root.to_path_buf()
+    };
+    snapshot(&here)
 }
 
 /// The dev branch's folder, the branch made from the main checkout's the first time.
@@ -73,16 +125,52 @@ pub enum Unmerged {
 
 /// A card that passed: its branch merged into the dev branch. The line for
 /// the log, empty when there was nothing to merge.
-pub(super) fn merge(root: &Path, s: &Orchestration, p: &Pipeline, c: &Card) -> Result<String, Unmerged> {
-    if !active(root, s) || !worktrees::has_branch(root, &issue_branch(c)) {
+pub(super) fn merge(root: &Path, s: &Orchestration, p: &Pipeline, c: &Card, approved: Option<&str>) -> Result<String, Unmerged> {
+    if approved.is_none() && (!active(root, s) || !worktrees::has_branch(root, &issue_branch(c))) {
         return Ok(String::new());
     }
     let dev = dev_dir(root, p).map_err(Unmerged::Failed)?;
-    match worktrees::merge_branch(&dev, &issue_branch(c), &format!("{}: {}", c.id, c.title)) {
+    // Merging a moving branch would also auto-commit later, unreviewed edits.
+    let from = approved.map(str::to_string).unwrap_or_else(|| issue_branch(c));
+    match worktrees::merge_branch(&dev, &from, &format!("{}: {}", c.id, c.title)) {
         Ok(()) => Ok(format!("{} digabung ke {}", issue_branch(c), dev_branch(p))),
         Err(MergeFail::Conflict(files)) => Err(Unmerged::Conflict(files)),
         Err(MergeFail::Error(e)) => Err(Unmerged::Failed(e)),
     }
+}
+
+/// Only the owner can accept edits to evaluation policy or removal of
+/// existing tests. New test coverage is fine. This is intentionally limited
+/// to managed branches, where the baseline is known.
+pub(super) fn checked_change(root: &Path, s: &Orchestration, p: &Pipeline, c: &Card) -> Result<Option<String>, String> {
+    if !active(root, s) { return Ok(None); }
+    let (head, tree) = if c.reviewer.is_empty() {
+        current(root, s, p, c, false)?
+    } else {
+        (c.review_revision.clone(), c.verification_tree.clone())
+    };
+    if head.is_empty() || tree.is_empty() || tree.starts_with("dirty-") {
+        return Err("Periksa perubahan yang belum di-commit sebelum menggabungkan.".into());
+    }
+    let range = format!("{}...{head}", dev_branch(p));
+    let stats = worktrees::git(root, &["diff", "--no-renames", "--numstat", "-z", &range], 15)?;
+    if stats.is_empty() {
+        return Err("Tidak ada perubahan terhadap cabang integrasi. Periksa hasil pekerjaan.".into());
+    }
+    for line in stats.split_terminator('\0') {
+        let mut cols = line.splitn(3, '\t');
+        let (_, deleted, file) = (cols.next(), cols.next(), cols.next());
+        let path = file.ok_or("Statistik Git tidak terbaca")?.to_ascii_lowercase();
+        let evaluation = path.starts_with(".github/workflows/") || path == ".gitlab-ci.yml"
+            || path.starts_with("docs/spec/") || path == ".jarwo/orchestration.json";
+        let tests = path.split('/').any(|s| matches!(s, "test" | "tests" | "__tests__" | "spec")
+            || s.starts_with("test_") || s.contains(".test.") || s.contains(".spec.")
+            || s.contains("_test.") || s == "tests.rs");
+        if evaluation || (tests && deleted != Some("0")) {
+            return Err(format!("Periksa alasan perubahan validasi di {path} sebelum menyetujui."));
+        }
+    }
+    Ok(Some(head))
 }
 
 /// What the card's branch changed against the dev branch (before it is merged).
@@ -143,6 +231,13 @@ pub(super) fn tidy(p: &mut Pipeline) -> bool {
                     s.pty.kill();
                 }
             }
+            continue;
+        }
+        // A later edit is outside the approved commit. Never force-remove it.
+        if !worktrees::git_ok(&folder, &["status", "--porcelain"]).is_some_and(|s| s.is_empty()) {
+            lines.push(format!("{}: periksa perubahan lokal di {} sebelum menghapus worktree.", c.id, c.folder));
+            c.folder.clear();
+            dirty = true;
             continue;
         }
         // Tried once: a folder something else still holds is left for the owner (Worktree panel).

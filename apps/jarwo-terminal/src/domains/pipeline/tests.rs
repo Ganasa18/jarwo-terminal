@@ -1,5 +1,7 @@
 use super::*;
 
+mod convergence;
+
 #[test]
 fn user_flows_give_each_flow_and_its_steps() {
     let text = "# Alur pengguna\n\n## Alur 1 · Tambah tugas\n\n| # | Langkah | Layar |\n|---|---|---|\n| 1 | Ketik judul | Daftar |\n| 2 | Simpan | Daftar |\n\n```mermaid\nflowchart TD\n  A -->|ya| B\n```\n\n## Alur 2: Hapus tugas\n| # | Langkah |\n| --- | --- |\n| 1 | Konfirmasi |\n\n## Catatan\nbukan alur\n| a | b |\n|---|---|\n| x | y |\n";

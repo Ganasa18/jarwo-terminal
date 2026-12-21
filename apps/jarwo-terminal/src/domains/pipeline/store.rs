@@ -95,6 +95,11 @@ pub(super) fn save(root: &Path, p: &mut Pipeline) -> Result<(), String> {
 
 /// One change under the lock, saved and announced.
 pub(super) fn edit<T>(root: &Path, name: &str, change: impl FnOnce(&mut Pipeline) -> Result<T, String>) -> Result<T, String> {
+    edit_if_changed(root, name, |p| change(p).map(|out| (out, true)))
+}
+
+/// An acknowledged replay must not bump the remote revision or fire a change event.
+pub(super) fn edit_if_changed<T>(root: &Path, name: &str, change: impl FnOnce(&mut Pipeline) -> Result<(T, bool), String>) -> Result<T, String> {
     let (out, revision) = {
         let _guard = LOCK.lock().unwrap();
         let mut p = load(root, name)?;
@@ -102,7 +107,8 @@ pub(super) fn edit<T>(root: &Path, name: &str, change: impl FnOnce(&mut Pipeline
         if let Some(guard) = &remote {
             check_guard(&mut p, guard)?;
         }
-        let out = change(&mut p)?;
+        let (out, dirty) = change(&mut p)?;
+        if !dirty { return Ok(out); }
         if let Some(note) = remote.map(|g| g.note).filter(|n| !n.is_empty()) {
             p.log(note);
         }

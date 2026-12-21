@@ -76,93 +76,79 @@ pub(super) fn run(p: &Value) -> Result<String, String> {
 pub(super) fn report(root: &Path, name: &str, session: &str, id: &str, status: &str, note: &str, qa: (&str, &str)) -> Result<String, String> {
     let s = orchestration(root);
     let mut tell = None;
-    let reply = edit(root, name, |pl| {
-        if session.is_empty() {
-            return Err("ID sesi pelapor kosong.".into());
+    let reply = edit_if_changed(root, name, |pl| {
+        if session.is_empty() || sessions::stopped_by_owner(session) {
+            return Err("Sesi pelapor kosong atau dihentikan pemilik.".into());
         }
-        // A delayed worker report must never replace a reviewer or modify QA hints.
-        if pl.cards.iter().any(|c| c.id == id && c.status == "review" && c.session == session) {
-            return if status == "selesai" { Ok("Sudah tercatat, menunggu review.".into()) }
-                else { Err("Kartu sudah diserahkan untuk review.".into()) };
-        }
-        if !qa.0.is_empty() && status == "selesai" {
-            if let Some(c) = pl.cards.iter_mut().find(|c| c.id == id && (c.session == session || c.reviewer == session)) {
-                c.qa_hint = qa.0.to_string();
-                c.qa_why = qa.1.to_string();
+        let c = pl.cards.iter().find(|c| c.id == id).ok_or_else(|| format!("kartu {id} tidak ditemukan"))?;
+        let tester = c.tester == session && c.status == "qa";
+        let reviewer = c.reviewer == session && c.status == "review";
+        if !tester && !reviewer {
+            if c.session != session { return Err("Sesi ini tidak ditugaskan ke kartu tersebut.".into()); }
+            if c.status == "review" && status == "selesai" {
+                return Ok(("Sudah tercatat, menunggu review.".into(), false));
+            }
+            if c.status == status && matches!(status, "selesai" | "terblokir") {
+                return Ok(("Sudah tercatat.".into(), false));
+            }
+            if c.status != "dikerjakan" { return Err("Tugas ini sudah tidak aktif.".into()); }
+            if status == "revisi" { return Err("Status revisi hanya untuk reviewer atau QA.".into()); }
+            if status == "dikerjakan" {
+                if note.is_empty() || c.notes.last().is_some_and(|last| last == note) {
+                    return Ok(("Tercatat dikerjakan.".into(), false));
+                }
+                let c = pl.cards.iter_mut().find(|c| c.id == id).unwrap();
+                c.updated = crate::helpers::time::now_ms();
+                c.notes.push(note.into());
+                pl.log(format!("{id} → dikerjakan"));
+                return Ok(("Tercatat dikerjakan.".into(), true));
+            }
+        } else {
+            if !matches!(status, "selesai" | "revisi" | "terblokir") || c.session == session {
+                return Err("Reviewer dan QA harus independen. Lapor selesai, revisi atau terblokir.".into());
+            }
+            if status != "terblokir" {
+                if let Some(why) = convergence::stale(root, pl, &s, c, tester) {
+                    if tester { end_run(root, pl, id); }
+                    tell = advance(root, pl, &s, id, Next::Status("terblokir"), &format!("{why}\n{note}"));
+                    return Ok((format!("{why} Sesi ini boleh berhenti."), true));
+                }
             }
         }
-        let c = pl.cards.iter().find(|c| c.id == id).cloned().ok_or_else(|| format!("kartu {id} tidak ditemukan"))?;
-        if !c.tester.is_empty() && c.tester == session {
-            if c.status != "qa" {
-                return Err("Kartu ini tidak sedang dites.".into());
+        if tester && status == "terblokir" && !convergence::permanent(note) {
+            tell = qa_again(root, pl, &s, id, &format!("Penguji QA terblokir: {note}"), false, false);
+        } else if !tester && !reviewer && status == "terblokir" && convergence::transient(note)
+            && after_worker(&s, c, status) == Next::Retry {
+            tell = retry_later(root, pl, &s, id, note);
+        } else {
+            let next = if tester { after_tester(&s, c, status) }
+                else if reviewer { after_reviewer(c, status) }
+                else { after_worker(&s, c, status) };
+            let (next, evidence) = convergence::decide(root, pl, &s, id, next, status, note);
+            if tester { end_run(root, pl, id); }
+            if !tester && status == "selesai" && !matches!(next, Next::Status("terblokir")) {
+                let c = pl.cards.iter_mut().find(|c| c.id == id).unwrap();
+                if !reviewer || !qa.0.is_empty() {
+                    c.qa_hint = qa.0.into();
+                    c.qa_why = qa.1.into();
+                }
+                c.last_failure.clear();
             }
-            if !matches!(status, "selesai" | "revisi" | "terblokir") {
-                return Err("Sebagai penguji QA, lapor selesai (lolos) atau revisi (dengan temuan di catatan).".into());
-            }
-            // Could not run the app (not the issue's fault): tested again later, a few times (waits.rs).
-            tell = if status == "terblokir" {
-                qa_again(root, pl, &s, id, &format!("Penguji QA terblokir: {note}"), false, false)
-            } else {
-                end_run(root, pl, id);
-                advance(root, pl, &s, id, after_tester(&s, &c, status), note)
-            };
-            let now = pl.cards.iter().find(|c| c.id == id).map(|c| c.status.clone()).unwrap_or_default();
-            return Ok(match now.as_str() {
-                "selesai" => "Tercatat lolos QA; kartu selesai dan rekamannya disimpan. Sesi ini boleh berhenti.",
-                "dikerjakan" => "Temuan QA dikirim ke pekerja bersama rekamannya. Sesi ini boleh berhenti.",
-                "qa" => "Tercatat; QA dicoba lagi otomatis nanti di sesi baru. Sesi ini boleh berhenti.",
-                _ => "Tercatat; pemilik yang memutuskan. Sesi ini boleh berhenti.",
-            }.to_string());
+            tell = advance(root, pl, &s, id, next, &evidence);
         }
-        if !c.reviewer.is_empty() && c.reviewer == session {
-            if c.status != "review" {
-                return Err("Kartu ini tidak sedang direview.".into());
-            }
-            if !matches!(status, "selesai" | "revisi" | "terblokir") {
-                return Err("Sebagai reviewer, lapor selesai (lolos) atau revisi (dengan temuan di catatan).".into());
-            }
-            tell = advance(root, pl, &s, id, after_reviewer(&c, status), note);
-            let now = pl.cards.iter().find(|c| c.id == id).map(|c| c.status.clone()).unwrap_or_default();
-            return Ok(match now.as_str() {
-                "qa" => "Tercatat lolos review; kartu masuk antrean QA. Sesi ini boleh berhenti.",
-                "selesai" => "Tercatat lolos review; kartu selesai. Sesi ini boleh berhenti.",
-                "dikerjakan" => "Temuan dikirim ke pekerja. Sesi ini boleh berhenti.",
-                _ => "Tercatat; pemilik yang memutuskan. Sesi ini boleh berhenti.",
-            }.to_string());
-        }
-        if c.session != session {
-            return Err("Sesi ini tidak ditugaskan ke kartu tersebut.".into());
-        }
-        if status == "revisi" {
-            return Err("Status revisi hanya untuk AI reviewer kartu.".into());
-        }
-        if c.status == status && matches!(status, "selesai" | "terblokir") {
-            return Ok("Sudah tercatat.".into());
-        }
-        if c.status != "dikerjakan" {
-            return Err("Tugas ini sudah tidak aktif.".into());
-        }
-        if status == "dikerjakan" {
-            let c = pl.cards.iter_mut().find(|c| c.id == id).unwrap();
-            c.status = "dikerjakan".into();
-            c.updated = crate::helpers::time::now_ms();
-            if !note.is_empty() {
-                c.notes.push(note.to_string());
-            }
-            pl.log(format!("{id} → dikerjakan"));
-            return Ok("Tercatat dikerjakan.".into());
-        }
-        tell = advance(root, pl, &s, id, after_worker(&s, &c, status), note);
-        let now = pl.cards.iter().find(|c| c.id == id).cloned().unwrap_or_default();
-        Ok(match (now.status.as_str(), now.reviewer.is_empty()) {
-            ("selesai", _) => "Tercatat selesai. Orchestrator menjalankan issue berikutnya; sesi ini boleh berhenti.",
-            ("qa", _) => "Tercatat selesai; kartu masuk antrean QA. Sesi ini boleh berhenti.",
-            ("review", true) if now.ai_waiting => "Tercatat selesai; menunggu AI reviewer yang kosong. Sesi ini boleh berhenti.",
-            ("review", false) => "Tercatat selesai; AI reviewer memeriksanya. Sesi ini boleh berhenti.",
-            ("review", true) => "Tercatat selesai; menunggu review pemilik. Sesi ini boleh berhenti.",
-            ("dikerjakan", _) => "Tercatat terblokir; dicoba lagi di sesi baru. Sesi ini boleh berhenti.",
-            _ => "Tercatat terblokir. Pemilik akan melihatnya di Kanban.",
-        }.to_string())
+        let now = pl.cards.iter().find(|c| c.id == id).unwrap();
+        let message = match now.status.as_str() {
+            "selesai" => "Tercatat selesai. Sesi ini boleh berhenti.",
+            "qa" if tester => "Tercatat. QA dicoba lagi nanti di sesi baru. Sesi ini boleh berhenti.",
+            "qa" => "Tercatat. Kartu masuk antrean QA. Sesi ini boleh berhenti.",
+            "review" if now.ai_waiting => "Tercatat. Menunggu AI reviewer yang kosong. Sesi ini boleh berhenti.",
+            "review" if !now.reviewer.is_empty() => "Tercatat. AI reviewer memeriksanya. Sesi ini boleh berhenti.",
+            "review" => "Tercatat. Menunggu review pemilik. Sesi ini boleh berhenti.",
+            "dikerjakan" if tester || reviewer => "Temuan dikirim ke pekerja. Sesi ini boleh berhenti.",
+            "dikerjakan" | "backlog" => "Tercatat terblokir. Dicoba lagi di sesi baru. Sesi ini boleh berhenti.",
+            _ => "Tercatat terblokir. Pemilik yang memutuskan. Sesi ini boleh berhenti.",
+        };
+        Ok((message.to_string(), true))
     })?;
     if let Some(text) = tell {
         attention(root, name, &text);

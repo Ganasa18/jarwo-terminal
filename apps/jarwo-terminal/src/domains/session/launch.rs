@@ -49,7 +49,17 @@ pub fn start(s: Start) -> Result<SessionInfo, String> {
 
 /// `start` with arguments put before the CLI's own (a model and its effort,
 /// pipeline/levels.rs). Not for a machine on the tailnet.
-pub fn start_with(mut s: Start, extra: &[String]) -> Result<SessionInfo, String> {
+pub fn start_with(s: Start, extra: &[String]) -> Result<SessionInfo, String> {
+    spawn_session(s, extra, false)
+}
+
+/// A card has its own persisted recovery policy. A second restart from the
+/// CLI exit callback would race the ticker and escape that allowance.
+pub(crate) fn start_managed(s: Start, extra: &[String]) -> Result<SessionInfo, String> {
+    spawn_session(s, extra, true)
+}
+
+fn spawn_session(mut s: Start, extra: &[String], managed: bool) -> Result<SessionInfo, String> {
     // Whatever form the folder came in (a saved session, a canonical path).
     s.cwd = crate::domains::workspace::files::plain_path(&s.cwd);
     // A machine on the tailnet: `tailscale ssh` instead of a CLI found here.
@@ -110,7 +120,9 @@ pub fn start_with(mut s: Start, extra: &[String]) -> Result<SessionInfo, String>
         },
         move |code| {
             sessions::exited(&exit_id, code);
-            super::self_update::after_exit(&exit_id, &exit_program, exit_cols, exit_rows);
+            if !managed && !sessions::stopped_by_owner(&exit_id) {
+                super::self_update::after_exit(&exit_id, &exit_program, exit_cols, exit_rows);
+            }
         },
     )?;
 

@@ -72,8 +72,13 @@ fn work_rules(root: &Path, s: &Orchestration, p: &Pipeline, c: &Card, english: b
         out += &if english { format!(" Work on git branch issue/{} (create it from the current branch if it does not exist); do not commit to any other branch.", c.id) } else { format!(" Kerjakan di branch git issue/{} (buat dari branch saat ini bila belum ada); jangan commit ke branch lain.", c.id) };
     }
     if s.tests_required {
-        out += if english { " Run the project's tests before reporting done and put the result in your note; do not report done while they fail." } else { " Jalankan tes proyek sebelum lapor selesai dan tulis hasilnya di catatan; jangan lapor selesai selama tes gagal." };
+        out += if english { " Run the project's tests. Report selesai only if they pass, with PASS | command | result in your note." } else { " Jalankan tes proyek. Lapor selesai hanya bila lulus dengan catatan PASS | perintah | hasil." };
     }
+    out += if english {
+        " On a block, prefix the cause REQUIREMENT (ask one question), ENVIRONMENT, TRANSIENT or IMPLEMENTATION | failure | different fix | recheck. Do not weaken tests, delegate or repeat a failed approach."
+    } else {
+        " Bila terblokir, awali sebab dengan REQUIREMENT (satu pertanyaan), ENVIRONMENT, TRANSIENT atau IMPLEMENTATION | kegagalan | perbaikan berbeda | uji ulang. Jangan lemahkan tes, delegasikan atau ulangi cara yang gagal."
+    };
     out + &qa_rule(s, english)
 }
 
@@ -189,7 +194,7 @@ pub(super) fn start(root: &Path, here: &Path, agent: &str, card: &Card, title: &
     let run = levels::concrete(&orchestration(root), card, agent, role, quota_used)?;
     let id = launch::new_id();
     let file = task_file(here, card, title, &id, &prompt(&id))?;
-    let info = launch::start_with(Start {
+    let info = launch::start_managed(Start {
         agent: run.agent.clone(),
         cwd: here.display().to_string(),
         title: Some(format!("{title}{} · {}", card.id, sessions::short(&card.title, 40))),
@@ -291,9 +296,13 @@ pub(super) fn start_card(root: &Path, p: &Pipeline, card: &Card, agent: &str, ex
 }
 
 /// An AI reviewer session on a card its worker reported done, in the card's folder.
-fn start_reviewer(root: &Path, p: &Pipeline, card: &Card, agent: &str) -> Result<sessions::SessionInfo, String> {
+fn start_reviewer(root: &Path, p: &Pipeline, card: &mut Card, agent: &str) -> Result<sessions::SessionInfo, String> {
     let here = branches::card_dir(root, &orchestration(root), p, card)?;
-    start(root, &here, agent, card, "Review ", |reviewer| review_prompt(root, &here, p, card, reviewer))
+    (card.review_revision, card.verification_tree) = branches::snapshot(&here)?;
+    card.verification_context = convergence::context(root, p, card)?;
+    start(root, &here, agent, card, "Review ", |reviewer| {
+        review_prompt(root, &here, p, card, reviewer) + convergence::instructions(ui_language::agent_language().english())
+    })
 }
 
 /// Moves a card on after a report or a session that ended: its status, an AI
@@ -316,8 +325,12 @@ pub(super) fn advance(root: &Path, p: &mut Pipeline, s: &Orchestration, id: &str
         // Passed: its branch goes into the blueprint's dev branch first (branches.rs).
         Next::Passed => {
             via_review = true;
+            let approved = match branches::checked_change(root, s, p, &card) {
+                Ok(commit) => commit,
+                Err(why) => return advance(root, p, s, id, Next::Status("review"), &format!("{note}\n{why}")),
+            };
             let (status, why) = passed(root, s, p, &card);
-            match branches::merge(root, s, p, &card) {
+            match branches::merge(root, s, p, &card, approved.as_deref()) {
                 Ok(line) => {
                     why_qa = why;
                     if !line.is_empty() {
@@ -327,7 +340,7 @@ pub(super) fn advance(root: &Path, p: &mut Pipeline, s: &Orchestration, id: &str
                     (status, card.session.clone(), String::new(), false, false)
                 }
                 Err(branches::Unmerged::Conflict(files)) => {
-                    if card.merge_conflicts >= MAX_REVISIONS {
+                    if card.merge_conflicts >= MAX_REVISIONS || convergence::rework_spent(&card, s) || !reserve_recovery(p, id) {
                         return advance(root, p, s, id, Next::Status("terblokir"), "Konflik integrasi berulang. Periksa cabang issue dan dev.");
                     }
                     conflict = true;
@@ -351,7 +364,7 @@ pub(super) fn advance(root: &Path, p: &mut Pipeline, s: &Orchestration, id: &str
             waiting = true;
             ("review", card.session.clone(), String::new(), false, false)
         }
-        Next::AiReview => match start_reviewer(root, p, &card, &s.reviewer) {
+        Next::AiReview => match start_reviewer(root, p, &mut card, &s.reviewer) {
             Ok(info) => ("review", card.session.clone(), info.id, false, false),
             Err(e) => {
                 tell = Some(format!("AI reviewer tidak bisa dijalankan ({e}); {id} menunggu review kamu."));
@@ -380,8 +393,8 @@ pub(super) fn advance(root: &Path, p: &mut Pipeline, s: &Orchestration, id: &str
             // session runs: it has the context, nothing is read again. A new
             // session, one level higher on a model config, after that, after a
             // block, or once that session has ended.
-            let first = card.revisions + card.qa_fails == 0;
-            let alive = sessions::get(&card.session).is_some_and(|x| x.alive);
+            let first = card.revisions == 0 && card.qa_fails == 0;
+            let alive = sessions::get(&card.session).is_some_and(|x| x.alive && x.state != "ask");
             kept = (revise || qa_failed) && (first || up.is_none()) && alive && tell_worker(p, &card, &extra).is_ok();
             if kept {
                 ("dikerjakan", card.session.clone(), String::new(), revise, !revise)
@@ -406,6 +419,11 @@ pub(super) fn advance(root: &Path, p: &mut Pipeline, s: &Orchestration, id: &str
     c.status = status.into();
     c.session = session;
     c.reviewer = reviewer;
+    if !c.reviewer.is_empty() {
+        c.review_revision = card.review_revision;
+        c.verification_tree = card.verification_tree;
+        c.verification_context = card.verification_context;
+    }
     if status == "dikerjakan" && !c.session.is_empty() {
         c.work_attempts = c.work_attempts.saturating_add(1);
     }
@@ -414,7 +432,7 @@ pub(super) fn advance(root: &Path, p: &mut Pipeline, s: &Orchestration, id: &str
     }
     if conflict { c.merge_conflicts += 1; }
     c.revisions += u32::from(revised);
-    c.retries += u32::from(retried);
+    c.retries += u32::from(retried && !qa_failed);
     c.qa_fails += u32::from(qa_failed);
     c.ai_waiting = waiting;
     c.level = card.level.clone();
@@ -438,7 +456,7 @@ pub(super) fn advance(root: &Path, p: &mut Pipeline, s: &Orchestration, id: &str
         c.vm.clear();
     }
     c.updated = now;
-    if !note.is_empty() {
+    if !note.is_empty() && !matches!(next, Next::Revise | Next::QaFail) {
         c.notes.push(note.to_string());
     }
     if !why_qa.is_empty() {
@@ -459,7 +477,7 @@ pub(super) fn advance(root: &Path, p: &mut Pipeline, s: &Orchestration, id: &str
         line.push_str(" · sesi pekerja yang sama");
     }
     match status {
-        "review" if c.reviewer.is_empty() => {
+        "review" if c.reviewer.is_empty() && !waiting => {
             tell.get_or_insert_with(|| format!("{id} masuk Review dan menunggu kamu."));
         }
         "selesai" => p.orch.blocked_run = 0,
@@ -478,51 +496,6 @@ pub(super) fn advance(root: &Path, p: &mut Pipeline, s: &Orchestration, id: &str
         watch(root, &p.name);
     }
     tell
-}
-
-/// Sessions that ended without a report: a worker counts as blocked, a
-/// reviewer leaves it to the owner. True when a card moved.
-fn recover_ended(root: &Path, p: &mut Pipeline, s: &Orchestration, tell: &mut Vec<String>) -> bool {
-    let dead = |id: &str| !id.is_empty() && !sessions::get(id).is_some_and(|x| x.alive);
-    // A worker that shows nothing for a long while (not waiting on the owner) hung.
-    // One that says its usage limit is reached waits no longer than a minute.
-    let hung: Vec<(String, bool)> = p.cards.iter()
-        .filter(|c| c.status == "dikerjakan" && !c.session.is_empty())
-        .filter_map(|c| stuck(&c.session, STALL_MS).map(|limit| (c.id.clone(), limit)))
-        .collect();
-    let ended: Vec<(String, bool)> = p.cards.iter()
-        .filter_map(|c| match c.status.as_str() {
-            "dikerjakan" if dead(&c.session) => Some((c.id.clone(), true)),
-            "review" if dead(&c.reviewer) => Some((c.id.clone(), false)),
-            _ => None,
-        })
-        .collect();
-    let moved = !ended.is_empty() || !hung.is_empty();
-    for (id, limit) in hung {
-        let session = p.cards.iter().find(|c| c.id == id).map(|c| c.session.clone()).unwrap_or_default();
-        let why = if limit { LIMIT_WHY.to_string() } else { format!("{} menit tanpa output", STALL_MS / 60_000) };
-        tell.extend(worker_failed(root, p, s, &id, &why));
-        sessions::stop(&session);
-    }
-    for (id, worker) in ended {
-        let card = p.cards.iter().find(|c| c.id == id).cloned().unwrap();
-        if !worker {
-            tell.extend(advance(root, p, s, &id, Next::Status("terblokir"), "AI reviewer berakhir tanpa laporan."));
-        } else if sessions::stopped_by_owner(&card.session) {
-            // Next time the level's next agent takes it (levels.rs).
-            let stopped = sessions::get(&card.session).map(|x| levels::key(&x.agent, &x.model)).unwrap_or_default();
-            if let Some(c) = p.cards.iter_mut().find(|c| c.id == id).filter(|c| !stopped.is_empty() && !c.tried.contains(&stopped)) {
-                c.tried.push(stopped);
-            }
-            to_backlog(p, &id, 0, "Pemilik menghentikan sesi agen");
-        } else if from_before_start(&card.session) {
-            tell.extend(worker_resumed(root, p, s, &id));
-        } else {
-            let why = if limited(&card.session) { LIMIT_WHY } else { "sesi agen berakhir sebelum melapor selesai" };
-            tell.extend(worker_failed(root, p, s, &id, why));
-        }
-    }
-    moved
 }
 
 /// A worker that shows no output this long is taken as hung: stopped, and its card goes on.
@@ -568,6 +541,10 @@ pub(super) fn worker_failed(root: &Path, p: &mut Pipeline, s: &Orchestration, id
     if let Some(c) = p.cards.iter_mut().find(|c| c.id == id) {
         c.tried = card.tried;
     }
+    if why != LIMIT_WHY && card.last_failure == why {
+        return advance(root, p, s, id, Next::Status("terblokir"), &format!("Tidak ada agen lain setelah kegagalan berulang: {why}"));
+    }
+    p.cards.iter_mut().find(|c| c.id == id)?.last_failure = why.into();
     // A usage limit passes by itself, later than a plain failure would be worth trying again.
     let hold = if why == LIMIT_WHY { limit_hold(&card.session) } else { HOLD_MS };
     to_backlog(p, id, hold, &format!("{who} gagal ({why}) dan tidak ada agen lain di level ini"));
@@ -578,12 +555,12 @@ pub(super) fn worker_failed(root: &Path, p: &mut Pipeline, s: &Orchestration, id
 /// ended because Jarwo closed, not because its agent failed.
 pub(super) static STARTED: std::sync::OnceLock<u64> = std::sync::OnceLock::new();
 
-fn from_before_start(session: &str) -> bool {
+pub(super) fn from_before_start(session: &str) -> bool {
     STARTED.get().is_some_and(|at| sessions::get(session).is_some_and(|x| x.started_ms < *at))
 }
 
 /// A worker cut off when Jarwo closed: the same agent carries on in a new session.
-fn worker_resumed(root: &Path, p: &mut Pipeline, s: &Orchestration, id: &str) -> Option<String> {
+pub(super) fn worker_resumed(root: &Path, p: &mut Pipeline, s: &Orchestration, id: &str) -> Option<String> {
     if !reserve_recovery(p, id) {
         return advance(root, p, s, id, Next::Status("terblokir"), "Batas pemulihan setelah mulai ulang tercapai.");
     }
@@ -604,10 +581,7 @@ fn worker_resumed(root: &Path, p: &mut Pipeline, s: &Orchestration, id: &str) ->
             p.log(format!("{id} dilanjutkan setelah Jarwo dibuka lagi"));
             None
         }
-        Err(e) => {
-            to_backlog(p, id, 0, &format!("Tidak bisa dilanjutkan setelah Jarwo dibuka lagi: {e}"));
-            Some(format!("{id} kembali ke Backlog: tidak bisa dilanjutkan ({e})."))
-        }
+        Err(e) => advance(root, p, s, id, Next::Status("terblokir"), &format!("Tidak bisa dilanjutkan setelah Jarwo dibuka lagi: {e}")),
     }
 }
 
@@ -618,7 +592,7 @@ pub(super) fn held(p: &Pipeline) -> bool {
 }
 
 /// A card back in the backlog, unlocked; `hold` ms before the orchestrator takes it again.
-fn to_backlog(p: &mut Pipeline, id: &str, hold: u64, why: &str) {
+pub(super) fn to_backlog(p: &mut Pipeline, id: &str, hold: u64, why: &str) {
     let now = crate::helpers::time::now_ms();
     let Some(c) = p.cards.iter_mut().find(|c| c.id == id) else { return };
     c.status = "backlog".into();
@@ -636,13 +610,15 @@ fn to_backlog(p: &mut Pipeline, id: &str, hold: u64, why: &str) {
 fn start_waiting(root: &Path, p: &mut Pipeline, s: &Orchestration, tell: &mut Vec<String>) -> bool {
     let mut started = false;
     for id in waiting_ready(p) {
-        if busy(p) >= s.max_sessions.max(1) {
+        if busy(p) >= s.max_sessions.max(1) || branches::shared_busy(root, s, p) {
             break;
         }
         ensure_level(s, p, &id);
         let card = p.cards.iter().find(|c| c.id == id).cloned().unwrap();
         let agent = agent_for(s, p, &card, "");
         if agent.is_empty() {
+            tell.extend(advance(root, p, s, &id, Next::Status("terblokir"), NO_AGENT));
+            started = true;
             continue;
         }
         let line = run_line(s, &card, &agent);
@@ -717,13 +693,20 @@ pub(super) fn tick(root: &Path, name: &str) -> Result<(), String> {
     dirty |= start_waiting(root, &mut p, &s, &mut tell);
     dirty |= qa_tick(root, &mut p, &s, &mut tell);
     dirty |= branches::tidy(&mut p);
-    // Waiting cards hold their place in the Dikerjakan queue too.
+    // Waiting cards hold their place, but when they occupy every slot with
+    // unmet dependencies allow one ready prerequisite to break the deadlock.
     let active = p.cards.iter().filter(|c| c.status == "dikerjakan").count() as u32;
     // The Dikerjakan queue's limit (changed on the Orkestrasi page, it counts at once), under the workspace's sessions at once.
     let room = s.max_sessions.max(1).saturating_sub(busy(&p));
     let mut free = s.parallel.max(1).saturating_sub(active).min(room);
-    for id in ready(&p.cards) {
-        if free == 0 {
+    let mut runnable = ready(&p.cards);
+    if free == 0 && room > 0 && active > 0 && !runnable.is_empty()
+        && !p.cards.iter().any(|c| c.status == "dikerjakan" && !c.session.is_empty()) {
+        runnable.retain(|id| prerequisite(&p, id));
+        free = 1;
+    }
+    for id in runnable {
+        if free == 0 || branches::shared_busy(root, &s, &p) {
             break;
         }
         ensure_level(&s, &mut p, &id);
