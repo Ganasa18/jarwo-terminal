@@ -17,6 +17,8 @@ export const EN_CHAT: Record<string, string> = {
   "Daftar": "List",
   "Web": "Web",
   "Buka di Kode": "Open in Code",
+  "Semua perubahan": "All changes",
+  "File berada di luar workspace.": "This file is outside the workspace.",
   "(belum ada hasil)": "(no result yet)",
   "hentikan": "stop",
   "Kirim Esc ke agen: menghentikan langkahnya sekarang": "Send Esc to the agent: stops its current step",

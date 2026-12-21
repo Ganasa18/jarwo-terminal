@@ -279,7 +279,7 @@ export class ChatView {
   private readonly openFile = (path: string, changes = false): void => {
     const cwd = this.session()?.cwd;
     const full = cwd && !/^(?:[a-z]:[\\/]|[\\/])/i.test(path) ? `${cwd}/${path}` : path;
-    window.dispatchEvent(new CustomEvent("jarwo-open-file", { detail: { path: full, changes } }));
+    window.dispatchEvent(new CustomEvent("jarwo-open-file", { detail: { path: full, changes, beside: this.options.header && changes ? this.id : undefined } }));
   };
 
   private refreshWorking(): void {
@@ -530,7 +530,8 @@ export class ChatView {
   private submit(): void {
     const original = this.input.value;
     const text = original.replace(/\s*\n\s*/g, " ").trim();
-    const pics = this.pasted.length;
+    const pasted = this.pasted;
+    const pics = pasted.length;
     const files = this.files;
     if ((!text && !pics && !files.length) || !this.session()?.alive) return;
     // The agent's own command goes to its CLI as typed; Jarwo's are handled here.
@@ -552,11 +553,13 @@ export class ChatView {
     const sent = this.context && !own ? this.context.wrap(said).replace(/\s*\n\s*/g, " ") : said;
     this.context?.sent?.();
     this.sendError.hidden = true;
-    const discard = this.transcript.addOwn(pics ? `${said}${said ? " " : ""}[${pics} gambar]` : said);
+    const previews = pasted.filter(Boolean);
+    const discard = this.transcript.addOwn(pics && !previews.length ? `${said} [${pics} gambar]`.trim() : said, previews);
     // For an image-only message, the clipboard shortcut already put it in the CLI.
     const delivery = sent ? this.store.backend.submit(this.id, sent) : this.store.backend.write(this.id, "\r");
     void delivery.catch((error) => {
       discard();
+      this.pasted = [...pasted, ...this.pasted];
       this.sendError.textContent = `Pesan belum terkonfirmasi terkirim: ${String(error)}`;
       this.sendError.hidden = false;
       this.files = [...new Set([...files, ...this.files])];

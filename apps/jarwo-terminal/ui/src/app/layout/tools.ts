@@ -4,6 +4,7 @@ import type { Store } from "../state/store";
 import { icon } from "@shared/ui/atoms/icon/icon";
 import { samePath } from "@domains/workspace";
 import "./tools.css";
+import { relativePreviewPath } from "./file-preview";
 
 type Actions = {
   show(key: string): void;
@@ -49,6 +50,7 @@ export function tools(win: HTMLElement, store: Store, actions: Actions) {
   let expanded = false;
   let visible = false;
   let generation = 0;
+  let previewPath = "";
   const pages = new Map<Tool, HTMLElement>();
   const api = store.backend;
   const key = (part: string) => "jarwo.dock." + part + "." + root;
@@ -103,6 +105,7 @@ export function tools(win: HTMLElement, store: Store, actions: Actions) {
   }
   function close(tool: Tool) {
     if (pinned.has(tool)) return;
+    if (tool === "changes") previewPath = "";
     pages.get(tool)?.remove();
     pages.delete(tool);
     if (!pages.size) { save("tabs", "[]"); visibility(false); }
@@ -170,6 +173,16 @@ export function tools(win: HTMLElement, store: Store, actions: Actions) {
     pages.set(tool, next);
     void render(tool, next);
   }
+  function preview(path: string) {
+    previewPath = path;
+    expanded = false;
+    wide.setAttribute("aria-pressed", "false");
+    const loaded = pages.get("changes")?.childElementCount;
+    open("changes");
+    if (loaded) refresh("changes");
+    content.scrollTop = 0;
+    content.scrollLeft = 0;
+  }
   async function render(tool: Tool, page: HTMLElement) {
     const s = store.focused();
     const cwd = root;
@@ -200,6 +213,57 @@ export function tools(win: HTMLElement, store: Store, actions: Actions) {
         page.append(item);
       };
       if (tool === "changes") {
+        if (previewPath) {
+          const full = previewPath;
+          const controls = el("div", "tool-preview-actions");
+          const code = el("pre", "no-i18n tool-preview-code");
+          const status = note("Memuat…");
+          const back = button("Semua perubahan", () => { previewPath = ""; refresh("changes"); });
+          const edit = button("Buka di Kode", () => actions.edit(full));
+          controls.append(back, edit);
+          page.append(controls, el("p", "no-i18n", relativePreviewPath(cwd, full) || full), status, code);
+          const git = await api.gitStatus(cwd).catch(() => null);
+          if (!current()) return;
+          const repoFile = git && relativePreviewPath(git.root, full);
+          const file = relativePreviewPath(cwd, full);
+          const diff = repoFile ? await api.gitDiff(cwd, repoFile).catch(() => "") : "";
+          if (!current()) return;
+          let showingFile = false;
+          const showDiff = () => {
+            showingFile = false;
+            status.textContent = "Diff";
+            code.replaceChildren();
+            for (const line of diff.split("\n")) {
+              const tone = line.startsWith("+") ? "added" : line.startsWith("-") ? "removed" : "";
+              code.append(el("span", tone, line + "\n"));
+            }
+          };
+          const showFile = async () => {
+            showingFile = true;
+            status.textContent = "File";
+            code.replaceChildren();
+            if (!file && !repoFile) {
+              status.textContent = "File berada di luar workspace.";
+              return;
+            }
+            try {
+              const result = await api.fileRead(file ? cwd : git!.root, file || repoFile!);
+              if (current() && showingFile) code.textContent = result.text;
+            } catch (reason) {
+              if (current() && showingFile) code.textContent = String(reason);
+            }
+          };
+          if (diff) {
+            const toggleView = button("File", () => {
+              toggleView.textContent = showingFile ? "File" : "Diff";
+              if (!showingFile) void showFile();
+              else showDiff();
+            });
+            controls.insertBefore(toggleView, edit);
+            showDiff();
+          } else await showFile();
+          return;
+        }
         const git = await api.gitStatus(cwd);
         if (!current()) return;
         page.append(el("strong", "", git.branch || "HEAD"), note(git.root),
@@ -360,6 +424,7 @@ export function tools(win: HTMLElement, store: Store, actions: Actions) {
     if (root !== path || !generation) {
       generation++;
       root = path;
+      previewPath = "";
       pages.clear();
       content.replaceChildren();
       left(); right();
@@ -387,5 +452,5 @@ export function tools(win: HTMLElement, store: Store, actions: Actions) {
     if (lastContext !== context && visible && active === "context") refresh("context");
     lastContext = context;
   });
-  return { menu, toggle, open };
+  return { menu, toggle, open, preview };
 }
