@@ -124,6 +124,8 @@ export class SampleBackend implements Backend {
   flowOrchestrate = (...a: Parameters<SampleKanban["flowOrchestrate"]>) => this.kanban.flowOrchestrate(...a);
   orchestrationOpen = (root: string) => this.kanban.orchestrationOpen(root);
   orchestrationSave = (...a: Parameters<SampleKanban["orchestrationSave"]>) => this.kanban.orchestrationSave(...a);
+  memoryList = (root: string, query: string) => this.kanban.memoryList(root, query);
+  memoryForget = (...a: Parameters<SampleKanban["memoryForget"]>) => this.kanban.memoryForget(...a);
   onAttention = (...a: Parameters<SampleKanban["onAttention"]>) => this.kanban.onAttention(...a);
   flowSettingsSave = (...a: Parameters<SampleSpec["flowSettingsSave"]>) => this.spec.flowSettingsSave(...a);
   onFlow = (changed: SampleSpec["flowChanged"]) => { this.spec.flowChanged = changed; };

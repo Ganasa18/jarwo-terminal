@@ -503,7 +503,11 @@ export interface Orchestration {
   generator: string;
   /** Model per tugas: configs picked like an agent, as "config:<name>". */
   models: OrchestrationModels;
+  /** Reviewers get a finished card's history and agents may search it (Memori agen). */
+  memory: boolean;
 }
+
+export type { MemoryCard, MemoryList, MemoryNote } from "./memory-types";
 
 /** One agent of a level: its CLI, model and effort (empty: the CLI's own). */
 export interface LevelAgent {

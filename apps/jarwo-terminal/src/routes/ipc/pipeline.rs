@@ -12,6 +12,9 @@ pub fn route(method: &str, p: &Value) -> Routed {
         "flow_open" | "flow_review_start" | "flow_review_decide" | "flow_review_skip" | "flow_revise" | "flow_design_ui" | "flow_ui_link" | "flow_issues_start" | "flow_issues_request" | "flow_stages_set" | "flow_settings_save"
         | "flow_card_add" | "flow_card_move" | "flow_card_revise" | "flow_cards_clear" | "flow_orchestrate" => Some(call(method, p)),
         "orchestration_open" => Some(root(p).map(|root| serde_json::to_value(pipeline::orchestration(&root)).unwrap_or_default())),
+        "memory_list" => Some(root(p).and_then(|root| pipeline::memory_list(&root, &arg::<String>(p, "query").unwrap_or_default()))),
+        "memory_forget" => Some(root(p).and_then(|root| pipeline::memory_forget(&root, &arg::<String>(p, "name")?, &arg::<String>(p, "id")?,
+            &arg::<String>(p, "note").unwrap_or_default(), arg::<bool>(p, "forget")?))),
         "orchestration_save" => Some(root(p).and_then(|root| pipeline::orchestration_save(&root, arg(p, "settings")?))),
         _ => None,
     }

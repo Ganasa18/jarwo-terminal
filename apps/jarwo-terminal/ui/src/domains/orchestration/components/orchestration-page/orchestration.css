@@ -145,3 +145,20 @@
 .orch-m-ag-add { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
 .orch-m-ag-add .btn { height: 26px; font-size: 12px; }
 @media (max-width: 1250px) { .orch-m-ags { padding-left: 10px; } }
+
+/* Memori agen (parts/memory-section.ts) */
+.orch-page .mem-find { width: 100%; }
+.mem-off { color: var(--warn, var(--text-muted)); }
+.mem-card { display: grid; gap: 6px; padding: 10px 0; border-top: 1px solid var(--border); min-width: 0; }
+.mem-card.off .mem-title { opacity: .55; }
+.mem-head { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.mem-title { display: grid; gap: 2px; flex: 1; min-width: 0; }
+.mem-title b { font-size: 12.5px; font-weight: 600; overflow-wrap: anywhere; }
+.mem-title small { color: var(--text-muted); font-size: 11px; }
+.mem-note { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 10px; align-items: start; margin-left: 10px; padding: 6px 10px; border-left: 2px solid var(--border); }
+.mem-note.hit { border-left-color: var(--accent); }
+.mem-note.off p { opacity: .55; text-decoration: line-through; }
+.tile .mem-note p { margin: 0; font-size: 11.5px; line-height: 1.5; color: var(--text); white-space: pre-wrap; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
+.mem-tags { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+.mem-act { height: 24px; padding: 0 8px; font-size: 11.5px; white-space: nowrap; }
+.mem-more { justify-self: start; margin-left: 10px; background: none; border: 0; padding: 2px 0; color: var(--accent); font: 11.5px var(--font); cursor: pointer; }

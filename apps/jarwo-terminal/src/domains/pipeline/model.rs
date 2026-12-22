@@ -156,6 +156,11 @@ pub struct Card {
     /// Historical provenance only. Never consumed by verification or approvals.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub completion_evidence: Option<CompletionEvidence>,
+    /// What the owner told agents to forget (Orkestrasi > Memori agen): note
+    /// references (history.rs), or "*" for the whole card. The notes stay on
+    /// the card for the owner; only agent retrieval skips them.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub forgotten: Vec<String>,
     /// Rejected proposals reference the original evidence in notes.
     #[serde(default)]
     pub rejections: Vec<Rejection>,

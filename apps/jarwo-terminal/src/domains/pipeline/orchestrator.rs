@@ -194,7 +194,7 @@ pub(super) fn start(root: &Path, here: &Path, agent: &str, card: &Card, title: &
     let run = levels::concrete(&orchestration(root), card, agent, role, quota_used)?;
     let id = launch::new_id();
     let mut instructions = prompt(&id);
-    if title.trim() == "Review" {
+    if title.trim() == "Review" && orchestration(root).memory {
         let limits = crate::domains::agent::models::cached_limits(&run.agent, &run.model);
         history::review_context(&mut instructions, card, limits, ui_language::agent_language().english());
     }

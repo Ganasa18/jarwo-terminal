@@ -64,7 +64,7 @@ fn labeled_history_retrieval() {
         let (mut found, mut returned, mut rr, mut negatives) = (0, 0, 0.0, 0);
         for (q, expected) in cases {
             let hits: Vec<_> = if ranked {
-                rank(&p, q).into_iter().map(|(c, _)| c.id.as_str()).collect()
+                rank(&p, q, false).into_iter().map(|(c, _)| c.id.as_str()).collect()
             } else if let Some(c) = p.cards.iter().find(|c| c.id == q) {
                 vec![c.id.as_str()]
             } else {
@@ -143,12 +143,12 @@ fn references_only_current_board_no_notes_or_stale_hits() {
     let result: Value = serde_json::from_str(&text).unwrap();
     assert_eq!(result["hits"][0]["note_index"], 0);
     assert_eq!(result["board_revision"], 7);
-    assert!(rank(&Pipeline::default(), "E_RESTART_17").is_empty());
+    assert!(rank(&Pipeline::default(), "E_RESTART_17", false).is_empty());
     board.cards[6].notes.clear();
-    assert!(rank(&board, "E_RESTART_17").is_empty());
+    assert!(rank(&board, "E_RESTART_17", false).is_empty());
     board.cards[6].status = "review".into();
-    assert!(rank(&board, "worker_resumed").is_empty());
+    assert!(rank(&board, "worker_resumed", false).is_empty());
     board.cards.clear();
-    assert!(rank(&board, "G").is_empty());
+    assert!(rank(&board, "G", false).is_empty());
     assert!(check_scope(Path::new("."), "../other").is_err());
 }
