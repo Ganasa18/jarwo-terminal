@@ -82,3 +82,28 @@ pub fn reindex(root: &str, path: &str) -> Result<View, String> {
 pub fn search(root: &str, query: &str, kind: &str) -> Result<Search, String> {
     store::search(&data_dir(), root, query, kind)
 }
+
+/// One sentence for a Kanban worker's prompt: search the other repos before
+/// guessing their contracts, propose what this card settles. Empty when the
+/// session's repo is in no product or the owner turned it off.
+pub fn card_rule(cwd: &std::path::Path, card: &str, english: bool) -> String {
+    let Some(r) = store::reach(&data_dir(), &cwd.display().to_string()) else { return String::new() };
+    let others = if r.others.is_empty() { String::new() } else { format!(" ({})", r.others.join(", ")) };
+    let mut out = String::new();
+    if english {
+        if r.read {
+            out += &format!(" This repo is part of product \"{}\"{others}: call pengetahuan_cari before guessing how another repo's API, contract or data works.", r.product);
+        }
+        if r.propose {
+            out += &format!(" If this issue settles a contract, decision or rule another repo depends on, propose it once with pengetahuan_usul (kode \"{card}\") before your final report.");
+        }
+    } else {
+        if r.read {
+            out += &format!(" Repo ini bagian dari produk \"{}\"{others}: panggil pengetahuan_cari sebelum menebak API, kontrak atau data repo lain.", r.product);
+        }
+        if r.propose {
+            out += &format!(" Bila issue ini menetapkan kontrak, keputusan atau aturan yang dipakai repo lain, usulkan sekali dengan pengetahuan_usul (kode \"{card}\") sebelum laporan akhir.");
+        }
+    }
+    out
+}

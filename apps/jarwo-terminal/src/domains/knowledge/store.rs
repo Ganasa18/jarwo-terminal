@@ -6,6 +6,7 @@ use std::path::Path;
 use super::index;
 use super::model::*;
 use crate::domains::workspace::files::plain_path;
+use crate::domains::workspace::worktrees;
 use crate::helpers::time::now_ms;
 
 const STORE: &str = "terminal-products.json";
@@ -42,6 +43,31 @@ fn within(inner: &str, outer: &str) -> bool {
 /// The product a folder belongs to: one of its repos, inside one, or a parent folder holding one.
 pub fn product_of(all: &Products, root: &str) -> Option<usize> {
     all.products.iter().position(|p| p.repos.iter().any(|r| within(root, &r.path) || within(&r.path, root)))
+}
+
+/// A session's folder as its repo sees it: a linked git worktree (Jarwo's
+/// under ~/.jarwo/worktrees, or one beside the repo) counts as its main checkout.
+pub fn home(cwd: &str) -> String {
+    worktrees::main_checkout(Path::new(cwd)).map(|p| p.display().to_string()).unwrap_or_else(|| cwd.to_string())
+}
+
+/// What an agent working in `cwd` may do with product knowledge (the card prompt says so).
+pub struct Reach {
+    pub product: String,
+    pub others: Vec<String>,
+    pub read: bool,
+    pub propose: bool,
+}
+
+pub fn reach(dir: &Path, cwd: &str) -> Option<Reach> {
+    let all = load(dir);
+    let cwd = home(cwd);
+    let p = &all.products[product_of(&all, &cwd)?];
+    let here = repo_of(p, &cwd)?;
+    let others: Vec<String> = p.repos.iter().filter(|r| !same(&r.path, &here.path) && r.shared).map(|r| r.name.clone()).collect();
+    let read = p.enabled && here.read && (!others.is_empty() || p.notes.iter().any(|n| n.status == ACTIVE));
+    let propose = p.enabled && here.propose;
+    (read || propose).then(|| Reach { product: p.name.clone(), others, read, propose })
 }
 
 /// The linked repo a session's folder is in.
@@ -321,6 +347,7 @@ pub fn search(dir: &Path, root: &str, query: &str, kind: &str) -> Result<Search,
 /// What an agent in `cwd` gets: active notes it may read and files of the
 /// other repos that share theirs. Reads are recorded on the notes.
 pub fn agent_search(dir: &Path, cwd: &str, query: &str, kind: &str, agent: &str) -> Result<serde_json::Value, String> {
+    let cwd = &home(cwd);
     let mut all = load(dir);
     let Some(i) = product_of(&all, cwd) else {
         return Ok(serde_json::json!({ "notes": [], "files": [], "use": "This repo is not linked to a product (Orkestrasi > Pengetahuan produk)." }));
@@ -377,6 +404,8 @@ pub fn propose(dir: &Path, cwd: &str, kind: &str, title: &str, body: &str, file:
     if title.is_empty() || title.len() > 200 || body.is_empty() || body.len() > 4000 {
         return Err("judul 1–200 byte dan isi 1–4000 byte wajib.".into());
     }
+    let work = cwd;
+    let cwd = &home(cwd);
     let mut all = load(dir);
     let i = product_of(&all, cwd).ok_or("This repo is not linked to a product.")?;
     let p = &mut all.products[i];
@@ -385,7 +414,7 @@ pub fn propose(dir: &Path, cwd: &str, kind: &str, title: &str, body: &str, file:
         return Err("The owner turned off notes from this repo.".into());
     }
     let file = file.trim().replace('\\', "/");
-    if !file.is_empty() && (file.contains("..") || file.starts_with('/') || !Path::new(&here.path).join(&file).is_file()) {
+    if !file.is_empty() && (file.contains("..") || file.starts_with('/') || !(Path::new(&here.path).join(&file).is_file() || Path::new(work).join(&file).is_file())) {
         return Err(format!("file tidak ditemukan di repo: {file}"));
     }
     if p.notes.iter().filter(|n| n.status == PROPOSED).count() >= 50 {

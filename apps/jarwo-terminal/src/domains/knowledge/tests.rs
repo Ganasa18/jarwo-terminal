@@ -152,3 +152,39 @@ fn unlinking_archives_notes_and_linking_again_brings_them_back() {
     store::unlink(&dir, &pc, &phone, "delete").unwrap();
     assert!(store::load(&dir).products[0].notes.is_empty());
 }
+
+#[test]
+fn card_prompt_reach_follows_the_owner() {
+    let (dir, pc, phone) = scratch("reach");
+    assert!(store::reach(&dir, &pc).is_none());
+    linked(&dir, &pc, &phone);
+    let r = store::reach(&dir, &format!("{pc}/docs")).unwrap();
+    assert!(r.read && r.propose);
+    assert_eq!(r.others, vec!["phone".to_string()]);
+    let mut repo = store::load(&dir).products[0].repos.iter().find(|r| store::same(&r.path, &pc)).unwrap().clone();
+    repo.propose = false;
+    store::repo_save(&dir, &pc, &repo).unwrap();
+    let r = store::reach(&dir, &pc).unwrap();
+    assert!(r.read && !r.propose);
+    store::set_enabled(&dir, &pc, false).unwrap();
+    assert!(store::reach(&dir, &pc).is_none());
+}
+
+#[test]
+fn a_worktree_counts_as_its_repo() {
+    if crate::domains::agent::host::find_on_path("git").is_none() {
+        return;
+    }
+    let (dir, pc, phone) = scratch("worktree");
+    let run = |cwd: &str, args: &[&str]| assert!(std::process::Command::new("git").current_dir(cwd).args(args).output().unwrap().status.success(), "git {args:?}");
+    run(&pc, &["init", "-q", "-b", "main"]);
+    run(&pc, &["-c", "user.email=t@example.com", "-c", "user.name=t", "commit", "-q", "--allow-empty", "-m", "start"]);
+    let wt = Path::new(&pc).parent().unwrap().join("pc-issue");
+    run(&pc, &["worktree", "add", "-q", "-b", "issue/ISS-1", &wt.display().to_string()]);
+    linked(&dir, &pc, &phone);
+    let wt = wt.display().to_string();
+    assert!(store::reach(&dir, &wt).is_some_and(|r| r.read && r.propose));
+    std::fs::write(Path::new(&wt).join("new.md"), "made on the issue branch\n").unwrap();
+    assert!(store::propose(&dir, &wt, "decision", "new file", "only in the worktree", "new.md", "ISS-1", "claude").is_ok());
+    assert_eq!(store::load(&dir).products[0].notes[0].repo, pc);
+}
