@@ -10,6 +10,11 @@ pub async fn handle(payload: &Value) -> String {
         let owned = payload.clone();
         return tokio::task::spawn_blocking(move || crate::domains::qa::tool_handle(&owned)).await.unwrap_or_else(|e| json!({ "ok": false, "error": e.to_string() }).to_string());
     }
+    // Pengetahuan produk: off the async threads (a search may refresh an index).
+    if payload["tool"].as_str().is_some_and(|t| t.starts_with("pengetahuan_")) {
+        let owned = payload.clone();
+        return tokio::task::spawn_blocking(move || crate::domains::knowledge::tool_handle(&owned)).await.unwrap_or_else(|e| json!({ "ok": false, "error": e.to_string() }).to_string());
+    }
     // Off the async threads: a passed card may ask Jev over blocking HTTP (qa_flow.rs).
     let owned = payload.clone();
     let done = tauri::async_runtime::spawn_blocking(move || run(&owned)).await.unwrap_or_else(|e| Err(e.to_string()));

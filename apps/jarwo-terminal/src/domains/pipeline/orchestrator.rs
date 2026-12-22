@@ -64,7 +64,7 @@ pub(super) fn watch(root: &Path, name: &str) {
 }
 
 /// Where the worker works and what it checks first (orchestration: branch, tests).
-fn work_rules(root: &Path, s: &Orchestration, p: &Pipeline, c: &Card, english: bool) -> String {
+fn work_rules(root: &Path, here: &Path, s: &Orchestration, p: &Pipeline, c: &Card, english: bool) -> String {
     let mut out = String::new();
     if branches::active(root, s) {
         out += &branches::work_rule(root, s, p, c, english);
@@ -79,6 +79,7 @@ fn work_rules(root: &Path, s: &Orchestration, p: &Pipeline, c: &Card, english: b
     } else {
         " Bila terblokir, awali sebab dengan REQUIREMENT (satu pertanyaan), ENVIRONMENT, TRANSIENT atau IMPLEMENTATION | kegagalan | perbaikan berbeda | uji ulang. Jangan lemahkan tes, delegasikan atau ulangi cara yang gagal."
     };
+    out += &crate::domains::knowledge::card_rule(here, &c.id, english);
     out + &qa_rule(s, english)
 }
 
@@ -125,7 +126,7 @@ pub(super) fn card_prompt(root: &Path, here: &Path, p: &Pipeline, c: &Card, work
         let extra = if extra.is_empty() { String::new() } else { format!(" {extra}") };
         return format!(
             "Work on issue {} from the Kanban board for blueprint \"{}\" (Jarwo Terminal). First call kanban_lapor (blueprint \"{}\", kode \"{}\", worker \"{worker}\", status dikerjakan). Include the same worker in each report. Title: {}. Description: {}. Acceptance criteria: {}. Completed dependencies: {}. Read {refs}. Use kanban_baca for other issues.{ui}{}{extra} Work only on this issue, follow the existing code patterns. Finish with kanban_lapor status selesai and a short English summary, or status terblokir with the reason in English.",
-            c.id, p.name, p.name, c.id, c.title, c.body, c.criteria.join("; "), c.deps.join(", "), work_rules(root, &s, p, c, true)
+            c.id, p.name, p.name, c.id, c.title, c.body, c.criteria.join("; "), c.deps.join(", "), work_rules(root, here, &s, p, c, true)
         );
     }
     let crit = if c.criteria.is_empty() { String::new() } else { format!(" Kriteria penerimaan: {}.", c.criteria.join("; ")) };
@@ -136,7 +137,7 @@ pub(super) fn card_prompt(root: &Path, here: &Path, p: &Pipeline, c: &Card, work
         "Kerjakan issue {} dari Kanban blueprint \"{}\" (Jarwo Terminal). Pertama panggil alat jarwo-terminal kanban_lapor (blueprint \"{}\", kode \"{}\", worker \"{worker}\", status dikerjakan); sertakan worker yang sama pada setiap laporan. \
 Judul: {}. Deskripsi: {}.{crit}{deps} Rujukan: {refs}; kanban_baca untuk issue lain.{ui}{}{extra} \
 Kerjakan hanya issue ini, ikuti pola kode yang ada. Akhiri dengan kanban_lapor status selesai dan catatan singkat apa yang berubah, atau status terblokir dengan alasannya bila tidak bisa diselesaikan.",
-        c.id, p.name, p.name, c.id, c.title, if c.body.is_empty() { "-" } else { c.body.as_str() }, work_rules(root, &s, p, c, false)
+        c.id, p.name, p.name, c.id, c.title, if c.body.is_empty() { "-" } else { c.body.as_str() }, work_rules(root, here, &s, p, c, false)
     )
 }
 

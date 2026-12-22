@@ -25,6 +25,9 @@
 //! `jarwo-terminal-hook mcp-design` is something else: an MCP server for the agent
 //! (mcp/), so it can look at the pages it builds.
 
+// The MCP tool catalog is one large json! literal (mcp/tools.rs).
+#![recursion_limit = "256"]
+
 use std::io::{Read, Write};
 use std::sync::mpsc;
 use std::time::Duration;

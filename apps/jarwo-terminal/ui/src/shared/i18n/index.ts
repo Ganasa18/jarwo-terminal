@@ -80,13 +80,17 @@ function table(): Record<string, string> {
 const own = (words: Record<string, string>, key: string): string | undefined =>
   Object.prototype.hasOwnProperty.call(words, key) ? words[key] : undefined;
 
-/** A string in the interface's language (the same string when it has no translation). */
-export function t(source: string): string {
+/**
+ * t() with a context: `ctx` picks a meaning where one word has several: the key
+ * "ctx|word" wins over "word" ("usulan|Simpan" is "Keep", "Simpan" is "Save").
+ * On the page an element says it with data-i18n-ctx.
+ */
+export function tIn(ctx: string, source: string): string {
   const m = /^(\s*)([\s\S]*?)(\s*)$/.exec(source);
   if (!m || !m[2]) return source;
   const words = table();
   const core = m[2];
-  const hit = own(words, core);
+  const hit = (ctx ? own(words, `${ctx}|${core}`) : undefined) ?? own(words, core);
   if (hit !== undefined) return m[1] + hit + m[3];
   for (const { re, to, hint } of patternsOf(words)) {
     if (!core.includes(hint)) continue;
@@ -101,6 +105,11 @@ export function t(source: string): string {
   return source;
 }
 
+/** A string in the interface's language (the same string when it has no translation). */
+export function t(source: string): string {
+  return tIn("", source);
+}
+
 // ── Translating the page ──────────────────────────────────────────────
 
 /** A node's own words, and what was written in their place. */
@@ -110,6 +119,7 @@ const attrSource = new WeakMap<Element, Map<string, string>>();
 const attrShown = new WeakMap<Element, Map<string, string>>();
 
 const skipped = (el: Element | null) => !!el?.closest(SKIP);
+const ctxOf = (el: Element | null) => el?.closest("[data-i18n-ctx]")?.getAttribute("data-i18n-ctx") ?? "";
 
 function text(node: Text): void {
   if (skipped(node.parentElement)) return;
@@ -118,7 +128,7 @@ function text(node: Text): void {
   const source = textShown.get(node) === now ? textSource.get(node)! : now;
   if (!/[A-Za-z]/.test(source)) return;
   textSource.set(node, source);
-  const shown = t(source);
+  const shown = tIn(ctxOf(node.parentElement), source);
   textShown.set(node, shown);
   if (shown !== now) node.data = shown;
 }
@@ -134,7 +144,7 @@ function attr(el: Element, name: string): void {
   if (!shownMap) attrShown.set(el, (shownMap = new Map()));
   const source = shownMap.get(name) === now ? sources.get(name)! : now;
   sources.set(name, source);
-  const shown = t(source);
+  const shown = tIn(ctxOf(el), source);
   shownMap.set(name, shown);
   if (shown !== now) el.setAttribute(name, shown);
 }
