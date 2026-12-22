@@ -34,6 +34,7 @@ export const EN_KNOWLEDGE: Record<string, string> = {
   "Agen di repo mana pun dalam produk ini bisa mencari catatan bersama dan file repo lain. Hanya petunjuk: kode tetap dibaca langsung dari repo.": "Agents in any repo of this product can search shared notes and the other repos' files. A hint only: code is still read from the repo itself.",
   "Usulan dari agen": "Proposed by agents",
   "{0} menunggu": "{0} waiting",
+  "usulan|Simpan": "Keep",
   "Simpan {0}": "Keep {0}",
   "Tolak {0}": "Reject {0}",
   "Agen mengusulkan catatan saat kartu selesai. Agen lain baru melihatnya setelah kamu simpan.": "Agents propose a note when a card finishes. Other agents see it only after you keep it.",

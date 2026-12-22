@@ -97,6 +97,8 @@ function proposalsTile(ctx: KnowledgeCtx, p: KnowledgeProduct): HTMLElement | nu
   const rows = p.proposals.map((n) => {
     const row = el("div", "kn-prop");
     const acts = el("div", "kn-acts");
+    // "Simpan" here keeps a proposal ("Keep"), not "Save" as elsewhere.
+    acts.dataset.i18nCtx = "usulan";
     acts.append(act("Simpan", () => void ctx.hook.note(n.id, "keep"), `Simpan ${n.id}`, true), act("Tolak", () => void ctx.hook.note(n.id, "reject"), `Tolak ${n.id}`));
     row.append(raw(el("b", "", n.title)), source(n), acts);
     return row;
