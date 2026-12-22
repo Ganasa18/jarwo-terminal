@@ -11,10 +11,19 @@ use std::sync::Mutex;
 
 use portable_pty::{native_pty_system, ChildKiller, CommandBuilder, MasterPty, PtySize};
 
+#[cfg(test)]
 fn deliver_prompt(writer: &mut dyn Write, text: &str, bracketed: bool, pause: impl FnOnce(std::time::Duration)) -> std::io::Result<()> {
+    deliver(writer, text, bracketed, false, pause)
+}
+
+/// [keep_lines]: a message the owner typed keeps its line breaks inside the
+/// paste frame (as `\n`, which a CLI takes as a new line, never as Enter).
+fn deliver(writer: &mut dyn Write, text: &str, bracketed: bool, keep_lines: bool, pause: impl FnOnce(std::time::Duration)) -> std::io::Result<()> {
     // Frame text as a paste so a CLI can finish buffering it before Enter.
     // Strip terminal control bytes supplied in a prompt, including CR/LF.
-    let text: String = text.chars().map(|c| if c.is_control() { ' ' } else { c }).collect();
+    let keep = keep_lines && bracketed;
+    let text = if keep { text.replace("\r\n", "\n").replace('\r', "\n") } else { text.to_string() };
+    let text: String = text.chars().map(|c| if c.is_control() && !(keep && c == '\n') { ' ' } else { c }).collect();
     let packet = if bracketed { format!("\x1b[200~{}\x1b[201~", text.trim()) } else { text.trim().to_string() };
     writer.write_all(packet.as_bytes())?;
     writer.flush()?;
@@ -139,11 +148,20 @@ impl Pty {
         self.submit_mode(text, false)
     }
 
+    /// A message typed on the phone: line breaks kept when [bracketed].
+    pub fn submit_typed(&self, text: &str, bracketed: bool) -> Result<(), String> {
+        self.submit_with(text, bracketed, true)
+    }
+
     fn submit_mode(&self, text: &str, bracketed: bool) -> Result<(), String> {
+        self.submit_with(text, bracketed, false)
+    }
+
+    fn submit_with(&self, text: &str, bracketed: bool, keep_lines: bool) -> Result<(), String> {
         if text.trim().is_empty() { return Err("Prompt kosong.".into()); }
         if text.len() > 1024 * 1024 { return Err("Prompt terlalu besar.".into()); }
         let mut writer = self.writer.lock().unwrap();
-        deliver_prompt(&mut **writer, text, bracketed, std::thread::sleep).map_err(|e| e.to_string())
+        deliver(&mut **writer, text, bracketed, keep_lines, std::thread::sleep).map_err(|e| e.to_string())
     }
 
     /// Writes a short sequence as separate key events while holding the PTY
@@ -357,6 +375,16 @@ mod tests {
         let mut bytes = Vec::new();
         super::deliver_prompt(&mut bytes, "echo satu\r\necho dua\x1b", false, |_| {}).unwrap();
         assert_eq!(String::from_utf8(bytes).unwrap(), "echo satu  echo dua\r");
+    }
+
+    #[test]
+    fn a_typed_message_keeps_its_lines_inside_the_paste_only() {
+        let mut bytes = Vec::new();
+        super::deliver(&mut bytes, "satu\r\ndua\rtiga\x1b[201~\r", true, true, |_| {}).unwrap();
+        assert_eq!(String::from_utf8(bytes).unwrap(), "\x1b[200~satu\ndua\ntiga [201~\x1b[201~\r");
+        let mut plain = Vec::new();
+        super::deliver(&mut plain, "satu\ndua", false, true, |_| {}).unwrap();
+        assert_eq!(String::from_utf8(plain).unwrap(), "satu dua\r");
     }
 
     #[test]

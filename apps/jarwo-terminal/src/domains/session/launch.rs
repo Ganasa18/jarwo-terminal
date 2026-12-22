@@ -226,6 +226,19 @@ pub fn submit_prompt(id: &str, text: &str) -> Result<(), String> {
     Ok(())
 }
 
+/// A message the owner typed on the phone, pasted and submitted here in one
+/// step: the phone no longer waits for the whole text to show on its screen
+/// before Enter (a long one never did, it scrolled out of view). [paste]:
+/// framed as a bracketed paste with its line breaks, else on one line.
+pub fn submit_typed(id: &str, text: &str, paste: bool) -> Result<(), String> {
+    let live = sessions::live(id).ok_or("Sesi agen itu tidak berjalan.")?;
+    let before = sessions::get(id).map(|s| s.turns).unwrap_or(0);
+    live.pty.submit_typed(text, paste)?;
+    let id = id.to_string();
+    std::thread::spawn(move || confirm_submit(&id, before));
+    Ok(())
+}
+
 fn confirm_submit(id: &str, before: u32) {
     for attempt in 1..=2 {
         std::thread::sleep(Duration::from_millis(2500));

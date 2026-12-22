@@ -63,6 +63,18 @@ fn input(req: &Request) -> Vec<Value> {
     }
 }
 
+/// The phone's message, pasted and submitted on the PC (`submit_v1`). Runs
+/// off the connection's task: the paste settles up to two seconds before
+/// Enter, and the terminal output keeps flowing meanwhile.
+pub fn submit(body: &Value) -> Result<Value, String> {
+    let (id, text) = (body["id"].as_str().unwrap_or_default(), body["text"].as_str().unwrap_or_default());
+    if text.len() > 256 * 1024 {
+        return Err("Pesan maksimal 256 KB.".into());
+    }
+    launch::submit_typed(id, text, body["paste"].as_bool().unwrap_or(true))?;
+    Ok(json!({ "type": "submitted", "request_id": body["request_id"], "id": id }))
+}
+
 /// Named keys (arrows, Esc, Ctrl+C …): all valid or none are sent.
 async fn keys(req: &Request) -> Vec<Value> {
     let raw = req.body["keys"].as_array();
