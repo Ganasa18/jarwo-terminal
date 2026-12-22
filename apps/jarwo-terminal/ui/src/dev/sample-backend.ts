@@ -10,6 +10,7 @@ import type { DiagramAnswer, DiagramRequest } from "@domains/diagram";
 import type { RemoteStatus } from "@domains/remote";
 import type { AgentProfile, DesignStyles, ModelList, Diagram, GitState, McpStatus, HandoffChoice, HandoffPreview, HookRequest, HooksPlan, OrchestrationQa, QaMark, QaStep, HooksStatus, ReviewStage, Session, Tailnet, Transcript, TreeNode, Usage, Workspace } from "@shared/api/types";
 import { SampleKanban } from "./fixtures/kanban";
+import { SampleAbilities } from "./fixtures/abilities";
 import { SampleKnowledge } from "./fixtures/knowledge";
 import type { NewPlugin, PluginAnswer } from "@domains/plugin";
 import { SamplePlugins } from "./fixtures/plugins";
@@ -590,6 +591,16 @@ export class SampleBackend implements Backend {
     return (this.tokens = { ...this.tokens, [tool]: { ...set, agents: set.agents.map((a) => ({ ...a, on })) } });
   };
   ponytailLevelSet = async (level: string) => (this.tokens = { ...this.tokens, level });
+  private abilities = new SampleAbilities();
+  skills = this.abilities.status;
+  skillSet = this.abilities.set;
+  skillCheck = this.abilities.check;
+  skillInstall = this.abilities.install;
+  skillSourceRemove = this.abilities.removeSource;
+  mcpServers = this.abilities.servers;
+  mcpServerSet = this.abilities.serverSet;
+  mcpServerAdd = this.abilities.serverAdd;
+  mcpServerRemove = this.abilities.serverRemove;
   hooks: HooksStatus = {
     relay: "C:\\Users\\owner\\AppData\\Local\\JarwoTerminal\\jarwo-terminal-hook.exe",
     relay_ready: true,

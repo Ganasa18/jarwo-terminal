@@ -17,7 +17,7 @@
 //!   pipeline      flow_*
 //!   jev           jev_*
 //!   knowledge     knowledge_* (Pengetahuan produk)
-//!   integrations  mcp_status, mcp_install, hooks_status/preview/apply, token_tools, token_tool_set, ponytail_level_set
+//!   integrations  mcp_status, mcp_install, hooks_status/preview/apply, token_tools, token_tool_set, ponytail_level_set, skills, skill_set/check/install, skill_source_remove, mcp_servers, mcp_server_set/add/remove
 //!   plugins       plugins, plugin_*
 //!   remote        remote_*, tailnet, ssh_open
 //!   settings      ui_language_set, usage

@@ -74,6 +74,8 @@ fn spawn_session(mut s: Start, extra: &[String], managed: bool) -> Result<Sessio
     }
     let id = s.id.clone().unwrap_or_else(new_id);
     let mut env = vec![("JARWO_TERMINAL_SESSION".to_string(), id.clone()), ("TERM_PROGRAM".to_string(), "JarwoTerminal".to_string())];
+    // Keys of MCP servers added in Setelan › MCP: their configs name only the variable.
+    env.extend(crate::domains::agent::mcp_servers::session_env());
     // Plugins may stop an agent's start, add to its environment, or change its first message.
     if s.resume.is_none() && !profile.shell && ssh_args.is_none() {
         env.extend(hooks::launch(&profile.id, &s.cwd, &id, &profile.path.display().to_string())?);

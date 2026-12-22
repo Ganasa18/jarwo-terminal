@@ -248,7 +248,7 @@ pub(super) fn write_backed_up(path: &Path, before: &str, after: &str) -> Result<
 
 /// JSON or JSONC without `"name": { ... }` and its comma; everything else,
 /// comments and order included, stays as written. None: it is not there.
-fn without_entry(text: &str, name: &str) -> Option<String> {
+pub(super) fn without_entry(text: &str, name: &str) -> Option<String> {
     let bytes = text.as_bytes();
     let quoted = format!("\"{name}\"");
     let start = text.find(&quoted)?;
