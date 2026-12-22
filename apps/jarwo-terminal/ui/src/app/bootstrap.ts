@@ -21,7 +21,8 @@ import "@domains/design/components/design-page/design.css";
 import "@domains/design/components/design-page/chrome.css";
 import "@domains/design/components/references/refs.css";
 import "@domains/design/components/library/library.css";
-import { specView } from "@domains/spec/components/spec-page";
+import { openSpecNext, specView } from "@domains/spec/components/spec-page";
+import { rememberWorkspace } from "@domains/workspace/components/workspace-picker";
 import { openPipelineNext, pipelineView } from "@domains/pipeline/components/pipeline-page";
 import { orchestrationView } from "@domains/orchestration/components/orchestration-page";
 import { openQaNext, qaView } from "@domains/qa/components/qa-view";
@@ -98,6 +99,17 @@ const splitPane = (split: Split) => store.canSplit(split) && newSession(split);
 const findSession = () => openFindSession(modal, store);
 
 const requests = new Requests(backend);
+/** A Chat picture card's page, in its workspace, on that diagram or blueprint (and document). */
+function openCard(card: { kind: "diagram" | "spec"; name: string; root: string; docs?: string[] }): void {
+  rememberWorkspace(store, card.root);
+  if (card.kind === "diagram") {
+    openDiagramNext(card.name);
+    showView("diagram");
+  } else {
+    openSpecNext(card.name, card.docs?.[0] ?? "");
+    showView("spec");
+  }
+}
 initSidebar($("side"), store, { newSession: () => newSession(), findSession, addFolder: () => void addFolder(modal, store, toast), focusTerminal: () => panes.focusTerminal(), worktree: (wt) => openWorktreeReview(modal, store, wt, toast) });
 // Sessions and the views opened from the rail share one row of tabs.
 const viewTabs = new ViewTabs(store, railLabels());
@@ -112,6 +124,12 @@ const panes = new Panes($("center"), store, newSession, requests, {
     store.focus(s.id);
     handoff();
   },
+  openCard: (card) => openCard(card),
+});
+// A phone's "Buka di PC" on a picture card: the window comes forward on that page.
+backend.onOpenCard((card) => {
+  void backend.window("focus");
+  openCard(card);
 });
 panes.viewTabs = viewTabs;
 // The orchestrator needs the owner (a card in Review or blocked, the queue stopped): a toast.

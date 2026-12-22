@@ -15,6 +15,8 @@ import { viewMain } from "@shared/ui/molecules/view-main/view-main";
 import { markdown } from "@shared/ui/organisms/markdown/markdown";
 import { toast } from "@shared/ui/organisms/toast/toast";
 import { useSpec } from "../../hooks/use-spec";
+import { bindSpecPreviews } from "../../hooks/use-spec-previews";
+import { docPicture } from "../doc-picture";
 import type { SpecCtx } from "./context";
 import { drawPlan } from "./parts/doc-plan";
 import { newBlueprint } from "./parts/new-blueprint";
@@ -34,6 +36,8 @@ export function specView(store: Store, openDiagram: (name: string) => void, open
   body.append(bar, page);
 
   const hook = useSpec(store, { notify: toast, workspace: () => currentWorkspace(store) });
+  // Pictures of the documents for the Chat cards, asked for whether or not this page is open.
+  bindSpecPreviews(store, docPicture);
   const ctx: SpecCtx = { store, hook, s: hook.state.value, openDiagram, openSession };
   /** The writer agent's activity line, kept fresh between redraws. */
   let updateActivity: (() => void) | null = null;

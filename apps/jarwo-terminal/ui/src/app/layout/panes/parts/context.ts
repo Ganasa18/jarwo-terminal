@@ -1,9 +1,11 @@
 // What the panes' parts need from the pane groups.
-import type { Session } from "@shared/api/types";
+import type { ChatCard, Session } from "@shared/api/types";
 import type { Split, Store } from "../../../state/store";
 
 export interface PaneActions {
   edits?(id: string, paths: string[]): void;
+  /** A Chat picture card's "Buka di Diagram/Spec". */
+  openCard?(card: Pick<ChatCard, "kind" | "name" | "root" | "docs">): void;
   /** "File N": the session's changed files in the Kode view. */
   files(session: Session): void;
   /** "Pindah agen": hand the session's work to another CLI. */

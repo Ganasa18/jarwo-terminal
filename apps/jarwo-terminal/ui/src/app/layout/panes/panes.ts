@@ -146,6 +146,7 @@ export class Panes {
       chat = new ChatView(id, this.store, this.requests, () => this.setMode(id, false), undefined, {
         header: true,
         edits: (paths) => this.ctx.actions.edits?.(id, paths),
+        openCard: (card) => this.ctx.actions.openCard?.(card),
       });
       this.chats.set(id, chat);
     }

@@ -80,7 +80,7 @@ There are three ways in, and each has a folder:
 | Folder | Who calls | Entry |
 |---|---|---|
 | `routes/ipc/` | the window, through the Tauri command `terminal_call(method, params)` | `ipc/mod.rs` → `ROUTES` table |
-| `routes/ws/` | a paired phone, JSON frames over the WebSocket (`infra/ws_server.rs`) | `ws/mod.rs` → `handle` |
+| `routes/ws/` | a paired phone, JSON frames over the WebSocket (`infra/ws_server.rs`); the transcript (also the PC chat's) carries picture cards (`ws/cards.rs`; contract for the phone: `docs/mobile/chat-picture-cards.md`) | `ws/mod.rs` → `handle` |
 | `routes/hook/` | the agents' MCP tools and the CLIs' hook events, through the named pipe (`infra/hook_pipe`) | `hook/mod.rs` → `tool`, `event` |
 
 Every IPC module has the same shape: `route` lists the methods it owns and
@@ -120,7 +120,7 @@ add one and list it in `ROUTES`), add the name to `route`, implement it in
 |---|---|
 | `session` | the agent CLI sessions: adapters per CLI, ConPTY (`pty`), the session list and output ring (`sessions`), start/resume (`launch`), transcripts, handoff to another CLI |
 | `agent` | which CLIs are installed (`scan`, `host`), the MCP server given to them (`mcp_install`), the hook relay in their config (`hooks/`) |
-| `workspace` | the owner's workspaces, safe paths inside one (`files`), the IDE's file access, designs/diagrams stored in a workspace (`docs`), the import graph, isolated git worktrees per session (`worktrees`: `~/.jarwo/worktrees/<repo>/<branch>`, the base in `branch.<name>.jarwobase`, setup in `<repo>/.jarwo/worktree.json`; merge, pull request, discard), the Git pane's git (`git/`: status, commit of chosen files, push/pull, history for the graph, pull requests with `gh`, blame; only in a listed workspace or a worktree of ours), and parent folders holding several repos (`repos`: what a folder holds; `projects` keeps a parent's `repos`, and `saved()` is the list without asking git, for the path guards) |
+| `workspace` | the owner's workspaces, safe paths inside one (`files`), the IDE's file access, designs/diagrams stored in a workspace (`docs`), the Chat cards' pictures (`previews`: `.jarwo/previews/<stem>.png`, drawn by the window), the import graph, isolated git worktrees per session (`worktrees`: `~/.jarwo/worktrees/<repo>/<branch>`, the base in `branch.<name>.jarwobase`, setup in `<repo>/.jarwo/worktree.json`; merge, pull request, discard), the Git pane's git (`git/`: status, commit of chosen files, push/pull, history for the graph, pull requests with `gh`, blame; only in a listed workspace or a worktree of ours), and parent folders holding several repos (`repos`: what a folder holds; `projects` keeps a parent's `repos`, and `saved()` is the list without asking git, for the path guards) |
 | `design` | the canvas tools the agents call (`draw_tool`), design review (`tool`, `review`, `server`, `capture`), pictures and the reference library |
 | `diagram` | the diagram tools the agents call (`diagram_baca`, `diagram_tulis`), passed to the window and answered there (`domains/diagram/agent` in the UI) |
 | `spec` | blueprints and the writer agent's interview; for a project that already exists, no interview: its agent reads the repo and writes `PROJECT.md` |

@@ -30,8 +30,9 @@ use crate::domains::session::launch::Start;
 use crate::domains::workspace::files;
 use crate::infra::events;
 
-const READS: [&str; 7] = [
+const READS: [&str; 8] = [
     "pipeline_list",
+    "pipeline_diagram",
     "pipeline_open",
     "pipeline_document",
     "pipeline_ui_manifest",
@@ -40,7 +41,7 @@ const READS: [&str; 7] = [
     "pipeline_action_status",
 ];
 
-const ACTIONS: [&str; 13] = [
+const ACTIONS: [&str; 15] = [
     "spec_create",
     "spec_answer",
     "pipeline_review_start",
@@ -54,6 +55,8 @@ const ACTIONS: [&str; 13] = [
     "pipeline_card_move",
     "pipeline_orchestrate",
     "pipeline_settings_save",
+    "pipeline_cards_clear",
+    "pipeline_archive",
 ];
 
 /// How long an action's result is kept for `pipeline_action_status`, and how many.
@@ -106,11 +109,23 @@ fn reply(r: &Value) -> Result<Value, String> {
         "pipeline_list" => Ok(list(&root)),
         "pipeline_open" => opened(&root, name),
         "pipeline_document" => Ok(json!({ "text": spec::doc(&root, name, text(r, "file"))? })),
+        "pipeline_diagram" => flow_diagram(&root, name, text(r, "diagram")),
         _ => once(text(r, "operation_id"), || act(&root, name, kind, r)),
     }
 }
 
 // ── Reading ───────────────────────────────────────────────────────────
+
+/// One of the blueprint's flow diagrams ("spec <blueprint> - <flow>"), as
+/// its nodes and edges: the phone draws it. Other diagrams stay on the PC.
+fn flow_diagram(root: &Path, name: &str, diagram: &str) -> Result<Value, String> {
+    let prefix = format!("spec {} - ", name).to_lowercase();
+    if name.is_empty() || !diagram.trim().to_lowercase().starts_with(&prefix) {
+        return Err("Diagram ini bukan alur blueprint tersebut.".into());
+    }
+    let doc = crate::domains::workspace::docs::load(root, &crate::domains::workspace::docs::DIAGRAM, diagram.trim())?;
+    Ok(json!({ "name": diagram.trim(), "diagram": doc }))
+}
 
 /// The blueprints with their gates and board counted, and the questions waiting.
 fn list(root: &Path) -> Value {
@@ -228,6 +243,13 @@ fn act(root: &Path, name: &str, kind: &str, r: &Value) -> Result<Value, String> 
     let stage = text(r, "stage").trim();
     let expected = r["expected_revision"].as_u64();
     let v = match kind {
+        "pipeline_archive" => {
+            // Moved to the blueprint archive, not deleted; spec::archive refuses while work runs.
+            spec::archive(root, name)?;
+            tracing::info!(blueprint = name, "Jarwo Terminal remote: blueprint archived from the phone");
+            announce(root, name);
+            return Ok(json!({ "archived": name }));
+        }
         "spec_create" => return spec_create(root, name, r),
         "spec_answer" => return spec_answer(root, name, r),
         "pipeline_review_start" => {
@@ -266,6 +288,7 @@ fn act(root: &Path, name: &str, kind: &str, r: &Value) -> Result<Value, String> 
         }
         "pipeline_issues_start" => pipeline::guarded(note("jalankan Issue Generator".into()), || pipeline::issues_start(root, name, text(r, "agent"))),
         "pipeline_card_add" => pipeline::guarded(note("tambah tugas".into()), || pipeline::card_add(root, name, &r["issue"])),
+        "pipeline_cards_clear" => pipeline::guarded(note("kosongkan Kanban".into()), || pipeline::cards_clear(root, name)),
         "pipeline_card_move" => {
             let (id, to) = (text(r, "id"), text(r, "status"));
             let guard = Guard { revision: expected, ..note(format!("pindahkan {id} ke {to}")) };
@@ -437,6 +460,18 @@ mod tests {
 
     fn op() -> String {
         format!("test-{}-{}", std::process::id(), launch::new_id())
+    }
+
+    #[test]
+    fn a_flow_diagram_is_read_only_for_its_own_blueprint() {
+        let root = std::env::temp_dir().join(format!("jt-flow-diagram-{}", op()));
+        let doc = json!({ "nodes": [{ "id": "A", "x": 0, "y": 0, "w": 140, "h": 56, "shape": "rect", "text": "Mulai" }], "edges": [] });
+        crate::domains::workspace::docs::save(&root, &crate::domains::workspace::docs::DIAGRAM, "spec Toko - Alur 1 Bayar", &doc).unwrap();
+        let read = flow_diagram(&root, "Toko", "spec Toko - Alur 1 Bayar").unwrap();
+        assert_eq!(read["diagram"]["nodes"][0]["text"], "Mulai");
+        assert!(flow_diagram(&root, "Lain", "spec Toko - Alur 1 Bayar").is_err());
+        assert!(flow_diagram(&root, "", "spec Toko - Alur 1 Bayar").is_err());
+        let _ = std::fs::remove_dir_all(&root);
     }
 
     #[test]

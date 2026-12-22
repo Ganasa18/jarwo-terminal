@@ -1,7 +1,7 @@
 // The sessions' calls (backend: routes/ipc/domains/session/sessions.rs, domains/session/handoff.rs, agent_hooks.rs)
 // and the events the backend sends about them.
 import { on, type ApiClient } from "@shared/api";
-import type { HandoffChoice, HandoffPreview, HookRequest, OutputHandle, OutputPage, OutputSelection, Session, Transcript, Workspace } from "@shared/api/types";
+import type { ChatCard, HandoffChoice, HandoffPreview, HookRequest, OutputHandle, OutputPage, OutputSelection, Session, Transcript, Workspace } from "@shared/api/types";
 import { InputQueue } from "./model/input-queue";
 
 export interface Output { id: string; seq: number; data: string }
@@ -41,6 +41,10 @@ export interface SessionApi {
   transcript(id: string, after: string): Promise<Transcript>;
   toolOutput(id: string, artifact: OutputHandle, selection: OutputSelection): Promise<OutputPage>;
   chatImage(id: string, path: string): Promise<string>;
+  /** A Chat card's PNG copied to Downloads as `<name>.png` (shown in Explorer): where it went. */
+  chatImageSave(id: string, path: string, name: string): Promise<string>;
+  /** A phone's "Buka di PC" on a picture card (routes/ws/cards.rs open_card). */
+  onOpenCard(f: (card: Pick<ChatCard, "kind" | "name" | "root" | "docs">) => void): void;
   /** Local files for an agent, from the file dialog (starting in `dir`): their paths; secrets left out. */
   pickFiles(dir: string): Promise<Picked>;
   /** A file dropped from Explorer (no path in the window): kept in the temp folder, its path back. */
@@ -79,6 +83,8 @@ export function createSessionApi(client: ApiClient): SessionApi {
     pickFiles: (dir) => call("pick_files", { dir }),
     attachKeep: (name, data) => call("attach_keep", { name, data }),
     chatImage: (id, path) => call<{ mime: string; data: string }>("chat_image", { id, path }).then((r) => `data:${r.mime};base64,${r.data}`),
+    chatImageSave: (id, path, name) => call("chat_image_save", { id, path, name }),
+    onOpenCard: (f) => on<Pick<ChatCard, "kind" | "name" | "root" | "docs">>("open-card", f),
     hookAnswer: (requestId, decision) => client.command("agent_hook_answer", { requestId, decision }),
     onHook(f, settled) {
       // The window holding the request is what starts the long wait (backend: routes/hook/permissions.rs).

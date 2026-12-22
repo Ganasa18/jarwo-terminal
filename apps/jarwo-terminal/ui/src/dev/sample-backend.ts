@@ -20,7 +20,9 @@ import { SampleSpec } from "./fixtures/spec";
 import { SAMPLE_FILES, SAMPLE_HEAD } from "./fixtures/files";
 import { SAMPLE_DIAGRAM, SAMPLE_DRAW, SAMPLE_GRAPH } from "./fixtures/design";
 import { sampleDiagramCalls } from "./fixtures/diagram-agent";
-import { pendingScreen, SAMPLE_CHANGES, SAMPLE_CHAT, SAMPLE_TAILNET, SAMPLE_TREE, sampleState } from "./fixtures/sample";
+import { pendingScreen, SAMPLE_CHANGES, SAMPLE_CHAT, SAMPLE_SPEC_DOCS, SAMPLE_TAILNET, SAMPLE_TREE, sampleState } from "./fixtures/sample";
+import { diagramPng } from "@domains/diagram/components/diagram-canvas";
+import { docPicture } from "@domains/spec/components/doc-picture";
 
 async function toDataUrl(r: Response): Promise<string> {
   if (!r.ok) throw new Error(`could not fetch the picture: ${r.status}`);
@@ -101,6 +103,9 @@ export class SampleBackend implements Backend {
   specDoc = (root: string, name: string, file: string) => this.spec.doc(root, name, file);
   specAnswer = (id: number, answer: string) => this.spec.answer(id, answer);
   onSpec = (...a: Parameters<SampleSpec["on"]>) => this.spec.on(...a);
+  // The sample draws no card pictures: it has no files.
+  onSpecPreview = () => undefined;
+  previewSave = async (_root: string, stem: string) => `C:/sample/.jarwo/previews/${stem}.png`;
   private flowAssets = async (_root: string, name: string, opened: Awaited<ReturnType<SampleSpec["flowOpen"]>>) => ({
     ...opened, designs: (await this.designs()).map((doc) => doc.name),
     diagrams: [...this.diagramStore.keys()].filter((key) => key.startsWith(`spec ${name} - `)),
@@ -514,7 +519,16 @@ export class SampleBackend implements Backend {
   };
   pickFiles = async (dir: string) => ({ paths: [`${dir}\\design\\poc-mockups\\kanban-a.png`], refused: [] });
   attachKeep = async (name: string) => ({ paths: [`C:\\Users\\owner\\AppData\\Local\\Temp\\jarwo-attachments\\1700000000000-${name}`], refused: [] });
-  chatImage = async (_id: string, _path: string) => `data:image/png;base64,${await this.shot("sample:good")}`;
+  chatImage = async (_id: string, path: string) => {
+    // The picture cards' pictures, drawn the way the window draws them.
+    if (path.includes("diagram-alur-backup")) return `data:image/png;base64,${await diagramPng(SAMPLE_DIAGRAM)}`;
+    const doc = Object.keys(SAMPLE_SPEC_DOCS).find((file) => path.toLowerCase().includes(`-${file.replace(".md", "").toLowerCase()}-`));
+    if (doc) return `data:image/png;base64,${await docPicture(SAMPLE_SPEC_DOCS[doc], "Backup dengan checksum", doc)}`;
+    return `data:image/png;base64,${await this.shot("sample:good")}`;
+  };
+  chatImageSave = async (_id: string, _path: string, name: string) => `C:/Users/owner/Downloads/${name}.png`;
+  // No phone in the sample.
+  onOpenCard = () => undefined;
   private mcp: McpStatus = {
     relay: true,
     relay_path: "C:\\Users\\owner\\AppData\\Local\\JarwoTerminal\\jarwo-terminal-hook.exe",

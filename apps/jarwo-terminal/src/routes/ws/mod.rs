@@ -2,19 +2,21 @@
 //! phone paired or showed its token. One module per area; each `route`
 //! answers the kinds it owns and returns `None` for the rest.
 //!
-//!   sessions     sessions, agents, attach, detach, input, keys, resize, stop, forget, spawn, resume, upload
+//!   sessions     sessions, agents, attach, detach, input, submit, keys, resize, stop, forget, spawn, resume, upload
 //!   permissions  permissions, permission_ack, permission_answer
 //!   review       files, file_diff, summary
-//!   transcript   transcript, image
+//!   transcript   transcript, image (with picture cards: cards.rs)
 //!   folders      folders
 //!   usage        usage, tokens
 //!   designs      designs
+//!   cards        open_card (picture cards ride on transcript items)
 //!   handoff      handoff_preview, handoff_start
 //!   pipeline     pipeline_*, spec_create, spec_answer
 //!
 //! Every error answers its request (`request_id`): without it the phone
 //! only sees a general error and waits for the request until it times out.
 
+mod cards;
 mod designs;
 pub mod folders;
 mod handoff;
@@ -108,7 +110,9 @@ pub fn welcome(device: &str) -> Value {
         "sessions": session::sessions::list(),
         "workspaces": workspace::projects::workspaces(),
         "capabilities": ["keys", "upload", "transcript", "tool_output", "image", "forget", "folders", "usage", "tokens", "handoff", "permissions", "files", "file_diff", "summary", "designs",
-            "pipeline_read_v1", "spec_v1", "pipeline_review_v1", "pipeline_control_v1", "qa_chat_v1"],
+            "pipeline_read_v1", "spec_v1", "pipeline_review_v1", "pipeline_control_v1", "pipeline_diagram_v1", "pipeline_manage_v1", "qa_chat_v1",
+            // Diagram and spec picture cards in the transcript, and open_card (routes/ws/cards.rs).
+            "picture_cards_v1", "submit_v1"],
         "permissions": remote::permissions::snapshot(),
     })
 }
@@ -117,6 +121,15 @@ pub fn welcome(device: &str) -> Value {
 /// so the session output and events keep flowing meanwhile.
 pub async fn handle(body: &Value, device: &str, attached: &mut HashSet<String>, late: &UnboundedSender<Value>) -> Vec<Value> {
     let kind = body["type"].as_str().unwrap_or_default().to_string();
+    if kind == "submit" {
+        let body = body.clone();
+        let request = body["request_id"].as_str().unwrap_or_default().to_owned();
+        let late = late.clone();
+        tauri::async_runtime::spawn(async move {
+            let _ = late.send(blocking(&request, move || sessions::submit(&body)).await);
+        });
+        return Vec::new();
+    }
     if matches!(kind.as_str(), "qa_runs" | "qa_media" | "qa_cancel") {
         let body = body.clone();
         let request = body["request_id"].as_str().unwrap_or_default().to_owned();
@@ -151,6 +164,7 @@ pub async fn handle(body: &Value, device: &str, attached: &mut HashSet<String>, 
         "folders" => folders::route(&req).await,
         "usage" | "tokens" => usage::route(kind, &req).await,
         "designs" => designs::route(&req).await,
+        "open_card" => Some(vec![cards::open(&req)]),
         "handoff_preview" | "handoff_start" => handoff::route(kind, &req).await,
         _ => sessions::route(kind, &req, attached).await,
     };
@@ -170,7 +184,7 @@ mod tests {
     #[test]
     fn pipeline_capabilities_are_advertised() {
         let caps = welcome("")["capabilities"].clone();
-        for cap in ["pipeline_read_v1", "spec_v1", "pipeline_review_v1", "pipeline_control_v1"] {
+        for cap in ["pipeline_read_v1", "spec_v1", "pipeline_review_v1", "pipeline_control_v1", "pipeline_diagram_v1", "pipeline_manage_v1"] {
             assert!(caps.as_array().unwrap().iter().any(|c| c == cap), "{cap}");
         }
     }

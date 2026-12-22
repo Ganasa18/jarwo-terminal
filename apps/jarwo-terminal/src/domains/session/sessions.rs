@@ -444,6 +444,11 @@ fn emit(event: &str, payload: Value) {
     }
 }
 
+/// An event for the window, from a domain that holds no app handle (spec previews).
+pub(crate) fn to_window(event: &str, payload: Value) {
+    emit(event, payload);
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
