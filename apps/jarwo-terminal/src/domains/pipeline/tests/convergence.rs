@@ -118,6 +118,9 @@ fn qa_cannot_certify_a_different_commit() {
     f.send("qa1", "selesai", "PASS | price | EUR");
     assert_eq!(f.state().cards[0].status, "terblokir");
     assert!(f.state().cards[0].tester.is_empty());
+    let board = open(&f.0, "Rev").unwrap();
+    assert_eq!(board["issue_metrics"][0]["stale_reports"], 1);
+    assert_eq!(board["pipeline"]["cards"][0]["diagnostics"]["last_report"]["disposition"], "rejected_stale");
 }
 
 #[test]
@@ -197,6 +200,7 @@ fn independent_completion_reuses_one_note_and_invalidates_corrections() {
         };
         let result = evidence(&stored);
         assert_eq!(result["source"], source);
+        assert_eq!(result["verification"], "agent_reported_unverified");
         assert_eq!(result["applicability"], "historical_only");
         assert_eq!(stored.cards[0].notes.iter().filter(|s| *s == note).count(), 1);
         let key = result["note_ref"].as_str().unwrap();
@@ -699,4 +703,62 @@ fn owner_can_make_agents_forget_a_note_or_a_card_and_bring_it_back() {
 
     orchestration_save(&f.0, Orchestration { memory: false, ..Default::default() }).unwrap();
     assert_eq!(memory_list(&f.0, "").unwrap()["enabled"], false);
+}
+
+#[test]
+fn owner_cannot_send_an_unready_card_to_integration_qa() {
+    let f = Fixture::new("deps-qa", card(ID, "P1", &["B"], "backlog"));
+    edit(&f.0, "Rev", |p| {
+        p.cards.push(card("B", "P1", &[], "qa"));
+        Ok(())
+    }).unwrap();
+    let rev = f.state().revision;
+    assert!(card_move(&f.0, "Rev", ID, "qa", "").unwrap_err().contains("Tunggu B"));
+    assert_eq!(f.state().revision, rev);
+}
+
+#[test]
+fn required_worker_report_precedes_ai_review_and_vm_classification() {
+    let f = Fixture::new("ai-required", working());
+    let mut p = f.state();
+    let settings = Orchestration { tests_required: true, ..Default::default() };
+    let (next, _) = policy::decide(&f.0, &mut p, &settings, ID, Next::AiReview, "selesai", "done");
+    assert_eq!(next, Next::Status("review"));
+}
+
+#[test]
+fn direct_completion_is_unverified_and_replays_do_not_charge_twice() {
+    let f = Fixture::new("claim-only", working());
+    orchestration_save(&f.0, Orchestration { after_done: "selesai".into(), ..Default::default() }).unwrap();
+    let note = "PASS | cargo test | claimed-secret";
+    f.send("worker", "selesai", note);
+    let board = f.state();
+    f.send("worker", "selesai", note);
+    assert_eq!(board.revision, f.state().revision);
+    let d = serde_json::to_value(&board.cards[0]).unwrap()["diagnostics"].clone();
+    assert_eq!(d["last_report"]["verification"], "agent_reported_unverified");
+    assert_eq!(d["last_vm_route"], "skipped");
+    assert!(!d.to_string().contains("claimed-secret"));
+    assert_eq!(open(&f.0, "Rev").unwrap()["issue_metrics"][0]["first_pass"], true);
+}
+
+#[test]
+fn failed_desktop_build_blocks_claim_without_automatic_retry() {
+    let session = "tester-failed-desktop";
+    let vm = "fixture-desktop-build";
+    let f = Fixture::new("desktop-claim", Card {
+        tester: session.into(), vm: vm.into(), status: "qa".into(), ..working()
+    });
+    crate::domains::qa::with_failed_job(session, vm, || {
+        f.send(session, "selesai", "PASS | desktop | opened");
+    });
+    let c = &f.state().cards[0];
+    assert_eq!(c.status, "terblokir");
+    assert_eq!(c.recoveries, 0);
+    assert!(c.completion_evidence.is_none());
+    let d = serde_json::to_value(c).unwrap();
+    let receipt = &d["diagnostics"]["last_desktop_build"];
+    assert_eq!(receipt["execution_id"], session);
+    assert_eq!(receipt["command_status"], "executed_failed");
+    assert_eq!(receipt["issue_id"], ID);
 }

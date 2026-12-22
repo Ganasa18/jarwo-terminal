@@ -170,6 +170,7 @@ fn observation(c: &Card) -> Option<Value> {
         "source": if e.qa { "qa_report" } else { "review_report" },
         "recorded_ms": e.recorded_ms, "note_ref": reference(c, e.note),
         "revision": sessions::short(if e.qa { &c.qa_revision } else { &c.review_revision }, 48),
+        "verification": "agent_reported_unverified",
         "applicability": "historical_only"
     }))
 }

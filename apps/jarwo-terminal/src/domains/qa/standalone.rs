@@ -1,11 +1,9 @@
 //! One owner-requested, screen-based test from a chat. No card, queue or retries.
 //! The MCP request ends before Docker starts. Only the supervisor owns teardown.
-use std::io::{Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
 use std::sync::{LazyLock, Mutex};
 use std::time::{Duration, Instant};
 
-use base64::Engine;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 
@@ -124,8 +122,6 @@ struct Entry {
     file: String,
     #[serde(skip)]
     frame: Option<u64>,
-    #[serde(skip)]
-    preview: Vec<u8>,
 }
 
 impl Entry {
@@ -162,15 +158,10 @@ pub(super) fn tester(session: &str) -> bool {
     RUNS.lock().unwrap().iter().any(|e| e.run.id == session)
 }
 
-pub(super) fn observe(vm: &str, png: &[u8]) {
+pub(super) fn observe(vm: &str) {
     let mut runs = RUNS.lock().unwrap();
     if let Some(e) = runs.iter_mut().find(|e| e.run.status == "running" && e.vm() == vm) {
         e.frame = Some(now_ms().saturating_sub(e.run.started));
-        if png.len() <= 2 * 1024 * 1024 {
-            e.preview = png.to_vec();
-        } else {
-            e.preview.clear();
-        }
     }
 }
 
@@ -299,13 +290,7 @@ fn supervise(run: &Run, root: &Path, name: &str, chat: sessions::SessionInfo, st
     let agent = if agent.is_empty() { &chat.agent } else { &agent };
     let mut cmd = levels::concrete(&s, &Card::default(), agent, levels::Role::Review, pipeline::quota_used)?;
     if cmd.agent.split('@').next() == Some("codex") {
-        // Codex trims the child environment. Scope the binding to this launch.
-        cmd.args.extend([
-            "-c".into(),
-            format!("mcp_servers.jarwo-terminal.env.JARWO_TERMINAL_SESSION=\"{}\"", run.id),
-            "--sandbox".into(),
-            "read-only".into(),
-        ]);
+        cmd.args.extend(["--sandbox".into(), "read-only".into()]);
     }
     let q = s.qa;
     let since = Instant::now();
@@ -436,7 +421,6 @@ fn finish(id: &str, error: Option<String>, started: bool) {
     let mut runs = RUNS.lock().unwrap();
     let i = runs.iter().position(|e| e.run.id == id).unwrap();
     let e = &mut runs[i];
-    e.preview = vec![];
     e.file = file.unwrap_or_default();
     let r = &mut e.run;
     r.video = !e.file.is_empty();
@@ -473,27 +457,6 @@ pub fn recover() {
     }
 }
 
-fn chunk(root: &Path, file: &str, offset: u64) -> Result<(Vec<u8>, u64), String> {
-    let path = playground::recording_file(root, file)?;
-    let canonical = |p: &Path| p.canonicalize().map_err(|e| e.to_string());
-    if canonical(&path)?.parent() != Some(canonical(root)?.join(playground::RECORDINGS).as_path()) {
-        return Err("Lokasi rekaman tidak sah.".into());
-    }
-    let mut f = std::fs::File::open(path).map_err(|e| e.to_string())?;
-    let size = f.metadata().map_err(|e| e.to_string())?.len();
-    if size > 128 * 1024 * 1024 {
-        return Err("Rekaman melebihi 128 MB. Buka dari QA di PC.".into());
-    }
-    if offset >= size {
-        return Err("Posisi rekaman tidak valid.".into());
-    }
-    let mut bytes = vec![0; (size - offset).min(384 * 1024) as usize];
-    f.seek(SeekFrom::Start(offset))
-        .and_then(|_| f.read_exact(&mut bytes))
-        .map_err(|e| e.to_string())?;
-    Ok((bytes, size))
-}
-
 /// Called only on the paired socket. No filesystem paths from the client.
 pub fn phone(body: &Value) -> Result<Value, String> {
     let parent = body["id"].as_str().filter(|s| !s.is_empty()).ok_or("Sesi wajib.")?;
@@ -511,17 +474,20 @@ pub fn phone(body: &Value) -> Result<Value, String> {
                 .iter()
                 .find(|e| e.run.parent == parent && e.run.id == id)
                 .ok_or("Uji tidak ditemukan.")?;
-            let (bytes, size) = match body["kind"].as_str() {
-                Some("screen") => (e.preview.clone(), e.preview.len() as u64),
-                Some("video") if e.run.video => {
+            let media = match body["kind"].as_str() {
+                Some("screen") if e.run.status == "running" => {
+                    let name = e.vm();
+                    drop(runs);
+                    super::media::screen(id, &name)?
+                }
+                Some("video") if e.run.video && e.run.ended != 0 => {
                     let (root, file) = (e.root.clone(), e.file.clone());
                     drop(runs);
-                    chunk(&root, &file, body["offset"].as_u64().ok_or("Posisi wajib.")?)?
+                    super::media::video(&root, &file, body)?
                 }
                 _ => return Err("Bukti belum tersedia.".into()),
             };
-            reply["data"] = json!(base64::engine::general_purpose::STANDARD.encode(bytes));
-            reply["size"] = json!(size);
+            reply.as_object_mut().unwrap().extend(media.as_object().unwrap().clone());
         }
         _ => return Err("Permintaan tidak dikenal.".into()),
     }

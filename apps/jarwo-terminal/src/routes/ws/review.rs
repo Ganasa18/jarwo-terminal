@@ -1,4 +1,4 @@
-//! Bounded, read-only Git review for a paired phone. Paths remain inside
+//! Bounded Git review and optional turn restore for a paired phone. Paths remain inside
 //! the session folder even when that folder is below the repository root.
 use crate::domains::session::{handoff, sessions};
 use serde_json::{json, Value};
@@ -7,6 +7,8 @@ use std::path::{Component, Path, PathBuf};
 use std::process::Stdio;
 use std::time::{Duration, Instant};
 use tokio::sync::{mpsc::UnboundedSender, Semaphore};
+
+pub(crate) mod turns;
 
 const LIMIT: usize = 256 * 1024;
 static IN_FLIGHT: Semaphore = Semaphore::const_new(4);
@@ -124,6 +126,9 @@ fn review(r: &Value) -> Result<Value, String> {
     let info = sessions::get(id).ok_or("Sesi tidak ditemukan")?;
     let cwd = std::fs::canonicalize(&info.cwd).map_err(|e| e.to_string())?;
     let kind = r["type"].as_str().unwrap_or_default();
+    if matches!(kind,"review_begin"|"turn_diff"|"turn_compare"|"turn_restore"|"turn_review") {
+        return turns::handle(&info,&cwd,r);
+    }
     if kind == "summary" {
         let t = handoff::load(&info);
         let markdown = handoff::transcript_markdown(&info, &t);
@@ -133,7 +138,42 @@ fn review(r: &Value) -> Result<Value, String> {
         }
         return Ok(json!({"markdown":&markdown[..end], "truncated":end < markdown.len()}));
     }
-    file_review(&cwd, kind, r["path"].as_str().unwrap_or_default())
+    let mut result=file_review(&cwd, kind, r["path"].as_str().unwrap_or_default())?;
+    if kind=="files" && r.get("turn").is_some() {
+        if let Some(rows)=result["changes"].as_array_mut() {
+            workspace_counts(&cwd,rows);
+        }
+    }
+    Ok(result)
+}
+
+// The workspace tab can contain thousands of files. Use one Git process
+// for tracked files and only count complete, small untracked text files.
+fn workspace_counts(cwd:&Path,rows:&mut [Value]){
+    let Ok(root)=location(cwd) else{return};
+    let Ok((data,false))=git(cwd,&["diff","--no-ext-diff","--no-textconv","--no-renames","--numstat","-z","HEAD","--","."],LIMIT) else{return};
+    let Ok(stats)=std::str::from_utf8(&data) else{return};
+    let mut counts=std::collections::HashMap::new();
+    for item in stats.split_terminator('\0'){
+        let mut parts=item.splitn(3,'\t');
+        if let (Some(a),Some(d),Some(p))=(parts.next(),parts.next(),parts.next()){
+            if let (Ok(a),Ok(d))=(a.parse::<usize>(),d.parse::<usize>()){
+                counts.insert(p,(a,d));
+            }
+        }
+    }
+    for (i,row) in rows.iter_mut().enumerate(){
+        let Some(path)=row["path"].as_str() else{continue};
+        let totals=if row["status"]=="??" && i<64 {
+            let Ok(target)=inside_target(cwd,&root,path) else{continue};
+            if crate::infra::platform::refused(&target)||!target.symlink_metadata().is_ok_and(|m|m.is_file()&&m.len()<=LIMIT as u64){continue}
+            let mut text=String::new();
+            let Ok(f)=std::fs::File::open(target) else{continue};
+            if f.take(LIMIT as u64+1).read_to_string(&mut text).is_err()||text.len()>LIMIT||text.contains('\0'){continue}
+            Some((text.lines().count(),0))
+        }else if row["old_path"]==""{counts.get(path).copied()}else{None};
+        if let Some((a,d))=totals{row["add"]=json!(a);row["del"]=json!(d);}
+    }
 }
 
 fn file_review(cwd: &Path, kind: &str, path: &str) -> Result<Value, String> {

@@ -6,6 +6,12 @@ use std::time::{Duration, Instant};
 
 /// Runs `docker <args>`; its output, or what it said on stderr.
 pub(super) fn docker(args: &[&str], secs: u64) -> Result<Vec<u8>, String> {
+    let (status, out, err) = output(args, secs)?;
+    if status.success() { Ok(out) } else { Err(plain(&err)) }
+}
+
+/// Preserve the client process exit for callers that also have a command-level result.
+pub(super) fn output(args: &[&str], secs: u64) -> Result<(std::process::ExitStatus, Vec<u8>, String), String> {
     let mut cmd = Command::new("docker");
     cmd.args(args).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
     #[cfg(windows)]
@@ -44,11 +50,7 @@ pub(super) fn docker(args: &[&str], secs: u64) -> Result<Vec<u8>, String> {
     };
     let out = out.join().unwrap_or_default();
     let err = err.join().unwrap_or_default();
-    if status.success() {
-        Ok(out)
-    } else {
-        Err(plain(&err))
-    }
+    Ok((status, out, err))
 }
 
 /// `docker` as text.
@@ -57,7 +59,7 @@ pub(super) fn text(args: &[&str], secs: u64) -> Result<String, String> {
 }
 
 /// What the owner can act on, instead of Docker's raw message.
-fn plain(err: &str) -> String {
+pub(super) fn plain(err: &str) -> String {
     let e = err.trim();
     if e.contains("docker_engine") || e.contains("Cannot connect to the Docker daemon") || e.contains("daemon is not running") {
         return "Docker belum jalan. Buka Docker Desktop, lalu tunggu sampai siap.".into();

@@ -24,7 +24,53 @@ pub enum Turn {
 }
 
 #[derive(Default)]
+pub(crate) struct Journal {
+    pub(crate) entries: Vec<Entry>,
+}
+pub(crate) struct Entry {
+    pub(crate) key: String,
+    pub(crate) started: u64,
+    pub(crate) ended: u64,
+    pub(crate) changes: Vec<Value>,
+}
+impl Journal {
+    pub(crate) fn record(&mut self, v: &Value, at: u64) {
+        if v["type"] != "event_msg" {
+            return;
+        }
+        let p = &v["payload"];
+        match p["type"].as_str() {
+            Some("task_started") => {
+                let key = p["turn_attribution"]["turn_id"]
+                    .as_str()
+                    .or_else(|| p["turn_id"].as_str())
+                    .map(str::to_owned)
+                    .unwrap_or_else(|| at.to_string());
+                self.entries.push(Entry {
+                    key,
+                    started: at,
+                    ended: 0,
+                    changes: vec![],
+                });
+            }
+            Some("task_complete" | "turn_aborted") => {
+                if let Some(last) = self.entries.last_mut() {
+                    last.ended = at
+                }
+            }
+            Some("item_completed") if p["item"]["type"] == "FileChange" && p["item"]["status"] == "completed" => {
+                if let Some(last) = self.entries.last_mut() {
+                    last.changes.push(p["item"]["changes"].clone())
+                }
+            }
+            _ => {}
+        }
+    }
+}
+
+#[derive(Default)]
 pub struct Transcript {
+    pub(crate) journal: Journal,
     pub turns: Vec<Turn>,
     /// Where it came from: the JSONL path, or "isi layar terminal".
     pub source: String,
@@ -224,6 +270,7 @@ fn parse_lines(lines: impl Iterator<Item = impl AsRef<str>>, source: &str, keep_
         let before = t.turns.len();
         read_line(&mut t, &v);
         if keep_pictures {
+            t.journal.record(&v, at);
             for i in before..t.turns.len() {
                 if matches!(t.turns[i], Turn::Result(_)) {
                     t.result_rows.insert(i, (start, i - before));

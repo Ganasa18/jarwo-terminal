@@ -34,6 +34,9 @@ fn index_path() -> PathBuf {
 
 /// The call → the reply text for the agent (no picture: it has kanvas_lihat).
 pub async fn show(session: &str, root: &Path, args: &Value) -> Result<String, String> {
+    if !sessions::get(session).is_some_and(|s| s.alive) {
+        return Err("Desain belum dikirim. Sesi chat tidak aktif.".into());
+    }
     let title = clean(args["judul"].as_str().unwrap_or_default(), 80);
     if title.is_empty() {
         return Err("judul wajib diisi, mis. \"Kartu approval\"".into());
@@ -92,11 +95,11 @@ pub async fn show(session: &str, root: &Path, args: &Value) -> Result<String, St
     }
     Ok(if kind == "rancangan" {
         format!(
-            "Rancangan \"{title}\" v{version} ({count} layar) sudah tampil di HP owner [design:{id}]. \
+            "Rancangan \"{title}\" v{version} ({count} layar) tersimpan di sesi {session} [design:{id}]. Tampilan di HP belum terkonfirmasi. \
              Jangan implementasikan dulu: tunggu owner menyetujui atau meminta revisi lewat pesan berikutnya."
         )
     } else {
-        format!("Hasil \"{title}\" v{version} ({count} layar) sudah tampil di HP owner untuk dibandingkan dengan rancangannya [design:{id}].")
+        format!("Hasil \"{title}\" v{version} ({count} layar) tersimpan di sesi {session} [design:{id}]. Tampilan di HP belum terkonfirmasi.")
     })
 }
 

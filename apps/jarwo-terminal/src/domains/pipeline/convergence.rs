@@ -19,7 +19,11 @@ fn blocking(line: &str) -> bool {
     line.trim_start_matches([' ', '\t', '-', '*', '[']).split(['|', ':', ' ', ']']).next().is_some_and(|s| s.eq_ignore_ascii_case("BLOCKING"))
 }
 
-fn passed_check(note: &str) -> bool {
+pub(super) fn failed_check(note: &str) -> bool {
+    note.lines().any(|l| matches!(normalized(l.split('|').next().unwrap_or_default()).as_str(), "fail" | "failed" | "gagal"))
+}
+
+pub(super) fn passed_check(note: &str) -> bool {
     note.lines().any(|line| {
         let mut fields = line.splitn(3, '|').map(str::trim);
         fields.next().is_some_and(|s| s.eq_ignore_ascii_case("PASS"))
@@ -125,13 +129,13 @@ pub(super) fn decide(root: &Path, p: &mut Pipeline, s: &Orchestration, id: &str,
         if note.lines().any(blocking) {
             return block("Laporan selesai masih memuat BLOCKING.");
         }
-        if note.lines().any(|l| matches!(normalized(l.split('|').next().unwrap_or_default()).as_str(), "fail" | "failed" | "gagal")) {
+        if failed_check(note) {
             return block("Pemeriksaan gagal. Periksa bukti sebelum melanjutkan.");
         }
         if verifier && !passed_check(note) {
             return block("Hasil verifikasi belum lengkap. Periksa bukti.");
         }
-        if !verifier && next == Next::Passed && s.tests_required && !passed_check(note) {
+        if !verifier && matches!(next, Next::Passed | Next::AiReview) && s.tests_required && !passed_check(note) {
             return (Next::Status("review"), format!("Hasil tes wajib belum dilaporkan. Periksa sebelum menyetujui.\n{note}"));
         }
         if !verifier && c.rejections.iter().any(|r| !r.resolved && !r.tree.is_empty()) {

@@ -20,13 +20,15 @@ pub fn card_move(root: &Path, name: &str, id: &str, status: &str, agent: &str) -
             security::owner(root, p, &s, card, check)?
         } else { Default::default() };
         // The owner approves Review: tested first when it needs QA (qa_flow.rs).
-        let (status, why_qa) = if card.status == "review" && status == "selesai" { passed(root, &s, p, card) } else { (status, String::new()) };
+        let (status, why_qa, route) = if card.status == "review" && status == "selesai" {
+            passed(root, &s, p, card)
+        } else { (status, String::new(), "") };
         if card.status == status { return Ok((false, false)); }
         if card.status == "dikerjakan" && !card.session.is_empty() {
             return Err("Tugas dikunci selama dikerjakan agen. Tunggu laporan agen atau pemulihan sesi menjadi terblokir.".into());
         }
         let open_deps = waiting_on(p, card);
-        if status == "selesai" && !open_deps.is_empty() {
+        if matches!(status, "selesai" | "qa") && !open_deps.is_empty() {
             return Err(format!("Tunggu {} selesai dulu.", open_deps.join(", ")));
         }
         // In progress holds as many cards as the Dikerjakan queue runs at once, waiting ones too.
@@ -101,6 +103,9 @@ pub fn card_move(root: &Path, name: &str, id: &str, status: &str, agent: &str) -
             card.notes.push(scan_note);
         }
         card.completion_evidence = None;
+        if !route.is_empty() {
+            card.diagnostics.get_or_insert_with(Default::default).last_vm_route = Some(route.into());
+        }
         card.status = status.into();
         card.updated = crate::helpers::time::now_ms();
         card.ai_waiting = false;

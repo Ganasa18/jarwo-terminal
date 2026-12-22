@@ -37,7 +37,7 @@ pub fn session_root(p: &Value) -> Result<(String, PathBuf), String> {
     if session.is_empty() {
         // Codex hands MCP servers a trimmed environment, without
         // JARWO_TERMINAL_SESSION: the live session working in this folder.
-        session = session_in(p["cwd"].as_str().unwrap_or_default());
+        session = session_in(p["cwd"].as_str().unwrap_or_default(), p["tool"] == "tampilkan_desain")?;
     }
     let cwd = sessions::get(&session).map(|s| s.cwd).unwrap_or_else(|| p["cwd"].as_str().unwrap_or_default().to_string());
     Ok((session, workspace_of(&cwd)?))
@@ -57,19 +57,32 @@ async fn run(p: &Value) -> Result<(String, String), String> {
     }
 }
 
-/// The registered workspace that holds `cwd` (the deepest one).
-/// The live session whose folder is [cwd], the most recently active first.
-fn session_in(cwd: &str) -> String {
-    let cwd = crate::domains::design::review::norm(cwd);
-    if cwd.is_empty() {
-        return String::new();
+fn unique_design_session(mut ids: impl Iterator<Item = String>) -> Result<String, String> {
+    let id = ids.next().ok_or("Tidak ada sesi aktif untuk desain. Buka sesi Jarwo terlebih dahulu.")?;
+    if ids.next().is_some() {
+        return Err("Desain belum dikirim. Ada beberapa sesi di folder ini tanpa ID pemanggil. Lanjutkan lewat sesi Jarwo yang terhubung ke MCP.".into());
     }
-    sessions::list()
+    Ok(id)
+}
+
+fn session_in(cwd: &str, design: bool) -> Result<String, String> {
+    let cwd = crate::domains::design::review::norm(cwd);
+    let matches = sessions::list()
         .into_iter()
-        .filter(|s| s.alive && crate::domains::design::review::norm(&s.cwd) == cwd)
-        .max_by_key(|s| s.last_ms)
+        .filter(|s| !cwd.is_empty() && s.alive && crate::domains::design::review::norm(&s.cwd) == cwd);
+    if design {
+        return unique_design_session(matches.map(|s| s.id));
+    }
+    Ok(matches.max_by_key(|s| s.last_ms)
         .map(|s| s.id)
-        .unwrap_or_default()
+        .unwrap_or_default())
+}
+
+#[test]
+fn design_without_id_requires_one_live_chat() {
+    assert!(unique_design_session(std::iter::empty()).is_err());
+    assert!(unique_design_session(["one".into(), "two".into()].into_iter()).is_err());
+    assert_eq!(unique_design_session(std::iter::once("one".into())).unwrap(), "one");
 }
 
 pub(crate) fn workspace_of(cwd: &str) -> Result<PathBuf, String> {

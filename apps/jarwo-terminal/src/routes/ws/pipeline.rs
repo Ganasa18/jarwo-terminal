@@ -30,7 +30,8 @@ use crate::domains::session::launch::Start;
 use crate::domains::workspace::files;
 use crate::infra::events;
 
-const READS: [&str; 8] = [
+const READS: [&str; 9] = [
+    "pipeline_qa_media",
     "pipeline_list",
     "pipeline_diagram",
     "pipeline_open",
@@ -108,6 +109,7 @@ fn reply(r: &Value) -> Result<Value, String> {
     match kind {
         "pipeline_list" => Ok(list(&root)),
         "pipeline_open" => opened(&root, name),
+        "pipeline_qa_media" => pipeline::qa_media(&root, name, r),
         "pipeline_document" => Ok(json!({ "text": spec::doc(&root, name, text(r, "file"))? })),
         "pipeline_diagram" => flow_diagram(&root, name, text(r, "diagram")),
         _ => once(text(r, "operation_id"), || act(&root, name, kind, r)),
