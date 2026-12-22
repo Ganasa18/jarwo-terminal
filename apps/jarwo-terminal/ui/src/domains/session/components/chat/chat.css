@@ -67,6 +67,13 @@
 .step .out { display: none; margin: 2px 0 6px 27px; padding: 8px 10px; max-height: 280px; overflow: auto; border-radius: 6px; background: var(--side); font: 11px/1.5 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; color: var(--text-muted); }
 .step .out .in { color: var(--text); }
 .step.open .out { display: block; }
+.step .tool-output { display: none; }
+.step.open .tool-output { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; margin: 4px 0 4px 27px; }
+.tool-output :is(select,input,button) { min-width: 0; font-size: 11px; color: var(--text); padding: 4px 6px; background: var(--side); border: 1px solid var(--border); border-radius: 4px; }
+.tool-output input { flex: 1 1 135px; }
+.tool-output button:hover { background: var(--surface-2); }
+.tool-output small { font-size: 11px; color: var(--text-muted); overflow-wrap: anywhere; }
+.tool-output [hidden] { display: none; }
 .chatv .spin { width: 11px; height: 11px; flex: none; border-radius: 50%; border: 2px solid color-mix(in srgb, var(--busy) 25%, transparent); border-top-color: var(--busy); animation: chat-spin 0.9s linear infinite; }
 @keyframes chat-spin { to { transform: rotate(360deg); } }
 

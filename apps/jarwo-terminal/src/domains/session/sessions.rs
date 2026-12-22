@@ -37,6 +37,8 @@ pub struct SessionInfo {
     pub agent: String,
     pub workspace: String,
     pub cwd: String,
+    #[serde(default)]
+    pub managed: bool,
     pub branch: String,
     /// busy | ask | idle | done
     pub state: String,
@@ -98,6 +100,13 @@ pub fn screen_log(id: &str) -> PathBuf {
 /// Loads the saved list (as not running) and starts the activity ticker.
 pub fn start(app: AppHandle) {
     *APP.lock().unwrap() = Some(app);
+    match read_stops(&store_path().with_file_name("owner-stops.json")) {
+        Ok(ids) => *BY_OWNER.lock().unwrap() = ids,
+        Err(e) => {
+            STOP_HISTORY_UNREADABLE.store(true, Ordering::Release);
+            tracing::error!("Owner stops unreadable, interrupted assignments require reconciliation: {e}");
+        }
+    }
     let saved: Vec<SessionInfo> = std::fs::read(store_path()).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
     {
         let mut list = SESSIONS.lock().unwrap();
@@ -210,13 +219,39 @@ pub fn snapshot(id: &str) -> Option<(u64, String)> {
 /// themselves or by Jarwo. The ticker must not relaunch cancelled cards.
 static BY_OWNER: Mutex<Vec<String>> = Mutex::new(Vec::new());
 
+static STOP_HISTORY_UNREADABLE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+pub(crate) fn stop_history_unreadable() -> bool {
+    STOP_HISTORY_UNREADABLE.load(Ordering::Acquire)
+}
+
+fn read_stops(path: &std::path::Path) -> std::io::Result<Vec<String>> {
+    match std::fs::read(path) {
+        Ok(bytes) => Ok(serde_json::from_slice(&bytes)?),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Vec::new()),
+        Err(e) => Err(e),
+    }
+}
+
+fn record_stop(path: &std::path::Path, stops: &mut Vec<String>, id: &str) -> Result<(), String> {
+    stops.retain(|s| s != id);
+    stops.push(id.to_owned());
+    stops.drain(..stops.len().saturating_sub(200));
+    if let Some(dir) = path.parent() {
+        std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+    }
+    let bytes = serde_json::to_vec(stops).map_err(|e| e.to_string())?;
+    crate::infra::platform::atomic_write(path, &bytes, "owner-stops")
+}
+
 /// The owner stops a session.
 pub fn stop_by_owner(id: &str) {
     if let Some(live) = live(id) {
         let mut by_owner = BY_OWNER.lock().unwrap();
-        by_owner.push(id.to_string());
-        let over = by_owner.len().saturating_sub(200);
-        by_owner.drain(..over);
+        let path = store_path().with_file_name("owner-stops.json");
+        if let Err(e) = record_stop(&path, &mut by_owner, id) {
+            tracing::error!("Owner cancellation retained in memory only: {e}");
+        }
         drop(by_owner);
         live.pty.kill();
     }
@@ -390,6 +425,9 @@ pub fn activity(id: &str, kind: &str, message: &str) {
 }
 
 fn save() {
+    // Serialize snapshot and replace together so an older snapshot cannot win.
+    static WRITER: Mutex<()> = Mutex::new(());
+    let _writer = WRITER.lock().unwrap();
     let list: Vec<SessionInfo> = SESSIONS.lock().unwrap().iter().map(|e| e.info.clone()).collect();
     let path = store_path();
     if let Some(dir) = path.parent() {
@@ -409,6 +447,21 @@ fn emit(event: &str, payload: Value) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn owner_stops_survive_restart_and_stay_bounded() {
+        let path = std::env::temp_dir().join(format!("jt-stops-{}.json", std::process::id()));
+        let mut ids: Vec<_> = (0..201).map(|i| i.to_string()).collect();
+        super::record_stop(&path, &mut ids, "100").unwrap();
+        let restored = super::read_stops(&path).unwrap();
+        std::fs::write(&path, b"[").unwrap();
+        assert!(super::read_stops(&path).is_err());
+        assert_eq!(restored, ids);
+        assert_eq!(restored.len(), 200);
+        assert_eq!(restored.last().unwrap(), "100");
+        assert!(!restored.contains(&"0".to_string()));
+        std::fs::remove_file(path).unwrap();
+    }
 
     #[test]
     fn a_tool_is_named_by_what_it_works_on() {

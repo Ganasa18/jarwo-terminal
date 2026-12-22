@@ -21,7 +21,7 @@ use std::time::{Duration, Instant, UNIX_EPOCH};
 use base64::Engine;
 use serde_json::{json, Value};
 
-use crate::domains::session::{handoff, sessions, transcript};
+use crate::domains::session::{handoff, output, sessions, transcript};
 use crate::domains::session::transcript::Turn;
 
 /// Only the end of a long conversation is read and sent.
@@ -47,6 +47,16 @@ pub async fn route(kind: &str, req: &super::Request) -> Option<Vec<Value>> {
             let after = req.text("after");
             super::blocking(&req.request_id, move || Ok(reply(&id, &request_id, &after))).await
         }
+        "tool_output" => {
+            let body = req.body.clone();
+            super::blocking(&req.request_id, move || {
+                let mut page = output::read(&id, &body)?;
+                page["type"] = json!("tool_output");
+                page["id"] = json!(id);
+                page["request_id"] = json!(request_id);
+                Ok(page)
+            }).await
+        }
         "image" => {
             let path = req.text("path");
             super::blocking(&req.request_id, move || Ok(image(&request_id, &path))).await
@@ -59,7 +69,7 @@ pub fn reply(id: &str, request_id: &str, after: &str) -> Value {
     let empty = || json!({ "type": "transcript", "request_id": request_id, "id": id, "source": "screen", "version": "", "items": [] });
     // OpenCode keeps its conversation in a database, not a JSONL.
     if let Some(info) = sessions::get(id).filter(|i| crate::domains::session::adapters::find(&i.agent).is_some_and(|a| a.id == "opencode")) {
-        if let Some((version, items)) = crate::domains::session::opencode::transcript(&info) {
+        if let Some((version, items)) = crate::domains::session::opencode::transcript(&info, after) {
             if version == after {
                 return json!({ "type": "transcript", "request_id": request_id, "id": id, "source": "jsonl", "version": version, "unchanged": true });
             }
@@ -74,13 +84,18 @@ pub fn reply(id: &str, request_id: &str, after: &str) -> Value {
         return empty();
     };
     let modified = meta.modified().ok().and_then(|t| t.duration_since(UNIX_EPOCH).ok()).map_or(0, |d| d.as_millis());
-    let version = format!("v4-{}-{modified}", meta.len());
+    let version = format!("v5-{}-{modified}", meta.len());
     if version == after {
         return json!({ "type": "transcript", "request_id": request_id, "id": id, "source": "jsonl", "version": version, "unchanged": true });
     }
-    let Some(text) = read_tail(&path, meta.len()) else { return empty() };
+    let Some((start, text)) = read_tail(&path, meta.len()) else { return empty() };
     let read = transcript::from_jsonl(&text, "");
-    let items = items(&read.turns, &read.meta, &read.pics, || crate::domains::design::review::list(id));
+    let items = paired_items(&read.turns, &read.meta, &read.pics, &read.calls,
+        || crate::domains::design::review::list(id), |i, step, result| {
+            if let Some(&(row, part)) = read.result_rows.get(&i) {
+                output::attach(step, id, &(start + row).to_string(), part, result);
+            }
+        });
     if items.is_empty() {
         return empty();
     }
@@ -138,11 +153,24 @@ fn path_for(id: &str) -> Option<PathBuf> {
     let mut guard = PATHS.lock().ok()?;
     let cache = guard.get_or_insert_with(HashMap::new);
     match cache.get(id) {
-        Some(Found::Path(p, thread, explicit)) if *thread == info.cli_session && *explicit == info.transcript => return Some(p.clone()),
+        Some(Found::Path(p, thread, explicit)) if *thread == info.cli_session && *explicit == info.transcript => {
+            // A cached filename is only a hint. Revalidate metadata and root
+            // after replacement, including when the new log is a symlink.
+            let mut cached = info.clone();
+            cached.transcript = Some(p.to_string_lossy().into_owned());
+            drop(guard);
+            let valid = handoff::jsonl_path(&cached);
+            if valid.is_none() { forget(id); }
+            return valid;
+        }
         Some(Found::Missing(at)) if at.elapsed() < LOOKUP_EVERY => return None,
         _ => {}
     }
+    drop(guard);
     let found = handoff::jsonl_path(&info);
+    let mut guard = PATHS.lock().ok()?;
+    let cache = guard.get_or_insert_with(HashMap::new);
+    if cache.len() >= 256 { cache.clear(); }
     cache.insert(id.to_string(), found.clone().map_or(Found::Missing(Instant::now()), |p| Found::Path(p, info.cli_session, info.transcript)));
     found
 }
@@ -156,23 +184,37 @@ fn forget(id: &str) {
 }
 
 /// The last TAIL_BYTES of the file, starting at a whole line.
-fn read_tail(path: &Path, len: u64) -> Option<String> {
+fn read_tail(path: &Path, len: u64) -> Option<(u64, String)> {
     let mut file = std::fs::File::open(path).ok()?;
     let start = len.saturating_sub(TAIL_BYTES);
-    file.seek(SeekFrom::Start(start)).ok()?;
+    let from = start.saturating_sub(1);
+    file.seek(SeekFrom::Start(from)).ok()?;
     let mut bytes = Vec::new();
-    file.read_to_end(&mut bytes).ok()?;
-    let text = String::from_utf8_lossy(&bytes).into_owned();
-    Some(if start == 0 { text } else { text.split_once('\n').map(|(_, rest)| rest.to_string()).unwrap_or_default() })
+    file.take(len - from).read_to_end(&mut bytes).ok()?;
+    let skip = if start == 0 { 0 } else { bytes.iter().position(|b| *b == b'\n')? + 1 };
+    // Appending a multibyte character can straddle two polls. Keep offsets
+    // exact by leaving the unfinished line for the next poll.
+    let text = match std::str::from_utf8(&bytes[skip..]) {
+        Ok(text) => text,
+        Err(e) => std::str::from_utf8(&bytes[skip..skip + e.valid_up_to()]).ok()?.rsplit_once('\n')?.0,
+    };
+    Some((from + skip as u64, text.to_owned()))
 }
 
 /// Turns as the phone draws them; a tool's result is folded into its step.
+#[cfg(test)]
 fn items(turns: &[Turn], meta: &[(u64, u64)], pics: &[(usize, String)], designs: impl Fn() -> Vec<Value>) -> Vec<Value> {
+    paired_items(turns, meta, pics, &HashMap::new(), designs, |_, _, _| {})
+}
+
+fn paired_items(turns: &[Turn], meta: &[(u64, u64)], pics: &[(usize, String)], calls: &HashMap<usize, String>, designs: impl Fn() -> Vec<Value>, attach: impl Fn(usize, &mut Value, &str)) -> Vec<Value> {
+    let mut pending = HashMap::new();
     let mut out: Vec<Value> = Vec::new();
     let registered = OnceCell::<Vec<Value>>::new();
     let mut shown = HashSet::new();
     for (i, turn) in turns.iter().enumerate() {
         let before = out.len();
+        let mut completed = None;
         'turn: { match turn {
             Turn::Owner(s) => {
                 let mut item = json!({ "k": "user", "text": cap(s, TEXT_CAP) });
@@ -183,13 +225,21 @@ fn items(turns: &[Turn], meta: &[(u64, u64)], pics: &[(usize, String)], designs:
                 out.push(item);
             }
             Turn::Agent(s) => out.push(json!({ "k": "agent", "text": cap(s, TEXT_CAP) })),
-            Turn::Tool { name, input } => out.push(json!({ "k": "tool", "name": name, "text": cap(input, INPUT_CAP), "result": "" })),
+            Turn::Tool { name, input } => {
+                if let Some(id) = calls.get(&i) { pending.insert(id, before); }
+                out.push(json!({ "k": "tool", "name": name, "text": cap(input, INPUT_CAP), "result": "" }));
+            }
             Turn::FileChange { path, add, del } => out.push(json!({
                 "k": "tool", "name": "file_change", "text": json!({ "path": path, "add": add, "del": del }).to_string(), "result": ""
             })),
             Turn::Result(s) => {
-                let step = out.iter_mut().rev().find(|l| l["name"] != "file_change")
-                    .filter(|l| l["k"] == "tool" && l["result"] == "");
+                completed = match calls.get(&i) {
+                    Some(id) => pending.remove(id),
+                    None => out.iter().rposition(|l| l["name"] != "file_change")
+                        .filter(|idx| out[*idx]["k"] == "tool" && out[*idx]["result"] == ""
+                            && !pending.values().any(|p| p == idx)),
+                };
+                let step = completed.and_then(|idx| out.get_mut(idx));
                 // A yielded exec returns the design marker in its wait result.
                 // Recognize saved designs before capping output, regardless of the tool name.
                 let mut markers = s
@@ -200,7 +250,8 @@ fn items(turns: &[Turn], meta: &[(u64, u64)], pics: &[(usize, String)], designs:
                     .peekable();
                 if markers.peek().is_none() {
                     if let Some(step) = step {
-                        step["result"] = json!(cap(s, RESULT_CAP));
+                        step["result"] = json!(output::excerpt(s, RESULT_CAP));
+                        if s.len() > RESULT_CAP { attach(i, step, s); }
                     }
                     break 'turn;
                 }
@@ -219,7 +270,11 @@ fn items(turns: &[Turn], meta: &[(u64, u64)], pics: &[(usize, String)], designs:
             Turn::Screen(_) => {}
         } }
         if let Some(&(at, tok)) = meta.get(i) {
-            stamp(&mut out, before, at, tok);
+            if let Some(idx) = completed {
+                stamp(&mut out[idx..=idx], 0, at, tok);
+            } else if out.len() > before {
+                stamp(&mut out, before, at, tok);
+            }
         }
     }
     let skip = out.len().saturating_sub(MAX_ITEMS);
@@ -277,6 +332,22 @@ fn cap(text: &str, max: usize) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn parallel_results_stay_with_their_call_even_across_messages() {
+        let lines = [
+            r#"{"type":"assistant","message":{"role":"assistant","content":[{"type":"tool_use","id":"a","name":"first"},{"type":"tool_use","id":"b","name":"second"}]}}"#,
+            r#"{"type":"user","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"missing","content":"unknown"},{"type":"tool_result","tool_use_id":"a","content":"failed"},{"type":"tool_result","tool_use_id":"b","content":"passed"}]}}"#,
+            r#"{"type":"response_item","payload":{"type":"function_call","call_id":"c","name":"check"}}"#,
+            r#"{"type":"response_item","payload":{"type":"function_call_output","call_id":"c","output":"exit 1"}}"#,
+            r#"{"type":"message","message":{"role":"assistant","content":[{"type":"toolCall","id":"d","name":"read"}]}}"#,
+            r#"{"type":"message","message":{"role":"toolResult","toolCallId":"d","content":[{"type":"text","text":"ok"}]}}"#,
+        ];
+        let t = transcript::from_jsonl(&lines.join("\n"), "");
+        let feed = paired_items(&t.turns, &t.meta, &t.pics, &t.calls, Vec::new, |_, _, _| {});
+        let results: Vec<_> = feed.iter().map(|item| item["result"].as_str().unwrap()).collect();
+        assert_eq!(results, ["failed", "passed", "exit 1", "ok"]);
+    }
 
     #[test]
     fn completed_codex_file_changes_keep_the_exec_result() {

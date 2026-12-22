@@ -41,59 +41,103 @@ fn same_folder(a: &str, b: &str) -> bool {
     crate::domains::design::review::norm(a) == crate::domains::design::review::norm(b)
 }
 
+pub(super) fn resume_id(info: &SessionInfo) -> Option<String> {
+    session_for(&open()?, info)
+}
+
 fn session_for(conn: &Connection, info: &SessionInfo) -> Option<String> {
-    if let Some(known) = MATCHED.lock().ok()?.as_ref().and_then(|m| m.get(&info.id).cloned()) {
-        return Some(known);
+    let known = MATCHED.lock().ok()?.as_ref().and_then(|m| m.get(&info.id).cloned());
+    let own = info.cli_session.as_ref().filter(|s| !s.is_empty());
+    if own.is_some_and(|s| !s.starts_with("ses_")) { return None; }
+    if let Some(id) = own.or(known.as_ref()) {
+        let dir: String = conn.query_row(
+            "SELECT directory FROM session WHERE id = ?1 AND parent_id IS NULL",
+            [id], |r| r.get(0),
+        ).ok()?;
+        return same_folder(&dir, &info.cwd).then(|| id.clone());
     }
-    let own = info.cli_session.clone().filter(|s| s.starts_with("ses_"));
-    let found = own.or_else(|| {
+    let found = (|| {
         let mut stmt = conn
-            .prepare("SELECT id, directory, time_created FROM session WHERE parent_id IS NULL AND time_updated >= ?1 ORDER BY time_created")
+            .prepare("SELECT id, directory, time_created FROM session WHERE parent_id IS NULL AND time_created BETWEEN ?1 AND ?2 ORDER BY time_created")
             .ok()?;
         let since = info.started_ms.saturating_sub(60_000) as i64;
-        let rows: Vec<(String, String, i64)> = stmt
-            .query_map([since], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?, r.get::<_, i64>(2)?)))
-            .ok()?
-            .flatten()
-            .filter(|(_, dir, _)| same_folder(dir, &info.cwd))
-            .collect();
-        // One opened after the terminal started; else one it resumed.
-        rows.iter().find(|(_, _, created)| *created >= since).or(rows.last()).map(|(id, _, _)| id.clone())
-    })?;
-    MATCHED.lock().ok()?.get_or_insert_with(HashMap::new).insert(info.id.clone(), found.clone());
+        let until = info.started_ms.saturating_add(60_000) as i64;
+        let mut rows = stmt.query_map([since, until], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?, r.get::<_, i64>(2)?)))
+            .ok()?.flatten()
+            .filter(|(_, dir, _)| same_folder(dir, &info.cwd));
+        let (id, _, _) = rows.next()?;
+        rows.next().is_none().then_some(id)
+    })()?;
+    let mut guard = MATCHED.lock().ok()?;
+    let cache = guard.get_or_insert_with(HashMap::new);
+    if cache.len() >= 256 { cache.clear(); }
+    cache.insert(info.id.clone(), found.clone());
     Some(found)
 }
 
 /// (version, items), or None when no OpenCode session matches.
-pub fn transcript(info: &SessionInfo) -> Option<(String, Vec<Value>)> {
-    let conn = open()?;
-    let session = session_for(&conn, info)?;
+pub fn transcript(info: &SessionInfo, after: &str) -> Option<(String, Vec<Value>)> {
+    let mut db = open()?;
+    let tx = db.transaction().ok()?;
+    read(&tx, info, after)
+}
+
+fn read(conn: &Connection, info: &SessionInfo, after: &str) -> Option<(String, Vec<Value>)> {
+    let session = session_for(conn, info)?;
     let version: (i64, i64) = conn
         .query_row("SELECT count(*), coalesce(max(time_updated), 0) FROM part WHERE session_id = ?1", [&session], |r| Ok((r.get(0)?, r.get(1)?)))
         .optional()
         .ok()??;
-    let mut stmt = conn
-        .prepare(
-            "SELECT m.data, p.data FROM part p JOIN message m ON m.id = p.message_id \
-             WHERE p.session_id = ?1 ORDER BY m.time_created, p.time_created, p.id",
-        )
-        .ok()?;
-    let rows: Vec<(String, String)> = stmt.query_map([&session], |r| Ok((r.get(0)?, r.get(1)?))).ok()?.flatten().collect();
-    let parts = rows.iter().filter_map(|(m, p)| {
-        let m: Value = serde_json::from_str(m).ok()?;
-        let p: Value = serde_json::from_str(p).ok()?;
-        Some((m, p))
+    let version = format!("oc2-{session}-{}-{}", version.0, version.1);
+    if version == after { return Some((version, Vec::new())); }
+    // Allow for synthetic parts and adjacent text blocks. Fetch the tail
+    // in reverse order, then reconstruct chronological UI items.
+    let mut stmt = conn.prepare(
+        "SELECT m.data, p.data, CAST(p.id AS TEXT) FROM part p JOIN message m ON m.id = p.message_id
+         WHERE p.session_id = ?1 AND m.session_id = ?1
+         ORDER BY m.time_created DESC, p.time_created DESC, p.id DESC LIMIT ?2",
+    ).ok()?;
+    let rows = stmt.query_map(rusqlite::params![session, MAX_ITEMS * 4], |r| {
+        Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?, r.get::<_, String>(2)?))
+    }).ok()?.collect::<Result<Vec<_>, _>>().ok()?;
+    let parts = rows.into_iter().rev().filter_map(|(m, p, key)| {
+        Some((serde_json::from_str(&m).ok()?, serde_json::from_str(&p).ok()?, key))
     });
-    Some((format!("oc-{session}-{}-{}", version.0, version.1), items(parts)))
+    Some((version, render(parts, &info.id)))
 }
 
 /// (message, part) in order → the phone's items. Text of one message that comes in
 /// several parts stays one bubble; reasoning and step markers are left out.
 /// Items carry the message's time (`at`) and, once per message, its tokens (`tok`).
-pub fn items(parts: impl Iterator<Item = (Value, Value)>) -> Vec<Value> {
+#[cfg(test)]
+fn items(parts: impl Iterator<Item = (Value, Value)>) -> Vec<Value> {
+    render(parts.map(|(m, p)| (m, p, String::new())), "")
+}
+
+pub(super) fn output(info: &SessionInfo, key: &str) -> Option<String> {
+    let mut db = open()?;
+    let tx = db.transaction().ok()?;
+    output_in(&tx, info, key)
+}
+
+fn output_in(conn: &Connection, info: &SessionInfo, key: &str) -> Option<String> {
+    let session = session_for(conn, info)?;
+    let data: String = conn.query_row(
+        "SELECT p.data FROM part p JOIN message m ON m.id = p.message_id
+         WHERE p.session_id = ?1 AND m.session_id = ?1 AND p.id = ?2
+         AND length(CAST(p.data AS BLOB)) <= ?3",
+        rusqlite::params![session, key, super::output::MAX_ROW], |r| r.get(0),
+    ).ok()?;
+    let part: Value = serde_json::from_str(&data).ok()?;
+    if part["type"] != "tool" { return None; }
+    let state = &part["state"];
+    state["output"].as_str().or(state["error"].as_str()).map(str::to_owned)
+}
+
+fn render(parts: impl Iterator<Item = (Value, Value, String)>, id: &str) -> Vec<Value> {
     let mut out: Vec<Value> = Vec::new();
     let mut counted = std::collections::HashSet::new();
-    for (m, p) in parts {
+    for (m, p, key) in parts {
         let role = m["role"].as_str().unwrap_or_default();
         let before = out.len();
         match p["type"].as_str() {
@@ -118,8 +162,11 @@ pub fn items(parts: impl Iterator<Item = (Value, Value)>) -> Vec<Value> {
                     "k": "tool",
                     "name": p["tool"].as_str().unwrap_or("tool"),
                     "text": cap(&state["input"].to_string(), INPUT_CAP),
-                    "result": cap(result, RESULT_CAP),
+                    "result": super::output::excerpt(result, RESULT_CAP),
                 }));
+                if result.len() > RESULT_CAP {
+                    super::output::attach(out.last_mut().unwrap(), id, &key, 0, result);
+                }
             }
             _ => continue,
         }
@@ -151,6 +198,37 @@ fn cap(text: &str, max: usize) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn polling_validates_identity_and_skips_unchanged_content() {
+        let db = Connection::open_in_memory().unwrap();
+        db.execute_batch(r#"
+            CREATE TABLE session(id TEXT, parent_id TEXT, directory TEXT, time_created INTEGER, time_updated INTEGER);
+            CREATE TABLE message(id TEXT, session_id TEXT, time_created INTEGER, data TEXT);
+            CREATE TABLE part(id INTEGER, session_id TEXT, message_id TEXT, time_created INTEGER, time_updated INTEGER, data TEXT);
+            INSERT INTO session VALUES ('ses_a',NULL,'/app',1,1),('ses_b',NULL,'/other',1,1),('ses_c','ses_a','/app',1,1);
+            INSERT INTO message VALUES ('m','ses_a',1,'{"role":"user"}'),('bad','ses_b',1,'{"role":"user"}');
+            INSERT INTO part VALUES (1,'ses_a','m',1,1,'{"type":"text","text":"first"}'),
+                (2,'ses_a','m',2,2,'{"type":"text","text":"second"}'),
+                (3,'ses_a','bad',3,3,'{"type":"text","text":"private"}');
+        "#).unwrap();
+        let mut info: SessionInfo = serde_json::from_value(json!({
+            "id":"opencode-fixture","agent":"opencode","cwd":"/app","workspace":"app","branch":"",
+            "title":"","state":"done","detail":"","started_ms":1,"last_ms":2,"chain":[],"turns":0,"alive":false
+        })).unwrap();
+        let (version, rows) = read(&db, &info, "").unwrap();
+        assert_eq!(rows.len(), 2);
+        assert_eq!(rows[1]["text"], "second");
+        for id in ["ses_b", "ses_c", "ses_missing"] {
+            info.cli_session = Some(id.into());
+            assert!(read(&db, &info, "").is_none());
+        }
+        info.cli_session = None;
+        db.execute_batch("DROP TABLE message").unwrap();
+        assert!(read(&db, &info, &version).unwrap().1.is_empty());
+        db.execute_batch("UPDATE session SET directory='/moved'").unwrap();
+        assert!(read(&db, &info, &version).is_none());
+    }
 
     #[test]
     fn parts_become_turns_and_tool_steps() {

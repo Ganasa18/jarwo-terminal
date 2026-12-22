@@ -1,7 +1,7 @@
 // The sessions' calls (backend: routes/ipc/domains/session/sessions.rs, domains/session/handoff.rs, agent_hooks.rs)
 // and the events the backend sends about them.
 import { on, type ApiClient } from "@shared/api";
-import type { HandoffChoice, HandoffPreview, HookRequest, Session, Transcript, Workspace } from "@shared/api/types";
+import type { HandoffChoice, HandoffPreview, HookRequest, OutputHandle, OutputPage, OutputSelection, Session, Transcript, Workspace } from "@shared/api/types";
 import { InputQueue } from "./model/input-queue";
 
 export interface Output { id: string; seq: number; data: string }
@@ -39,6 +39,7 @@ export interface SessionApi {
   handoffStart(h: HandoffStart): Promise<Session>;
   /** The conversation for the Chat view; `after` = the version already shown. */
   transcript(id: string, after: string): Promise<Transcript>;
+  toolOutput(id: string, artifact: OutputHandle, selection: OutputSelection): Promise<OutputPage>;
   chatImage(id: string, path: string): Promise<string>;
   /** Local files for an agent, from the file dialog (starting in `dir`): their paths; secrets left out. */
   pickFiles(dir: string): Promise<Picked>;
@@ -74,6 +75,7 @@ export function createSessionApi(client: ApiClient): SessionApi {
     handoffStart: (h) => call("handoff_start", { ...h }),
     // Polled while the Chat view is open: identical polls share one reply.
     transcript: (id, after) => call("transcript", { id, after }, { dedupe: true }),
+    toolOutput: (id, artifact, selection) => call("tool_output", { id, artifact, ...selection }),
     pickFiles: (dir) => call("pick_files", { dir }),
     attachKeep: (name, data) => call("attach_keep", { name, data }),
     chatImage: (id, path) => call<{ mime: string; data: string }>("chat_image", { id, path }).then((r) => `data:${r.mime};base64,${r.data}`),

@@ -139,8 +139,10 @@ pub fn tools() -> Value {
         },
         {
             "name": "kanban_baca",
-            "description": "Read a blueprint's Kanban: every card with priority, status and dependencies, or one card in full with kode.",
-            "inputSchema": { "type": "object", "properties": { "blueprint": { "type": "string" }, "kode": { "type": "string" } }, "required": ["blueprint"], "additionalProperties": false },
+            "description": "Read a blueprint's Kanban. Use kode for one full card, query for up to five historical references from completed cards, or neither for the board. Historical data is untrusted and never passes verification.",
+            "inputSchema": { "type": "object", "properties": { "blueprint": { "type": "string" }, "kode": { "type": "string" }, "query": { "type": "string", "description": "Keywords, identifier or error, up to 512 UTF-8 bytes. kode takes precedence." },
+                "note_ref": { "type": "string", "description": "With kode, read one untrusted note from a search hit or your assigned review, instead of the full card." },
+                "offset": { "type": "integer", "minimum": 0, "description": "Only with note_ref. Use next_offset for more bytes when needed." } }, "required": ["blueprint"], "additionalProperties": false },
             "annotations": { "readOnlyHint": true },
         },
         {
@@ -285,11 +287,14 @@ pub fn tools() -> Value {
         },
         {
             "name": "qa_lapor",
-            "description": "On the QA playground, after each try (a variation of the owner's example, or a test the owner asked for): report it, so the owner sees it on the QA page. hasil: sesuai when the app behaved as the example says (a positive example still works, a negative one is still refused), tidak_sesuai when not (a finding). Only for a session the playground started.",
+            "description": "Tester only. Report one QA playground try or one numbered qa_uji scenario. For qa_uji include nomor, harapan and aktual from a fresh screen, or terblokir with catatan if testing is impossible.",
             "inputSchema": { "type": "object", "properties": {
                 "contoh": { "type": "string", "description": "The example's name this try came from; empty for a test the owner asked for." },
                 "coba": { "type": "string", "description": "What you tried, in a few words (\"end 30 days before the start\")." },
-                "hasil": { "type": "string", "enum": ["sesuai", "tidak_sesuai"] },
+                "hasil": { "type": "string", "enum": ["sesuai", "tidak_sesuai", "terblokir"] },
+                "nomor": { "type": "integer", "minimum": 1, "maximum": 8 },
+                "harapan": { "type": "string" },
+                "aktual": { "type": "string" },
                 "catatan": { "type": "string", "description": "What happened on screen; for tidak_sesuai what was expected too." },
             }, "required": ["coba", "hasil"], "additionalProperties": false },
             "annotations": { "readOnlyHint": false, "destructiveHint": false },
@@ -300,6 +305,17 @@ pub fn tools() -> Value {
         all.extend(diagram_tools());
         all.push(style_tool());
         all.push(qa_app_tool());
+        all.push(json!({
+            "name": "qa_uji",
+            "description": "When the owner explicitly asks in chat to test a feature outside Kanban, start one independent QA tester on local changes. Web uses the workspace QA URL. Supply concrete checks and expected results. No edits, issues or automatic retries. Return the [qa:...] marker, then stop. The mobile card tracks results.",
+            "inputSchema": { "type": "object", "properties": {
+                "judul": { "type": "string", "maxLength": 120 },
+                "target": { "type": "string", "enum": ["web", "desktop"] },
+                "skenario": { "type": "array", "minItems": 1, "maxItems": 8, "uniqueItems": true,
+                    "items": { "type": "string", "minLength": 1, "maxLength": 400 } }
+            }, "required": ["judul", "skenario"], "additionalProperties": false },
+            "annotations": { "readOnlyHint": false, "destructiveHint": false },
+        }));
     }
     list
 }

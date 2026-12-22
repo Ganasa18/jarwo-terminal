@@ -35,6 +35,11 @@
 .tool-body pre { font: 13px/1.55 var(--mono); tab-size: 2; }
 .tool-body .tool-doc { white-space: pre-wrap; overflow-wrap: anywhere; font: 13px/1.6 var(--font); }
 .tool-body button,.tool-menu button { display: block; width: 100%; }
+.tool-preview-actions { display: flex; flex-wrap: wrap; gap: 4px; }
+.tool-preview-actions button { width: auto; background: var(--surface-2); }
+.tool-preview-code { white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
+.tool-preview-code .added { color: var(--ok-text); }
+.tool-preview-code .removed { color: var(--err-text); }
 :is(.tool-body,.tool-menu) :is(input,select) {
   width: 100%; height: 34px; border-radius: 6px; padding: 0 8px;
   background: var(--card); color: var(--text); border: 1px solid var(--border);

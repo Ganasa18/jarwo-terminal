@@ -11,6 +11,7 @@ import { icon } from "@shared/ui/atoms/icon/icon";
 import { copyButton, markdown } from "@shared/ui/organisms/markdown/markdown";
 import { baseName, delta, fileDeltas, isPlan, ownerMessage, shotOf, step, summarize, type Step, type ToolItem } from "../../../model/chat-model";
 import { shotView } from "./shots";
+import { outputControls } from "./output";
 
 export interface ThreadCtx {
   store: Store;
@@ -105,7 +106,7 @@ function threadRows(ctx: ThreadCtx, keep: KeepRow): HTMLElement[] {
   const flush = (active = false) => {
     const group = pending;
     if (group.length) {
-      const steps = group.map(({ item }) => [item.name, item.text, item.result, item.design]);
+      const steps = group.map(({ item }) => [item.name, item.text, item.result, item.design, item.artifact]);
       bodyRows.push(keep(`tools:${group[0].index}`, [steps, active], () => toolGroup(ctx, group, active)));
     }
     pending = [];
@@ -352,6 +353,7 @@ function stepRow(ctx: ThreadCtx, item: ToolItem, index: number): HTMLElement {
   row.append(head);
   const detail = el("pre", "out no-i18n", item.name === "file_change" ? s.target : item.result || "(belum ada hasil)");
   if (item.name !== "file_change" && s.kind !== "shell" && s.kind !== "agent" && item.text.length < 600) detail.prepend(el("span", "in", `${item.text}\n\n`));
+  if (item.artifact) row.append(outputControls(ctx, item.artifact, detail));
   row.append(detail);
   return row;
 }

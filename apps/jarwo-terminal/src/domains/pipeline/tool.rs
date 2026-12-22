@@ -21,7 +21,7 @@ pub async fn handle(payload: &Value) -> String {
 }
 
 pub(super) fn run(p: &Value) -> Result<String, String> {
-    let (_, root) = design_tool::session_root(p)?;
+    let (caller, root) = design_tool::session_root(p)?;
     let a = &p["arguments"];
     let name = a["blueprint"].as_str().unwrap_or_default().trim().to_string();
     if name.is_empty() {
@@ -35,10 +35,41 @@ pub(super) fn run(p: &Value) -> Result<String, String> {
             submit_issues(&root, &name, session, list)
         }
         "kanban_baca" => {
+            let query = a.get("query");
+            let note_ref = a.get("note_ref");
+            if a.get("offset").is_some() && note_ref.is_none() {
+                return Err("offset memerlukan note_ref".into());
+            }
+            let mut limits = None;
+            if query.is_some() || note_ref.is_some() {
+                let active = sessions::get(&caller).filter(|s| s.alive && !sessions::stopped_by_owner(&caller))
+                    .ok_or("Pencarian perlu sesi aktif.")?;
+                let cwd = p["cwd"].as_str().and_then(|path| Path::new(path).canonicalize().ok())
+                    .ok_or("Folder pencarian tidak diketahui.")?;
+                if Some(cwd) != Path::new(&active.cwd).canonicalize().ok() {
+                    return Err("Folder sesi tidak cocok.".into());
+                }
+                history::check_scope(&root, &name)?;
+                limits = crate::domains::agent::models::cached_limits(&active.agent, &active.model);
+            }
             let pl = load(&root, &name)?;
+            if let Some(key) = note_ref {
+                let id = a["kode"].as_str().ok_or("note_ref memerlukan kode")?;
+                let card = pl.cards.iter().find(|c| c.id.eq_ignore_ascii_case(id.trim())).ok_or("kartu tidak ditemukan")?;
+                let offset = match a.get("offset") {
+                    Some(value) => value.as_u64().and_then(|n| usize::try_from(n).ok()).ok_or("offset tidak valid")?,
+                    None => 0,
+                };
+                return history::note_page(card, &caller, key.as_str().ok_or("note_ref tidak valid")?, offset, limits);
+            }
             if let Some(id) = a["kode"].as_str().filter(|s| !s.trim().is_empty()) {
                 let c = pl.cards.iter().find(|c| c.id.eq_ignore_ascii_case(id.trim())).ok_or("kartu tidak ditemukan")?;
                 return Ok(serde_json::to_string_pretty(c).unwrap_or_default());
+            }
+            if let Some(q) = query {
+                let q = q.as_str().filter(|s| !s.trim().is_empty() && s.len() <= 512)
+                    .ok_or("query wajib berupa teks 1–512 byte.")?;
+                return Ok(history::search(&pl, q));
             }
             if pl.cards.is_empty() {
                 return Ok("Kanban kosong.".into());
@@ -75,6 +106,7 @@ pub(super) fn run(p: &Value) -> Result<String, String> {
 /// "tanpa_vm" or "") and why; it decides QA when Jev is off or unsure.
 pub(super) fn report(root: &Path, name: &str, session: &str, id: &str, status: &str, note: &str, qa: (&str, &str)) -> Result<String, String> {
     let s = orchestration(root);
+    let check = security::prepare(root, name, &s, id, status, Some(session));
     let mut tell = None;
     let reply = edit_if_changed(root, name, |pl| {
         if session.is_empty() || sessions::stopped_by_owner(session) {
@@ -121,10 +153,13 @@ pub(super) fn report(root: &Path, name: &str, session: &str, id: &str, status: &
             && after_worker(&s, c, status) == Next::Retry {
             tell = retry_later(root, pl, &s, id, note);
         } else {
+            let first_new = c.notes.len();
             let next = if tester { after_tester(&s, c, status) }
                 else if reviewer { after_reviewer(c, status) }
                 else { after_worker(&s, c, status) };
             let (next, evidence) = convergence::decide(root, pl, &s, id, next, status, note);
+            let next = security::apply(root, pl, &s, id, check, next);
+            if sessions::stopped_by_owner(session) { return Err("Sesi dihentikan pemilik.".into()); }
             if tester { end_run(root, pl, id); }
             if !tester && status == "selesai" && !matches!(next, Next::Status("terblokir")) {
                 let c = pl.cards.iter_mut().find(|c| c.id == id).unwrap();
@@ -134,7 +169,12 @@ pub(super) fn report(root: &Path, name: &str, session: &str, id: &str, status: &
                 }
                 c.last_failure.clear();
             }
+            let independent = (tester || reviewer) && status == "selesai" && matches!(next, Next::Passed | Next::Status("selesai"));
             tell = advance(root, pl, &s, id, next, &evidence);
+            if independent {
+                let c = pl.cards.iter_mut().find(|c| c.id == id).unwrap();
+                history::record(c, tester, &evidence, first_new);
+            }
         }
         let now = pl.cards.iter().find(|c| c.id == id).unwrap();
         let message = match now.status.as_str() {

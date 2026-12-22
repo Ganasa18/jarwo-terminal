@@ -72,7 +72,31 @@ fn the_session_file_is_the_newest_one_about_the_folder() {
     let found = find_jsonl(&dir, "D:\\p", 0).unwrap();
     assert!(found.ends_with("b.jsonl"));
     assert!(find_jsonl(&dir, "D:\\nowhere", 0).is_none());
+    assert!(find_jsonl(&dir, "D:\\oth", 0).is_none());
+    std::fs::write(sub.join("b.jsonl"), r#"{"cwd":"D:\\other","text":"D:\\p"}"#).unwrap();
+    assert!(find_jsonl(&dir, "D:\\p", 0).is_none());
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn scoped_log_requires_matching_thread_and_rejects_ambiguous_files() {
+    let dir = std::env::temp_dir().join(format!("jt-log-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let a = dir.join("first.jsonl");
+    let b = dir.join("second.jsonl");
+    std::fs::write(&a, r#"{"type":"session","cwd":"/app","id":"one"}"#).unwrap();
+    std::fs::write(&b, r#"{"type":"user","cwd":"/app","sessionId":"two","message":{"content":"latest"}}"#).unwrap();
+    assert!(session_log(&dir, "/app", 0, None, None).is_none());
+    assert!(session_log(&dir, "/app", 0, Some("two"), Some(&a)).is_none());
+    assert!(session_log(&dir, "/app-other", 0, Some("two"), Some(&b)).is_none());
+    assert_eq!(session_log(&dir, "/app", 0, Some("two"), None), Some(b.clone()));
+    assert_eq!(handoff_log(&b).unwrap().first_ask(), Some("latest"));
+    std::fs::write(&a, r#"{"type":"session","cwd":"/app","id":"one","timestamp":"2026-01-01T00:00:00Z"}"#).unwrap();
+    let later = crate::domains::usage::live::iso_to_ms("2026-01-01T04:00:00Z").unwrap();
+    assert!(session_log(&dir, "/app", later, None, Some(&a)).is_none());
+    assert_eq!(session_log(&dir, "/app", later, Some("one"), Some(&a)), Some(a.clone()));
+    assert!(session_log(&dir.join("sub"), "/app", 0, None, Some(&b)).is_none());
+    std::fs::remove_dir_all(dir).unwrap();
 }
 
 #[test]
@@ -103,6 +127,14 @@ fn claude_bookkeeping_lines_are_not_turns() {
     .join("\n");
     let t = from_jsonl(&jsonl, "");
     assert_eq!(t.turns, [Turn::Owner("halo".into()), Turn::Agent("siap".into())]);
+}
+
+#[test]
+fn repeated_codex_usage_events_do_not_inflate_transcript_totals() {
+    let message = r#"{"type":"response_item","payload":{"type":"message","role":"assistant","content":[{"type":"output_text","text":"done"}]}}"#;
+    let usage = r#"{"type":"event_msg","payload":{"type":"token_count","info":{"total_token_usage":{"total_tokens":800},"last_token_usage":{"total_tokens":400}}}}"#;
+    let t = from_jsonl(&[message, usage, usage].join("\n"), "");
+    assert_eq!(t.meta[0].1, 400);
 }
 
 #[test]
@@ -175,10 +207,12 @@ fn codex_lookup_ignores_reviewers_and_unrelated_workspaces() {
     let guardian = write("review", "D:/project", serde_json::json!({"subagent":{"other":"guardian"}}), 0);
     write("other", "D:/project-extra", Value::from("vscode"), 0);
     assert_eq!(codex_path(&root, "D:/project", start, None, Some(&guardian)), None);
+    assert_eq!(codex_path(&root, "D:/project", start, Some("other"), None), None);
     let primary = write("primary", r"D:\project", Value::from("vscode"), 1);
     let second = write("second", "D:/project", Value::from("cli"), 10);
     assert_eq!(codex_path(&root, "D:/project", start, None, Some(&guardian)), Some(primary));
     assert_eq!(codex_path(&root, "D:/project", start, Some("second"), None), Some(second));
     assert_eq!(codex_path(&root, "D:/project", start, Some("review"), None), None);
+    assert!(codex_path(&root, "D:/project", start + 120_000, None, None).is_none());
     let _ = std::fs::remove_dir_all(root);
 }

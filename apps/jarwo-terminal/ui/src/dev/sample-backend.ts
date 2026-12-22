@@ -238,6 +238,7 @@ export class SampleBackend implements Backend {
   };
   remoteRemove = async (id: string) => ({ ...(this.remote = { ...this.remote, devices: this.remote.devices.filter((d) => d.id !== id) }) });
   remoteServe = async (on: boolean) => ({ ...(this.remote = { ...this.remote, tailscale: { ...this.remote.tailscale, serving: on } }) });
+  toolOutput = async (): Promise<never> => { throw new Error("Tidak ada hasil tool lokal di mode contoh."); };
   transcript = async (id: string, after: string): Promise<Transcript> => {
     const s = this.data.sessions.find((x) => x.id === id);
     const known = s?.agent !== "pwsh";
@@ -552,6 +553,10 @@ export class SampleBackend implements Backend {
   pluginFolderAdd = () => this.plug.overview();
   pluginSourceRemove = (source: string) => this.plug.removeSource(source);
   windowTheme = async () => undefined;
+  private safeSetting: import("@domains/agent/api").SafeMode = "off";
+  safeMode = async () => this.safeSetting;
+  safeSet = async (mode: import("@domains/agent/api").SafeMode) => (this.safeSetting = mode);
+  safeScan = async (): Promise<never> => { throw Error("Desktop only"); };
   tokenTools = async () => this.tokens;
   tokenToolSet = async (tool: TokenToolId, on: boolean) => {
     const set = this.tokens[tool];

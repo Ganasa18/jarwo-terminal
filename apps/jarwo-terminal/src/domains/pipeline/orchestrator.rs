@@ -143,7 +143,7 @@ Kerjakan hanya issue ini, ikuti pola kode yang ada. Akhiri dengan kanban_lapor s
 pub(super) fn review_prompt(root: &Path, here: &Path, p: &Pipeline, c: &Card, reviewer: &str) -> String {
     let s = orchestration(root);
     let dir = spec_dir(root, here, p);
-    let last = c.notes.last().cloned().unwrap_or_default();
+    // The optional history is budgeted after assembling all mandatory checks.
     let (issue, dev) = (branches::issue_branch(c), branches::dev_branch(p));
     let worktree = branches::active(root, &s);
     let again = !c.findings.trim().is_empty();
@@ -163,7 +163,7 @@ pub(super) fn review_prompt(root: &Path, here: &Path, p: &Pipeline, c: &Card, re
             String::new()
         };
         return format!(
-            "Review issue {} from the Kanban board for blueprint \"{}\" (Jarwo Terminal) before it counts as done. Title: {}. Acceptance criteria: {}. The worker's note: {last}.{branch}{check} Do not change the code. Report with kanban_lapor (blueprint \"{}\", kode \"{}\", worker \"{reviewer}\"): status selesai when every criterion holds and the tests pass, or status revisi with each finding on its own line in catatan.{}",
+            "Review issue {} from the Kanban board for blueprint \"{}\" (Jarwo Terminal) before it counts as done. Title: {}. Acceptance criteria: {}.{branch}{check} Do not change the code. Report with kanban_lapor (blueprint \"{}\", kode \"{}\", worker \"{reviewer}\"): status selesai when every criterion holds and the tests pass, or status revisi with each finding on its own line in catatan.{}",
             c.id, p.name, c.title, c.criteria.join("; "), p.name, c.id, qa_rule(&s, true)
         );
     }
@@ -181,7 +181,7 @@ pub(super) fn review_prompt(root: &Path, here: &Path, p: &Pipeline, c: &Card, re
         String::new()
     };
     format!(
-        "Review issue {} dari Kanban blueprint \"{}\" (Jarwo Terminal) sebelum dianggap selesai. Judul: {}. Kriteria penerimaan: {}. Catatan pekerja: {last}.{branch}{check} Jangan mengubah kode. Laporkan dengan alat jarwo-terminal kanban_lapor (blueprint \"{}\", kode \"{}\", worker \"{reviewer}\"): status selesai bila semua kriteria terpenuhi dan tes lulus, atau status revisi dengan tiap temuan satu baris di catatan.{}",
+        "Review issue {} dari Kanban blueprint \"{}\" (Jarwo Terminal) sebelum dianggap selesai. Judul: {}. Kriteria penerimaan: {}.{branch}{check} Jangan mengubah kode. Laporkan dengan alat jarwo-terminal kanban_lapor (blueprint \"{}\", kode \"{}\", worker \"{reviewer}\"): status selesai bila semua kriteria terpenuhi dan tes lulus, atau status revisi dengan tiap temuan satu baris di catatan.{}",
         c.id, p.name, c.title, c.criteria.join("; "), p.name, c.id, qa_rule(&s, false)
     )
 }
@@ -193,7 +193,12 @@ pub(super) fn start(root: &Path, here: &Path, agent: &str, card: &Card, title: &
     let role = if title.trim().is_empty() { levels::Role::Work } else { levels::Role::Review };
     let run = levels::concrete(&orchestration(root), card, agent, role, quota_used)?;
     let id = launch::new_id();
-    let file = task_file(here, card, title, &id, &prompt(&id))?;
+    let mut instructions = prompt(&id);
+    if title.trim() == "Review" {
+        let limits = crate::domains::agent::models::cached_limits(&run.agent, &run.model);
+        history::review_context(&mut instructions, card, limits, ui_language::agent_language().english());
+    }
+    let file = task_file(here, card, title, &id, &instructions)?;
     let info = launch::start_managed(Start {
         agent: run.agent.clone(),
         cwd: here.display().to_string(),
@@ -302,6 +307,7 @@ fn start_reviewer(root: &Path, p: &Pipeline, card: &mut Card, agent: &str) -> Re
     card.verification_context = convergence::context(root, p, card)?;
     start(root, &here, agent, card, "Review ", |reviewer| {
         review_prompt(root, &here, p, card, reviewer) + convergence::instructions(ui_language::agent_language().english())
+            + &security::objective(root, card, &here, false)
     })
 }
 
@@ -320,6 +326,10 @@ pub(super) fn advance(root: &Path, p: &mut Pipeline, s: &Orchestration, id: &str
     let mut conflict = false;
     let mut kept = false;
     let dev = branches::dev_branch(p);
+    // Do not let a scanner summary displace the worker's report for Review.
+    if !note.is_empty() && next == Next::AiReview {
+        card.notes.push(note.into());
+    }
     let (status, session, reviewer, revised, retried) = match next {
         Next::Status(status) => (status, card.session.clone(), String::new(), false, false),
         // Passed: its branch goes into the blueprint's dev branch first (branches.rs).
@@ -416,6 +426,7 @@ pub(super) fn advance(root: &Path, p: &mut Pipeline, s: &Orchestration, id: &str
     };
     let now = crate::helpers::time::now_ms();
     let c = p.cards.iter_mut().find(|c| c.id == id)?;
+    c.completion_evidence = None;
     c.status = status.into();
     c.session = session;
     c.reviewer = reviewer;
@@ -566,11 +577,14 @@ pub(super) fn worker_resumed(root: &Path, p: &mut Pipeline, s: &Orchestration, i
     }
     let card = p.cards.iter().find(|c| c.id == id)?.clone();
     let agent = agent_for(s, p, &card, "");
-    let extra = say(
-        "Jarwo Terminal ditutup saat issue ini dikerjakan. Lanjutkan dari kondisi folder ini; periksa git status dan git log dulu.".into(),
-        "Jarwo Terminal was closed while this issue was being worked on. Carry on from the state of this folder; check git status and git log first.".into(),
-    );
-    match start_card(root, p, &card, &agent, &extra) {
+    let mut restart = || -> Result<sessions::SessionInfo, String> {
+        let prior = sessions::get(&card.session).ok_or("Sesi sebelumnya hilang")?;
+        let here = recovery::directory(root, s, &card, Path::new(&prior.cwd), &prior.branch)?;
+        recovery::checkpoint(root, p, id)?;
+        let extra = recovery::brief(&card, ui_language::agent_language().english());
+        start(root, &here, &agent, &card, "", |worker| card_prompt(root, &here, p, &card, worker, &extra))
+    };
+    match restart() {
         Ok(info) => {
             let line = run_line(s, &card, &agent);
             let c = p.cards.iter_mut().find(|c| c.id == id)?;

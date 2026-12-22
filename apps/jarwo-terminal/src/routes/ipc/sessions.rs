@@ -30,6 +30,7 @@ pub fn route(method: &str, p: &Value) -> Routed {
         "forget" => arg::<String>(p, "id").and_then(|id| to_value(sessions::forget(&id))),
         "rename" => rename(p),
         // The Chat view: the same turns the phone reads (routes/ws/transcript).
+        "tool_output" => arg::<&str>(p, "id").and_then(|id| crate::domains::session::output::read(id, p)),
         "transcript" => arg::<&str>(p, "id").map(|id| transcript::reply(id, "", arg::<&str>(p, "after").unwrap_or_default())),
         _ => return None,
     })

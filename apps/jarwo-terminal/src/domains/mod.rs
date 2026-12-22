@@ -9,6 +9,7 @@ pub mod pipeline;
 pub mod plugin;
 pub mod qa;
 pub mod remote;
+pub mod security;
 pub mod session;
 pub mod settings;
 pub mod spec;

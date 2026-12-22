@@ -56,9 +56,17 @@ fn folder_of(vm: &str, payload: &Value) -> std::path::PathBuf {
 }
 
 pub fn handle(payload: &Value) -> String {
-    // A playground agent reports one try (no screen needed).
-    if payload["tool"] == "qa_lapor" {
-        let done = crate::domains::design::tool::session_root(payload).and_then(|(session, root)| super::playground::report(&root, &session, &payload["arguments"]));
+    if payload["tool"] == "qa_lapor" || payload["tool"] == "qa_uji" {
+        let done = crate::domains::design::tool::session_root(payload).and_then(|(session, root)| {
+            if payload["tool"] == "qa_uji" {
+                return super::standalone::start(root, session, &payload["arguments"]);
+            }
+            if payload["arguments"]["nomor"].is_number() || super::standalone::tester(&session) {
+                // Never infer the tester from the last active chat in the same folder.
+                return super::standalone::report(payload["jarwo_terminal"].as_str().unwrap_or_default(), &payload["arguments"]);
+            }
+            super::playground::report(&root, &session, &payload["arguments"])
+        });
         return match done {
             Ok(text) => json!({ "ok": true, "text": text }),
             Err(error) => json!({ "ok": false, "error": error }),
@@ -92,6 +100,7 @@ fn run(vm: &str, payload: &Value) -> Result<Value, String> {
 fn screen(vm: &str, payload: &Value, said: String, action: bool) -> Result<Value, String> {
     use std::hash::{DefaultHasher, Hash, Hasher};
     let png = super::vm::capture(vm)?;
+    super::standalone::observe(vm, &png);
     let mut hash = DefaultHasher::new();
     png.hash(&mut hash);
     super::progress::observe(vm, payload["jarwo_terminal"].as_str().unwrap_or_default(), hash.finish(), action);

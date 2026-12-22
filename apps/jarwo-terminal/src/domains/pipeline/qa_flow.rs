@@ -73,7 +73,7 @@ fn judge(c: &Card, files: Option<&[String]>) -> (bool, String) {
     let mut choices = Map::new();
     choices.insert("vm".into(), json!("An agent still has to try it by hand on the running app (web or desktop): new or changed screens, forms, navigation or interactions that no test in the report covers."));
     choices.insert("tanpa_vm".into(), json!("No VM needed: the report's unit or browser tests already cover the acceptance criteria, or the change is config, content, types, build tooling, styles checked by tests, or docs."));
-    let report = c.notes.iter().rev().find(|n| !n.starts_with("Pemilik ") && !n.starts_with("Dijalankan ") && !n.starts_with("QA")).map(String::as_str).unwrap_or("-");
+    let report = c.notes.iter().rev().find(|n| !n.starts_with("Pemilik ") && !n.starts_with("Dijalankan ") && !n.starts_with("QA") && !n.starts_with("Safe Anything ")).map(String::as_str).unwrap_or("-");
     let files = files.map(|f| f.iter().take(40).cloned().collect::<Vec<_>>().join(", ")).unwrap_or_else(|| "unknown (shared branch)".into());
     let context = format!(
         "Card {}: {}\nDescription: {}\nAcceptance criteria: {}\nLabels: {}\nChanged files: {files}\nWorker/reviewer report: {report}",
@@ -262,6 +262,7 @@ pub(super) fn qa_tick(root: &Path, p: &mut Pipeline, s: &Orchestration, tell: &m
         };
         match start(root, &here, &agent, &card, "QA ", |tester| {
             qa_prompt(root, &here, p, &card, s, tester, &vm) + convergence::instructions(ui_language::agent_language().english())
+            + &security::objective(root, &card, &here, true)
         }) {
             Ok(info) => {
                 qa::bind(&info.id, &vm);

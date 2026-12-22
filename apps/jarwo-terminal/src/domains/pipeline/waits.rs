@@ -261,6 +261,8 @@ pub(super) fn cancel_stopped(root: &Path, p: &mut Pipeline, s: &Orchestration, t
 /// being read. It must not count as both a stall and a second failed worker.
 pub(super) fn recover_ended(root: &Path, p: &mut Pipeline, s: &Orchestration, tell: &mut Vec<String>) -> bool {
     let cancelled = cancel_stopped(root, p, s, tell, sessions::stopped_by_owner);
+    let uncertain = STARTED.get().is_some_and(|&boot|
+        recovery::reconcile(root, p, s, tell, boot, sessions::stop_history_unreadable()));
     let mut pending = Vec::new();
     for c in &p.cards {
         let session = match c.status.as_str() {
@@ -275,7 +277,7 @@ pub(super) fn recover_ended(root: &Path, p: &mut Pipeline, s: &Orchestration, te
             pending.push((c.id.clone(), session.clone(), c.status == "review", stall));
         }
     }
-    let moved = cancelled || !pending.is_empty();
+    let moved = cancelled || uncertain || !pending.is_empty();
     for (id, session, reviewer, stall) in pending {
         if sessions::stopped_by_owner(&session) {
             tell.extend(advance(root, p, s, &id, Next::Status("terblokir"), "Sesi dihentikan pemilik. Pindahkan ke backlog untuk melanjutkan."));

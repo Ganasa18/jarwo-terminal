@@ -38,6 +38,55 @@ fn working() -> Card {
 }
 
 #[test]
+fn interrupted_restart_keeps_the_charge_and_blocks_ambiguous_replay() {
+    let f = Fixture::new("restart-charge", working());
+    let mut p = f.state();
+    assert!(reserve_recovery(&mut p, ID));
+    recovery::checkpoint(&f.0, &mut p, ID).unwrap();
+    let disk = f.state();
+    assert_eq!(disk.revision, p.revision);
+    assert_eq!(disk.cards[0].recoveries, 1);
+    assert_eq!(disk.cards[0].status, "terblokir");
+    assert!(disk.cards[0].session.is_empty());
+    assert_eq!(p.cards[0].status, "dikerjakan");
+    assert!(recovery::brief(&p.cards[0], true).contains("recoveries_left"));
+    p.cards[0].session = "replacement".into();
+    save(&f.0, &mut p).unwrap();
+    assert_eq!(f.state().cards[0].session, "replacement");
+}
+
+#[test]
+fn missing_pre_restart_assignments_stop_once_without_retrying() {
+    let f = Fixture::new("lost-sessions", working());
+    let mut board = f.state();
+    board.cards.push(Card { id: "r".into(), ..reviewing() });
+    board.cards.push(Card { id: "q".into(), status: "qa".into(), tester: "lost-qa".into(), ..working() });
+    board.cards.push(Card { id: "waiting".into(), status: "qa".into(), ..working() });
+    board.cards.push(Card { id: "recent".into(), updated: 50, ..working() });
+    let s = orchestration(&f.0);
+    let mut tell = Vec::new();
+    assert!(recovery::reconcile(&f.0, &mut board, &s, &mut tell, 50, false));
+    for c in &board.cards[..3] {
+        assert_eq!(c.status, "terblokir");
+        assert_eq!(c.recoveries, 0);
+        assert_eq!(c.work_attempts, 1);
+    }
+    assert_eq!(board.cards[3].status, "qa");
+    assert_eq!(board.cards[4].status, "dikerjakan");
+    assert!(!recovery::reconcile(&f.0, &mut board, &s, &mut tell, 50, false));
+}
+
+#[test]
+fn restart_requires_original_checkout_and_branch() {
+    let f = Fixture::new("restart-cwd", working());
+    let s = orchestration(&f.0);
+    let c = working();
+    assert!(recovery::directory(&f.0, &s, &c, &f.0, "").is_ok());
+    assert!(recovery::directory(&f.0, &s, &c, &f.0, "different").is_err());
+    assert!(recovery::directory(&f.0, &s, &c, &f.0.join("docs"), "").is_err());
+}
+
+#[test]
 fn duplicate_reports_do_not_write_or_invalidate_remote_decisions() {
     let f = Fixture::new("duplicate", working());
     f.send("worker", "selesai", "cargo test OK");
@@ -130,6 +179,46 @@ fn reject(f: &Fixture, evidence: &str) {
         c.reviewer = "rev2".into();
         Ok(())
     }).unwrap();
+}
+
+#[test]
+fn independent_completion_reuses_one_note_and_invalidates_corrections() {
+    for (tag, who, source, card) in [
+        ("history-review", "rev", "review_report", reviewing()),
+        ("history-qa", "qa1", "qa_report", Card { tester: "qa1".into(), status: "qa".into(), ..working() }),
+    ] {
+        let f = Fixture::new(tag, card);
+        let note = "PASS | test_discount | total = 0";
+        f.send(who, "selesai", note);
+        let mut stored = f.state();
+        let evidence = |p: &Pipeline| {
+            let out: Value = serde_json::from_str(&history::search(p, ID)).unwrap();
+            out["hits"][0]["completion_evidence"].clone()
+        };
+        let result = evidence(&stored);
+        assert_eq!(result["source"], source);
+        assert_eq!(result["applicability"], "historical_only");
+        assert_eq!(stored.cards[0].notes.iter().filter(|s| *s == note).count(), 1);
+        let key = result["note_ref"].as_str().unwrap();
+        let page = history::note_page(&stored.cards[0], "reader", key, 0, None).unwrap();
+        assert!(page.contains(note));
+        stored.cards[0].criteria.push("new requirement".into());
+        assert!(evidence(&stored).is_null());
+        stored.cards[0].criteria.pop();
+        stored.cards[0].notes.clear();
+        assert!(evidence(&stored).is_null());
+    }
+}
+
+#[test]
+fn worker_and_failed_review_cannot_publish_independent_history() {
+    let f = Fixture::new("history-worker", working());
+    orchestration_save(&f.0, Orchestration { after_done: "selesai".into(), ..Default::default() }).unwrap();
+    f.send("worker", "selesai", "PASS | test | result");
+    assert!(f.state().cards[0].completion_evidence.is_none());
+    let f = Fixture::new("history-blocked", reviewing());
+    f.send("rev", "selesai", "FAIL | test | result");
+    assert!(f.state().cards[0].completion_evidence.is_none());
 }
 
 #[test]
@@ -520,4 +609,54 @@ fn full_waiting_queue_can_identify_only_its_prerequisites() {
     ], ..Default::default() };
     let candidates: Vec<_> = ready(&p.cards).into_iter().filter(|id| prerequisite(&p, id)).collect();
     assert_eq!(candidates, ["A"]);
+}
+
+#[test]
+fn security_unavailable_retains_independent_gates_and_never_retries() {
+    use crate::domains::security::{Mode, TEST_MODE};
+    for (tag, mode, expected) in [("off", Mode::Off, "selesai"), ("advice", Mode::Advisory, "selesai"), ("enforce", Mode::Enforce, "review")] {
+        TEST_MODE.set(mode);
+        let f = Fixture::new(tag, working());
+        orchestration_save(&f.0, Orchestration { after_done: "selesai".into(), ..Default::default() }).unwrap();
+        // No applicable source => incomplete. No real scanner needed.
+        f.send("worker", "selesai", "PASS | price | EUR");
+        let p = f.state();
+        let c = &p.cards[0];
+        assert_eq!(c.status, expected);
+        assert_eq!(c.recoveries, 0);
+        assert_eq!(c.notes.iter().any(|n| n.starts_with("Safe Anything ")), mode != Mode::Off);
+        f.send("worker", "selesai", "PASS | price | EUR");
+        assert_eq!(p.revision, f.state().revision);
+        if mode == Mode::Enforce {
+            assert!(card_move(&f.0, "Rev", ID, "selesai", "").is_err());
+        }
+    }
+    TEST_MODE.set(Mode::Off);
+}
+
+#[test]
+#[ignore = "requires the pinned Windows CLI and JARWO_TEST_SAFE_EXE"]
+fn security_offline_review_owner_and_independent_qa() {
+    use crate::domains::security::{Mode, TEST_MODE};
+    TEST_MODE.set(Mode::Enforce);
+    let f = Fixture::new("offline-security", working());
+    std::fs::write(f.0.join("a.py"), "password = \"synthetic-example-12345678\"").unwrap();
+    let mut settings = Orchestration { after_done: "selesai".into(), ..Default::default() };
+    settings.qa.enabled = true;
+    settings.qa.route = "all".into();
+    orchestration_save(&f.0, settings).unwrap();
+    f.send("worker", "selesai", "PASS | price | EUR");
+    let c = &f.state().cards[0];
+    assert_eq!(c.status, "review");
+    assert!(c.notes.iter().any(|n| n.contains("secret.hardcoded-password")));
+    assert!(!c.notes.join("").contains("synthetic-example"));
+    card_move(&f.0, "Rev", ID, "selesai", "").unwrap();
+    assert_eq!(f.state().cards[0].status, "qa");
+    edit(&f.0, "Rev", |p| { p.cards[0].tester = "qa1".into(); Ok(()) }).unwrap();
+    f.send("qa1", "selesai", "PASS | price | EUR");
+    let done = &f.state().cards[0];
+    assert_eq!(done.status, "selesai");
+    assert_eq!(done.recoveries, 0);
+    assert_eq!(done.security_revision, c.security_revision);
+    TEST_MODE.set(Mode::Off);
 }

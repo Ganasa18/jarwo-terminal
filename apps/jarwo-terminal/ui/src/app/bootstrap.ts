@@ -271,7 +271,12 @@ win.append(caps);
 
 // A file path in a chat step (or anywhere that asks) opens in Kode.
 window.addEventListener("jarwo-open-file", (e) => {
-  const { path, line, changes } = (e as CustomEvent<{ path: string; line?: number; changes?: boolean }>).detail;
+  const { path, line, changes, beside } = (e as CustomEvent<{ path: string; line?: number; changes?: boolean; beside?: string }>).detail;
+  if (beside && !win.dataset.view) {
+    store.focus(beside);
+    dock.preview(path);
+    return;
+  }
   showView("kode");
   kode.open(path, line, changes);
 });

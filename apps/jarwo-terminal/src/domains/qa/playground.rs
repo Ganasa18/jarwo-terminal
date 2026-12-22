@@ -288,7 +288,7 @@ pub fn recording_path(root: &Path, stem: &str) -> PathBuf {
 }
 
 /// One recording of this workspace by its file name; nothing outside the folder.
-fn recording_file(root: &Path, file: &str) -> Result<PathBuf, String> {
+pub(super) fn recording_file(root: &Path, file: &str) -> Result<PathBuf, String> {
     let ok = !file.is_empty() && file.ends_with(".mp4") && file.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.')) && !file.contains("..");
     if !ok {
         return Err("bukan rekaman QA".into());

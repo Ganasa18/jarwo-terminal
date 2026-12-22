@@ -23,6 +23,8 @@ pub struct ModelInfo {
     pub name: String,
     /// The efforts it takes, highest last; empty when the CLI takes none.
     pub efforts: Vec<String>,
+    #[serde(skip)]
+    pub limits: Option<Limits>,
 }
 
 #[derive(Serialize, Clone, Debug)]
@@ -33,6 +35,30 @@ pub struct ModelList {
     pub source: String,
     /// When the list could not be read: why (models can still be typed).
     pub error: String,
+}
+
+/// Advisory only. CLIs own their actual request and reasoning budgets.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Limits {
+    pub window: usize,
+    pub output: Option<usize>,
+}
+
+fn capacity(value: &str) -> Option<usize> {
+    let (digits, scale) = match value.as_bytes().last()? {
+        b'k' | b'K' => (&value[..value.len() - 1], 1_000),
+        b'm' | b'M' => (&value[..value.len() - 1], 1_000_000),
+        _ => (value, 1),
+    };
+    digits.parse::<usize>().ok()?.checked_mul(scale).filter(|v| *v > 0)
+}
+
+/// Never run a CLI or refresh its catalog on the worker launch path.
+pub fn cached_limits(agent: &str, model: &str) -> Option<Limits> {
+    if model.is_empty() { return None; }
+    let cache = CACHE.lock().ok()?;
+    let (_, _, list) = cache.iter().find(|(a, at, _)| a == agent && at.elapsed() < KEEP)?;
+    list.models.iter().find(|m| m.id == model)?.limits
 }
 
 const KEEP: Duration = Duration::from_secs(600);
@@ -128,7 +154,9 @@ pub fn codex_models(text: &str) -> Result<Vec<ModelInfo>, String> {
             .filter_map(|m| {
                 let id = m["slug"].as_str()?.to_string();
                 let efforts = m["supported_reasoning_levels"].as_array().map(|l| l.iter().filter_map(|e| e["effort"].as_str().map(String::from)).collect()).unwrap_or_default();
-                Some(ModelInfo { name: m["display_name"].as_str().unwrap_or(&id).to_string(), id, efforts })
+                let tokens = |key: &str| usize::try_from(m[key].as_u64()?).ok().filter(|n| *n > 0);
+                let limits = tokens("context_window").map(|window| Limits { window, output: tokens("max_output_tokens") });
+                Some(ModelInfo { limits, name: m["display_name"].as_str().unwrap_or(&id).to_string(), id, efforts })
             })
             .collect())
         .unwrap_or_default())
@@ -139,7 +167,7 @@ pub fn opencode_models(text: &str) -> Vec<ModelInfo> {
     text.lines()
         .map(str::trim)
         .filter(|l| l.contains('/') && !l.contains(char::is_whitespace))
-        .map(|l| ModelInfo { id: l.to_string(), name: String::new(), efforts: Vec::new() })
+        .map(|l| ModelInfo { limits: None, id: l.to_string(), name: String::new(), efforts: Vec::new() })
         .collect()
 }
 
@@ -157,7 +185,9 @@ pub fn pi_models(text: &str) -> Vec<ModelInfo> {
             let f: Vec<&str> = l.split_whitespace().collect();
             let (provider, model) = (f.first()?, f.get(1)?);
             let thinks = thinking.and_then(|i| f.get(i)).is_some_and(|t| t.eq_ignore_ascii_case("yes"));
-            Some(ModelInfo { id: format!("{provider}/{model}"), name: String::new(), efforts: if thinks { PI_EFFORTS.map(String::from).to_vec() } else { Vec::new() } })
+            let size = |key: &str| capacity(f.get(cols.iter().position(|c| c.eq_ignore_ascii_case(key))?)?);
+            let limits = size("context").map(|window| Limits { window, output: size("max-out") });
+            Some(ModelInfo { limits, id: format!("{provider}/{model}"), name: String::new(), efforts: if thinks { PI_EFFORTS.map(String::from).to_vec() } else { Vec::new() } })
         })
         .collect()
 }
@@ -167,11 +197,11 @@ fn claude_models() -> Vec<ModelInfo> {
     let efforts = CLAUDE_EFFORTS.map(String::from).to_vec();
     let mut out: Vec<ModelInfo> = ["fable", "opus", "sonnet", "haiku"]
         .into_iter()
-        .map(|a| ModelInfo { id: a.into(), name: "alias, model terbaru".into(), efforts: efforts.clone() })
+        .map(|a| ModelInfo { limits: None, id: a.into(), name: "alias, model terbaru".into(), efforts: efforts.clone() })
         .collect();
     if let Some(home) = crate::infra::platform::home() {
         for name in seen_models(&home.join(".claude").join("projects")) {
-            out.push(ModelInfo { id: name, name: "pernah dipakai di PC ini".into(), efforts: efforts.clone() });
+            out.push(ModelInfo { limits: None, id: name, name: "pernah dipakai di PC ini".into(), efforts: efforts.clone() });
         }
     }
     out
@@ -221,10 +251,22 @@ mod tests {
     use super::*;
 
     #[test]
+    fn optional_context_limits_are_model_specific() {
+        let models = pi_models("provider model context max-out\na large 1M 64K\na tiny 8K 4K\na unknown - -");
+        assert_eq!(models[0].limits.unwrap().window, 1_000_000);
+        assert_eq!(models[1].limits, Some(Limits { window: 8000, output: Some(4000) }));
+        assert_eq!(models[2].limits, None);
+        let catalog = codex_models(r#"{"models":[{"slug":"test","context_window":32000,"max_output_tokens":8000}]}"#).unwrap();
+        assert_eq!(catalog[0].limits, Some(Limits { window: 32000, output: Some(8000) }));
+        assert!(cached_limits("unlisted", "missing").is_none());
+        assert!(capacity("99999999999999999999M").is_none());
+    }
+
+    #[test]
     fn each_cli_list_is_read() {
         let codex = r#"{"models":[{"slug":"gpt-6.2-sol","display_name":"GPT-6.2-Sol","visibility":"list","supported_reasoning_levels":[{"effort":"low"},{"effort":"high"}]},{"slug":"gpt-reserve","visibility":"hide"}]}"#;
         let m = codex_models(codex).unwrap();
-        assert_eq!(m, vec![ModelInfo { id: "gpt-6.2-sol".into(), name: "GPT-6.2-Sol".into(), efforts: vec!["low".into(), "high".into()] }]);
+        assert_eq!(m, vec![ModelInfo { limits: None, id: "gpt-6.2-sol".into(), name: "GPT-6.2-Sol".into(), efforts: vec!["low".into(), "high".into()] }]);
         assert!(codex_models("error: unknown command").is_err());
 
         let oc = opencode_models("opencode/big-pickle\ndeepseek/deepseek-flash\n\nsome warning text\n");

@@ -18,6 +18,7 @@ mod docker;
 mod examples;
 mod image;
 mod playground;
+pub mod standalone;
 mod tool;
 mod progress;
 pub use progress::{stage, stalled};

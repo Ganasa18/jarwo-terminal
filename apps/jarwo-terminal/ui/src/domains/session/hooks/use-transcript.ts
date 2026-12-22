@@ -73,8 +73,8 @@ export function useTranscript(store: Store, id: string, events: TranscriptEvents
       poll(generation);
     },
     /** The owner's message shows at once, before the CLI has written it down. */
-    addOwn(text: string) {
-      const entry: ChatItem = { k: "user", text };
+    addOwn(text: string, pics: string[] = []) {
+      const entry: ChatItem = { k: "user", text, ...(pics.length ? { pics } : {}) };
       items = [...items, entry];
       return () => { items = items.filter((item) => item !== entry); };
     },

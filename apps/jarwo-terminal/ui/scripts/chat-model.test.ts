@@ -1,6 +1,26 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { delta, fileDeltas, ownerMessage, summarize, type ToolItem } from "../src/domains/session/model/chat-model.ts";
+import { useTranscript } from "../src/domains/session/hooks/use-transcript.ts";
+import { relativePreviewPath } from "../src/app/layout/file-preview.ts";
+
+test("pending screenshot messages show pictures immediately and can roll back", () => {
+  const transcript = useTranscript({} as never, "chat", {} as never);
+  const pics = ["data:image/png;base64,AAAA"];
+  const discard = transcript.addOwn("cek", pics);
+  assert.deepEqual(transcript.items, [{ k: "user", text: "cek", pics }]);
+  discard();
+  assert.deepEqual(transcript.items, []);
+  transcript.addOwn("", pics);
+  assert.deepEqual(transcript.items, [{ k: "user", text: "", pics }]);
+});
+
+test("file previews resolve the exact path inside the session or its git root", () => {
+  assert.equal(relativePreviewPath("D:/Repo", "d:\\Repo\\src\\A.rs"), "src/A.rs");
+  assert.equal(relativePreviewPath("/repo", "/repo/sub/file.ts"), "sub/file.ts");
+  assert.equal(relativePreviewPath("/repo", "/repo2/file.ts"), null);
+  assert.equal(relativePreviewPath("/repo", "/repo/../private"), null);
+});
 
 test("phone uploads and desktop pastes share one gallery without duplicate paths", () => {
   const a = "D:\\Orange Pi\\.jarwo\\attachments\\1-phone.jpg";

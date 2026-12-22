@@ -53,6 +53,7 @@ export class ShotLoader {
   }
 
   private picture(img: HTMLImageElement): Promise<string> {
+    if (img.dataset.shot?.startsWith("data:image/")) return Promise.resolve(img.dataset.shot);
     return (img.dataset.shared === "true" ? this.shared : this.shots).get(img.dataset.shot!);
   }
 
@@ -123,9 +124,8 @@ export class ShotLoader {
         }
         this.visible.add(img);
         const generation = this.run().generation;
-        const cache = img.dataset.shared === "true" ? this.shared : this.shots;
         const still = () => this.run().running && generation === this.run().generation && img.isConnected;
-        void cache.get(img.dataset.shot!).then((src) => {
+        void this.picture(img).then((src) => {
           if (still() && this.visible.has(img)) img.src = src;
         }, () => { if (still()) img.alt = "This capture was deleted"; });
       }
