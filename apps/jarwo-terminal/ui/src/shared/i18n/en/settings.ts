@@ -21,6 +21,11 @@ export const EN_SETTINGS: Record<string, string> = {
 
   // Hemat token (domains/agent/components/token-tools)
   "Hemat token": "Save tokens",
+  "Pemindaian lokal setelah edit dan saat review Kanban. Tanpa pemeriksaan kerentanan dependensi daring.": "Local checks after edits and during Kanban review. Online dependency checks are excluded.",
+  "Kanban perlu hasil lengkap. Temuan high atau critical perlu review pemilik.": "Kanban requires a complete scan. High and critical observations require owner review.",
+  "Pindai sekarang": "Scan now",
+  "Periksa bukti sebelum mengambil tindakan.": "Review evidence before acting.",
+  "Safe Anything tidak tersedia.": "Safe Anything is unavailable.",
   "Alat pihak ketiga supaya agen memakai lebih sedikit token": "Third-party tools that make agents use fewer tokens",
   "Pakai RTK": "Use RTK",
   "Meringkas keluaran perintah (git, cargo, npm, tes) sebelum dibaca agen.": "Shortens command output (git, cargo, npm, tests) before agents read it.",

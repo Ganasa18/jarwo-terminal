@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { setLang, t } from "../src/shared/i18n/index.ts";
+import { setLang, t, tIn } from "../src/shared/i18n/index.ts";
 
 // String translation uses the real dictionaries. This document stub lets
 // setLang run without mounting the browser interface in the Node test runner.
@@ -36,4 +36,13 @@ test("switching repeatedly translates both source languages", () => {
     assert.equal(t("Search sizes"), "Search sizes");
     assert.equal(t("Tutup"), "Close");
   }
+});
+
+test("a context picks the meaning of a shared word", () => {
+  setLang("en");
+  assert.equal(t("Simpan"), "Save");
+  assert.equal(tIn("usulan", "Simpan"), "Keep");
+  assert.equal(tIn("usulan", "Tutup"), "Close", "no key for the context falls back to the word");
+  setLang("id");
+  assert.equal(tIn("usulan", "Simpan"), "Simpan");
 });

@@ -5,11 +5,13 @@
 use serde_json::Value;
 
 use super::Routed;
+use crate::domains::security;
 use crate::domains::agent::{hooks, mcp_install, token_tools};
 use crate::helpers::params::{arg, to_value};
 
 pub fn route(method: &str, p: &Value) -> Routed {
     match method {
+        "safe_mode" | "safe_set" | "safe_scan" |
         "mcp_status" | "mcp_install" | "hooks_status" | "hooks_preview" | "hooks_apply" | "token_tools" | "token_tool_set" | "ponytail_level_set" => Some(call(method, p)),
         _ => None,
     }
@@ -17,6 +19,9 @@ pub fn route(method: &str, p: &Value) -> Routed {
 
 fn call(method: &str, p: &Value) -> Result<Value, String> {
     match method {
+        "safe_mode" => to_value(security::mode()?),
+        "safe_set" => to_value(security::set(arg(p, "mode")?)?),
+        "safe_scan" => to_value(security::scan(&super::root(p)?, || false)),
         "mcp_status" => to_value(mcp_install::status()),
         "mcp_install" => to_value(mcp_install::set(&arg::<String>(p, "agent")?, arg(p, "on")?)?),
         "hooks_status" => to_value(hooks::status()?),

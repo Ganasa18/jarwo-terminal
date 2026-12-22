@@ -40,8 +40,10 @@ pub fn run() {
             crate::infra::hook_pipe::start(handle.clone());
             crate::domains::usage::spawn();
             crate::domains::plugin::events::start(handle.clone());
-            // Kanban orchestrators that ran before the app closed go on.
+            // Restore assignments and cancellation records before any recovery tick.
+            lifecycle::ensure_started(handle);
             std::thread::spawn(crate::domains::pipeline::resume_all);
+            std::thread::spawn(crate::domains::qa::standalone::recover);
             lifecycle::autostart(handle);
             window::show(handle)?;
             Ok(())

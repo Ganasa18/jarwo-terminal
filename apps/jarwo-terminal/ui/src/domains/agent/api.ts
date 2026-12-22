@@ -35,7 +35,23 @@ export interface TokenToolsStatus {
   errors: string[];
 }
 
+export type SafeMode = "off" | "advisory" | "enforce";
+export interface SafeReport {
+  version: string;
+  revision: string;
+  status: string;
+  code: number | null;
+  elapsed_ms: number;
+  at: number;
+  files: number;
+  reused: boolean;
+  findings: { rule: string; severity: string; file: string; line: number; observed_before: boolean }[];
+}
+
 export interface AgentApi {
+  safeMode(): Promise<SafeMode>;
+  safeSet(mode: SafeMode): Promise<SafeMode>;
+  safeScan(root: string): Promise<SafeReport>;
   agents(rescan: boolean): Promise<AgentProfile[]>;
   setAgentEnabled(id: string, enabled: boolean): Promise<AgentProfile[]>;
   addAgent(path: string): Promise<AgentProfile[]>;
@@ -82,6 +98,9 @@ export function createAgentApi(client: ApiClient): AgentApi {
     hooksStatus: () => call("hooks_status"),
     hooksPreview: (agent, install) => call("hooks_preview", { agent, install }),
     hooksApply: (agent, install, fingerprint) => call("hooks_apply", { agent, install, fingerprint }),
+    safeMode: () => call("safe_mode"),
+    safeSet: (mode) => call("safe_set", { mode }),
+    safeScan: (root) => call("safe_scan", { root }),
     tokenTools: () => call("token_tools"),
     tokenToolSet: (tool, on) => call("token_tool_set", { tool, on }),
     ponytailLevelSet: (level) => call("ponytail_level_set", { level }),

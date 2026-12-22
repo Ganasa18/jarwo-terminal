@@ -3,6 +3,16 @@
 // type in and the Aktivitas cards. Words the shell already has (bekerja,
 // Aktivitas, Tugas, Perintah…) are in en/shell.ts.
 export const EN_CHAT: Record<string, string> = {
+  "Pilih bagian hasil": "Choose output section",
+  "Cari teks": "Find text",
+  "Baris": "Lines",
+  "Kolom JSON": "JSON field",
+  "Buka hasil": "Read output",
+  "Lanjut": "Next",
+  "Temuan berikutnya": "Next match",
+  "Kosongkan untuk membaca dari awal": "Leave blank to read from the start",
+  "Gunakan nomor atau rentang baris": "Enter a line number or range",
+  "Cuplikan": "Excerpt",
   "Baca {0} file": "Read {0} files",
   "Baca 1 file": "Read 1 file",
   "Ubah {0} file": "Changed {0} files",

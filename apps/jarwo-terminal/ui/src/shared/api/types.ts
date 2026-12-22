@@ -165,13 +165,38 @@ export interface ChatCard {
  *  (routes/ws/transcript.rs items): a tool's result is folded into its step. */
 export type ChatItem = (
   | { k: "user" | "agent"; text: string; /** Pictures the owner pasted, saved on the PC (user only). */ pics?: string[] }
-  | { k: "tool"; name: string; text: string; result: string; design?: { title: string; note: string; kind: string; screens: { name: string; images: { path: string }[] }[] }; card?: ChatCard }
+  | { k: "tool"; name: string; text: string; result: string; artifact?: OutputHandle; partial?: boolean; design?: { title: string; note: string; kind: string; screens: { name: string; images: { path: string }[] }[] }; card?: ChatCard }
 ) & {
   /** Epoch ms of the line it came from (a tool step: when its result came). */
   at?: number;
   /** Tokens of the model call it came from, on its first item only. */
   tok?: number;
 };
+
+export interface OutputHandle {
+  row: string;
+  part: number;
+  digest: string;
+  bytes: number;
+}
+
+export interface OutputSelection {
+  offset?: number;
+  find?: string;
+  line?: number;
+  end_line?: number;
+  pointer?: string;
+}
+
+export interface OutputPage {
+  text: string;
+  offset: number;
+  bytes: number;
+  source_bytes: number;
+  partial: boolean;
+  next_offset: number | null;
+  next_match: number | null;
+}
 
 export interface Transcript {
   /** "jsonl": read from the CLI; "screen": none, read the terminal. */
@@ -497,7 +522,11 @@ export interface Orchestration {
   generator: string;
   /** Model per tugas: configs picked like an agent, as "config:<name>". */
   models: OrchestrationModels;
+  /** Reviewers get a finished card's history and agents may search it (Memori agen). */
+  memory: boolean;
 }
+
+export type { MemoryCard, MemoryList, MemoryNote } from "./memory-types";
 
 /** One agent of a level: its CLI, model and effort (empty: the CLI's own). */
 export interface LevelAgent {

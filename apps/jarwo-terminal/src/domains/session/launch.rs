@@ -129,6 +129,7 @@ fn spawn_session(mut s: Start, extra: &[String], managed: bool) -> Result<Sessio
     let previous = s.id.as_deref().and_then(sessions::get);
     let now = now_ms();
     let info = SessionInfo {
+        managed,
         id: id.clone(),
         title: s.title.clone().or_else(|| previous.as_ref().map(|p| p.title.clone())).unwrap_or_else(|| format!("{} baru", profile.name)),
         agent: profile.id.clone(),
@@ -142,7 +143,10 @@ fn spawn_session(mut s: Start, extra: &[String], managed: bool) -> Result<Sessio
         chain: if s.chain.is_empty() { vec![profile.id.clone()] } else { s.chain.clone() },
         turns: previous.as_ref().map(|p| p.turns).unwrap_or(0),
         alive: true,
-        cli_session: previous.as_ref().and_then(|p| p.cli_session.clone()),
+        cli_session: match &s.resume {
+            Some(Resume::Id(cli)) => Some(cli.clone()),
+            _ => previous.as_ref().and_then(|p| p.cli_session.clone()),
+        },
         transcript: previous.as_ref().and_then(|p| p.transcript.clone()),
         hooks_seen: false,
         named: s.title.is_some() || previous.as_ref().is_some_and(|p| p.named),
@@ -254,17 +258,47 @@ fn confirm_submit(id: &str, before: u32) {
     }
 }
 
-/// A finished session again, in the same CLI: its own session when the
-/// hooks told us its id, else the folder's latest.
+/// Never let the CLI choose another conversation when reopening an old tab.
+fn resume_target(info: &SessionInfo) -> Result<Resume, String> {
+    let Some(adapter) = adapters::find(&info.agent).filter(|a| !a.resume_id.is_empty()) else {
+        // Shells and CLIs without session selection retain their launch behavior.
+        return Ok(Resume::Last);
+    };
+    let found = match adapter.transcripts {
+        adapters::Transcripts::Jsonl(_) => super::handoff::jsonl_path(info)
+            .and_then(|p| super::transcript::log_identity(&p, &info.cwd, adapter.id == "codex")),
+        adapters::Transcripts::Screen if adapter.id == "opencode" => super::opencode::resume_id(info),
+        _ => info.cli_session.clone(),
+    };
+    checked_resume(info.cli_session.as_deref(), found)
+}
+
+fn checked_resume(saved: Option<&str>, found: Option<String>) -> Result<Resume, String> {
+    let id = found.filter(|id| {
+        !id.is_empty() && id.len() <= 256 && !id.starts_with('-')
+            && id.bytes().all(|c| c.is_ascii_alphanumeric() || matches!(c, b'-' | b'_'))
+            && saved.filter(|s| !s.is_empty()).is_none_or(|expected| id == expected)
+    }).ok_or("Identitas percakapan tidak dapat dipastikan. Gunakan handoff atau buka sesi baru.")?;
+    Ok(Resume::Id(id))
+}
+
+#[test]
+fn reopening_a_tab_requires_one_consistent_thread() {
+    assert!(checked_resume(None, None).is_err());
+    assert!(checked_resume(Some("old"), Some("new".into())).is_err());
+    for invalid in ["", "--last", "session & cmd", "../other"] {
+        assert!(checked_resume(None, Some(invalid.into())).is_err());
+    }
+    let target = checked_resume(None, Some("ses_123-45".into())).unwrap();
+    assert_eq!(adapters::start_args(adapters::find("codex"), Some(&target), None), ["resume", "ses_123-45"]);
+}
+
 pub fn resume(id: &str, cols: u16, rows: u16) -> Result<SessionInfo, String> {
     let info = sessions::get(id).ok_or("Sesi tidak ditemukan")?;
     if info.alive {
         return Ok(info);
     }
-    let resume = match &info.cli_session {
-        Some(cli) => Resume::Id(cli.clone()),
-        None => Resume::Last,
-    };
+    let resume = resume_target(&info)?;
     start(Start {
         agent: info.agent.clone(),
         cwd: info.cwd.clone(),

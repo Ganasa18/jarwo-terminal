@@ -10,6 +10,7 @@ import type { DiagramAnswer, DiagramRequest } from "@domains/diagram";
 import type { RemoteStatus } from "@domains/remote";
 import type { AgentProfile, DesignStyles, ModelList, Diagram, GitState, McpStatus, HandoffChoice, HandoffPreview, HookRequest, HooksPlan, OrchestrationQa, QaMark, QaStep, HooksStatus, ReviewStage, Session, Tailnet, Transcript, TreeNode, Usage, Workspace } from "@shared/api/types";
 import { SampleKanban } from "./fixtures/kanban";
+import { SampleKnowledge } from "./fixtures/knowledge";
 import type { NewPlugin, PluginAnswer } from "@domains/plugin";
 import { SamplePlugins } from "./fixtures/plugins";
 import { SampleGit } from "./fixtures/git";
@@ -129,7 +130,19 @@ export class SampleBackend implements Backend {
   flowOrchestrate = (...a: Parameters<SampleKanban["flowOrchestrate"]>) => this.kanban.flowOrchestrate(...a);
   orchestrationOpen = (root: string) => this.kanban.orchestrationOpen(root);
   orchestrationSave = (...a: Parameters<SampleKanban["orchestrationSave"]>) => this.kanban.orchestrationSave(...a);
+  memoryList = (root: string, query: string) => this.kanban.memoryList(root, query);
+  memoryForget = (...a: Parameters<SampleKanban["memoryForget"]>) => this.kanban.memoryForget(...a);
   onAttention = (...a: Parameters<SampleKanban["onAttention"]>) => this.kanban.onAttention(...a);
+  private knowledge = new SampleKnowledge();
+  knowledgeOpen = (root: string) => this.knowledge.open(root);
+  knowledgeLink = (...a: Parameters<SampleKnowledge["link"]>) => this.knowledge.link(...a);
+  knowledgeRepoSave = (...a: Parameters<SampleKnowledge["repoSave"]>) => this.knowledge.repoSave(...a);
+  knowledgeUnlink = (...a: Parameters<SampleKnowledge["unlink"]>) => this.knowledge.unlink(...a);
+  knowledgeEnabled = (...a: Parameters<SampleKnowledge["setEnabled"]>) => this.knowledge.setEnabled(...a);
+  knowledgeNote = (...a: Parameters<SampleKnowledge["noteAction"]>) => this.knowledge.noteAction(...a);
+  knowledgeWrite = (...a: Parameters<SampleKnowledge["write"]>) => this.knowledge.write(...a);
+  knowledgeReindex = (...a: Parameters<SampleKnowledge["reindex"]>) => this.knowledge.reindex(...a);
+  knowledgeSearch = (...a: Parameters<SampleKnowledge["search"]>) => this.knowledge.search(...a);
   flowSettingsSave = (...a: Parameters<SampleSpec["flowSettingsSave"]>) => this.spec.flowSettingsSave(...a);
   onFlow = (changed: SampleSpec["flowChanged"]) => { this.spec.flowChanged = changed; };
   private sessionListeners: ((s: Session) => void)[] = [];
@@ -243,6 +256,7 @@ export class SampleBackend implements Backend {
   };
   remoteRemove = async (id: string) => ({ ...(this.remote = { ...this.remote, devices: this.remote.devices.filter((d) => d.id !== id) }) });
   remoteServe = async (on: boolean) => ({ ...(this.remote = { ...this.remote, tailscale: { ...this.remote.tailscale, serving: on } }) });
+  toolOutput = async (): Promise<never> => { throw new Error("Tidak ada hasil tool lokal di mode contoh."); };
   transcript = async (id: string, after: string): Promise<Transcript> => {
     const s = this.data.sessions.find((x) => x.id === id);
     const known = s?.agent !== "pwsh";
@@ -566,6 +580,10 @@ export class SampleBackend implements Backend {
   pluginFolderAdd = () => this.plug.overview();
   pluginSourceRemove = (source: string) => this.plug.removeSource(source);
   windowTheme = async () => undefined;
+  private safeSetting: import("@domains/agent/api").SafeMode = "off";
+  safeMode = async () => this.safeSetting;
+  safeSet = async (mode: import("@domains/agent/api").SafeMode) => (this.safeSetting = mode);
+  safeScan = async (): Promise<never> => { throw Error("Desktop only"); };
   tokenTools = async () => this.tokens;
   tokenToolSet = async (tool: TokenToolId, on: boolean) => {
     const set = this.tokens[tool];

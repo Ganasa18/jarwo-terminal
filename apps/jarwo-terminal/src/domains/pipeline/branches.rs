@@ -149,6 +149,9 @@ pub(super) fn checked_change(root: &Path, s: &Orchestration, p: &Pipeline, c: &C
     } else {
         (c.review_revision.clone(), c.verification_tree.clone())
     };
+    if c.security_head.as_ref().is_some_and(|scanned| scanned != &head) {
+        return Err("Safe Anything: revision changed before merge.".into());
+    }
     if head.is_empty() || tree.is_empty() || tree.starts_with("dirty-") {
         return Err("Periksa perubahan yang belum di-commit sebelum menggabungkan.".into());
     }
@@ -162,7 +165,10 @@ pub(super) fn checked_change(root: &Path, s: &Orchestration, p: &Pipeline, c: &C
         let (_, deleted, file) = (cols.next(), cols.next(), cols.next());
         let path = file.ok_or("Statistik Git tidak terbaca")?.to_ascii_lowercase();
         let evaluation = path.starts_with(".github/workflows/") || path == ".gitlab-ci.yml"
-            || path.starts_with("docs/spec/") || path == ".jarwo/orchestration.json";
+            || path.starts_with("docs/spec/") || path == ".jarwo/orchestration.json"
+            || (c.security_head.is_some()
+                && matches!(path.rsplit('/').next(),
+                Some(".safe-anything-ignore" | ".safe-anything-baseline.json" | ".gitignore")));
         let tests = path.split('/').any(|s| matches!(s, "test" | "tests" | "__tests__" | "spec")
             || s.starts_with("test_") || s.contains(".test.") || s.contains(".spec.")
             || s.contains("_test.") || s == "tests.rs");

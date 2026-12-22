@@ -4,13 +4,13 @@
 // components/orchestration-page draws what this holds.
 import type { Store } from "@app/state/store";
 import type { JevStatus } from "@domains/agent/api";
-import type { FlowOpened, LevelAgent, ModelLevel, ModelList, Orchestration, OrchestrationMode, OrchestrationModels, OrchestrationQa, QaStatus, ReviewStage } from "@shared/api/types";
+import type { FlowOpened, LevelAgent, MemoryCard, MemoryList, ModelLevel, ModelList, Orchestration, OrchestrationMode, OrchestrationModels, OrchestrationQa, QaStatus, ReviewStage } from "@shared/api/types";
 import { errorMessage } from "@shared/helpers/error";
 import { createState, latest } from "@shared/state";
 import { CONFIG, configName, edit, isConfig, MAX_LEVEL_AGENTS, moved } from "../model/levels";
 import { DEFAULT_MODELS, DEFAULT_ORCHESTRATION, DEFAULT_QA, preset, type AdvancedKey } from "../model/modes";
 
-export type OrchSection = "eksekusi" | "model" | "qa" | "reviewer" | "generator";
+export type OrchSection = "eksekusi" | "model" | "qa" | "memori" | "pengetahuan" | "reviewer" | "generator";
 
 /** A queue now: sessions running and cards waiting for a free one. */
 export interface QueueCount {
@@ -71,6 +71,11 @@ export interface OrchestrationState {
   modelLists: Record<string, ModelList | "loading">;
   /** Jev's key and tokens, for the Model per tugas switch. */
   jev: JevStatus | null;
+  /** Memori agen: what agents can find (null while asking), the search, and cards with every note shown. */
+  memory: MemoryList | null;
+  memoryQuery: string;
+  memoryError: string;
+  memoryOpen: string[];
 }
 
 const SAVE_AFTER = 400;
@@ -94,6 +99,7 @@ export function useOrchestration(store: Store) {
   const state = createState<OrchestrationState>({
     workspace: "", settings: null, section: "eksekusi", agents: [], agentsKnown: false, blueprints: [], queues: queueCounts([]), qa: null,
     saving: false, saved: false, error: "", open: [], config: "", modelLists: {}, jev: null,
+    memory: null, memoryQuery: "", memoryError: "", memoryOpen: [],
   });
   const s = state.value;
   const requests = latest();
@@ -101,7 +107,7 @@ export function useOrchestration(store: Store) {
 
   async function load(path: string): Promise<void> {
     const ticket = requests.next();
-    state.set({ workspace: path, settings: null, error: "", saved: false, blueprints: [] });
+    state.set({ workspace: path, settings: null, error: "", saved: false, blueprints: [], memory: null, memoryError: "", memoryOpen: [] });
     if (!path) return;
     try {
       const settings = await backend.orchestrationOpen(path);
@@ -111,6 +117,22 @@ export function useOrchestration(store: Store) {
       if (requests.is(ticket)) state.set({ error: errorMessage(e), settings: { ...DEFAULT_ORCHESTRATION } });
     }
     void loadBlueprints(path, ticket);
+    if (s.section === "memori") void loadMemory();
+  }
+
+  /** Memori agen, asked again after every search or change (the newest answer wins). */
+  const memoryRequests = latest();
+  let memoryTimer = 0;
+  async function loadMemory(): Promise<void> {
+    const path = s.workspace;
+    if (!path) return;
+    const ticket = memoryRequests.next();
+    try {
+      const memory = await backend.memoryList(path, s.memoryQuery);
+      if (memoryRequests.is(ticket) && path === s.workspace) state.set({ memory, memoryError: "" });
+    } catch (e) {
+      if (memoryRequests.is(ticket)) state.set({ memoryError: errorMessage(e) });
+    }
   }
 
   async function loadBlueprints(path: string, ticket: number): Promise<void> {
@@ -150,6 +172,7 @@ export function useOrchestration(store: Store) {
     try {
       const back = await backend.orchestrationSave(path, settings);
       if (path === s.workspace) state.set({ settings: withDefaults(back), saved: true });
+      if (path === s.workspace && s.memory && s.memory.enabled !== back.memory) state.set({ memory: { ...s.memory, enabled: back.memory } });
     } catch (e) {
       state.set({ error: errorMessage(e) });
     } finally {
@@ -206,7 +229,26 @@ export function useOrchestration(store: Store) {
       else void loadBlueprints(path, requests.next());
     },
     setWorkspace: (path: string) => void load(path),
-    setSection: (section: OrchSection) => state.set({ section }),
+    setSection(section: OrchSection) {
+      state.set({ section });
+      if (section === "memori") void loadMemory();
+    },
+    searchMemory(query: string) {
+      state.set({ memoryQuery: query });
+      window.clearTimeout(memoryTimer);
+      memoryTimer = window.setTimeout(() => void loadMemory(), 250);
+    },
+    async forget(card: MemoryCard, note: string, forget: boolean) {
+      try {
+        await backend.memoryForget(s.workspace, card.blueprint, card.id, note, forget);
+      } catch (e) {
+        state.set({ memoryError: errorMessage(e) });
+      }
+      await loadMemory();
+    },
+    toggleMemoryCard(key: string) {
+      state.set({ memoryOpen: s.memoryOpen.includes(key) ? s.memoryOpen.filter((k) => k !== key) : [...s.memoryOpen, key] });
+    },
     setMode(mode: OrchestrationMode) {
       if (!s.settings) return;
       const next = preset(mode, s.settings);

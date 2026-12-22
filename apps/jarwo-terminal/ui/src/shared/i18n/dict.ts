@@ -6,6 +6,7 @@ import { EN_A } from "./en/shell";
 import { EN_B } from "./en/workflow";
 import { EN_LIBRARY } from "./en/library";
 import { EN_ORCHESTRATION } from "./en/orchestration";
+import { EN_KNOWLEDGE } from "./en/knowledge";
 import { EN_CHAT } from "./en/chat";
 import { EN_WORKTREE } from "./en/worktree";
 import { EN_SPLIT } from "./en/split";
@@ -18,7 +19,7 @@ import { EN_PLUGIN } from "./en/plugin";
 import { EN_TOOLS } from "./en/tools";
 import { ID_KANVAS } from "./id/canvas";
 
-export const EN: Record<string, string> = { ...EN_QA, ...EN_A, ...EN_B, ...EN_LIBRARY, ...EN_ORCHESTRATION, ...EN_SPLIT, ...EN_CHAT, ...EN_WORKTREE, ...EN_GIT, ...EN_PARENT, ...EN_DIAGRAM, ...EN_PLUGIN, ...EN_SETTINGS, ...EN_TOOLS };
+export const EN: Record<string, string> = { ...EN_QA, ...EN_A, ...EN_B, ...EN_LIBRARY, ...EN_ORCHESTRATION, ...EN_KNOWLEDGE, ...EN_SPLIT, ...EN_CHAT, ...EN_WORKTREE, ...EN_GIT, ...EN_PARENT, ...EN_DIAGRAM, ...EN_PLUGIN, ...EN_SETTINGS, ...EN_TOOLS };
 
 // Design metadata contains interface time and usage labels as well as names.
 // Spell out those labels so placeholder values can preserve people's names.

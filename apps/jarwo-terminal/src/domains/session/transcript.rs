@@ -36,25 +36,46 @@ pub struct Transcript {
     pub meta: Vec<(u64, u64)>,
     /// Pictures the owner pasted: (index of their Owner turn, data URL).
     pub pics: Vec<(usize, String)>,
+    /// Provider correlation IDs keyed by turn index, including out-of-order results.
+    pub calls: std::collections::HashMap<usize, String>,
+    /// Byte position of the original JSONL row and turn within that row.
+    pub result_rows: std::collections::HashMap<usize, (u64, usize)>,
 }
 
-/// The newest JSONL under `root` that is about `cwd` and was written since
-/// the session started (a minute of slack for clocks and buffering).
-pub fn find_jsonl(root: &Path, cwd: &str, since_ms: u64) -> Option<PathBuf> {
+fn norm(path: &str) -> String {
+    let path = path.trim_start_matches(r"\\?\").replace('\\', "/");
+    if cfg!(windows) { path.to_lowercase() } else { path }
+}
+
+fn inside(root: &Path, path: &Path) -> bool {
+    path.extension().is_some_and(|e| e == "jsonl") && path.is_file()
+        && root.canonicalize().ok().zip(path.canonicalize().ok())
+            .is_some_and(|(base, file)| file.starts_with(base))
+}
+
+#[cfg(test)]
+fn find_jsonl(root: &Path, cwd: &str, since_ms: u64) -> Option<PathBuf> {
+    session_log(root, cwd, since_ms, None, None)
+}
+
+pub(super) fn session_log(root: &Path, cwd: &str, since_ms: u64, thread: Option<&str>, explicit: Option<&Path>) -> Option<PathBuf> {
+    let thread = thread.filter(|s| !s.is_empty());
+    let valid = |p: &Path| inside(root, p) && matches_log(p, cwd, thread, since_ms);
+    if let Some(path) = explicit {
+        return valid(path).then(|| path.to_owned());
+    }
     let since = SystemTime::UNIX_EPOCH + Duration::from_millis(since_ms.saturating_sub(60_000));
-    let mut candidates: Vec<(SystemTime, PathBuf)> = Vec::new();
+    let mut found = None;
+    let mut ambiguous = false;
     walk(root, 0, &mut |path| {
-        if path.extension().is_some_and(|e| e == "jsonl") {
-            if let Ok(modified) = path.metadata().and_then(|m| m.modified()) {
-                if modified >= since {
-                    candidates.push((modified, path.to_path_buf()));
-                }
-            }
+        if ambiguous || !path.metadata().and_then(|m| m.modified()).is_ok_and(|m| m >= since) {
+            return;
+        }
+        if valid(path) {
+            ambiguous = found.replace(path.to_owned()).is_some();
         }
     });
-    candidates.sort_by(|a, b| b.0.cmp(&a.0));
-    let needles = cwd_needles(cwd);
-    candidates.into_iter().map(|(_, p)| p).find(|p| head_mentions(p, &needles))
+    if ambiguous { None } else { found }
 }
 
 /// Codex guardian and other child rollouts mention the same project and may
@@ -62,14 +83,12 @@ pub fn find_jsonl(root: &Path, cwd: &str, since_ms: u64) -> Option<PathBuf> {
 pub(super) fn codex_path(root: &Path, cwd: &str, started: u64, thread: Option<&str>, explicit: Option<&Path>) -> Option<PathBuf> {
     use std::io::{BufRead, BufReader, Read};
 
-    fn norm(path: &str) -> String {
-        let path = path.trim_start_matches(r"\\?\").replace('\\', "/");
-        if cfg!(windows) { path.to_lowercase() } else { path }
-    }
+    // Hook paths must stay inside this adapter’s transcript directory.
 
     let folder = norm(cwd);
     let thread = thread.filter(|s| !s.is_empty());
     let rank = |path: &Path| -> Option<u64> {
+        if !inside(root, path) { return None; }
         let mut line = String::new();
         BufReader::new(std::fs::File::open(path).ok()?.take(256 * 1024)).read_line(&mut line).ok()?;
         let header: Value = serde_json::from_str(&line).ok()?;
@@ -78,15 +97,16 @@ pub(super) fn codex_path(root: &Path, cwd: &str, started: u64, thread: Option<&s
         if header["type"] != "session_meta" || source.get("subagent").is_some() || source == "subagent" {
             return None;
         }
-        if let Some(id) = thread {
-            return (meta["id"] == id).then_some(0);
-        }
         if folder.is_empty() || norm(meta["cwd"].as_str()?) != folder {
             return None;
         }
+        if let Some(id) = thread {
+            return (meta["id"] == id).then_some(0);
+        }
         let at = header["timestamp"].as_str().and_then(crate::domains::usage::live::iso_to_ms)
             .or_else(|| path.metadata().ok()?.created().ok()?.duration_since(SystemTime::UNIX_EPOCH).ok().map(|d| d.as_millis() as u64))?;
-        Some(at.abs_diff(started))
+        let distance = at.abs_diff(started);
+        (distance <= 60_000).then_some(distance)
     };
     if let Some(path) = explicit.filter(|p| rank(p).is_some()) {
         return Some(path.to_path_buf());
@@ -95,6 +115,7 @@ pub(super) fn codex_path(root: &Path, cwd: &str, started: u64, thread: Option<&s
     // not whichever session last wrote output in the same workspace.
     let since = SystemTime::UNIX_EPOCH + Duration::from_millis(started.saturating_sub(60_000));
     let mut best: Option<(u64, PathBuf)> = None;
+    let mut tied = false;
     walk(root, 0, &mut |path| {
         if path.extension().is_none_or(|ext| ext != "jsonl") {
             return;
@@ -109,10 +130,13 @@ pub(super) fn codex_path(root: &Path, cwd: &str, started: u64, thread: Option<&s
         if let Some(distance) = rank(path) {
             if best.as_ref().is_none_or(|(old, _)| distance < *old) {
                 best = Some((distance, path.to_path_buf()));
+                tied = false;
+            } else if best.as_ref().is_some_and(|(old, _)| distance == *old) {
+                tied = true;
             }
         }
     });
-    best.map(|(_, path)| path)
+    best.filter(|_| !tied).map(|(_, path)| path)
 }
 
 fn walk(dir: &Path, depth: usize, found: &mut dyn FnMut(&Path)) {
@@ -123,36 +147,89 @@ fn walk(dir: &Path, depth: usize, found: &mut dyn FnMut(&Path)) {
         let path = entry.path();
         match entry.file_type() {
             Ok(t) if t.is_dir() => walk(&path, depth + 1, found),
-            Ok(_) => found(&path),
+            Ok(t) if t.is_file() => found(&path),
+            Ok(_) => {}
             Err(_) => {}
         }
     }
 }
 
-/// `D:\Dev\x` as it appears in JSON (escaped), raw, and with slashes.
-fn cwd_needles(cwd: &str) -> Vec<String> {
-    let lower = cwd.to_lowercase();
-    vec![lower.replace('\\', "\\\\"), lower.clone(), lower.replace('\\', "/")]
+/// Claude puts cwd and sessionId on messages. Pi uses a session header.
+fn matches_log(path: &Path, cwd: &str, thread: Option<&str>, started: u64) -> bool {
+    let Some((id, at)) = log_header(path, cwd, false) else { return false };
+    if let Some(wanted) = thread { return wanted == id; }
+    if started == 0 { return true; }
+    let created = at.or_else(|| path.metadata().ok()?.created().ok()?
+        .duration_since(SystemTime::UNIX_EPOCH).ok().map(|d| d.as_millis() as u64));
+    created.is_some_and(|ms| ms.abs_diff(started) <= 60_000)
 }
 
-fn head_mentions(path: &Path, needles: &[String]) -> bool {
-    use std::io::Read;
-    let mut head = vec![0u8; 64 * 1024];
-    let Ok(mut file) = std::fs::File::open(path) else { return false };
-    let n = file.read(&mut head).unwrap_or(0);
-    let text = String::from_utf8_lossy(&head[..n]).to_lowercase();
-    needles.iter().any(|n| text.contains(n.as_str()))
+/// Read identity only from the session header, never from conversation text.
+/// Some older display logs have a cwd but no resumable ID.
+pub(super) fn log_identity(path: &Path, cwd: &str, codex: bool) -> Option<String> {
+    log_header(path, cwd, codex).map(|(id, _)| id)
+}
+
+fn log_header(path: &Path, cwd: &str, codex: bool) -> Option<(String, Option<u64>)> {
+    use std::io::{BufRead, BufReader, Read};
+    let file = std::fs::File::open(path).ok()?;
+    let lines = BufReader::new(file.take(256 * 1024)).lines();
+    for line in lines.take(if codex { 1 } else { 64 }).map_while(Result::ok) {
+        let Ok(v) = serde_json::from_str::<Value>(&line) else { continue };
+        let record = if codex { &v["payload"] } else { &v };
+        let Some(folder) = record["cwd"].as_str() else { continue };
+        if cwd.is_empty() || norm(folder) != norm(cwd) || v["isSidechain"] == true {
+            return None;
+        }
+        if codex && (v["type"] != "session_meta" || record["source"] == "subagent"
+            || record["source"].get("subagent").is_some()) {
+            return None;
+        }
+        let key = if codex || v["type"] == "session" { "id" } else { "sessionId" };
+        let at = v["timestamp"].as_str().and_then(crate::domains::usage::live::iso_to_ms);
+        return Some((record[key].as_str().unwrap_or_default().to_owned(), at));
+    }
+    None
 }
 
 pub fn from_jsonl(text: &str, source: &str) -> Transcript {
+    parse_lines(text.split_inclusive('\n'), source, true)
+}
+
+/// Handoffs may span months. Retain parsed turns without also holding a
+/// complete copy of the raw log or embedded image payloads.
+pub(super) fn handoff_log(path: &Path) -> std::io::Result<Transcript> {
+    use std::io::{BufRead, BufReader};
+    let mut error = None;
+    let lines = BufReader::new(std::fs::File::open(path)?).lines().map_while(|line| match line {
+        Ok(text) => Some(text),
+        Err(e) => { error = Some(e); None }
+    });
+    let t = parse_lines(lines, &path.display().to_string(), false);
+    error.map_or(Ok(t), Err)
+}
+
+fn parse_lines(lines: impl Iterator<Item = impl AsRef<str>>, source: &str, keep_pictures: bool) -> Transcript {
     let mut t = Transcript { source: source.to_string(), ..Default::default() };
     // Claude logs a message once per content block, with its usage each time.
     let mut counted = std::collections::HashSet::new();
-    for line in text.lines() {
-        let Ok(v) = serde_json::from_str::<Value>(line) else { continue };
+    let mut codex_total = None;
+    let mut position = 0u64;
+    for line in lines {
+        let start = position;
+        position += line.as_ref().len() as u64;
+        let Ok(v) = serde_json::from_str::<Value>(line.as_ref()) else { continue };
         let at = v.get("timestamp").and_then(Value::as_str).and_then(crate::domains::usage::live::iso_to_ms).unwrap_or(0);
-        let tokens = line_tokens(&v, &mut counted);
+        let tokens = line_tokens(&v, &mut counted, &mut codex_total);
+        let before = t.turns.len();
         read_line(&mut t, &v);
+        if keep_pictures {
+            for i in before..t.turns.len() {
+                if matches!(t.turns[i], Turn::Result(_)) {
+                    t.result_rows.insert(i, (start, i - before));
+                }
+            }
+        } else { t.pics.clear(); }
         t.meta.resize(t.turns.len(), (at, 0));
         if let Some(last) = t.meta.last_mut() {
             last.1 += tokens;
@@ -162,9 +239,14 @@ pub fn from_jsonl(text: &str, source: &str) -> Transcript {
 }
 
 /// The tokens a line reports: Claude and Pi on the assistant message, Codex in a token_count event.
-fn line_tokens(v: &Value, counted: &mut std::collections::HashSet<String>) -> u64 {
+fn line_tokens(v: &Value, counted: &mut std::collections::HashSet<String>, codex_total: &mut Option<u64>) -> u64 {
     if v["type"] == "event_msg" && v["payload"]["type"] == "token_count" {
-        return v["payload"]["info"]["last_token_usage"]["total_tokens"].as_u64().unwrap_or(0);
+        let info = &v["payload"]["info"];
+        // Rate limit notifications can repeat the last call. Match usage/tokens.
+        if let Some(total) = info["total_token_usage"]["total_tokens"].as_u64() {
+            if codex_total.replace(total) == Some(total) { return 0; }
+        }
+        return info["last_token_usage"]["total_tokens"].as_u64().unwrap_or(0);
     }
     let usage = &v["message"]["usage"];
     if !usage.is_object() {
@@ -231,15 +313,24 @@ fn read_line(t: &mut Transcript, v: &Value) {
         Some("function_call" | "custom_tool_call" | "local_shell_call") => {
             let name = str_of(m, "name").unwrap_or("shell").to_string();
             let input = m.get("arguments").or_else(|| m.get("input")).or_else(|| m.get("action")).map(text_of).unwrap_or_default();
+            t.call_id(str_of(m, "call_id"));
             t.tool(name, input);
             return;
         }
         Some("function_call_output" | "custom_tool_call_output") => {
+            t.call_id(str_of(m, "call_id"));
             t.turns.push(Turn::Result(m.get("output").map(text_of).unwrap_or_default()));
             return;
         }
         Some("reasoning") => return,
         _ => {}
+    }
+    if matches!(role, "toolResult" | "tool") {
+        if let Some(id) = str_of(m, "toolCallId").or_else(|| str_of(m, "tool_call_id")) {
+            t.call_id(Some(id));
+            t.turns.push(Turn::Result(text_of(&m[content_field])));
+            return;
+        }
     }
     let start = t.turns.len();
     let mut pics = Vec::new();
@@ -263,9 +354,13 @@ fn read_line(t: &mut Transcript, v: &Value) {
                     "tool_use" | "toolCall" => {
                         let name = str_of(item, "name").unwrap_or("tool").to_string();
                         let input = item.get("input").or_else(|| item.get("arguments")).map(text_of).unwrap_or_default();
+                        t.call_id(str_of(item, "id"));
                         t.tool(name, input);
                     }
-                    "tool_result" => t.turns.push(Turn::Result(item.get("content").map(text_of).unwrap_or_default())),
+                    "tool_result" => {
+                        t.call_id(str_of(item, "tool_use_id"));
+                        t.turns.push(Turn::Result(item.get("content").map(text_of).unwrap_or_default()));
+                    }
                     "image" | "input_image" if role == "user" => match picture(item) {
                         Some(url) => pics.push(url),
                         None => t.said(role, "[gambar]"),
@@ -389,6 +484,12 @@ pub fn from_screen(raw: &[u8]) -> Transcript {
 }
 
 impl Transcript {
+    fn call_id(&mut self, id: Option<&str>) {
+        if let Some(value) = id.filter(|s| !s.is_empty()) {
+            self.calls.insert(self.turns.len(), value.to_owned());
+        }
+    }
+
     fn said(&mut self, role: &str, text: &str) {
         let text = text.trim();
         if text.is_empty() || is_injected(text) {
@@ -445,16 +546,13 @@ impl Transcript {
 
     /// The last `n` things the owner and the agent said (no tools).
     pub fn last_words(&self, n: usize) -> Vec<(&'static str, &str)> {
-        let words: Vec<(&'static str, &str)> = self
-            .turns
-            .iter()
-            .filter_map(|t| match t {
-                Turn::Owner(s) => Some(("owner", s.as_str())),
-                Turn::Agent(s) => Some(("agen", s.as_str())),
-                _ => None,
-            })
-            .collect();
-        words[words.len().saturating_sub(n)..].to_vec()
+        let mut words: Vec<_> = self.turns.iter().rev().filter_map(|t| match t {
+            Turn::Owner(s) => Some(("owner", s.as_str())),
+            Turn::Agent(s) => Some(("agen", s.as_str())),
+            _ => None,
+        }).take(n).collect();
+        words.reverse();
+        words
     }
 }
 

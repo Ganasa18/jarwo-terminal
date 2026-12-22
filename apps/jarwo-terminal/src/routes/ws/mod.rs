@@ -109,8 +109,8 @@ pub fn welcome(device: &str) -> Value {
         "pc": std::env::var("COMPUTERNAME").unwrap_or_default(),
         "sessions": session::sessions::list(),
         "workspaces": workspace::projects::workspaces(),
-        "capabilities": ["keys", "upload", "transcript", "image", "forget", "folders", "usage", "tokens", "handoff", "permissions", "files", "file_diff", "summary", "designs",
-            "pipeline_read_v1", "spec_v1", "pipeline_review_v1", "pipeline_control_v1", "pipeline_diagram_v1", "pipeline_manage_v1",
+        "capabilities": ["keys", "upload", "transcript", "tool_output", "image", "forget", "folders", "usage", "tokens", "handoff", "permissions", "files", "file_diff", "summary", "designs",
+            "pipeline_read_v1", "spec_v1", "pipeline_review_v1", "pipeline_control_v1", "pipeline_diagram_v1", "pipeline_manage_v1", "qa_chat_v1",
             // Diagram and spec picture cards in the transcript, and open_card (routes/ws/cards.rs).
             "picture_cards_v1", "submit_v1"],
         "permissions": remote::permissions::snapshot(),
@@ -127,6 +127,16 @@ pub async fn handle(body: &Value, device: &str, attached: &mut HashSet<String>, 
         let late = late.clone();
         tauri::async_runtime::spawn(async move {
             let _ = late.send(blocking(&request, move || sessions::submit(&body)).await);
+        });
+        return Vec::new();
+    }
+    if matches!(kind.as_str(), "qa_runs" | "qa_media" | "qa_cancel") {
+        let body = body.clone();
+        let request = body["request_id"].as_str().unwrap_or_default().to_owned();
+        let late = late.clone();
+        tauri::async_runtime::spawn(async move {
+            let reply = blocking(&request, move || crate::domains::qa::standalone::phone(&body)).await;
+            let _ = late.send(reply);
         });
         return Vec::new();
     }
@@ -150,7 +160,7 @@ pub async fn handle(body: &Value, device: &str, attached: &mut HashSet<String>, 
         }
         "permissions" | "permission_ack" | "permission_answer" => permissions::route(kind, &req),
         "files" | "file_diff" | "summary" => return review::dispatch(req, late),
-        "transcript" | "image" => transcript::route(kind, &req).await,
+        "transcript" | "tool_output" | "image" => transcript::route(kind, &req).await,
         "folders" => folders::route(&req).await,
         "usage" | "tokens" => usage::route(kind, &req).await,
         "designs" => designs::route(&req).await,

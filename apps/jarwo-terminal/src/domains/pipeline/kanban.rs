@@ -9,11 +9,16 @@ pub fn card_move(root: &Path, name: &str, id: &str, status: &str, agent: &str) -
         return Err(format!("status kartu: {}", CARD_STATUS.join(", ")));
     }
     let s = orchestration(root);
+    let check = security::prepare(root, name, &s, id, status, None);
+    let mut approval = None;
     let mut to_qa = false;
     let mut watch_after = false;
     let moved = edit_if_changed(root, name, |p| {
         let card = p.cards.iter().find(|c| c.id == id).ok_or("kartu tidak ditemukan")?;
         if card.status == status { return Ok((false, false)); }
+        let (scan_note, pinned, revision) = if matches!(status, "qa" | "selesai") {
+            security::owner(root, p, &s, card, check)?
+        } else { Default::default() };
         // The owner approves Review: tested first when it needs QA (qa_flow.rs).
         let (status, why_qa) = if card.status == "review" && status == "selesai" { passed(root, &s, p, card) } else { (status, String::new()) };
         if card.status == status { return Ok((false, false)); }
@@ -38,7 +43,7 @@ pub fn card_move(root: &Path, name: &str, id: &str, status: &str, agent: &str) -
         if matches!(status, "qa" | "selesai") && !matches!(card.status.as_str(), "qa" | "selesai") {
             let card = card.clone();
             let dev = branches::dev_branch(p);
-            match branches::merge(root, &s, p, &card, None) {
+            match branches::merge(root, &s, p, &card, pinned.as_deref()) {
                 Ok(line) => {
                     if !line.is_empty() {
                         folder = branches::folder(root, &card);
@@ -91,12 +96,20 @@ pub fn card_move(root: &Path, name: &str, id: &str, status: &str, agent: &str) -
         }
         let card = p.cards.iter_mut().find(|c| c.id == id).unwrap();
         let approved = card.status == "review" && matches!(status, "qa" | "selesai");
+        if !scan_note.is_empty() {
+            card.security_revision = revision;
+            card.notes.push(scan_note);
+        }
+        card.completion_evidence = None;
         card.status = status.into();
         card.updated = crate::helpers::time::now_ms();
         card.ai_waiting = false;
         if status == "qa" {
             card.tester.clear();
             card.vm.clear();
+            if approved && !card.security_revision.is_empty() {
+                approval = Some(security::approval(root, name, card));
+            }
             to_qa = true;
         }
         if status == "backlog" {
@@ -143,6 +156,7 @@ pub fn card_move(root: &Path, name: &str, id: &str, status: &str, agent: &str) -
         Ok((true, true))
     })?;
     if !moved { return open(root, name); }
+    if let Some(grant) = approval { security::approved(grant); }
     // A session started on the card (or QA waiting): noticed when it ends, orchestrator or not.
     if to_qa || watch_after || status == "dikerjakan" {
         watch(root, name);
