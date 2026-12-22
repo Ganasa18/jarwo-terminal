@@ -2,7 +2,7 @@
 // (backend: routes/ipc/pipeline.rs → domains/pipeline/orchestration.rs).
 import { on, type ApiClient } from "@shared/api";
 import type { MemoryList, Orchestration } from "@shared/api/types";
-import type { KnowledgeSearch, KnowledgeView, LinkedRepo, NoteAction, UnlinkNotes } from "@shared/api/knowledge-types";
+import type { KnowledgeSearch, KnowledgeView, LinkedRepo, NoteAction, NoteDraft, UnlinkNotes } from "@shared/api/knowledge-types";
 
 export interface OrchestrationApi {
   orchestrationOpen(root: string): Promise<Orchestration>;
@@ -19,6 +19,7 @@ export interface OrchestrationApi {
   knowledgeUnlink(root: string, path: string, notes: UnlinkNotes): Promise<KnowledgeView>;
   knowledgeEnabled(root: string, on: boolean): Promise<KnowledgeView>;
   knowledgeNote(root: string, id: string, action: NoteAction): Promise<KnowledgeView>;
+  knowledgeWrite(root: string, id: string, note: NoteDraft): Promise<KnowledgeView>;
   knowledgeReindex(root: string, path: string): Promise<KnowledgeView>;
   knowledgeSearch(root: string, query: string, kind: string): Promise<KnowledgeSearch>;
   /** The owner is needed: a card blocked or waiting in Review, the orchestrator stopped. */
@@ -38,6 +39,7 @@ export function createOrchestrationApi(client: ApiClient): OrchestrationApi {
     knowledgeUnlink: (root, path, notes) => call("knowledge_unlink", { root, path, notes }),
     knowledgeEnabled: (root, on) => call("knowledge_enabled", { root, on }),
     knowledgeNote: (root, id, action) => call("knowledge_note", { root, id, action }),
+    knowledgeWrite: (root, id, note) => call("knowledge_write", { root, id, note }),
     knowledgeReindex: (root, path) => call("knowledge_reindex", { root, path }),
     knowledgeSearch: (root, query, kind) => call("knowledge_search", { root, query, kind }),
     onAttention: (heard) => on<{ root: string; name: string; text: string }>("flow-attention", heard),

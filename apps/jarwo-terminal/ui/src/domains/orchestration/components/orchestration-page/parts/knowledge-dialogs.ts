@@ -1,10 +1,11 @@
 // Pengetahuan produk's dialogs: link repos (each with its role), one repo's
-// settings, and unlinking it with what happens to its notes. Drawn over the
+// settings, unlinking it with what happens to its notes, and a note the owner
+// writes or an agent's proposal the owner edits before keeping it. Drawn over the
 // page with a scrim; Esc or a click on the scrim closes.
 import { el } from "@shared/helpers/dom";
 import { segment } from "@shared/ui/atoms/segment/segment";
 import { toggle } from "@shared/ui/atoms/toggle/toggle";
-import type { UnlinkNotes } from "@shared/api/knowledge-types";
+import type { KnowledgeKind, UnlinkNotes } from "@shared/api/knowledge-types";
 import { ROLES, type KnowledgeDialog } from "../../../hooks/use-knowledge";
 import { optionRow } from "../context";
 import { act, raw, ROLE_NAMES, type KnowledgeCtx } from "./knowledge-section";
@@ -153,6 +154,80 @@ function unlinkBox(ctx: KnowledgeCtx, d: Extract<KnowledgeDialog, { kind: "unlin
   return out;
 }
 
+const NOTE_KINDS: readonly (readonly [KnowledgeKind, string])[] = [["contract", "Kontrak"], ["decision", "Keputusan"], ["rule", "Aturan"]];
+const TITLE_MAX = 200;
+const BODY_MAX = 4000;
+
+function noteBox(ctx: KnowledgeCtx, d: Extract<KnowledgeDialog, { kind: "note" }>): HTMLElement[] {
+  const { hook } = ctx;
+  const n = d.draft;
+  const row = (label: string, control: HTMLElement, top = false, id = "") => {
+    const line = el("div", `kn-row${top ? " kn-top" : ""}`);
+    const name = el("span", "", label);
+    if (id) name.id = id;
+    line.append(name, control);
+    return line;
+  };
+  const title = el("input", "vin kn-wide");
+  title.value = n.title;
+  title.maxLength = TITLE_MAX;
+  title.setAttribute("aria-label", "Judul catatan");
+  title.addEventListener("input", () => hook.patchNote({ title: title.value }));
+  const bodyWrap = el("div");
+  const body = el("textarea", "vin kn-text");
+  body.value = n.body;
+  body.maxLength = BODY_MAX;
+  body.placeholder = "Apa yang harus diketahui agen di repo lain. Singkat dan pasti.";
+  // The walker leaves a textarea's own attributes alone: named by its row's label.
+  body.setAttribute("aria-labelledby", "kn-note-body");
+  const count = raw(el("small", "kn-count", `${n.body.length} / ${BODY_MAX}`));
+  body.addEventListener("input", () => {
+    hook.patchNote({ body: body.value });
+    count.textContent = `${body.value.length} / ${BODY_MAX}`;
+  });
+  bodyWrap.append(body, count);
+  const src = el("div", "kn-srcrow");
+  const repo = el("select", "vsel");
+  repo.setAttribute("aria-label", "Repo sumber");
+  const none = el("option", "", "Tanpa sumber");
+  none.value = "";
+  repo.append(none);
+  for (const r of ctx.s.view?.product?.repos ?? []) {
+    const o = raw(el("option", "", r.name));
+    o.value = r.path;
+    repo.append(o);
+  }
+  repo.value = n.repo;
+  repo.addEventListener("change", () => hook.patchNote({ repo: repo.value, file: repo.value ? n.file : "" }, true));
+  const file = el("input", "vin kn-wide");
+  file.value = n.file;
+  file.placeholder = "path/ke/file (opsional)";
+  file.setAttribute("aria-label", "File sumber");
+  file.disabled = !n.repo;
+  file.addEventListener("input", () => hook.patchNote({ file: file.value }));
+  src.append(repo, file);
+  const out: HTMLElement[] = [];
+  if (!d.id) {
+    out.push(el("h2", "", "Tulis catatan bersama"), el("p", "", "Langsung dipakai agen di semua repo produk, tanpa menunggu. Dengan sumber, catatan ditandai saat file-nya berubah."));
+  } else if (d.by) {
+    const by = el("div", "kn-by");
+    by.append(el("span", "", "Diusulkan"), raw(el("span", "", ` ${[d.by, d.from].filter(Boolean).join(" · ")}. `)), el("span", "", "Setelah kamu ubah, tertulis “diubah pemilik”."));
+    out.push(el("h2", "", "Ubah usulan sebelum disimpan"), by);
+  } else {
+    out.push(el("h2", "", "Ubah catatan"));
+  }
+  const proposal = !!d.id && !!ctx.s.view?.product?.proposals.some((x) => x.id === d.id);
+  out.push(
+    row("Jenis", segment(NOTE_KINDS, n.kind, "Jenis catatan", (kind) => hook.patchNote({ kind }, true))),
+    row("Judul", title),
+    row("Isi", bodyWrap, true, "kn-note-body"),
+    row("Sumber", src),
+    ...errorLine(ctx),
+    foot(ctx, proposal ? "Simpan & pakai" : "Simpan catatan", () => void hook.saveNote()),
+  );
+  return out;
+}
+
 /** The open dialog with its scrim, or nothing. */
 export function knowledgeDialog(ctx: KnowledgeCtx): HTMLElement[] {
   const d = ctx.s.dialog;
@@ -162,7 +237,9 @@ export function knowledgeDialog(ctx: KnowledgeCtx): HTMLElement[] {
   const box = el("div", `dlg kn-dlg kn-d-${d.kind}`);
   box.setAttribute("role", "dialog");
   box.setAttribute("aria-modal", "true");
+  // "Isi" is Body here and the kinds are singular, not as elsewhere.
+  if (d.kind === "note") box.dataset.i18nCtx = "catatan";
   box.addEventListener("keydown", (e) => { if (e.key === "Escape") { e.preventDefault(); ctx.hook.close(); } });
-  box.append(...(d.kind === "link" ? linkBox(ctx, d) : d.kind === "repo" ? repoBox(ctx, d) : unlinkBox(ctx, d)));
+  box.append(...(d.kind === "link" ? linkBox(ctx, d) : d.kind === "repo" ? repoBox(ctx, d) : d.kind === "unlink" ? unlinkBox(ctx, d) : noteBox(ctx, d)));
   return [scrim, box];
 }

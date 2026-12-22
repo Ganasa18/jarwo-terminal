@@ -68,6 +68,11 @@ pub fn note_action(root: &str, id: &str, action: &str) -> Result<View, String> {
     Ok(open(root))
 }
 
+pub fn write_note(root: &str, id: &str, draft: &NoteDraft) -> Result<View, String> {
+    store::write_note(&data_dir(), root, id, draft)?;
+    Ok(open(root))
+}
+
 /// "Indeks ulang semua": drop the index and build it again in the background.
 pub fn reindex(root: &str, path: &str) -> Result<View, String> {
     let dir = data_dir();

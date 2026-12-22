@@ -226,3 +226,10 @@
 .kn-choice b { font-size: 12.5px; }
 .kn-choice small { grid-column: 2; color: var(--text-muted); font-size: 11px; line-height: 1.45; }
 .kn-foot { display: flex; justify-content: flex-end; gap: 8px; }
+.kn-head { display: flex; gap: 8px; align-items: center; }
+.kn-wide { width: 100%; box-sizing: border-box; }
+.kn-row.kn-top { align-items: start; }
+.kn-row textarea.kn-text { width: 100%; min-height: 112px; resize: vertical; box-sizing: border-box; font: 12px/1.5 var(--font); padding: 8px 10px; }
+.kn-count { display: block; margin-top: 4px; color: var(--text-muted); font-size: 11px; text-align: right; }
+.kn-srcrow { display: grid; grid-template-columns: 150px minmax(0, 1fr); gap: 8px; }
+.kn-by { padding: 8px 10px; border-radius: 8px; border: 1px solid var(--border); color: var(--text-muted); font-size: 11.5px; line-height: 1.5; }

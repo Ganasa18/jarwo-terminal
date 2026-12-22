@@ -98,6 +98,7 @@ pub fn note_view(product: &Product, n: &Note) -> NoteView {
         status: n.status.clone(),
         stale: n.status != PROPOSED && stale(n),
         by: n.by.clone(),
+        edited: n.edited,
         created_ms: n.created_ms,
         last_read: n.reads.last().cloned(),
         reads_today: n.reads.iter().filter(|r| r.ms >= today).count(),
@@ -320,6 +321,65 @@ pub fn note_action(dir: &Path, root: &str, id: &str, action: &str) -> Result<(),
     })
 }
 
+/// The owner writes a note (`id` "") or changes one. A note the owner writes
+/// is active at once; a proposal changed here is kept with it.
+pub fn write_note(dir: &Path, root: &str, id: &str, d: &NoteDraft) -> Result<String, String> {
+    if !KINDS.contains(&d.kind.as_str()) {
+        return Err("jenis catatan tidak dikenal".into());
+    }
+    let (title, body) = (d.title.trim(), d.body.trim());
+    if title.is_empty() || title.chars().count() > 200 {
+        return Err("Judul wajib, paling banyak 200 karakter.".into());
+    }
+    if body.is_empty() || body.chars().count() > 4000 {
+        return Err("Isi wajib, paling banyak 4000 karakter.".into());
+    }
+    let file = d.file.trim().replace('\\', "/");
+    with_product(dir, root, |p| {
+        let repo = if d.repo.trim().is_empty() {
+            String::new()
+        } else {
+            p.repos.iter().find(|r| same(&r.path, &d.repo)).map(|r| r.path.clone()).ok_or("repo tidak ditemukan")?
+        };
+        if !file.is_empty() && (repo.is_empty() || file.contains("..") || file.starts_with('/') || !Path::new(&repo).join(&file).is_file()) {
+            return Err(format!("file tidak ditemukan di repo: {file}"));
+        }
+        let digest = if file.is_empty() { String::new() } else { index::file_digest(&repo, &file) };
+        if id.is_empty() {
+            let id = format!("n{}", index::short_hash(&format!("{title}{repo}{}", now_ms())));
+            p.notes.push(Note {
+                id: id.clone(),
+                kind: d.kind.clone(),
+                title: title.into(),
+                body: body.into(),
+                repo,
+                file,
+                card: String::new(),
+                digest,
+                status: ACTIVE.into(),
+                parked: false,
+                by: String::new(),
+                edited: false,
+                created_ms: now_ms(),
+                reads: Vec::new(),
+            });
+            return Ok(id);
+        }
+        let n = p.notes.iter_mut().find(|n| n.id == id).ok_or("catatan tidak ditemukan")?;
+        n.kind = d.kind.clone();
+        n.title = title.into();
+        n.body = body.into();
+        n.repo = repo;
+        n.file = file;
+        n.digest = digest;
+        n.edited = !n.by.is_empty();
+        if n.status == PROPOSED {
+            n.status = ACTIVE.into();
+        }
+        Ok(n.id.clone())
+    })
+}
+
 /// Whether `n` matches the kind filter and every word of the query (title, body, file).
 fn note_hit(n: &Note, terms: &[String], kind: &str) -> bool {
     if !kind.is_empty() && n.kind != kind {
@@ -433,6 +493,7 @@ pub fn propose(dir: &Path, cwd: &str, kind: &str, title: &str, body: &str, file:
         status: PROPOSED.into(),
         parked: false,
         by: agent.into(),
+        edited: false,
         created_ms: now_ms(),
         reads: Vec::new(),
     });

@@ -83,9 +83,12 @@ pub struct Note {
     /// Archived because its repo was unlinked: active again when it is linked again.
     #[serde(default)]
     pub parked: bool,
-    /// The agent that proposed it.
+    /// The agent that proposed it; "" when the owner wrote it.
     #[serde(default)]
     pub by: String,
+    /// An agent's note the owner changed before or after keeping it.
+    #[serde(default)]
+    pub edited: bool,
     pub created_ms: u64,
     /// The latest reads by agents, newest last.
     #[serde(default)]
@@ -142,6 +145,7 @@ pub struct NoteView {
     pub status: String,
     pub stale: bool,
     pub by: String,
+    pub edited: bool,
     pub created_ms: u64,
     pub last_read: Option<NoteRead>,
     pub reads_today: usize,
@@ -169,4 +173,18 @@ pub struct FileHit {
 pub struct Search {
     pub notes: Vec<NoteView>,
     pub files: Vec<FileHit>,
+}
+
+/// What the owner writes: a new note, or a change to one (a proposal is kept by it).
+#[derive(Deserialize, Clone, Default)]
+pub struct NoteDraft {
+    pub kind: String,
+    pub title: String,
+    pub body: String,
+    /// A linked repo's path, or "" for every repo.
+    #[serde(default)]
+    pub repo: String,
+    /// Relative to `repo`.
+    #[serde(default)]
+    pub file: String,
 }

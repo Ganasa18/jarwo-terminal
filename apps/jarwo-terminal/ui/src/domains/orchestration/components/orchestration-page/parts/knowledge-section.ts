@@ -84,11 +84,14 @@ function agentsTile(ctx: KnowledgeCtx, p: KnowledgeProduct): HTMLElement {
   ]);
 }
 
+/** Where a note came from: "ditulis pemilik", its repo, file and card, and "diubah pemilik" when the owner changed an agent's note. */
 function source(n: KnowledgeNote): HTMLElement {
-  const parts = [n.repo_name || "ditulis pemilik", n.file, n.card].filter(Boolean);
   const src = el("span", "kn-src");
-  if (!n.repo_name) src.append(el("span", "", "ditulis pemilik"), raw(el("span", "", parts.slice(1).map((x) => ` · ${x}`).join(""))));
-  else src.append(raw(el("span", "", parts.join(" · "))));
+  const owner = !n.by;
+  const where = [n.repo_name, n.file, n.card].filter(Boolean).join(" · ");
+  if (owner) src.append(el("span", "", "ditulis pemilik"));
+  if (where) src.append(raw(el("span", "", owner ? ` · ${where}` : where)));
+  if (!owner && n.edited) src.append(raw(el("span", "", " · ")), el("span", "", "diubah pemilik"));
   return src;
 }
 
@@ -99,7 +102,7 @@ function proposalsTile(ctx: KnowledgeCtx, p: KnowledgeProduct): HTMLElement | nu
     const acts = el("div", "kn-acts");
     // "Simpan" here keeps a proposal ("Keep"), not "Save" as elsewhere.
     acts.dataset.i18nCtx = "usulan";
-    acts.append(act("Simpan", () => void ctx.hook.note(n.id, "keep"), `Simpan ${n.id}`, true), act("Tolak", () => void ctx.hook.note(n.id, "reject"), `Tolak ${n.id}`));
+    acts.append(act("Simpan", () => void ctx.hook.note(n.id, "keep"), `Simpan ${n.id}`, true), act("Ubah", () => ctx.hook.openEdit(n.id), `Ubah ${n.id}`), act("Tolak", () => void ctx.hook.note(n.id, "reject"), `Tolak ${n.id}`));
     row.append(raw(el("b", "", n.title)), source(n), acts);
     return row;
   });
@@ -168,7 +171,9 @@ function notesTile(ctx: KnowledgeCtx, p: KnowledgeProduct): HTMLElement {
   body.push(...notes.map((n) => noteRow(ctx, n, searching)), ...files.map(fileRow));
   if (!notes.length && !files.length) body.push(el("p", "sp-dim", searching ? "Tidak ada yang cocok." : "Belum ada catatan bersama. Agen mengusulkannya saat kartu selesai."));
   const count = searching ? `${notes.length + files.length} cocok` : `${p.notes.length} catatan`;
-  return tile("Catatan bersama", body, pill(count, "off"));
+  const side = el("div", "kn-head");
+  side.append(act("+ Tulis catatan", () => hook.openWrite()), pill(count, "off"));
+  return tile("Catatan bersama", body, side);
 }
 
 /** The page when the workspace is in no product yet. */

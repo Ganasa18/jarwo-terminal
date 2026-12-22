@@ -188,3 +188,26 @@ fn a_worktree_counts_as_its_repo() {
     assert!(store::propose(&dir, &wt, "decision", "new file", "only in the worktree", "new.md", "ISS-1", "claude").is_ok());
     assert_eq!(store::load(&dir).products[0].notes[0].repo, pc);
 }
+
+#[test]
+fn the_owner_writes_and_edits_notes() {
+    let (dir, pc, phone) = scratch("write");
+    linked(&dir, &pc, &phone);
+    let draft = |title: &str, repo: &str, file: &str| NoteDraft { kind: "rule".into(), title: title.into(), body: "errors are English".into(), repo: repo.into(), file: file.into() };
+    // Written by the owner: active at once, for every repo.
+    let id = store::write_note(&dir, &pc, "", &draft("English errors", "", "")).unwrap();
+    let seen = store::agent_search(&dir, &phone, "errors", "", "codex").unwrap();
+    assert_eq!(seen["notes"][0]["id"], id.as_str());
+    // A source must be a file of a linked repo.
+    assert!(store::write_note(&dir, &pc, "", &draft("x", "", "docs/tool-output.md")).is_err());
+    assert!(store::write_note(&dir, &pc, "", &draft("x", &pc, "docs/missing.md")).is_err());
+    assert!(store::write_note(&dir, &pc, "", &draft("x", &pc, "../phone/lib/remote.dart")).is_err());
+    assert!(store::write_note(&dir, &pc, "", &draft("  ", "", "")).is_err());
+    // An agent's proposal edited by the owner is kept with it and says so.
+    let said = store::propose(&dir, &pc, "contract", "paging", "old", "", "ISS-1", "claude").unwrap();
+    let pid = said.split_whitespace().nth(2).unwrap().trim_end_matches('.').to_string();
+    store::write_note(&dir, &pc, &pid, &draft("paging", &pc, "docs/tool-output.md")).unwrap();
+    let n = store::load(&dir).products[0].notes.iter().find(|n| n.id == pid).cloned().unwrap();
+    assert_eq!((n.status.as_str(), n.edited, n.by.as_str(), n.kind.as_str()), (ACTIVE, true, "claude", "rule"));
+    assert!(!store::stale(&n));
+}

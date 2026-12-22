@@ -48,7 +48,10 @@ export interface KnowledgeNote {
   status: KnowledgeStatus;
   /** Its source file changed since the note was made or confirmed. */
   stale: boolean;
+  /** The agent that proposed it; "" when the owner wrote it. */
   by: string;
+  /** An agent's note the owner changed. */
+  edited: boolean;
   created_ms: number;
   last_read: NoteRead | null;
   reads_today: number;
@@ -90,5 +93,16 @@ export interface KnowledgeSearch {
 }
 
 /** What happens to a repo's notes when it is unlinked. */
+/** What the owner writes: a new note, or a change to one. */
+export interface NoteDraft {
+  kind: KnowledgeKind;
+  title: string;
+  body: string;
+  /** A linked repo's path, or "" for every repo. */
+  repo: string;
+  /** Relative to `repo`. */
+  file: string;
+}
+
 export type UnlinkNotes = "archive" | "keep" | "delete";
 export type NoteAction = "keep" | "reject" | "forget" | "restore" | "refresh" | "accept";

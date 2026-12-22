@@ -1,6 +1,6 @@
 // Pengetahuan produk in the sample backend: my-app and jarwo-mobile linked as
 // one product, two proposals waiting and a few shared notes. In memory only.
-import type { KnowledgeNote, KnowledgeRepo, KnowledgeSearch, KnowledgeView, LinkedRepo, NoteAction, UnlinkNotes } from "@shared/api/knowledge-types";
+import type { KnowledgeNote, KnowledgeRepo, KnowledgeSearch, KnowledgeView, LinkedRepo, NoteAction, NoteDraft, UnlinkNotes } from "@shared/api/knowledge-types";
 
 const MY_APP = "D:\\Dev\\my-app";
 const MOBILE = "D:\\Dev\\jarwo-mobile";
@@ -12,7 +12,7 @@ const repo = (path: string, name: string, role: string, files: number, ago: numb
 });
 
 const note = (id: string, kind: KnowledgeNote["kind"], title: string, body: string, repoPath: string, file: string, more: Partial<KnowledgeNote> = {}): KnowledgeNote => ({
-  id, kind, title, body, repo: repoPath, repo_name: repoPath ? repoPath.split("\\").pop()! : "", file, card: "", status: "active", stale: false, by: "", created_ms: Date.now() - 3 * 60 * MIN, last_read: null, reads_today: 0, ...more,
+  id, kind, title, body, repo: repoPath, repo_name: repoPath ? repoPath.split("\\").pop()! : "", file, card: "", status: "active", stale: false, by: "", edited: false, created_ms: Date.now() - 3 * 60 * MIN, last_read: null, reads_today: 0, ...more,
 });
 
 export class SampleKnowledge {
@@ -24,12 +24,13 @@ export class SampleKnowledge {
   ];
   private notes: KnowledgeNote[] = [
     note("n1", "contract", "tool_output paging for the phone", "The phone asks tool_output with session_id, row, part and offset. Reply: text (max 8 KiB), offset, bytes, partial, next_offset, next_match.", MY_APP, "docs/mobile/tool-output.md", {
+      by: "claude",
       stale: true, last_read: { agent: "codex", repo: MOBILE, ms: Date.now() - 20 * MIN }, reads_today: 2,
     }),
-    note("n2", "contract", "QA tests from phone chat (qa_chat_v1)", "Runs are pushed as qa_changed; video comes in 384 KiB chunks, at most 128 MB.", MY_APP, "docs/mobile/qa-chat.md"),
+    note("n2", "contract", "QA tests from phone chat (qa_chat_v1)", "Runs are pushed as qa_changed; video comes in 384 KiB chunks, at most 128 MB.", MY_APP, "docs/mobile/qa-chat.md", { by: "codex" }),
     note("n3", "rule", "Every UI text has an English entry", "Indonesian is the source; add the English line in shared/i18n/en.", "", ""),
-    note("n4", "decision", "One error frame for every phone request", "{type:\"error\", request_id, message} for all WebSocket failures.", MY_APP, "src/routes/ws/mod.rs", { card: "ISS-007" }),
-    note("n5", "decision", "Pull to refresh reloads sessions only", "The phone keeps its drafts when the list reloads.", MOBILE, "lib/sessions/list.dart", { card: "ISS-012" }),
+    note("n4", "decision", "One error frame for every phone request", "{type:\"error\", request_id, message} for all WebSocket failures.", MY_APP, "src/routes/ws/mod.rs", { card: "ISS-007", by: "claude" }),
+    note("n5", "decision", "Pull to refresh reloads sessions only", "The phone keeps its drafts when the list reloads.", MOBILE, "lib/sessions/list.dart", { card: "ISS-012", by: "gemini" }),
   ];
   private proposals: KnowledgeNote[] = [
     note("p1", "contract", "tool_output has a next_match field", "next_match: the byte offset of the next find hit, or null.", MY_APP, "docs/mobile/tool-output.md", { status: "proposed", card: "ISS-021", by: "claude" }),
@@ -88,6 +89,22 @@ export class SampleKnowledge {
     if (n && action === "forget") n.status = "forgotten";
     if (n && action === "restore") n.status = "active";
     if (n && (action === "refresh" || action === "accept")) n.stale = false;
+    return this.open(root);
+  };
+
+  write = async (root: string, id: string, d: NoteDraft): Promise<KnowledgeView> => {
+    if (!d.title.trim() || !d.body.trim()) throw new Error("Judul wajib, paling banyak 200 karakter.");
+    const fields = { kind: d.kind, title: d.title.trim(), body: d.body.trim(), repo: d.repo, repo_name: d.repo ? d.repo.split("\\").pop()! : "", file: d.file.trim(), stale: false };
+    const proposal = this.proposals.find((n) => n.id === id);
+    if (proposal) {
+      this.proposals = this.proposals.filter((n) => n.id !== id);
+      this.notes.unshift({ ...proposal, ...fields, status: "active", edited: true });
+    } else if (id) {
+      const n = this.notes.find((x) => x.id === id);
+      if (n) Object.assign(n, fields, { edited: n.by !== "" });
+    } else {
+      this.notes.unshift(note(`n${Date.now()}`, d.kind, fields.title, fields.body, d.repo, fields.file, { created_ms: Date.now() }));
+    }
     return this.open(root);
   };
 

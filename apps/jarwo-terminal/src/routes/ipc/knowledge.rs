@@ -35,6 +35,7 @@ fn call(method: &str, p: &Value) -> Result<Value, String> {
         "knowledge_unlink" => to_value(knowledge::unlink(&root, &text("path")?, &text("notes")?)?),
         "knowledge_enabled" => to_value(knowledge::set_enabled(&root, arg(p, "on")?)?),
         "knowledge_note" => to_value(knowledge::note_action(&root, &text("id")?, &text("action")?)?),
+        "knowledge_write" => to_value(knowledge::write_note(&root, &text("id").unwrap_or_default(), &arg::<knowledge::NoteDraft>(p, "note")?)?),
         "knowledge_reindex" => to_value(knowledge::reindex(&root, &text("path")?)?),
         "knowledge_search" => to_value(knowledge::search(&root, &text("query").unwrap_or_default(), &text("kind").unwrap_or_default())?),
         other => Err(format!("metode tidak dikenal: {other}")),

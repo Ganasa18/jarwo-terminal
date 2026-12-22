@@ -1,8 +1,8 @@
 // Pengetahuan produk: the product the workspace is in, its repos and shared
-// notes, the search, and the three dialogs (link repos, a repo's settings,
-// unlink). No DOM: parts/knowledge-*.ts draw what this holds.
+// notes, the search, and the dialogs (link repos, a repo's settings, unlink,
+// a note the owner writes or an agent's proposal the owner edits). No DOM: parts/knowledge-*.ts draw what this holds.
 import type { Store } from "@app/state/store";
-import type { KnowledgeKind, KnowledgeSearch, KnowledgeView, LinkedRepo, NoteAction, UnlinkNotes } from "@shared/api/knowledge-types";
+import type { KnowledgeKind, KnowledgeSearch, KnowledgeView, LinkedRepo, NoteAction, NoteDraft, UnlinkNotes } from "@shared/api/knowledge-types";
 import { errorMessage } from "@shared/helpers/error";
 import { createState, latest } from "@shared/state";
 
@@ -11,7 +11,9 @@ export const ROLES = ["pc", "mobile", "backend", "frontend", "web", "library", "
 export type KnowledgeDialog =
   | { kind: "link"; picks: Record<string, string> }
   | { kind: "repo"; draft: LinkedRepo; adding: string }
-  | { kind: "unlink"; path: string; name: string; notes: UnlinkNotes };
+  | { kind: "unlink"; path: string; name: string; notes: UnlinkNotes }
+  /** `id` "" writes a new note; otherwise the note (or proposal) it changes. */
+  | { kind: "note"; id: string; by: string; from: string; draft: NoteDraft };
 
 export interface KnowledgeState {
   root: string;
@@ -161,6 +163,28 @@ export function useKnowledge(store: Store) {
     setUnlinkNotes(notes: UnlinkNotes) {
       const d = dialog("unlink");
       if (d) state.set({ dialog: { ...d, notes } });
+    },
+    openWrite() {
+      state.set({ dialog: { kind: "note", id: "", by: "", from: "", draft: { kind: "rule", title: "", body: "", repo: "", file: "" } }, error: "" });
+    },
+    openEdit(id: string) {
+      const p = s.view?.product;
+      const n = [...(p?.proposals ?? []), ...(p?.notes ?? [])].find((x) => x.id === id);
+      if (!n) return;
+      const from = [n.repo_name, n.card].filter(Boolean).join(" · ");
+      state.set({ dialog: { kind: "note", id, by: n.by, from, draft: { kind: n.kind, title: n.title, body: n.body, repo: n.repo, file: n.file } }, error: "" });
+    },
+    /** Typing changes the draft without a redraw; choices redraw. */
+    patchNote(patch: Partial<NoteDraft>, redraw = false) {
+      const d = dialog("note");
+      if (!d) return;
+      const next = { ...d, draft: { ...d.draft, ...patch } };
+      if (redraw) state.set({ dialog: next });
+      else state.value.dialog = next;
+    },
+    saveNote() {
+      const d = dialog("note");
+      if (d) return act(() => backend.knowledgeWrite(s.root, d.id, d.draft), true);
     },
     confirmUnlink() {
       const d = dialog("unlink");

@@ -135,6 +135,7 @@ export class SampleBackend implements Backend {
   knowledgeUnlink = (...a: Parameters<SampleKnowledge["unlink"]>) => this.knowledge.unlink(...a);
   knowledgeEnabled = (...a: Parameters<SampleKnowledge["setEnabled"]>) => this.knowledge.setEnabled(...a);
   knowledgeNote = (...a: Parameters<SampleKnowledge["noteAction"]>) => this.knowledge.noteAction(...a);
+  knowledgeWrite = (...a: Parameters<SampleKnowledge["write"]>) => this.knowledge.write(...a);
   knowledgeReindex = (...a: Parameters<SampleKnowledge["reindex"]>) => this.knowledge.reindex(...a);
   knowledgeSearch = (...a: Parameters<SampleKnowledge["search"]>) => this.knowledge.search(...a);
   flowSettingsSave = (...a: Parameters<SampleSpec["flowSettingsSave"]>) => this.spec.flowSettingsSave(...a);
