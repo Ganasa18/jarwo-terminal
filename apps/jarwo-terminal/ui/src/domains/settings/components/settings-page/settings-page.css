@@ -1,5 +1,5 @@
 /* Setelan (domains/settings/components/settings-page): the side list, Bahasa and Gaya desain.
-   CLI di PC and Model & kunci are styled by agents-page.css, MCP & hook by mcp.css. */
+   CLI di PC and Model & kunci are styled by agents-page.css, Skill, MCP and Hook by abilities.css. */
 .set-host { display: contents; }
 .vmh .set-saved { margin-left: auto; align-self: center; line-height: normal; }
 .vmh small.set-saved { flex: none; }

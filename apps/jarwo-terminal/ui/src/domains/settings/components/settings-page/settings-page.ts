@@ -1,6 +1,7 @@
 // Setelan (the gear): the settings that hold for the whole app, on one page.
-// Umum › Bahasa; Agen & model › CLI di PC, Model & kunci, Hemat token; Integrasi › MCP &
-// hook, Plugin; Desain › Gaya desain. What a workspace runs with (executors, Model per
+// Umum › Bahasa; Agen & model › CLI di PC, Model & kunci; Kemampuan agen › Skill,
+// MCP, Hook, Hemat token; Keamanan › Safe Anything; Integrasi › Plugin; Desain ›
+// Gaya desain. What a workspace runs with (executors, Model per
 // tugas, QA) stays on the Orkestrasi page. The side list can be searched.
 import type { View } from "@app/layout/rail/rail";
 import type { Store } from "@app/state/store";
@@ -10,15 +11,15 @@ import { dot, pill, type Tone } from "@shared/ui/atoms/pill/pill";
 import { sideRow, sideSection } from "@shared/ui/molecules/side-list/side-list";
 import { viewMain } from "@shared/ui/molecules/view-main/view-main";
 import { cliCount, cliList, modelKeys, type AgentsCtx } from "@domains/agent/components/agents-page";
-import { mcpPanel } from "@domains/agent/components/mcp";
-import { tokenTools } from "@domains/agent/components/token-tools";
+import { hooksPanel, mcpServersPanel, skillsPanel } from "@domains/agent/components/abilities";
+import { safePanel, tokenTools } from "@domains/agent/components/token-tools";
 import type { Session } from "@shared/api/types";
 import { pluginPage } from "@domains/plugin/components/plugin-page";
 import { useDesignStyles } from "../../hooks/use-design-styles";
 import { languageSection } from "./parts/language";
 import { stylesSection } from "./parts/styles-section";
 
-export type SettingsSection = "bahasa" | "cli" | "model" | "hemat" | "mcp" | "plugin" | "gaya";
+export type SettingsSection = "bahasa" | "cli" | "model" | "skill" | "mcp" | "hook" | "hemat" | "aman" | "plugin" | "gaya";
 
 /** Setelan's view, and a way to open it at one section. */
 export interface SettingsPage extends View {
@@ -37,8 +38,11 @@ const SECTIONS: Section[] = [
   { key: "bahasa", group: "Umum", label: "Bahasa", words: "language english indonesia antarmuka interface instruksi" },
   { key: "cli", group: "Agen & model", label: "CLI di PC", words: "agen agent claude codex opencode pi login ctrl t pindai scan path" },
   { key: "model", group: "Agen & model", label: "Model & kunci", words: "jev key kunci api model lokal local ollama loopback" },
-  { key: "hemat", group: "Agen & model", label: "Hemat token", words: "rtk ponytail token hemat irit saving biaya cost plugin" },
-  { key: "mcp", group: "Integrasi", label: "MCP & hook", words: "mcp hook alat tools kanvas relay" },
+  { key: "skill", group: "Kemampuan agen", label: "Skill", words: "skill skills stitch ui craft github paket pack agen agent" },
+  { key: "mcp", group: "Kemampuan agen", label: "MCP", words: "mcp server alat tools kanvas stitch context7 kunci key" },
+  { key: "hook", group: "Kemampuan agen", label: "Hook", words: "hook relay izinkan tolak status tab" },
+  { key: "hemat", group: "Kemampuan agen", label: "Hemat token", words: "rtk ponytail token hemat irit saving biaya cost plugin" },
+  { key: "aman", group: "Keamanan", label: "Safe Anything", words: "safe anything keamanan security scan pindai rahasia secret" },
   { key: "plugin", group: "Integrasi", label: "Plugin", words: "plugin orca tema theme ikon icon bahasa syntax tim team extension ekstensi" },
   { key: "gaya", group: "Desain", label: "Gaya desain", words: "style look tampilan design desain spec mix campur warna font" },
 ];
@@ -91,6 +95,10 @@ export function settingsPage(store: Store, opened: (s: Session) => void): Settin
   const cli = cliList(ctx);
   const keys = modelKeys(ctx);
   const tokens = tokenTools(store, () => drawSide());
+  const skills = skillsPanel(store, () => drawSide());
+  const servers = mcpServersPanel(store, () => drawSide());
+  const hooks = hooksPanel(store, () => drawSide());
+  const safe = safePanel(store);
   const plugins = pluginPage(store, () => drawSide(), opened);
   const styles = useDesignStyles(store.backend);
 
@@ -149,8 +157,11 @@ export function settingsPage(store: Store, opened: (s: Session) => void): Settin
     bahasa: language(),
     cli: agents(cli),
     model: agents(keys),
+    skill: skills,
+    mcp: servers,
+    hook: hooks,
     hemat: tokens,
-    mcp: mcpPanel(store),
+    aman: safe,
     plugin: plugins,
     gaya: looks(),
   };
@@ -160,6 +171,9 @@ export function settingsPage(store: Store, opened: (s: Session) => void): Settin
     if (key === "cli") return trail(cliCount(store.state.agents));
     if (key === "model") return trail(keys.word(), "Jev");
     if (key === "hemat") return trail(tokens.word());
+    if (key === "skill") return el("span", "r", skills.word());
+    if (key === "mcp") return el("span", "r", servers.word());
+    if (key === "hook") return el("span", "r", hooks.word());
     if (key === "plugin") {
       const n = plugins.count();
       return n === null ? "" : el("span", "r", `${n} terpasang`);
@@ -214,6 +228,9 @@ export function settingsPage(store: Store, opened: (s: Session) => void): Settin
       // The side list shows every section's state: Jev's, the token savers' and the looks' too.
       if (section !== "model") keys.enter();
       if (section !== "hemat") tokens.refresh();
+      if (section !== "skill") skills.refresh();
+      if (section !== "mcp") servers.refresh();
+      if (section !== "hook") hooks.refresh();
       if (section !== "plugin") plugins.refresh();
       if (!styles.state.value.catalog) styles.enter();
       show();

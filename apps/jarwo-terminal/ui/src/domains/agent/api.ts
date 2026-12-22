@@ -1,4 +1,4 @@
-// The agent CLIs, their plan usage, the MCP server and hooks given to them,
+// The agent CLIs, their plan usage, the MCP servers, skills and hooks given to them,
 // and Jev (backend: routes/ipc/agents.rs, integrations.rs, domains/jev, settings.rs).
 import type { ApiClient } from "@shared/api";
 import type { AgentProfile, HooksPlan, HooksStatus, LocalModel, McpStatus, ModelList, Usage } from "@shared/api/types";
@@ -32,6 +32,52 @@ export interface TokenToolsStatus {
   /** Ponytail's level for new sessions: "lite", "full", "ultra" ("off": set by hand). */
   level: string;
   /** What went wrong in this change, per CLI; the others still went through. */
+  errors: string[];
+}
+
+/** Setelan › Skill (domains/agent/skills.rs): the skills of the CLIs that have them. */
+export interface SkillAgent {
+  id: string;
+  name: string;
+}
+export interface SkillItem {
+  name: string;
+  description: string;
+  /** The source it came from ("" = it was on this PC). */
+  source: string;
+  pack: string;
+  /** The agents it is on for. */
+  on: string[];
+}
+export interface SkillPack {
+  name: string;
+  description: string;
+  skills: string[];
+}
+export interface SkillSource {
+  id: string;
+  url: string;
+  packs: SkillPack[];
+}
+export interface SkillsStatus {
+  agents: SkillAgent[];
+  skills: SkillItem[];
+  sources: SkillSource[];
+  /** What could not be done in this change; the rest went through. */
+  errors: string[];
+}
+/** A GitHub link or folder looked at before installing. */
+export interface SkillsFound {
+  id: string;
+  url: string;
+  packs: { name: string; description: string; skills: { name: string; description: string }[] }[];
+}
+
+/** Setelan › MCP (domains/agent/mcp_servers.rs): every server in the agents' configs. */
+export interface McpServersStatus {
+  /** `any`: it takes servers other than Jarwo's (Pi does not). */
+  agents: { id: string; name: string; any: boolean }[];
+  servers: { name: string; builtin: boolean; target: string; on: string[]; has_key: boolean }[];
   errors: string[];
 }
 
@@ -69,6 +115,18 @@ export interface AgentApi {
   /** On or off in every agent CLI on this PC; may take a minute. */
   tokenToolSet(tool: TokenToolId, on: boolean): Promise<TokenToolsStatus>;
   ponytailLevelSet(level: string): Promise<TokenToolsStatus>;
+  skills(): Promise<SkillsStatus>;
+  /** On or off for one agent, or (agent null) for every agent. */
+  skillSet(names: string[], agent: string | null, on: boolean): Promise<SkillsStatus>;
+  /** Clones a GitHub link (or reads a folder): its packs. */
+  skillCheck(source: string): Promise<SkillsFound>;
+  skillInstall(source: string, packs: string[]): Promise<SkillsStatus>;
+  skillSourceRemove(id: string): Promise<SkillsStatus>;
+  mcpServers(): Promise<McpServersStatus>;
+  mcpServerSet(name: string, agent: string | null, on: boolean): Promise<McpServersStatus>;
+  /** `target`: an https address or a command; `key`: "Header: value" or a bearer key. */
+  mcpServerAdd(name: string, target: string, key: string): Promise<McpServersStatus>;
+  mcpServerRemove(name: string): Promise<McpServersStatus>;
   /** Jev, set in Setelan › Model & kunci: whether it can be called; never the key. */
   jevStatus(): Promise<JevStatus>;
   /** Stored encrypted for this Windows user; never read back to the page. */
@@ -104,6 +162,15 @@ export function createAgentApi(client: ApiClient): AgentApi {
     tokenTools: () => call("token_tools"),
     tokenToolSet: (tool, on) => call("token_tool_set", { tool, on }),
     ponytailLevelSet: (level) => call("ponytail_level_set", { level }),
+    skills: () => call("skills"),
+    skillSet: (names, agent, on) => call("skill_set", { names, agent, on }),
+    skillCheck: (source) => call("skill_check", { source }),
+    skillInstall: (source, packs) => call("skill_install", { source, packs }),
+    skillSourceRemove: (id) => call("skill_source_remove", { id }),
+    mcpServers: () => call("mcp_servers"),
+    mcpServerSet: (name, agent, on) => call("mcp_server_set", { name, agent, on }),
+    mcpServerAdd: (name, target, key) => call("mcp_server_add", { name, target, key }),
+    mcpServerRemove: (name) => call("mcp_server_remove", { name }),
     jevStatus: () => call("jev_status", {}),
     jevSaveKey: (key) => call("jev_save_key", { key }),
     jevRemove: () => call("jev_remove", {}),
