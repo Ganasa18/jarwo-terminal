@@ -1,0 +1,213 @@
+use std::path::{Path, PathBuf};
+
+use super::index;
+use super::model::*;
+use super::store;
+
+/// A fresh folder for one test: data dir plus two repos.
+fn scratch(name: &str) -> (PathBuf, String, String) {
+    let base = std::env::temp_dir().join(format!("jarwo-knowledge-{name}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&base);
+    let pc = base.join("pc");
+    let phone = base.join("phone");
+    std::fs::create_dir_all(pc.join("docs")).unwrap();
+    std::fs::create_dir_all(phone.join("lib").join("build")).unwrap();
+    std::fs::write(pc.join("docs").join("tool-output.md"), "tool_output returns next_offset and next_match\n").unwrap();
+    std::fs::write(pc.join("main.rs"), "fn main() { println!(\"hi\"); }\n").unwrap();
+    std::fs::write(phone.join("lib").join("remote.dart"), "class ToolOutput {\n  // tool_output reader\n  int nextOffset = 0;\n}\n").unwrap();
+    std::fs::write(phone.join("lib").join("build").join("gen.dart"), "tool_output generated\n").unwrap();
+    std::fs::write(phone.join(".env"), "TOKEN=tool_output\n").unwrap();
+    (base.join("data"), pc.display().to_string(), phone.display().to_string())
+}
+
+fn any(_: &str) -> bool {
+    true
+}
+
+fn linked(dir: &Path, pc: &str, phone: &str) {
+    store::link(dir, pc, &[(pc.to_string(), "pc".into()), (phone.to_string(), "mobile".into())], &any).unwrap();
+}
+
+#[test]
+fn excluded_patterns_match_folders_extensions_and_paths() {
+    let p = vec!["build/".to_string(), "*.g.dart".to_string(), "docs/old".to_string()];
+    assert!(index::excluded("build/x.dart", &p));
+    assert!(index::excluded("lib/build/x.dart", &p));
+    assert!(index::excluded("lib/a.g.dart", &p));
+    assert!(index::excluded("docs/old/a.md", &p));
+    assert!(!index::excluded("lib/builder.dart", &p));
+    assert!(!index::excluded("docs/older.md", &p));
+}
+
+#[test]
+fn refresh_rereads_only_changed_files_and_drops_removed_ones() {
+    let (dir, pc, _) = scratch("refresh");
+    let repo = LinkedRepo { path: pc.clone(), name: "pc".into(), role: String::new(), read: true, shared: true, propose: true, paused: false, exclude: Vec::new() };
+    let first = index::refresh(&dir, &repo, &|_| {}).unwrap();
+    assert_eq!(first, index::Refresh { files: 2, changed: 2, removed: 0 });
+    let again = index::refresh(&dir, &repo, &|_| {}).unwrap();
+    assert_eq!(again.changed, 0);
+    std::fs::write(Path::new(&pc).join("main.rs"), "fn main() { refund_retry(); }\n// longer now\n").unwrap();
+    std::fs::remove_file(Path::new(&pc).join("docs").join("tool-output.md")).unwrap();
+    let third = index::refresh(&dir, &repo, &|_| {}).unwrap();
+    assert_eq!(third, index::Refresh { files: 1, changed: 1, removed: 1 });
+    let hits = index::search(&dir, &repo, &index::query_terms("refund_retry"), 5);
+    assert_eq!(hits.len(), 1);
+    assert_eq!(hits[0].lines[0].0, 1);
+}
+
+#[test]
+fn a_repo_joins_one_product_only_and_the_last_unlink_removes_it() {
+    let (dir, pc, phone) = scratch("link");
+    linked(&dir, &pc, &phone);
+    let view = store::open(&dir, &phone, &[]);
+    let product = view.product.expect("phone is in the product");
+    assert_eq!(product.repos.len(), 2);
+    assert_eq!(product.repos[1].repo.role, "mobile");
+    // A second product cannot take the phone repo.
+    let other = dir.parent().unwrap().join("other");
+    std::fs::create_dir_all(&other).unwrap();
+    let err = store::link(&dir, &other.display().to_string(), &[(phone.clone(), "mobile".into())], &any).unwrap_err();
+    assert!(err.contains("sudah tertaut"), "{err}");
+    // Folders the owner did not add are refused.
+    assert!(store::link(&dir, &pc, &[(other.display().to_string(), String::new())], &|_| false).is_err());
+    store::unlink(&dir, &pc, &phone, "archive").unwrap();
+    store::unlink(&dir, &pc, &pc, "archive").unwrap();
+    assert!(store::load(&dir).products.is_empty());
+}
+
+#[test]
+fn proposals_wait_for_the_owner_before_agents_see_them() {
+    let (dir, pc, phone) = scratch("propose");
+    linked(&dir, &pc, &phone);
+    let said = store::propose(&dir, &pc, "contract", "tool_output paging", "next_offset pages 8 KiB", "docs/tool-output.md", "ISS-021", "claude").unwrap();
+    assert!(said.contains("Proposed"));
+    let seen = store::agent_search(&dir, &phone, "tool_output", "contract", "codex").unwrap();
+    assert_eq!(seen["notes"].as_array().unwrap().len(), 0);
+    let id = store::load(&dir).products[0].notes[0].id.clone();
+    store::note_action(&dir, &pc, &id, "keep").unwrap();
+    let seen = store::agent_search(&dir, &phone, "tool_output", "", "codex").unwrap();
+    assert_eq!(seen["notes"][0]["title"], "tool_output paging");
+    assert_eq!(seen["notes"][0]["source_changed"], false);
+    // Files come from the other repo only, never .env nor what the owner excluded.
+    let files = seen["files"].as_array().unwrap();
+    assert!(files.iter().all(|f| f["repo"] == "pc"), "{files:?}");
+    let note = &store::load(&dir).products[0].notes[0];
+    assert_eq!(note.reads.len(), 1);
+    assert_eq!(note.reads[0].agent, "codex");
+}
+
+#[test]
+fn a_changed_source_marks_the_note_until_the_owner_updates_or_accepts_it() {
+    let (dir, pc, phone) = scratch("stale");
+    linked(&dir, &pc, &phone);
+    store::propose(&dir, &pc, "contract", "tool_output", "old text", "docs/tool-output.md", "", "claude").unwrap();
+    let id = store::load(&dir).products[0].notes[0].id.clone();
+    store::note_action(&dir, &pc, &id, "keep").unwrap();
+    std::fs::write(Path::new(&pc).join("docs").join("tool-output.md"), "tool_output now has next_match too\n").unwrap();
+    let view = store::open(&dir, &pc, &[]).product.unwrap();
+    assert!(view.notes[0].stale);
+    store::note_action(&dir, &pc, &id, "refresh").unwrap();
+    let view = store::open(&dir, &pc, &[]).product.unwrap();
+    assert!(!view.notes[0].stale);
+    assert!(view.notes[0].body.contains("next_match"));
+}
+
+#[test]
+fn owner_switches_limit_what_agents_read() {
+    let (dir, pc, phone) = scratch("switches");
+    linked(&dir, &pc, &phone);
+    let mut repo = store::load(&dir).products[0].repos[0].clone();
+    repo.shared = false;
+    repo.exclude = vec!["docs/".into()];
+    store::repo_save(&dir, &pc, &repo).unwrap();
+    let seen = store::agent_search(&dir, &phone, "tool_output", "file", "codex").unwrap();
+    assert_eq!(seen["files"].as_array().unwrap().len(), 0, "pc is not shared");
+    let mut phone_repo = store::load(&dir).products[0].repos[1].clone();
+    phone_repo.exclude = vec!["build/".into()];
+    store::repo_save(&dir, &pc, &phone_repo).unwrap();
+    let seen = store::agent_search(&dir, &pc, "tool_output", "file", "claude").unwrap();
+    let files: Vec<&str> = seen["files"].as_array().unwrap().iter().map(|f| f["path"].as_str().unwrap()).collect();
+    assert_eq!(files.len(), 1, "{files:?}");
+    assert!(files[0].ends_with("remote.dart"));
+    phone_repo.propose = false;
+    store::repo_save(&dir, &pc, &phone_repo).unwrap();
+    assert!(store::propose(&dir, &phone, "rule", "t", "b", "", "", "codex").is_err());
+    store::set_enabled(&dir, &pc, false).unwrap();
+    let seen = store::agent_search(&dir, &pc, "tool_output", "", "claude").unwrap();
+    assert!(seen["use"].as_str().unwrap().contains("turned off"));
+}
+
+#[test]
+fn unlinking_archives_notes_and_linking_again_brings_them_back() {
+    let (dir, pc, phone) = scratch("archive");
+    linked(&dir, &pc, &phone);
+    store::propose(&dir, &phone, "decision", "phone pages results", "via tool_output", "", "", "codex").unwrap();
+    let id = store::load(&dir).products[0].notes[0].id.clone();
+    store::note_action(&dir, &pc, &id, "keep").unwrap();
+    store::unlink(&dir, &pc, &phone, "archive").unwrap();
+    assert_eq!(store::load(&dir).products[0].notes[0].status, ARCHIVED);
+    store::link(&dir, &pc, &[(phone.clone(), "mobile".into())], &any).unwrap();
+    assert_eq!(store::load(&dir).products[0].notes[0].status, ACTIVE);
+    store::unlink(&dir, &pc, &phone, "delete").unwrap();
+    assert!(store::load(&dir).products[0].notes.is_empty());
+}
+
+#[test]
+fn card_prompt_reach_follows_the_owner() {
+    let (dir, pc, phone) = scratch("reach");
+    assert!(store::reach(&dir, &pc).is_none());
+    linked(&dir, &pc, &phone);
+    let r = store::reach(&dir, &format!("{pc}/docs")).unwrap();
+    assert!(r.read && r.propose);
+    assert_eq!(r.others, vec!["phone".to_string()]);
+    let mut repo = store::load(&dir).products[0].repos.iter().find(|r| store::same(&r.path, &pc)).unwrap().clone();
+    repo.propose = false;
+    store::repo_save(&dir, &pc, &repo).unwrap();
+    let r = store::reach(&dir, &pc).unwrap();
+    assert!(r.read && !r.propose);
+    store::set_enabled(&dir, &pc, false).unwrap();
+    assert!(store::reach(&dir, &pc).is_none());
+}
+
+#[test]
+fn a_worktree_counts_as_its_repo() {
+    if crate::domains::agent::host::find_on_path("git").is_none() {
+        return;
+    }
+    let (dir, pc, phone) = scratch("worktree");
+    let run = |cwd: &str, args: &[&str]| assert!(std::process::Command::new("git").current_dir(cwd).args(args).output().unwrap().status.success(), "git {args:?}");
+    run(&pc, &["init", "-q", "-b", "main"]);
+    run(&pc, &["-c", "user.email=t@example.com", "-c", "user.name=t", "commit", "-q", "--allow-empty", "-m", "start"]);
+    let wt = Path::new(&pc).parent().unwrap().join("pc-issue");
+    run(&pc, &["worktree", "add", "-q", "-b", "issue/ISS-1", &wt.display().to_string()]);
+    linked(&dir, &pc, &phone);
+    let wt = wt.display().to_string();
+    assert!(store::reach(&dir, &wt).is_some_and(|r| r.read && r.propose));
+    std::fs::write(Path::new(&wt).join("new.md"), "made on the issue branch\n").unwrap();
+    assert!(store::propose(&dir, &wt, "decision", "new file", "only in the worktree", "new.md", "ISS-1", "claude").is_ok());
+    assert_eq!(store::load(&dir).products[0].notes[0].repo, pc);
+}
+
+#[test]
+fn the_owner_writes_and_edits_notes() {
+    let (dir, pc, phone) = scratch("write");
+    linked(&dir, &pc, &phone);
+    let draft = |title: &str, repo: &str, file: &str| NoteDraft { kind: "rule".into(), title: title.into(), body: "errors are English".into(), repo: repo.into(), file: file.into() };
+    // Written by the owner: active at once, for every repo.
+    let id = store::write_note(&dir, &pc, "", &draft("English errors", "", "")).unwrap();
+    let seen = store::agent_search(&dir, &phone, "errors", "", "codex").unwrap();
+    assert_eq!(seen["notes"][0]["id"], id.as_str());
+    // A source must be a file of a linked repo.
+    assert!(store::write_note(&dir, &pc, "", &draft("x", "", "docs/tool-output.md")).is_err());
+    assert!(store::write_note(&dir, &pc, "", &draft("x", &pc, "docs/missing.md")).is_err());
+    assert!(store::write_note(&dir, &pc, "", &draft("x", &pc, "../phone/lib/remote.dart")).is_err());
+    assert!(store::write_note(&dir, &pc, "", &draft("  ", "", "")).is_err());
+    // An agent's proposal edited by the owner is kept with it and says so.
+    let said = store::propose(&dir, &pc, "contract", "paging", "old", "", "ISS-1", "claude").unwrap();
+    let pid = said.split_whitespace().nth(2).unwrap().trim_end_matches('.').to_string();
+    store::write_note(&dir, &pc, &pid, &draft("paging", &pc, "docs/tool-output.md")).unwrap();
+    let n = store::load(&dir).products[0].notes.iter().find(|n| n.id == pid).cloned().unwrap();
+    assert_eq!((n.status.as_str(), n.edited, n.by.as_str(), n.kind.as_str()), (ACTIVE, true, "claude", "rule"));
+    assert!(!store::stale(&n));
+}

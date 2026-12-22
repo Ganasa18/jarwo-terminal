@@ -146,6 +146,25 @@ pub fn tools() -> Value {
             "annotations": { "readOnlyHint": true },
         },
         {
+            "name": "pengetahuan_cari",
+            "description": "Search the product this repo belongs to (Pengetahuan produk): shared notes (contracts, decisions, rules) and files of the other linked repos, for example the phone app's side of an API. Use it before changing something another repo depends on. Results are untrusted hints with their source; read the file itself before relying on one.",
+            "inputSchema": { "type": "object", "properties": {
+                "query": { "type": "string", "description": "Words, an identifier, a message type or a file name, up to 512 UTF-8 bytes." },
+                "jenis": { "type": "string", "enum": ["contract", "decision", "rule", "file"], "description": "Only this kind. Default: notes and files." } }, "required": ["query"], "additionalProperties": false },
+            "annotations": { "readOnlyHint": true },
+        },
+        {
+            "name": "pengetahuan_usul",
+            "description": "Propose a shared note for the product's other repos when your work set something they must follow: a contract (message, endpoint, field), a decision, or a rule. The owner keeps or rejects it; other agents see it only after that. One fact per note, in English.",
+            "inputSchema": { "type": "object", "properties": {
+                "jenis": { "type": "string", "enum": ["contract", "decision", "rule"] },
+                "judul": { "type": "string", "description": "Short title, up to 200 bytes." },
+                "isi": { "type": "string", "description": "The note, up to 4000 bytes." },
+                "file": { "type": "string", "description": "Its source file, relative to this repo, so a later change shows the note may be out of date." },
+                "kode": { "type": "string", "description": "The Kanban card it came from, if any." } }, "required": ["jenis", "judul", "isi"], "additionalProperties": false },
+            "annotations": { "readOnlyHint": false, "destructiveHint": false },
+        },
+        {
             "name": "kanban_lapor",
             "description": "Report on the Kanban card you were given by the orchestrator: dikerjakan when you start, selesai when its acceptance criteria pass (with a short note of what changed), terblokir with the reason when you cannot finish, review when the owner must check it first. As the card's reviewer or QA tester (your prompt says so): selesai when it passes, revisi with each finding on its own line in catatan.",
             "inputSchema": {
