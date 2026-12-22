@@ -10,12 +10,15 @@ import { tile } from "@shared/ui/molecules/tile/tile";
 import { viewMain } from "@shared/ui/molecules/view-main/view-main";
 import { currentWorkspace } from "@domains/workspace/components/workspace-picker";
 import { useOrchestration, type OrchSection } from "../../hooks/use-orchestration";
+import { useKnowledge } from "../../hooks/use-knowledge";
 import type { OrchCtx } from "./context";
 import { advancedPanel } from "./parts/advanced-panel";
 import { agentsPanel } from "./parts/agents-panel";
 import { flowPanel } from "./parts/flow-panel";
 import { modeCards } from "./parts/mode-cards";
 import { memorySection } from "./parts/memory-section";
+import { knowledgeSection } from "./parts/knowledge-section";
+import { knowledgeDialog } from "./parts/knowledge-dialogs";
 import { modelSection } from "./parts/model-section";
 import { qaSection } from "./parts/qa-section";
 import { queuesPanel } from "./parts/queues-panel";
@@ -27,6 +30,7 @@ const HEADS: Record<OrchSection, [string, string]> = {
   model: ["Model per tugas", "Kartu ringan memakai model murah, kartu berat memakai model kuat"],
   qa: ["QA · computer use", "Kartu yang lulus review dicoba agen di VM Docker sebelum Selesai"],
   memori: ["Memori agen", "Apa yang bisa diingat agen dari kartu yang sudah selesai"],
+  pengetahuan: ["Pengetahuan produk", "Dibagi ke agen di semua repo yang tertaut"],
   reviewer: ["Reviewer blueprint", "Siapa yang mereview PRD, alur, dan UI saat voting AI"],
   generator: ["Issue generator", "Siapa yang memecah blueprint menjadi issue"],
 };
@@ -39,9 +43,20 @@ export function orchestrationView(store: Store, openPipeline: (name: string) => 
   const hook = useOrchestration(store);
   const ctx: OrchCtx = { store, hook, s: hook.state.value };
   hook.state.subscribe(() => draw());
+  const knowledge = useKnowledge(store);
+  const kctx = { hook: knowledge, s: knowledge.state.value };
+  knowledge.state.subscribe(() => { if (ctx.s.section === "pengetahuan") draw(); });
+  /** Load the product when its section shows, or the workspace changed under it. */
+  function knowledgeFor(): void {
+    if (ctx.s.section === "pengetahuan" && ctx.s.workspace && kctx.s.root !== ctx.s.workspace) void knowledge.load(ctx.s.workspace);
+  }
 
   function draw(): void {
     const { s } = ctx;
+    knowledgeFor();
+    // Redrawing replaces the inputs: keep the caret where the owner types.
+    const focused = document.activeElement instanceof HTMLInputElement && root.contains(document.activeElement) ? document.activeElement : null;
+    const refocus = focused ? { label: focused.getAttribute("aria-label"), at: focused.selectionStart } : null;
     drawSide(ctx, side, openPipeline);
     const [title, sub] = HEADS[s.section];
     const head = root.querySelector<HTMLElement>(".vmh")!;
@@ -72,17 +87,28 @@ export function orchestrationView(store: Store, openPipeline: (name: string) => 
       } else if (s.section === "model") out.push(...modelSection(ctx));
       else if (s.section === "qa") out.push(qaSection(ctx));
       else if (s.section === "memori") out.push(...memorySection(ctx));
+      else if (s.section === "pengetahuan") out.push(...knowledgeSection(kctx));
       else if (s.section === "reviewer") out.push(reviewersSection(ctx));
       else out.push(generatorSection(ctx));
     }
     body.replaceChildren(...out);
+    root.querySelectorAll(":scope > .scrim, :scope > .kn-dlg").forEach((n) => n.remove());
+    if (s.section === "pengetahuan") root.append(...knowledgeDialog(kctx));
+    if (refocus?.label) {
+      const again = root.querySelector<HTMLInputElement>(`input[aria-label="${CSS.escape(refocus.label)}"]`);
+      again?.focus();
+      if (again && refocus.at !== null) again.setSelectionRange(refocus.at, refocus.at);
+    }
   }
 
   draw();
   return {
     side,
     main: root,
-    enter: () => hook.enter(currentWorkspace(store)),
+    enter: () => {
+      hook.enter(currentWorkspace(store));
+      if (ctx.s.section === "pengetahuan") void knowledge.load(currentWorkspace(store));
+    },
     leave: () => undefined,
   };
 }

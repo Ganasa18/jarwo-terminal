@@ -5,6 +5,7 @@ pub mod agent;
 pub mod design;
 pub mod diagram;
 pub mod jev;
+pub mod knowledge;
 pub mod pipeline;
 pub mod plugin;
 pub mod qa;

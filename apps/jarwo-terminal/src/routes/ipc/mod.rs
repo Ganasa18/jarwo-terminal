@@ -16,6 +16,7 @@
 //!   spec          spec_list/open/create/delete/doc/answer
 //!   pipeline      flow_*
 //!   jev           jev_*
+//!   knowledge     knowledge_* (Pengetahuan produk)
 //!   integrations  mcp_status, mcp_install, hooks_status/preview/apply, token_tools, token_tool_set, ponytail_level_set
 //!   plugins       plugins, plugin_*
 //!   remote        remote_*, tailnet, ssh_open
@@ -33,6 +34,7 @@ mod git;
 mod handoff;
 mod integrations;
 mod jev;
+mod knowledge;
 mod pipeline;
 mod plugins;
 mod qa;
@@ -77,7 +79,7 @@ pub async fn terminal_call(app: AppHandle, window: WebviewWindow, method: String
 }
 
 fn call(method: &str, p: &Value) -> Result<Value, String> {
-    const ROUTES: [fn(&str, &Value) -> Routed; 17] = [
+    const ROUTES: [fn(&str, &Value) -> Routed; 18] = [
         sessions::route,
         agents::route,
         handoff::route,
@@ -89,6 +91,7 @@ fn call(method: &str, p: &Value) -> Result<Value, String> {
         diagram::route,
         spec::route,
         pipeline::route,
+        knowledge::route,
         qa::route,
         jev::route,
         integrations::route,

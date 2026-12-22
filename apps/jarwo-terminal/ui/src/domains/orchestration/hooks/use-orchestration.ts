@@ -10,7 +10,7 @@ import { createState, latest } from "@shared/state";
 import { CONFIG, configName, edit, isConfig, MAX_LEVEL_AGENTS, moved } from "../model/levels";
 import { DEFAULT_MODELS, DEFAULT_ORCHESTRATION, DEFAULT_QA, preset, type AdvancedKey } from "../model/modes";
 
-export type OrchSection = "eksekusi" | "model" | "qa" | "memori" | "reviewer" | "generator";
+export type OrchSection = "eksekusi" | "model" | "qa" | "memori" | "pengetahuan" | "reviewer" | "generator";
 
 /** A queue now: sessions running and cards waiting for a free one. */
 export interface QueueCount {
