@@ -3,7 +3,22 @@
 // report after a moment, following the same rules as
 // domains/pipeline/orchestration.rs (Review, AI review, auto start, brakes).
 import { DEFAULT_ORCHESTRATION } from "@domains/orchestration";
-import type { CardStatus, FlowCard, FlowOpened, Orchestration } from "@shared/api/types";
+import type { CardStatus, FlowCard, FlowOpened, MemoryCard, MemoryList, Orchestration } from "@shared/api/types";
+
+/** Finished cards for Memori agen; refs are fixed so forgetting can be tried. */
+const SAMPLE_MEMORY: MemoryCard[] = [
+  { blueprint: "Toko Kopi", id: "ISS-014", title: "Refund dobel saat koneksi lambat", updated_ms: Date.now() - 2 * 3600_000, forgotten: false, notes: [
+    { ref: "0-a1", text: "Dikerjakan: tambah idempotency key di POST /refund, tes test_refund_retry ditambah.", forgotten: false, evidence: null, hit: false },
+    { ref: "1-b2", text: "PASS | test_refund_retry | refund kedua dengan key sama ditolak 409, saldo tidak berubah.", forgotten: false, evidence: "review", hit: false },
+  ] },
+  { blueprint: "Toko Kopi", id: "ISS-009", title: "Cache checkout menampilkan harga lama", updated_ms: Date.now() - 26 * 3600_000, forgotten: false, notes: [
+    { ref: "0-c3", text: "Keputusan: cache respons checkout dihapus, harga selalu dibaca dari server.", forgotten: false, evidence: null, hit: false },
+    { ref: "1-d4", text: "QA: buka checkout setelah harga diubah admin, harga baru tampil tanpa muat ulang. Rekaman .jarwo/qa/uji-9.mp4", forgotten: false, evidence: "qa", hit: false },
+  ] },
+  { blueprint: "Admin Panel", id: "ISS-003", title: "Login kedaluwarsa memutus upload", updated_ms: Date.now() - 4 * 86400_000, forgotten: false, notes: [
+    { ref: "0-e5", text: "Token diperbarui sebelum upload besar dimulai. Catatan lama: pakai sesi 24 jam (sudah tidak berlaku).", forgotten: false, evidence: "review", hit: false },
+  ] },
+];
 
 /** A model config to start the preview with (Orkestrasi › Model per tugas). */
 const SAMPLE_MODELS: Orchestration["models"] = {
@@ -49,6 +64,28 @@ export class SampleKanban {
     const saved: Orchestration = { ...s, parallel: Math.min(8, Math.max(1, s.parallel)), labels: s.labels.filter((r) => r.label.trim() && r.agent.trim()).map((r) => ({ ...r, label: r.label.trim().toLowerCase() })) };
     this.settings.set(root, saved);
     return structuredClone(saved);
+  };
+
+  private forgotten = new Set<string>();
+
+  /** Memori agen over a few finished sample cards. */
+  memoryList = async (root: string, query: string): Promise<MemoryList> => {
+    const words = query.toLowerCase().split(/\W+/).filter((w) => w.length > 1);
+    const cards = SAMPLE_MEMORY
+      .map((c) => ({ ...c, forgotten: this.forgotten.has(c.id), notes: c.notes.map((n) => ({ ...n, forgotten: this.forgotten.has(`${c.id}/${n.ref}`), hit: false })) }))
+      .filter((c) => !words.length || words.some((w) => `${c.id} ${c.title} ${c.notes.map((n) => n.text).join(" ")}`.toLowerCase().includes(w)));
+    for (const c of cards) {
+      const hit = words.length ? [...c.notes].reverse().find((n) => words.some((w) => n.text.toLowerCase().includes(w))) : undefined;
+      if (hit) hit.hit = true;
+    }
+    return { enabled: (this.settings.get(root) ?? DEFAULT_ORCHESTRATION).memory, total: cards.length, cards };
+  };
+
+  memoryForget = async (_root: string, _name: string, id: string, note: string, forget: boolean): Promise<unknown> => {
+    const key = note ? `${id}/${note}` : id;
+    if (forget) this.forgotten.add(key);
+    else this.forgotten.delete(key);
+    return { ok: true };
   };
 
   onAttention = (heard: (e: { root: string; name: string; text: string }) => void) => { this.heard = heard; };

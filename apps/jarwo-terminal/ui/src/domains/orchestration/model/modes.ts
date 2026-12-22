@@ -35,6 +35,7 @@ export const DEFAULT_MODELS: OrchestrationModels = { configs: [], jev: true, fal
 export const DEFAULT_ORCHESTRATION: Orchestration = {
   mode: "semi", executor: "", reviewer: "", parallel: QUEUE_DEFAULT, review_parallel: QUEUE_DEFAULT, max_sessions: 8, qa: DEFAULT_QA, labels: [], auto_start: true, after_done: "review", on_blocked: "stop",
   branch_per_issue: true, tests_required: true, quota_pause: 85, stop_after_blocked: 3, notify: true, reviewers: {}, generator: "", models: DEFAULT_MODELS,
+  memory: true,
 };
 
 /** A mode's own choices over `s` (its agents stay). */

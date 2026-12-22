@@ -660,3 +660,43 @@ fn security_offline_review_owner_and_independent_qa() {
     assert_eq!(done.security_revision, c.security_revision);
     TEST_MODE.set(Mode::Off);
 }
+
+#[test]
+fn owner_can_make_agents_forget_a_note_or_a_card_and_bring_it_back() {
+    let f = Fixture::new("memory-forget", reviewing());
+    let note = "PASS | test_refund | idempotency key reused";
+    f.send("rev", "selesai", note);
+    let hits = |p: &Pipeline, q: &str| serde_json::from_str::<Value>(&history::search(p, q)).unwrap()["hits"].clone();
+    let listed = memory_list(&f.0, "").unwrap();
+    assert_eq!(listed["enabled"], true);
+    let card = &listed["cards"][0];
+    assert_eq!((card["blueprint"].as_str(), card["id"].as_str()), (Some("Rev"), Some(ID)));
+    let entry = card["notes"].as_array().unwrap().iter().find(|n| n["text"] == note).unwrap();
+    assert_eq!(entry["evidence"], "review");
+    let key = entry["ref"].as_str().unwrap().to_string();
+
+    memory_forget(&f.0, "Rev", ID, &key, true).unwrap();
+    let p = f.state();
+    assert!(hits(&p, "idempotency key reused")[0]["note_ref"].is_null());
+    assert!(hits(&p, ID)[0]["completion_evidence"].is_null());
+    assert!(history::note_page(&p.cards[0], "reader", &key, 0, None).is_err());
+    let mut prompt = String::new();
+    history::review_context(&mut prompt, &p.cards[0], None, true);
+    assert!(!prompt.contains(note));
+    let found = memory_list(&f.0, "idempotency").unwrap();
+    assert!(found["cards"][0]["notes"].as_array().unwrap().iter().any(|n| n["ref"] == key.as_str() && n["forgotten"] == true));
+
+    memory_forget(&f.0, "Rev", ID, "", true).unwrap();
+    assert!(hits(&f.state(), ID).as_array().unwrap().is_empty());
+    assert_eq!(memory_list(&f.0, "").unwrap()["cards"][0]["forgotten"], true);
+
+    memory_forget(&f.0, "Rev", ID, "", false).unwrap();
+    memory_forget(&f.0, "Rev", ID, &key, false).unwrap();
+    let p = f.state();
+    assert!(p.cards[0].forgotten.is_empty());
+    assert_eq!(hits(&p, ID)[0]["completion_evidence"]["source"], "review_report");
+    assert!(memory_forget(&f.0, "Rev", ID, "0-stale", true).is_err());
+
+    orchestration_save(&f.0, Orchestration { memory: false, ..Default::default() }).unwrap();
+    assert_eq!(memory_list(&f.0, "").unwrap()["enabled"], false);
+}

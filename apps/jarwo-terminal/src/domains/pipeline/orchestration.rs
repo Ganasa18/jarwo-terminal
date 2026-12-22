@@ -63,6 +63,9 @@ pub struct Orchestration {
     pub generator: String,
     /// Model per tugas: the configs that can be picked as "config:<name>" (levels.rs).
     pub models: levels::Models,
+    /// Reviewers get a finished card's history and agents may search it
+    /// (kanban_baca query). Off: agents see no history at all.
+    pub memory: bool,
 }
 
 /// Each queue runs this many sessions at once until the owner raises it.
@@ -113,7 +116,7 @@ impl Default for Orchestration {
             review_parallel: QUEUE_DEFAULT, max_sessions: 8, qa: Qa::default(), labels: Vec::new(),
             auto_start: false, after_done: String::new(), on_blocked: String::new(), branch_per_issue: true, tests_required: true,
             quota_pause: 85, stop_after_blocked: 3, notify: true, reviewers: HashMap::new(), generator: String::new(),
-            models: levels::Models::default(),
+            models: levels::Models::default(), memory: true,
         })
     }
 }

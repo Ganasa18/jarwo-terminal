@@ -53,6 +53,9 @@ pub(super) fn run(p: &Value) -> Result<String, String> {
                 limits = crate::domains::agent::models::cached_limits(&active.agent, &active.model);
             }
             let pl = load(&root, &name)?;
+            if (query.is_some() || note_ref.is_some()) && !orchestration(&root).memory {
+                return Ok(json!({ "hits": [], "use": "History is turned off by the owner (Orkestrasi > Memori agen)." }).to_string());
+            }
             if let Some(key) = note_ref {
                 let id = a["kode"].as_str().ok_or("note_ref memerlukan kode")?;
                 let card = pl.cards.iter().find(|c| c.id.eq_ignore_ascii_case(id.trim())).ok_or("kartu tidak ditemukan")?;

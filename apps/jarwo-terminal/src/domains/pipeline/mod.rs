@@ -76,3 +76,4 @@ pub use waits::*;
 pub use requests::*;
 pub use view::*;
 pub use tool::*;
+pub use history::{memory_forget, memory_list};

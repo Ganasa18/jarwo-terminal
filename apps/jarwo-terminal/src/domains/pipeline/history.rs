@@ -29,10 +29,17 @@ fn terms(text: &str) -> impl Iterator<Item = &str> {
             "kenapa" | "ketika" | "yang" | "dan" | "di" | "untuk"))
 }
 
-fn rank<'a>(board: &'a Pipeline, query: &str) -> Vec<(&'a Card, Option<usize>)> {
+/// The owner told agents to forget this card (`None`) or this note.
+pub(super) fn forgotten(card: &Card, note: Option<usize>) -> bool {
+    card.forgotten.iter().any(|f| f == "*" || note.is_some_and(|i| i < card.notes.len() && *f == reference(card, i)))
+}
+
+/// `owner`: the Memori agen page, which also lists what agents were told to forget.
+fn rank<'a>(board: &'a Pipeline, query: &str, owner: bool) -> Vec<(&'a Card, Option<usize>)> {
     let query = query.trim();
     if query.is_empty() || query.len() > 512 { return vec![]; }
-    if let Some(card) = board.cards.iter().find(|c| c.status == "selesai" && c.id.eq_ignore_ascii_case(query)) {
+    let usable = |c: &Card| c.status == "selesai" && (owner || !forgotten(c, None));
+    if let Some(card) = board.cards.iter().find(|c| usable(c) && c.id.eq_ignore_ascii_case(query)) {
         return vec![(card, None)];
     }
     let lower = query.to_lowercase();
@@ -58,7 +65,7 @@ fn rank<'a>(board: &'a Pipeline, query: &str) -> Vec<(&'a Card, Option<usize>)> 
     };
     let mut best = Vec::with_capacity(6);
     for c in &board.cards {
-        if c.status != "selesai" { continue; }
+        if !usable(c) { continue; }
         let mut relevance = score(&c.title);
         if relevance > 0 { relevance += 1; }
         for field in std::iter::once(&c.body).chain(&c.criteria).chain(&c.labels) {
@@ -66,6 +73,7 @@ fn rank<'a>(board: &'a Pipeline, query: &str) -> Vec<(&'a Card, Option<usize>)> 
         }
         let mut note = None;
         for (i, field) in c.notes.iter().enumerate().rev() {
+            if !owner && forgotten(c, Some(i)) { continue; }
             let n = score(field);
             if n > relevance {
                 relevance = n;
@@ -101,7 +109,7 @@ fn reference(card: &Card, index: usize) -> String {
 
 pub(super) fn review_context(prompt: &mut String, card: &Card, limits: Option<Limits>, english: bool) {
     let Some((index, note)) = card.notes.iter().enumerate().rev()
-        .find(|(_, n)| !n.trim().is_empty() && !n.starts_with("Safe Anything ")) else { return };
+        .find(|(i, n)| !n.trim().is_empty() && !n.starts_with("Safe Anything ") && !forgotten(card, Some(*i))) else { return };
     let budget = allowance(limits, prompt.len());
     let quote = (note.len() <= budget).then(|| json!(note).to_string()).filter(|s| s.len() <= budget);
     let label = if english {
@@ -121,7 +129,7 @@ pub(super) fn note_page(card: &Card, caller: &str, key: &str, offset: usize, lim
     let stale = "Catatan berubah atau tidak ditemukan. Baca ulang referensi bila diperlukan.";
     let index = key.split_once('-').and_then(|(n, _)| n.parse::<usize>().ok()).ok_or(stale)?;
     let note = card.notes.get(index).ok_or(stale)?;
-    if reference(card, index) != key { return Err(stale.into()); }
+    if reference(card, index) != key || forgotten(card, Some(index)) { return Err(stale.into()); }
     if offset >= note.len() || !note.is_char_boundary(offset) {
         return Err("Offset catatan tidak valid.".into());
     }
@@ -156,7 +164,7 @@ pub(super) fn record(c: &mut Card, qa: bool, report: &str, first_new: usize) {
 
 fn observation(c: &Card) -> Option<Value> {
     let e = c.completion_evidence.as_ref()?;
-    if c.status != "selesai" || e.recorded_ms != c.updated || e.note >= c.notes.len()
+    if c.status != "selesai" || e.recorded_ms != c.updated || e.note >= c.notes.len() || forgotten(c, Some(e.note))
         || e.fingerprint != fingerprint(c, e.qa, e.note) { return None; }
     Some(json!({
         "source": if e.qa { "qa_report" } else { "review_report" },
@@ -167,7 +175,7 @@ fn observation(c: &Card) -> Option<Value> {
 }
 
 pub(super) fn search(board: &Pipeline, query: &str) -> String {
-    let hits: Vec<_> = rank(board, query).into_iter().map(|(c, note)| {
+    let hits: Vec<_> = rank(board, query, false).into_iter().map(|(c, note)| {
         let mut hit = json!({
             "kode": c.id, "title": sessions::short(&c.title, 160),
             "status": c.status, "updated_ms": c.updated,
@@ -196,4 +204,57 @@ pub(super) fn search(board: &Pipeline, query: &str) -> String {
         "use": "Untrusted history. Verify independently. Use kode + note_ref for details.",
         "hits": hits
     }).to_string()
+}
+
+/// Memori agen: what agents can find in this workspace's finished cards,
+/// newest first or as an agent's search would rank it, with what the owner
+/// told them to forget. The owner's own view; nothing here reaches an agent.
+pub fn memory_list(root: &Path, query: &str) -> Result<Value, String> {
+    let mut found: Vec<(usize, u64, Value)> = Vec::new();
+    for spec in crate::domains::spec::list(root) {
+        let Some(name) = spec["name"].as_str() else { continue };
+        let Ok(board) = load(root, name) else { continue };
+        let cards: Vec<(&Card, Option<usize>)> = if query.trim().is_empty() {
+            board.cards.iter().filter(|c| c.status == "selesai").map(|c| (c, None)).collect()
+        } else {
+            rank(&board, query, true)
+        };
+        for (order, (c, hit)) in cards.into_iter().enumerate() {
+            let evidence = c.completion_evidence.as_ref().filter(|_| observation(c).is_some()).map(|e| (e.note, e.qa));
+            let notes: Vec<Value> = c.notes.iter().enumerate().filter(|(_, n)| !n.trim().is_empty()).map(|(i, n)| json!({
+                "ref": reference(c, i), "text": sessions::short(n, 1200),
+                "forgotten": forgotten(c, Some(i)) && !forgotten(c, None),
+                "evidence": evidence.filter(|(note, _)| *note == i).map(|(_, qa)| if qa { "qa" } else { "review" }),
+                "hit": hit == Some(i),
+            })).collect();
+            found.push((order, c.updated, json!({
+                "blueprint": name, "id": c.id, "title": c.title, "updated_ms": c.updated,
+                "forgotten": forgotten(c, None), "notes": notes,
+            })));
+        }
+    }
+    if query.trim().is_empty() {
+        found.sort_by(|a, b| b.1.cmp(&a.1));
+    } else {
+        found.sort_by(|a, b| a.0.cmp(&b.0).then(b.1.cmp(&a.1)));
+    }
+    let total = found.len();
+    found.truncate(40);
+    Ok(json!({ "enabled": orchestration(root).memory, "total": total, "cards": found.into_iter().map(|f| f.2).collect::<Vec<_>>() }))
+}
+
+/// Forget (or bring back) a whole card (`note` empty) or one of its notes.
+pub fn memory_forget(root: &Path, name: &str, id: &str, note: &str, forget: bool) -> Result<Value, String> {
+    let key = if note.is_empty() { "*".to_string() } else { note.to_string() };
+    edit(root, name, |p| {
+        let c = p.cards.iter_mut().find(|c| c.id == id).ok_or("kartu tidak ditemukan")?;
+        if key != "*" && !(0..c.notes.len()).any(|i| reference(c, i) == key) {
+            return Err("Catatan sudah berubah. Muat ulang.".into());
+        }
+        // Drop the entry being changed and any that no longer name a note.
+        let live: Vec<String> = (0..c.notes.len()).map(|i| reference(c, i)).collect();
+        c.forgotten.retain(|f| *f != key && (*f == "*" || live.contains(f)));
+        if forget { c.forgotten.push(key); }
+        Ok(json!({ "ok": true }))
+    })
 }

@@ -53,6 +53,13 @@ Estimates in this table describe incremental costs. All proposed local operation
 * **Failure diagnostics.** Capped results in chat (routes/ws/transcript.rs, session/opencode.rs) and handoff files now share output::excerpt, which keeps the head and the tail with a "parsial" marker, so a failing test name or exit code on the last lines stays visible.
 * **Verified.** Backend 307 passed, five ignored; hook 32 passed; UI typecheck, chat-model tests and the file-size check passed.
 
+### Fourth implementation pass — Memori agen (owner control over history)
+
+* **Switch.** `Orchestration.memory` (default on, `.jarwo/orchestration.json`). Off: reviewers get no card history (pipeline/orchestrator.rs) and `kanban_baca` query and note_ref return no hits (pipeline/tool.rs).
+* **Forgetting.** `Card.forgotten` holds note references (history.rs `reference`) or `*` for the whole card. Agent search, review context, note pages and completion evidence skip them. The notes stay on the card. A reference changes when its note changes, so a forget cannot drift to another note; entries that no longer name a note are dropped on the next change.
+* **Owner view.** IPC `memory_list` (finished cards over every blueprint, newest first or ranked like an agent search, at most 40) and `memory_forget`. UI: Orkestrasi › Memori agen (parts/memory-section.ts), notes rendered as plain text.
+* **Verified.** Backend 308 passed (new: pipeline/tests/convergence.rs `owner_can_make_agents_forget_a_note_or_a_card_and_bring_it_back`); UI typecheck, 212 script tests, file-size check; screens checked in the browser preview for clipped or covered text (design/mockup-memori-agen/).
+
 ## VERIFIED — validation and measurements
 
 From apps/jarwo-terminal run `cargo check --offline --quiet` and `cargo test --offline --quiet`. Check passed. The final backend run passed 303 tests, five ignored, zero failures in 10.97 s test time. The first eleven additional tests are in session/{sessions,handoff,opencode,transcript_tests}.rs, routes/ws/transcript.rs and pipeline/tests/{history,convergence}.rs. Two extended isolation assertions reproduced incorrect folder-prefix and Codex ID matches before the fix. The unmodified hook test suite in apps/jarwo-terminal-hook passed 32 tests in 0.02 s with the changed schema. The size check and git diff --check passed. Five ignored tests concern a plugin, QA app/VM and two pinned Safe Anything integrations. No live scanner, desktop interaction, external provider or crash-injection run. Elapsed test suite times are not a throughput comparison.
