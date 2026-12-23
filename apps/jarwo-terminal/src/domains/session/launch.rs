@@ -11,7 +11,7 @@ use super::adapters::{FirstPrompt, Resume};
 use super::pty::{Pty, Spawn};
 use super::sessions::SessionInfo;
 use crate::helpers::time::now_ms;
-use crate::domains::agent::scan;
+use crate::domains::agent::{mcp_install, scan};
 use crate::domains::agent::scan::Profile;
 use crate::domains::plugin::hooks;
 use crate::domains::workspace::projects;
@@ -59,6 +59,10 @@ pub(crate) fn start_managed(s: Start, extra: &[String]) -> Result<SessionInfo, S
     spawn_session(s, extra, true)
 }
 
+fn codex_session(id: &str) -> String {
+    format!("mcp_servers.{}.env.JARWO_TERMINAL_SESSION={}", mcp_install::NAME, serde_json::json!(id))
+}
+
 fn spawn_session(mut s: Start, extra: &[String], managed: bool) -> Result<SessionInfo, String> {
     // Whatever form the folder came in (a saved session, a canonical path).
     s.cwd = crate::domains::workspace::files::plain_path(&s.cwd);
@@ -92,6 +96,11 @@ fn spawn_session(mut s: Start, extra: &[String], managed: bool) -> Result<Sessio
     };
     let args = ssh_args.unwrap_or_else(|| {
         let mut args = extra.to_vec();
+        // Codex filters the environment of MCP children. Bind each launch,
+        // including resume, without creating a server for users without it.
+        if adapter.is_some_and(|a| a.id == "codex") && mcp_install::installed_named("codex", mcp_install::NAME) {
+            args.extend(["-c".into(), codex_session(&id)]);
+        }
         if cfg!(windows) && adapter.is_some_and(|a| a.id == "codex") {
             // On ConPTY, Codex can treat Enter after typing or a paste as part
             // of a paste burst. Jarwo already frames pastes and sends Enter separately.

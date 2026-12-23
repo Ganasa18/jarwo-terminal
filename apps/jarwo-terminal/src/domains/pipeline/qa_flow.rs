@@ -97,16 +97,20 @@ fn judge(c: &Card, files: Option<&[String]>) -> (bool, String) {
 /// Where a card that passed review goes ("qa" or "selesai"), and the note
 /// that says why, for the card's activity (empty when QA is off). Asked
 /// before its branch is merged: the files come from its branch (branches.rs).
-pub(super) fn passed(root: &Path, s: &Orchestration, p: &Pipeline, card: &Card) -> (&'static str, String) {
+pub(super) fn passed(root: &Path, s: &Orchestration, p: &Pipeline, card: &Card) -> (&'static str, String, &'static str) {
     if !s.qa.enabled {
-        return ("selesai", String::new());
+        return ("selesai", String::new(), "skipped");
     }
     let files = branches::changed_files(root, s, p, card);
-    let (vm, why) = match rule(&s.qa, &card.labels, files.as_deref()) {
+    let policy = rule(&s.qa, &card.labels, files.as_deref());
+    let (vm, why) = match policy {
         Some((vm, why)) => (vm, why.to_string()),
         None => judge(card, files.as_deref()),
     };
-    if vm { ("qa", format!("QA di VM: {why}")) } else { ("selesai", format!("Tanpa VM QA: {why}")) }
+    if vm { return ("qa", format!("QA di VM: {why}"), "queued"); }
+    let excluded = card.labels.iter().any(|l| l.trim().eq_ignore_ascii_case(NO_QA_LABEL));
+    let disposition = if policy.is_some() && !excluded { "not_applicable" } else { "skipped" };
+    ("selesai", format!("Tanpa VM QA: {why}"), disposition)
 }
 
 /// Sessions the pipeline runs now: workers, AI reviewers, testers.
@@ -131,6 +135,7 @@ pub fn qa_active(p: &Pipeline) -> bool {
 /// Stops a card's VM and keeps its recording beside the workspace.
 pub(super) fn end_run(root: &Path, p: &mut Pipeline, id: &str) {
     let Some(c) = p.cards.iter_mut().find(|c| c.id == id) else { return };
+    diagnostics::capture_build(c);
     c.tester.clear();
     if c.vm.is_empty() {
         return;

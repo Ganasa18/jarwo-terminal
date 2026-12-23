@@ -49,6 +49,7 @@ mod kanban;
 mod orchestrator;
 mod orchestration;
 mod convergence;
+mod diagnostics;
 mod recovery;
 mod history;
 mod security;

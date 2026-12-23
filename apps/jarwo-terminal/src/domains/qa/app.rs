@@ -17,9 +17,45 @@ use serde_json::{json, Value};
 use super::docker::{docker, text};
 use super::vm::{exec, ours};
 
-enum Job {
-    Running(Instant),
-    Done(Result<(), String>),
+mod receipt;
+use receipt::*;
+
+pub(crate) fn build_observation(vm: &str, tester: &str) -> Option<Value> {
+    let jobs = JOBS.lock().unwrap();
+    let job = jobs.as_ref()?.get(vm)?;
+    if tester.is_empty() || job.session != tester { return None; }
+    Some(match &job.result {
+        None => json!({"job": "running", "tool": "qa_app", "receipt": job.receipt, "command_status": "unavailable"}),
+        Some(result) => job.receipt.observation(result.is_ok()),
+    })
+}
+
+#[cfg(test)]
+pub(crate) fn with_failed_job(session: &str, vm: &str, check: impl FnOnce()) {
+    assert!(!ours(vm)); // never touch a Docker VM
+    let mut receipt = BuildReceipt::new(&parse(&json!({"build":"false","image":"test","hasil":"dist"})).unwrap());
+    receipt.docker_exit = Some(1);
+    receipt.exit = Some(1);
+    JOBS.lock().unwrap().get_or_insert_with(HashMap::new)
+        .insert(vm.into(), Job {
+            session: session.into(), since: Instant::now(), receipt, result: Some(Err("failed".into()))
+        });
+    super::bind(session, vm);
+    check();
+    super::tool::unbind_vm(vm);
+    JOBS.lock().unwrap().as_mut().unwrap().remove(vm);
+}
+
+struct Job {
+    session: String,
+    since: Instant,
+    receipt: BuildReceipt,
+    result: Option<Result<(), String>>,
+}
+
+fn active(vm: &str, id: &str) -> bool {
+    JOBS.lock().unwrap().as_ref().and_then(|jobs| jobs.get(vm))
+        .is_some_and(|job| job.receipt.invocation_id == id && job.result.is_none())
 }
 
 /// The app each VM is getting, by the VM's name.
@@ -81,52 +117,67 @@ pub(super) fn build_args(vm: &str, volume: &str, image: &str) -> Vec<String> {
 
 /// Forgets a VM's app and stops its build.
 pub(super) fn forget(vm: &str) {
-    if JOBS.lock().unwrap().as_mut().and_then(|j| j.remove(vm)).is_some() {
-        let _ = docker(&["rm", "-f", &builder(vm)], 30);
+    let removed = JOBS.lock().unwrap().as_mut().and_then(|j| j.remove(vm));
+    if let Some(job) = removed {
+        let _ = docker(&["rm", "-f", &builder(&format!("{vm}-{}", job.receipt.invocation_id))], 30);
     }
 }
 
-/// qa_app: with `build`, builds and opens (unless one is being built); then
-/// what came of it. Ok(None): still building.
-pub(super) fn call(vm: &str, here: &Path, a: &Value) -> Result<Option<String>, String> {
-    if a["build"].as_str().is_some_and(|b| !b.trim().is_empty()) {
-        let app = parse(a)?;
+const REPLACED: &str = "Sesi atau build QA sudah berubah.";
+
+/// Polling stays pinned to the invocation seen at entry, even if the VM name is reused.
+pub(super) fn call(vm: &str, session: &str, here: &Path, a: &Value) -> Result<Option<String>, String> {
+    let app = a["build"].as_str().filter(|b| !b.trim().is_empty()).map(|_| parse(a)).transpose()?;
+    let id = {
         let mut jobs = JOBS.lock().unwrap();
         let jobs = jobs.get_or_insert_with(HashMap::new);
-        if !matches!(jobs.get(vm), Some(Job::Running(_))) {
-            let at = Instant::now();
-            jobs.insert(vm.to_string(), Job::Running(at));
-            let (vm, here) = (vm.to_string(), here.to_path_buf());
+        if jobs.get(vm).is_some_and(|job| job.session != session) { return Err(REPLACED.into()); }
+        if let Some(app) = app.filter(|_| !jobs.get(vm).is_some_and(|j| j.result.is_none())) {
+            let mut receipt = BuildReceipt::new(&app);
+            jobs.insert(vm.to_string(), Job {
+                session: session.into(), since: Instant::now(), receipt: receipt.clone(), result: None,
+            });
+            let (name, here) = (vm.to_string(), here.to_path_buf());
             std::thread::Builder::new().name("qa-app".into()).spawn(move || {
-                let done = make(&vm, &here, &app);
-                let _ = docker(&["rm", "-f", &builder(&vm)], 60);
-                // Only this run's answer: the VM may have been stopped, or started again, meanwhile.
-                if let Some(job) = JOBS.lock().unwrap().as_mut().and_then(|j| j.get_mut(&vm)) {
-                    if matches!(job, Job::Running(since) if *since == at) {
-                        *job = Job::Done(done);
+                let key = format!("{name}-{}", receipt.invocation_id);
+                let done = make(&name, &key, &here, &app, &mut receipt);
+                receipt.finished_ms = Some(crate::helpers::time::now_ms());
+                let _ = docker(&["rm", "-f", &builder(&key)], 60);
+                if let Some(job) = JOBS.lock().unwrap().as_mut().and_then(|j| j.get_mut(&name)) {
+                    if job.receipt.invocation_id == receipt.invocation_id {
+                        job.receipt = receipt;
+                        job.result = Some(done);
                     }
                 }
-            }).map_err(|e| e.to_string())?;
+            }).map_err(|e| {
+                jobs.remove(vm);
+                e.to_string()
+            })?;
         }
-    }
+        jobs.get(vm).ok_or("Belum ada app di VM ini: isi build, image dan hasil.")?.receipt.invocation_id.clone()
+    };
     let until = Instant::now() + WAIT;
     loop {
-        match JOBS.lock().unwrap().as_ref().and_then(|j| j.get(vm)) {
-            None => return Err("Belum ada app di VM ini: isi build, image dan hasil.".into()),
-            Some(Job::Done(Ok(()))) => return Ok(Some("app terbuka di VM".into())),
-            Some(Job::Done(Err(e))) => return Err(e.clone()),
-            Some(Job::Running(_)) if Instant::now() >= until => return Ok(None),
-            Some(Job::Running(_)) => {}
+        {
+            let jobs = JOBS.lock().unwrap();
+            let job = jobs.as_ref().and_then(|j| j.get(vm))
+                .filter(|j| j.receipt.invocation_id == id).ok_or(REPLACED)?;
+            if let Some(done) = &job.result {
+                return done.clone().map(|()| Some("app terbuka di VM".into()));
+            }
         }
+        if Instant::now() >= until { return Ok(None); }
         std::thread::sleep(Duration::from_millis(300));
     }
 }
 
-fn make(vm: &str, here: &Path, app: &App) -> Result<(), String> {
-    let tmp = std::env::temp_dir().join(builder(vm));
-    let _ = std::fs::remove_dir_all(&tmp);
-    std::fs::create_dir_all(&tmp).map_err(|e| e.to_string())?;
-    let done = build(vm, here, app, &tmp).and_then(|()| open(vm, app, &tmp));
+fn make(vm: &str, key: &str, here: &Path, app: &App, receipt: &mut BuildReceipt) -> Result<(), String> {
+    let tmp = std::env::temp_dir().join(builder(key));
+    std::fs::create_dir(&tmp).map_err(|e| e.to_string())?;
+    let done = build(vm, key, here, app, &tmp, receipt).and_then(|()| {
+        if !active(vm, &receipt.invocation_id) { return Err(REPLACED.into()); }
+        open(vm, app, &tmp)
+    });
     let _ = std::fs::remove_dir_all(&tmp);
     done
 }
@@ -151,24 +202,39 @@ fn pack(here: &Path, tmp: &Path) -> Result<(), String> {
 }
 
 /// Builds in the container; the result is in `tmp`/app.tar.
-fn build(vm: &str, here: &Path, app: &App, tmp: &Path) -> Result<(), String> {
+fn build(vm: &str, key: &str, here: &Path, app: &App, tmp: &Path, receipt: &mut BuildReceipt) -> Result<(), String> {
     pack(here, tmp)?;
-    let b = builder(vm);
-    let _ = docker(&["rm", "-f", &b], 30);
+    receipt.source_sha256 = digest_archive(&tmp.join("src.tar"));
+    if !active(vm, &receipt.invocation_id) { return Err(REPLACED.into()); }
+    let b = builder(key);
     // One folder, one volume: two builds of the same folder never run together (one VM per card, one QA folder).
     let volume = super::vm::name_for(here, "", "build");
-    let run = build_args(vm, &volume, &app.image);
+    let run = build_args(key, &volume, &app.image);
     text(&run.iter().map(String::as_str).collect::<Vec<_>>(), 30 * 60).map_err(|e| format!("Container build tidak bisa dijalankan: {e}"))?;
+    if !active(vm, &receipt.invocation_id) { return Err(REPLACED.into()); }
     docker(&["cp", &tmp.join("src.tar").to_string_lossy(), &format!("{b}:/tmp/src.tar")], 300)?;
     // Last build's code goes, what it built stays.
     docker(&["exec", &b, "sh", "-c", "mkdir -p /work/src && cd /work/src && find . -mindepth 1 -maxdepth 1 ! -name target ! -name node_modules -exec rm -rf {} + && tar xf /tmp/src.tar"], 300)?;
-    let ran = docker(&["exec", "-w", "/work/src", &b, "sh", "-c", "exec sh -c \"$1\" >/tmp/build.log 2>&1", "build", &app.build], BUILD_SECS);
-    if let Err(e) = ran {
+    // The outer shell owns stdout. A Docker error must never look like a test exit.
+    let script = r#"exec 3>/tmp/build.log || exit 1; sh -c "$1" >&3 2>&1 3>&-; code=$?; printf 'exit=%d' "$code"; exit "$code""#;
+    receipt.command_started_ms = Some(crate::helpers::time::now_ms());
+    let ran = super::docker::output(&["exec", "-w", "/work/src", &b, "sh", "-c", script, "build", &app.build], BUILD_SECS);
+    receipt.command_finished_ms = Some(crate::helpers::time::now_ms());
+    let (status, out, err) = ran?;
+    receipt.docker_exit = status.code();
+    let exit = parse_exit(&out, status.code()).map_err(|why| {
+        if err.trim().is_empty() { why } else { super::docker::plain(&err) }
+    })?;
+    receipt.exit = Some(exit);
+    if exit != 0 {
+        let e = format!("exit {exit}");
         let log = text(&["exec", &b, "tail", "-c", "3000", "/tmp/build.log"], 30).unwrap_or_default();
         return Err(format!("Build gagal: {}", if log.is_empty() { e } else { log }));
     }
     docker(&["exec", "-w", "/work/src", &b, "tar", "cf", "/tmp/app.tar", "--", &app.result], 300).map_err(|e| format!("Hasil build {} tidak ada: {e}", app.result))?;
-    docker(&["cp", &format!("{b}:/tmp/app.tar"), &tmp.join("app.tar").to_string_lossy()], 300).map(|_| ())
+    docker(&["cp", &format!("{b}:/tmp/app.tar"), &tmp.join("app.tar").to_string_lossy()], 300)?;
+    receipt.artifact_sha256 = digest_archive(&tmp.join("app.tar"));
+    Ok(())
 }
 
 /// Copies the app into the VM and opens it, closing the one opened before.
@@ -183,20 +249,53 @@ fn open(vm: &str, app: &App, tmp: &Path) -> Result<(), String> {
     run.extend(app.args.iter().map(String::as_str));
     docker(&run, 30)?;
     std::thread::sleep(Duration::from_secs(5));
-    // A desktop app that ended right away did not open.
-    match exec(vm, &["cat", "app.exit"]) {
-        Err(_) => Ok(()),
-        Ok(code) => {
-            let log = exec(vm, &["tail", "-c", "3000", "app.log"]).unwrap_or_default();
-            Err(format!("App langsung tertutup (kode {}): {}", String::from_utf8_lossy(&code).trim(), String::from_utf8_lossy(&log).trim()))
-        }
+    // A missing exit file alone says nothing about Docker availability or liveness.
+    let probe = r#"if test -s app.exit; then printf 'exit='; cat app.exit; else
+        pid=$(cat app.pid) || exit 1
+        case "$pid" in ''|0*|*[!0-9]*) exit 1;; esac
+        kill -0 "$pid" && printf running
+    fi"#;
+    if let Some(code) = launch_status(exec(vm, &["sh", "-c", probe]))? {
+        let log = exec(vm, &["tail", "-c", "3000", "app.log"]).unwrap_or_default();
+        return Err(format!("App langsung tertutup (kode {code}): {}", String::from_utf8_lossy(&log).trim()));
     }
+    Ok(())
+}
+
+fn launch_status(probe: Result<Vec<u8>, String>) -> Result<Option<u8>, String> {
+    let bytes = probe?;
+    if bytes == b"running" { return Ok(None); }
+    std::str::from_utf8(&bytes).ok().and_then(|s| s.trim_end().strip_prefix("exit="))
+        .and_then(|s| s.parse().ok()).map(Some).ok_or_else(|| "Status app tidak tersedia.".into())
+}
+
+#[test]
+fn desktop_requires_positive_liveness() {
+    assert_eq!(launch_status(Ok(b"running".to_vec())), Ok(None));
+    assert_eq!(launch_status(Ok(b"exit=0\n".to_vec())), Ok(Some(0)));
+    assert_eq!(launch_status(Ok(b"exit=7".to_vec())), Ok(Some(7)));
+    assert!(launch_status(Ok(Vec::new())).is_err());
+    assert!(launch_status(Ok(b"running?".to_vec())).is_err());
+    assert!(launch_status(Err("Docker unavailable".into())).is_err());
+}
+
+#[test]
+fn another_tester_cannot_inherit_an_old_build() {
+    let vm = "fixture-reused-name";
+    with_failed_job("first", vm, || {
+        assert!(build_observation(vm, "second").is_none());
+        assert_eq!(call(vm, "second", Path::new("."), &json!({})), Err(REPLACED.into()));
+        let id = build_observation(vm, "first").unwrap()["receipt"]["invocation_id"].clone();
+        assert_eq!(call(vm, "first", Path::new("."), &json!({})), Err("failed".into()));
+        assert_eq!(build_observation(vm, "first").unwrap()["receipt"]["invocation_id"], id);
+    });
+    assert!(build_observation(vm, "first").is_none());
 }
 
 /// The reply while it still builds.
 pub(super) fn waiting(vm: &str) -> Value {
     let mins = match JOBS.lock().unwrap().as_ref().and_then(|j| j.get(vm)) {
-        Some(Job::Running(since)) => since.elapsed().as_secs() / 60,
+        Some(job) if job.result.is_none() => job.since.elapsed().as_secs() / 60,
         _ => 0,
     };
     json!({ "ok": true, "text": format!("App masih dibangun ({mins} menit; build pertama bisa lama). Panggil qa_app lagi tanpa build untuk menunggu.") })
@@ -243,7 +342,7 @@ mod tests {
         super::super::start(vm, &super::super::VmSpec { ram_gb: 2, cpus: 1, disk_gb: 10, screen: "1280x800".into(), url: "about:blank".into() }).unwrap();
         let mut a = json!({ "build": "cargo build --release -p studio --locked", "image": "rust:1-bookworm", "hasil": "target/release/studio" });
         let done = loop {
-            match call(vm, &here, &a) {
+            match call(vm, "", &here, &a) {
                 Ok(None) => a = json!({}),
                 other => break other,
             }

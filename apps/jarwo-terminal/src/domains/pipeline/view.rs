@@ -2,6 +2,49 @@
 
 use super::*;
 
+/// Resolve evidence from the saved card. Never open a path or VM supplied by a phone.
+pub fn qa_media(root: &Path, name: &str, request: &Value) -> Result<Value, String> {
+    use crate::domains::{qa, workspace::files};
+    let p = {
+        let _guard = LOCK.lock().unwrap();
+        load(root, name)?
+    };
+    let c = p.cards.iter().find(|c| request["card"] == c.id).ok_or("Kartu tidak ditemukan.")?;
+    match request["kind"].as_str() {
+        Some("screen") if c.status == "qa" && !c.tester.is_empty() && request["tester"] == c.tester => {
+            let plain = files::plain_path(&root.to_string_lossy());
+            if ![root, Path::new(&plain)].iter().any(|r| qa::name_for(r, &p.name, &c.id) == c.vm) {
+                return Err("VM tidak cocok dengan kartu.".into());
+            }
+            qa::media::screen(&c.tester, &c.vm)
+        }
+        Some("video") => qa::media::video(root, card_recording(c, request)?, request),
+        _ => Err("Bukti QA tidak tersedia.".into()),
+    }
+}
+
+fn card_recording<'a>(card: &'a Card, request: &Value) -> Result<&'a str, String> {
+    card.recordings.iter()
+        .find(|r| request["recording"].as_str() == Some(r.as_str()))
+        .and_then(|r| r.strip_prefix(".jarwo/qa/recordings/"))
+        .filter(|file| file.strip_prefix(&format!("{}-", card.id))
+            .and_then(|s| s.strip_suffix(".mp4")).is_some_and(|s| s.parse::<u64>().is_ok()))
+        .ok_or_else(|| "Rekaman tidak cocok dengan kartu.".into())
+}
+
+#[test]
+fn only_saved_recordings_for_this_card() {
+    let mut card = Card::default();
+    card.id = "ISS-001".into();
+    let valid = ".jarwo/qa/recordings/ISS-001-123.mp4";
+    let other = ".jarwo/qa/recordings/ISS-002-123.mp4";
+    card.recordings = vec![valid.into(), other.into()];
+    assert_eq!(card_recording(&card, &json!({"recording":valid})).unwrap(), "ISS-001-123.mp4");
+    assert!(card_recording(&card, &json!({"recording":other})).is_err());
+    card.recordings.clear();
+    assert!(card_recording(&card, &json!({"recording":valid})).is_err());
+}
+
 /// The pipeline with what the window needs beside it.
 pub fn open(root: &Path, name: &str) -> Result<Value, String> {
     let p = {
@@ -24,6 +67,7 @@ pub fn open(root: &Path, name: &str) -> Result<Value, String> {
     Ok(json!({
         "revision": p.revision,
         "pipeline": p,
+        "issue_metrics": diagnostics::summary(&p, crate::helpers::time::now_ms()),
         "gates": gates,
         "ready": ready(&p.cards),
         "diagrams": flow_diagrams(root, &p.name),

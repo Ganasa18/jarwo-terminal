@@ -262,3 +262,6 @@ pub fn file_digest(repo: &str, file: &str) -> String {
     }
     std::fs::read(Path::new(repo).join(file)).map(|b| Sha256::digest(&b).iter().map(|x| format!("{x:02x}")).collect()).unwrap_or_default()
 }
+
+#[cfg(test)]
+mod evaluation;

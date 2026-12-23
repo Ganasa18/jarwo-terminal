@@ -70,6 +70,8 @@ pub struct Review {
 
 #[derive(Serialize, Deserialize, Clone, Default, Debug)]
 pub struct Card {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(super) diagnostics: Option<super::diagnostics::Metrics>,
     pub id: String,
     pub title: String,
     #[serde(default)]

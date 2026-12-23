@@ -149,13 +149,22 @@ pub(super) fn report(root: &Path, name: &str, session: &str, id: &str, status: &
             }
             if status != "terblokir" {
                 if let Some(why) = convergence::stale(root, pl, &s, c, tester) {
+                    let card = pl.cards.iter_mut().find(|card| card.id == id).unwrap();
+                    diagnostics::stale_report(card, session, status, note);
                     if tester { end_run(root, pl, id); }
                     tell = advance(root, pl, &s, id, Next::Status("terblokir"), &format!("{why}\n{note}"));
                     return Ok((format!("{why} Sesi ini boleh berhenti."), true));
                 }
             }
         }
-        if tester && status == "terblokir" && !convergence::permanent(note) {
+        let build = tester.then(|| diagnostics::current_build(c)).flatten();
+        let conflict = tester && status == "selesai" && diagnostics::contradicts_pass(build.as_ref());
+        let c = pl.cards.iter_mut().find(|c| c.id == id).unwrap();
+        diagnostics::report(c, session, status, note, build);
+        if conflict {
+            end_run(root, pl, id);
+            tell = advance(root, pl, &s, id, Next::Status("terblokir"), "QA: build desktop belum berhasil. Periksa hasil qa_app.");
+        } else if tester && status == "terblokir" && !convergence::permanent(note) {
             tell = qa_again(root, pl, &s, id, &format!("Penguji QA terblokir: {note}"), false, false);
         } else if !tester && !reviewer && status == "terblokir" && convergence::transient(note)
             && after_worker(&s, c, status) == Next::Retry {

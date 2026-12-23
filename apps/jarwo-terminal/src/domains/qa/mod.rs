@@ -13,10 +13,14 @@
 //! When a card is tested, and by whom, is the pipeline's (pipeline/qa_flow.rs).
 
 mod app;
+pub(crate) use app::build_observation;
+#[cfg(test)]
+pub(crate) use app::with_failed_job;
 mod cdp;
 mod docker;
 mod examples;
 mod image;
+pub(crate) mod media;
 mod playground;
 pub mod standalone;
 mod tool;

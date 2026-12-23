@@ -89,7 +89,7 @@ fn run(vm: &str, payload: &Value) -> Result<Value, String> {
             std::thread::sleep(Duration::from_millis(450));
             screen(vm, payload, done, a["aksi"] != "tunggu")
         }
-        "qa_app" => match super::app::call(vm, &folder_of(vm, payload), a)? {
+        "qa_app" => match super::app::call(vm, payload["jarwo_terminal"].as_str().unwrap_or_default(), &folder_of(vm, payload), a)? {
             Some(said) => screen(vm, payload, said, false),
             None => Ok(super::app::waiting(vm)),
         },
@@ -100,7 +100,7 @@ fn run(vm: &str, payload: &Value) -> Result<Value, String> {
 fn screen(vm: &str, payload: &Value, said: String, action: bool) -> Result<Value, String> {
     use std::hash::{DefaultHasher, Hash, Hasher};
     let png = super::vm::capture(vm)?;
-    super::standalone::observe(vm, &png);
+    super::standalone::observe(vm);
     let mut hash = DefaultHasher::new();
     png.hash(&mut hash);
     super::progress::observe(vm, payload["jarwo_terminal"].as_str().unwrap_or_default(), hash.finish(), action);

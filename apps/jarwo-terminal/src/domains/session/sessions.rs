@@ -1,5 +1,5 @@
 //! The sessions Buddy runs: their state for the sidebar, the live pseudo
-//! console and the last output (a ring) for whoever attaches — the window
+//! console and the last output (a ring) for whoever attaches â€” the window
 //! when it opens, later the phone. Sessions belong to Buddy, not to the
 //! window: closing the window leaves them running.
 //!
@@ -33,7 +33,7 @@ const BUSY_MS: u64 = 2500;
 pub struct SessionInfo {
     pub id: String,
     pub title: String,
-    /// Profile id from domains/agent/scan.rs ("claude", "opencode@20.18.1", "pwsh", …).
+    /// Profile id from domains/agent/scan.rs ("claude", "opencode@20.18.1", "pwsh", â€¦).
     pub agent: String,
     pub workspace: String,
     pub cwd: String,
@@ -81,7 +81,59 @@ struct Ring {
     last_output_ms: u64,
 }
 
+/// Process-local hook counters. A resumed session can have the same session ID.
+#[derive(Default)]
+struct ToolEvents {
+    sample: ToolSample,
+    previous_read: Option<u64>,
+}
+
+#[derive(Clone, Copy, Default, Debug, Serialize, Deserialize)]
+pub(crate) struct ToolSample {
+    pub generation: u64,
+    pub events: u64,
+    pub reads: u64,
+    pub consecutive_same_file: u64,
+}
+
+impl ToolEvents {
+    fn record(&mut self, name: &str, input: &Value) {
+        use std::hash::{BuildHasher, RandomState};
+        static KEYS: std::sync::OnceLock<RandomState> = std::sync::OnceLock::new();
+        if self.sample.events == 0 { self.sample.generation = rand::random(); }
+        self.sample.events = self.sample.events.saturating_add(1);
+        let path = match name {
+            "Read" | "read_file" => input["file_path"].as_str().or_else(|| input["path"].as_str()),
+            _ => None,
+        };
+        let key = path.filter(|s| !s.is_empty()).map(|p| KEYS.get_or_init(RandomState::new).hash_one(p));
+        if key.is_some() {
+            self.sample.reads = self.sample.reads.saturating_add(1);
+            if key == self.previous_read {
+                self.sample.consecutive_same_file = self.sample.consecutive_same_file.saturating_add(1);
+            }
+        }
+        self.previous_read = key;
+    }
+}
+
+pub(crate) fn observed_tools(id: &str) -> Option<ToolSample> {
+    SESSIONS.lock().unwrap().iter().find(|e| e.info.id == id)
+        .map(|e| e.tool_events.sample).filter(|s| s.events > 0)
+}
+
+#[test]
+fn hook_counters_only_track_adjacent_reads_and_never_store_paths() {
+    let mut hooks = ToolEvents::default();
+    for name in ["Read", "Read", "Write", "read_file"] {
+        hooks.record(name, &serde_json::json!({"file_path":"private/path"}));
+    }
+    assert_eq!((hooks.sample.events, hooks.sample.reads, hooks.sample.consecutive_same_file), (4,3,1));
+    assert!(!serde_json::to_string(&hooks.sample).unwrap().contains("private"));
+}
+
 struct Entry {
+    tool_events: ToolEvents,
     info: SessionInfo,
     live: Option<Arc<Live>>,
 }
@@ -114,9 +166,9 @@ pub fn start(app: AppHandle) {
             info.alive = false;
             if info.state != "done" {
                 info.state = "done".into();
-                info.detail = "terputus — Jarwo Terminal ditutup".into();
+                info.detail = "terputus â€” Jarwo Terminal ditutup".into();
             }
-            list.push(Entry { info, live: None });
+            list.push(Entry { info, live: None, tool_events: ToolEvents::default() });
         }
     }
     let _ = std::thread::Builder::new().name("terminal-activity".into()).spawn(|| loop {
@@ -144,7 +196,7 @@ pub fn insert(mut info: SessionInfo, pty: Pty) -> Arc<Live> {
     {
         let mut list = SESSIONS.lock().unwrap();
         list.retain(|e| e.info.id != info.id);
-        list.insert(0, Entry { info: info.clone(), live: Some(live.clone()) });
+        list.insert(0, Entry { info: info.clone(), tool_events: ToolEvents::default(), live: Some(live.clone()) });
         trim(&mut list);
     }
     changed(&info);
@@ -215,7 +267,7 @@ pub fn snapshot(id: &str) -> Option<(u64, String)> {
     Some((ring.seq, String::from_utf8_lossy(&all).to_string()))
 }
 
-/// Sessions the owner stopped (■ in the sidebar, Hapus), not ended by
+/// Sessions the owner stopped (â–  in the sidebar, Hapus), not ended by
 /// themselves or by Jarwo. The ticker must not relaunch cancelled cards.
 static BY_OWNER: Mutex<Vec<String>> = Mutex::new(Vec::new());
 
@@ -328,11 +380,16 @@ fn tick() {
 }
 
 /// A hook event from an agent running in one of our sessions (agent_hooks
-/// pipe → here when the payload carries `jarwo_terminal`).
+/// pipe â†’ here when the payload carries `jarwo_terminal`).
 pub fn on_hook(event: &str, payload: &Value) {
     let Some(id) = payload.get("jarwo_terminal").and_then(Value::as_str).filter(|s| !s.is_empty()) else { return };
     let text = |k: &str| payload.get(k).and_then(Value::as_str).unwrap_or_default().to_string();
     let tool = text("tool_name");
+    if event == "PreToolUse" {
+        if let Some(e) = SESSIONS.lock().unwrap().iter_mut().find(|e| e.info.id == id) {
+            e.tool_events.record(&tool, &payload["tool_input"]);
+        }
+    }
     let target = tool_target(payload.get("tool_input"));
     update(id, |s| {
         s.hooks_seen = true;
@@ -350,7 +407,7 @@ pub fn on_hook(event: &str, payload: &Value) {
             }
             "UserPromptSubmit" => {
                 s.state = "busy".into();
-                s.detail = "berpikir…".into();
+                s.detail = "berpikirâ€¦".into();
                 s.turns += 1;
                 let prompt = text("prompt");
                 if !s.named && !prompt.trim().is_empty() {
@@ -387,7 +444,7 @@ pub fn on_hook(event: &str, payload: &Value) {
         activity(id, "error", &format!("{tool} gagal. Buka sesi untuk melihat detail."));
     }
 }
-/// "backup.rs", "cargo test -p x", "https://…": what a tool works on.
+/// "backup.rs", "cargo test -p x", "https://â€¦": what a tool works on.
 fn tool_target(input: Option<&Value>) -> String {
     let Some(input) = input else { return String::new() };
     for key in ["file_path", "path", "command", "url", "pattern", "query"] {
@@ -404,7 +461,7 @@ pub fn short(text: &str, max: usize) -> String {
     if line.chars().count() <= max {
         line.to_string()
     } else {
-        format!("{}…", line.chars().take(max - 1).collect::<String>())
+        format!("{}â€¦", line.chars().take(max - 1).collect::<String>())
     }
 }
 
@@ -473,6 +530,6 @@ mod tests {
         assert_eq!(tool_target(Some(&json!({ "file_path": "D:\\x\\src\\backup.rs" }))), "backup.rs");
         assert_eq!(tool_target(Some(&json!({ "command": "cargo test -p jarwo-buddy\nmore" }))), "cargo test -p jarwo-buddy");
         assert_eq!(tool_target(None), "");
-        assert_eq!(short("abcdef", 4), "abc…");
+        assert_eq!(short("abcdef", 4), "abcâ€¦");
     }
 }

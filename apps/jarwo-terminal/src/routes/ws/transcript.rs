@@ -87,7 +87,7 @@ pub fn reply(id: &str, request_id: &str, after: &str) -> Value {
         return empty();
     };
     let modified = meta.modified().ok().and_then(|t| t.duration_since(UNIX_EPOCH).ok()).map_or(0, |d| d.as_millis());
-    let version = format!("v5-{}-{modified}-p{}", meta.len(), crate::domains::workspace::previews::generation());
+    let version = format!("v6-{}-{modified}-p{}", meta.len(), crate::domains::workspace::previews::generation());
     if version == after {
         return json!({ "type": "transcript", "request_id": request_id, "id": id, "source": "jsonl", "version": version, "unchanged": true });
     }
@@ -99,6 +99,7 @@ pub fn reply(id: &str, request_id: &str, after: &str) -> Value {
                 output::attach(step, id, &(start + row).to_string(), part, result);
             }
         });
+    read.journal.attach(id,&mut items);
     if items.is_empty() {
         return empty();
     }

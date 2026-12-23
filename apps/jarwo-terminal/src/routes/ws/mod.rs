@@ -110,7 +110,7 @@ pub fn welcome(device: &str) -> Value {
         "sessions": session::sessions::list(),
         "workspaces": workspace::projects::workspaces(),
         "capabilities": ["keys", "upload", "transcript", "tool_output", "image", "forget", "folders", "usage", "tokens", "handoff", "permissions", "files", "file_diff", "summary", "designs",
-            "pipeline_read_v1", "spec_v1", "pipeline_review_v1", "pipeline_control_v1", "pipeline_diagram_v1", "pipeline_manage_v1", "qa_chat_v1",
+            "pipeline_read_v1", "spec_v1", "pipeline_review_v1", "pipeline_control_v1", "pipeline_diagram_v1", "pipeline_manage_v1", "pipeline_qa_media_v1", "qa_chat_v1", "turn_review_v1",
             // Diagram and spec picture cards in the transcript, and open_card (routes/ws/cards.rs).
             "picture_cards_v1", "submit_v1"],
         "permissions": remote::permissions::snapshot(),
@@ -140,6 +140,15 @@ pub async fn handle(body: &Value, device: &str, attached: &mut HashSet<String>, 
         });
         return Vec::new();
     }
+    if kind == "submit" {
+        let body = body.clone();
+        let request = body["request_id"].as_str().unwrap_or_default().to_owned();
+        let late = late.clone();
+        tauri::async_runtime::spawn(async move {
+            let _ = late.send(blocking(&request, move || sessions::submit(&body)).await);
+        });
+        return Vec::new();
+    }
     if pipeline::handles(&kind) {
         let late = late.clone();
         let body = body.clone();
@@ -159,7 +168,7 @@ pub async fn handle(body: &Value, device: &str, attached: &mut HashSet<String>, 
             Some(vec![snapshot])
         }
         "permissions" | "permission_ack" | "permission_answer" => permissions::route(kind, &req),
-        "files" | "file_diff" | "summary" => return review::dispatch(req, late),
+        "files" | "file_diff" | "summary" | "review_begin" | "turn_diff" | "turn_restore" | "turn_compare" | "turn_review" => return review::dispatch(req, late),
         "transcript" | "tool_output" | "image" => transcript::route(kind, &req).await,
         "folders" => folders::route(&req).await,
         "usage" | "tokens" => usage::route(kind, &req).await,

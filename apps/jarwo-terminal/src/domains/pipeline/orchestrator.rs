@@ -323,6 +323,7 @@ pub(super) fn advance(root: &Path, p: &mut Pipeline, s: &Orchestration, id: &str
     let mut qa_failed = false;
     let mut via_review = false;
     let mut why_qa = String::new();
+    let mut route = None;
     let mut merged = String::new();
     let mut conflict = false;
     let mut kept = false;
@@ -340,10 +341,11 @@ pub(super) fn advance(root: &Path, p: &mut Pipeline, s: &Orchestration, id: &str
                 Ok(commit) => commit,
                 Err(why) => return advance(root, p, s, id, Next::Status("review"), &format!("{note}\n{why}")),
             };
-            let (status, why) = passed(root, s, p, &card);
+            let (status, why, disposition) = passed(root, s, p, &card);
             match branches::merge(root, s, p, &card, approved.as_deref()) {
                 Ok(line) => {
                     why_qa = why;
+                    route = Some(disposition);
                     if !line.is_empty() {
                         card.folder = branches::folder(root, &card);
                     }
@@ -428,6 +430,9 @@ pub(super) fn advance(root: &Path, p: &mut Pipeline, s: &Orchestration, id: &str
     let now = crate::helpers::time::now_ms();
     let c = p.cards.iter_mut().find(|c| c.id == id)?;
     c.completion_evidence = None;
+    if let Some(value) = route {
+        c.diagnostics.get_or_insert_with(Default::default).last_vm_route = Some(value.into());
+    }
     c.status = status.into();
     c.session = session;
     c.reviewer = reviewer;
