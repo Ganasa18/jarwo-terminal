@@ -8,6 +8,7 @@
     "build": "tsc --noEmit && vite build && npm run build:frame",
     "build:frame": "vite build -c vite.frame.config.ts --mode frame && vite build -c vite.frame.config.ts --mode orca",
     "typecheck": "tsc --noEmit",
+    "test": "tsx --test \"scripts/*.test.ts\"",
     "lint:size": "node ../../../scripts/check-file-size.mjs"
   },
   "dependencies": {
