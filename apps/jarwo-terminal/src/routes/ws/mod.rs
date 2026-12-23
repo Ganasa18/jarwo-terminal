@@ -12,6 +12,7 @@
 //!   cards        open_card (picture cards ride on transcript items)
 //!   handoff      handoff_preview, handoff_start
 //!   pipeline     pipeline_*, spec_create, spec_answer
+//!   knowledge    knowledge_proposals, knowledge_decide (domains/knowledge/phone.rs)
 //!
 //! Every error answers its request (`request_id`): without it the phone
 //! only sees a general error and waits for the request until it times out.
@@ -32,7 +33,7 @@ use std::collections::HashSet;
 use serde_json::{json, Value};
 use tokio::sync::mpsc::UnboundedSender;
 
-use crate::domains::{remote, session, workspace};
+use crate::domains::{knowledge, remote, session, workspace};
 
 /// One phone request and the fields every route reads.
 pub(crate) struct Request {
@@ -112,7 +113,7 @@ pub fn welcome(device: &str) -> Value {
         "capabilities": ["keys", "upload", "transcript", "tool_output", "image", "forget", "folders", "usage", "tokens", "handoff", "permissions", "files", "file_diff", "summary", "designs",
             "pipeline_read_v1", "spec_v1", "pipeline_review_v1", "pipeline_control_v1", "pipeline_diagram_v1", "pipeline_manage_v1", "pipeline_qa_media_v1", "qa_chat_v1", "turn_review_v1",
             // Diagram and spec picture cards in the transcript, and open_card (routes/ws/cards.rs).
-            "picture_cards_v1", "submit_v1"],
+            "picture_cards_v1", "submit_v1", "knowledge_v1"],
         "permissions": remote::permissions::snapshot(),
     })
 }
@@ -146,6 +147,15 @@ pub async fn handle(body: &Value, device: &str, attached: &mut HashSet<String>, 
         let late = late.clone();
         tauri::async_runtime::spawn(async move {
             let _ = late.send(blocking(&request, move || sessions::submit(&body)).await);
+        });
+        return Vec::new();
+    }
+    if knowledge::phone_handles(&kind) {
+        let body = body.clone();
+        let request = body["request_id"].as_str().unwrap_or_default().to_owned();
+        let late = late.clone();
+        tauri::async_runtime::spawn(async move {
+            let _ = late.send(blocking(&request, move || knowledge::phone_reply(&body)).await);
         });
         return Vec::new();
     }
@@ -193,7 +203,7 @@ mod tests {
     #[test]
     fn pipeline_capabilities_are_advertised() {
         let caps = welcome("")["capabilities"].clone();
-        for cap in ["pipeline_read_v1", "spec_v1", "pipeline_review_v1", "pipeline_control_v1", "pipeline_diagram_v1", "pipeline_manage_v1"] {
+        for cap in ["pipeline_read_v1", "spec_v1", "pipeline_review_v1", "pipeline_control_v1", "pipeline_diagram_v1", "pipeline_manage_v1", "knowledge_v1"] {
             assert!(caps.as_array().unwrap().iter().any(|c| c == cap), "{cap}");
         }
     }
