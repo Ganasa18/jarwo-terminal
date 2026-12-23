@@ -281,6 +281,16 @@ fn the_owner_writes_and_edits_notes() {
     let n = store::load(&dir).products[0].notes.iter().find(|n| n.id == pid).cloned().unwrap();
     assert_eq!((n.status.as_str(), n.edited, n.by.as_str(), n.kind.as_str()), (ACTIVE, true, "claude", "rule"));
     assert!(!store::stale(&n));
+    // A kept note can still be edited once its file is gone, or its repo unlinked; it stays marked.
+    std::fs::remove_file(Path::new(&pc).join("docs").join("tool-output.md")).unwrap();
+    store::write_note(&dir, &pc, &pid, &draft("paging v2", &pc, "docs/tool-output.md")).unwrap();
+    store::unlink(&dir, &phone, &pc, "keep").unwrap();
+    store::write_note(&dir, &phone, &pid, &draft("paging v3", &pc, "docs/tool-output.md")).unwrap();
+    let n = store::load(&dir).products[0].notes.iter().find(|n| n.id == pid).cloned().unwrap();
+    assert_eq!((n.title.as_str(), n.status.as_str()), ("paging v3", ACTIVE));
+    assert!(store::stale(&n));
+    // Moving it to another file of an unlinked repo is still refused.
+    assert!(store::write_note(&dir, &phone, &pid, &draft("x", &pc, "main.rs")).is_err());
 }
 
 #[test]

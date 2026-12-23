@@ -1,7 +1,7 @@
 // Sample data for Spec (outside Buddy): one blueprint in its interview with
 // a question waiting, one finished with its documents. Answering moves the
 // interview on, as an agent would, and the last answer "writes" the rest.
-import type { FlowCard, FlowOpened, FlowReview, FlowSettings, NewFlowCard, ReviewStage, ReviewVerdict, SpecOpened, SpecQuestion, SpecState } from "@shared/api/types";
+import type { FlowCard, IssueMetric, FlowOpened, FlowReview, FlowSettings, NewFlowCard, ReviewStage, ReviewVerdict, SpecOpened, SpecQuestion, SpecState } from "@shared/api/types";
 
 const FLOW = `# USER_FLOW.md — OfficeHub
 
@@ -75,6 +75,19 @@ const QUESTIONS: Omit<SpecQuestion, "id" | "root" | "at">[] = [
     reasons: ["Dashboard HR dengan banyak ringkasan: kotak-kotak bento membuat tiap angka punya tempatnya.", "Dipakai tiap hari di kantor: grid Swiss yang tenang membuat daftar dan form mudah dibaca."],
   },
 ];
+
+/** Made-up times and attempts, enough to see the Metrik view. */
+function sampleMetric(card: FlowCard, i: number): IssueMetric {
+  const minutes = [[4, 38, 9, 0, 6], [12, 74, 21, 18, 35], [6, 41, 8, 14, 0], [9, 63, 12, 26, 11], [3, 29, 0, 0, 52]][i % 5];
+  const again = i % 2 === 1;
+  if (card.status === "backlog") return { issue_id: card.id, attempts: 0, reviews: 0, qa_attempts: 0, first_pass: null, stage_ms: { backlog: 60_000 } };
+  const done = card.status === "selesai";
+  const [worker_queue, worker, review, qa, owner_review] = minutes.map((m) => m * 60_000);
+  return {
+    issue_id: card.id, attempts: again ? 2 : 1, reviews: done ? 1 : 0, qa_attempts: done && minutes[3] ? 1 : 0, qa_rejections: again ? 1 : 0,
+    first_pass: done ? !again : null, stage_ms: done ? { worker_queue, worker, review, qa, owner_review } : { worker_queue, worker },
+  };
+}
 
 export class SampleSpec {
   private states = new Map<string, SpecState>();
@@ -231,6 +244,7 @@ export class SampleSpec {
       design_ready: this.linkedDesigns.has(name),
       issue_running: tasks.issue_session !== "" && !tasks.cards.length,
       ready: this.ready(tasks.cards),
+      issue_metrics: tasks.cards.map(sampleMetric),
     };
   };
 

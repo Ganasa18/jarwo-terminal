@@ -11,6 +11,7 @@ import { agentAsk } from "./parts/agent-ask";
 import { board } from "./parts/board";
 import { cardDrawer } from "./parts/card-drawer";
 import { issuesPage } from "./parts/issues-page";
+import { metricsView } from "./parts/metrics";
 import { emptyDraft, newCard } from "./parts/new-card";
 import { workflowPage } from "./parts/workflow-page";
 import { toolbar } from "./parts/toolbar";
@@ -60,7 +61,7 @@ export function pipelineWork(store: Store, button: Button, field: (label: string
     });
 
     const main = el("div", "flow-stack flow-work flow-work-tasks");
-    const current = ui.view === "kanban" ? board(ctx, () => tools.add.disabled) : workList(ctx);
+    const current = ui.view === "kanban" ? board(ctx, () => tools.add.disabled) : ui.view === "metrics" ? metricsView(ctx) : workList(ctx);
     const tools = toolbar(ctx, current.draw);
     current.draw();
     if (d.flow.gates.issues) main.append(el("p", "sp-dim", d.flow.gates.issues));

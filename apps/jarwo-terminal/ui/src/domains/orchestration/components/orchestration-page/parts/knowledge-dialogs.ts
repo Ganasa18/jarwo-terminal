@@ -197,6 +197,12 @@ function noteBox(ctx: KnowledgeCtx, d: Extract<KnowledgeDialog, { kind: "note" }
     o.value = r.path;
     repo.append(o);
   }
+  // A note kept when its repo was unlinked still names that repo.
+  if (n.repo && ![...repo.options].some((o) => o.value === n.repo)) {
+    const o = raw(el("option", "", n.repo.split(/[\\/]/).pop()));
+    o.value = n.repo;
+    repo.append(o);
+  }
   repo.value = n.repo;
   repo.addEventListener("change", () => hook.patchNote({ repo: repo.value, file: repo.value ? n.file : "" }, true));
   const file = el("input", "vin kn-wide");
@@ -207,16 +213,20 @@ function noteBox(ctx: KnowledgeCtx, d: Extract<KnowledgeDialog, { kind: "note" }
   file.addEventListener("input", () => hook.patchNote({ file: file.value }));
   src.append(repo, file);
   const out: HTMLElement[] = [];
+  const proposal = !!d.id && !!ctx.s.view?.product?.proposals.some((x) => x.id === d.id);
   if (!d.id) {
     out.push(el("h2", "", "Tulis catatan bersama"), el("p", "", "Langsung dipakai agen di semua repo produk, tanpa menunggu. Dengan sumber, catatan ditandai saat file-nya berubah."));
+  } else if (d.by && !proposal) {
+    const by = el("div", "kn-by");
+    by.append(el("span", "", "Dari"), raw(el("span", "", ` ${[d.by, d.from].filter(Boolean).join(" · ")}. `)), el("span", "", "Agen langsung memakai versi baru, dan catatan ditandai “diubah pemilik”."));
+    out.push(el("h2", "", "Ubah catatan bersama"), by);
   } else if (d.by) {
     const by = el("div", "kn-by");
     by.append(el("span", "", "Diusulkan"), raw(el("span", "", ` ${[d.by, d.from].filter(Boolean).join(" · ")}. `)), el("span", "", "Setelah kamu ubah, tertulis “diubah pemilik”."));
     out.push(el("h2", "", "Ubah usulan sebelum disimpan"), by);
   } else {
-    out.push(el("h2", "", "Ubah catatan"));
+    out.push(el("h2", "", "Ubah catatan bersama"), el("p", "", "Agen langsung memakai versi baru."));
   }
-  const proposal = !!d.id && !!ctx.s.view?.product?.proposals.some((x) => x.id === d.id);
   out.push(
     row("Jenis", segment(NOTE_KINDS, n.kind, "Jenis catatan", (kind) => hook.patchNote({ kind }, true))),
     row("Judul", title),

@@ -4,6 +4,7 @@ import type { FlowCard, FlowOpened } from "../src/shared/api/types";
 import { pipelineProgress, workflowLog } from "../src/domains/pipeline/model/progress";
 import { issueSchedule } from "../src/domains/pipeline/model/timeline";
 import { workflowActivity } from "../src/domains/pipeline/model/activity";
+import { cardMetric, duration, summarize } from "../src/domains/pipeline/model/metrics";
 import { hubOf, localTime, logTone, queueOrder, slot } from "../src/domains/pipeline/model/diagram";
 
 const issue = (id: string, estimate: string, deps: string[] = []) => ({ id, estimate, deps });
@@ -111,4 +112,28 @@ test("log times are shown in local time and wrap around midnight", () => {
   assert.equal(localTime("21:30:05", 420), "04:30:05");
   assert.equal(localTime("01:15:00", -120), "23:15:00");
   assert.equal(localTime("", 420), "");
+});
+
+test("metrics fold the backend's stages and never invent a value", () => {
+  const card = (id: string, status: string) => ({ id, status }) as FlowCard;
+  const min = 60_000;
+  const all = [
+    { issue_id: "a", attempts: 1, reviews: 1, first_pass: true, stage_ms: { backlog: 900 * min, worker_queue: 2 * min, worker: 10 * min, review_queue: min, review: 3 * min, owner_review: 4 * min } },
+    { issue_id: "b", attempts: 2, first_pass: false, review_rejections: 1, qa_rejections: 1, owner_returns: 1, stage_ms: { worker: 30 * min, blocked: 10 * min } },
+    { issue_id: "c", first_pass: null, stage_ms: null },
+  ];
+  const rows = [card("a", "selesai"), card("b", "selesai"), card("c", "selesai"), card("d", "dikerjakan"), card("e", "backlog")].map((c) => cardMetric(c, all));
+  assert.deepEqual(rows[0].ms, { queue: 3 * min, work: 10 * min, review: 3 * min, qa: 0, owner: 4 * min });
+  assert.equal(rows[0].total, 20 * min, "Backlog is left out");
+  assert.equal(rows[1].ms!.owner, 10 * min, "A blocked card waits for the owner");
+  assert.equal(rows[1].returned, 3);
+  assert.deepEqual(rows.map((r) => r.outcome), ["first", "again", "unknown", "running", "waiting"]);
+  assert.equal(rows[2].ms, null);
+  assert.deepEqual(summarize(rows), { issues: 5, done: 3, judged: 2, first: 1, median: 30 * min, owner: 14 * min });
+  assert.equal(summarize([]).median, null);
+});
+
+test("durations read the same in both languages", () => {
+  const min = 60_000;
+  assert.deepEqual([0.2, 12, 65, 59.6, 26 * 60].map((m) => duration(m * min)), ["<1 mnt", "12 mnt", "1 j 5 mnt", "1 j 0 mnt", "1 hari 2 j"]);
 });

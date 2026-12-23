@@ -4,7 +4,7 @@
 import type { Store } from "@app/state/store";
 import type { CardStatus, FlowCard, FlowOpened, Orchestration } from "@shared/api/types";
 
-export type WorkView = "kanban" | "table" | "timeline";
+export type WorkView = "kanban" | "table" | "timeline" | "metrics";
 export const LANES: [CardStatus, string][] = [["backlog", "Backlog"], ["dikerjakan", "Dikerjakan"], ["review", "Review"], ["qa", "QA"], ["selesai", "Selesai"], ["terblokir", "Terblokir"]];
 
 /** The board's own state, kept across redraws of the page. */
