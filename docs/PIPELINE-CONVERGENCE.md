@@ -56,3 +56,25 @@ These are deterministic safety results. No production success rate, latency or t
 - The mutex is process-local. Git, VM and CLI actions cannot commit atomically with JSON. Long operations still hold the lock. Cross-blueprint reuse of issue branch names, external edits, simultaneous generator classification and a crash before the cancellation marker is saved remain risks. CLI-internal delegation, tool repetition and spending are outside the card counter. Quota and owner waits can remain idle. No new dollar, token or global elapsed-time cutoff was inferred.
 - Start with a disposable workspace and the current approval policy. Preserve pipeline JSON, orchestration settings, worktrees and recordings before rollout. For rollback pause dispatch, finish or explicitly stop assigned sessions, retain evidence and redeploy the baseline binary. Older writers may discard new JSON fields. Restore a saved snapshot only after reconciling later Git and owner actions. Reverting the application does not undo merges.
 - [SwarmEvolve](https://github.com/Qile-J/SwarmEvolve) describes latent collaboration on scored scientific programs. This CLI workflow lacks a comparable evaluator and candidate isolation for shared side effects. No measurable adoption benefit was established. Retain the standard path and deterministic deduplication. No shadow runs were warranted.
+
+## SwarmEvolve assessment (2026-12-23)
+
+A read-only audit against the paper ([arXiv 2611.08483](https://arxiv.org/html/2611.08483v1), Appendix A.1 included) and its repository, checked again on `main` at `8cfb94c`. The repository publishes benchmarks and baselines only ("code will be released soon"), so there is no reference implementation to port.
+
+**Classification: not implemented.** The pipeline is conventional multi-agent orchestration: one worker per card, then owner or AI review, QA, and model levels chosen by Jev (`levels.rs`). `parallel` counts different cards at once, never candidates for one card. Jev picks a level (`levels.rs`) and judges whether QA needs a VM (`qa_flow.rs`); it does not decide on swarms, candidates or early stops.
+
+| Capability | Status | Where it stands |
+|---|---|---|
+| Refinement, hybridization, exploration and fresh-start swarms | Missing | One worker per card; corrections go through revise. |
+| Candidate generation, archive and evolutionary selection | Missing | Card history and rejected git trees exist, not a scored population. |
+| Novelty filter, diversity and synthesis | Missing | `convergence.rs` deduplicates review findings (location and evidence), not candidates. |
+| Parameter tuning agent | Missing | |
+| Semantic or embedding similarity | Missing | History and product knowledge search are lexical; no vector runtime. |
+| Deterministic evaluation | Partial | Git HEAD/tree checks, `PASS \| check \| result`, risky changes routed to the owner, QA VM. No numeric score that could rank candidates. |
+| Compact text communication (A.1) | Partial | Structured, evidence-based lines between roles, not between candidates. |
+| Iteration bounds and termination | Present for the normal path | 12 recoveries per card, two revisions per role, rework only with new evidence, owner cancellation. |
+| Latent reasoning, KV-cache communication | Not applicable | Needs an open-weight model with KV access; Jarwo drives commercial CLIs through a PTY. |
+
+Prerequisites a swarm would need and the pipeline lacks: several isolated worktrees per card, one shared token budget across candidates, and an objective evaluator. The paper's throughput gain comes from latent communication on a local GPU; in its A.1 study longer text lowered throughput (734 to 402 programs per hour).
+
+**Next step (P1):** record per card the attempts, first-pass acceptance, elapsed time, calls, tokens and outcome, as proposed above. Revisit candidates per card only for cards with an objective evaluator (a reproducible failing test or a benchmark), selected by tests and metrics rather than model opinion, after that data shows a benefit. No new agents, vector store or board stage are recommended.

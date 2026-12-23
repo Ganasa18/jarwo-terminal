@@ -51,7 +51,10 @@ pub fn home(cwd: &str) -> String {
     worktrees::main_checkout(Path::new(cwd)).map(|p| p.display().to_string()).unwrap_or_else(|| cwd.to_string())
 }
 
-/// What an agent working in `cwd` may do with product knowledge (the card prompt says so).
+/// What an agent working in `cwd` may do with product knowledge (its prompt says so).
+/// `cwd` is one of the product's repos, or a parent folder holding some (the
+/// issue generator's workspace): from there every shared repo is another one
+/// and nothing is proposed.
 pub struct Reach {
     pub product: String,
     pub others: Vec<String>,
@@ -63,10 +66,10 @@ pub fn reach(dir: &Path, cwd: &str) -> Option<Reach> {
     let all = load(dir);
     let cwd = home(cwd);
     let p = &all.products[product_of(&all, &cwd)?];
-    let here = repo_of(p, &cwd)?;
-    let others: Vec<String> = p.repos.iter().filter(|r| !same(&r.path, &here.path) && r.shared).map(|r| r.name.clone()).collect();
-    let read = p.enabled && here.read && (!others.is_empty() || p.notes.iter().any(|n| n.status == ACTIVE));
-    let propose = p.enabled && here.propose;
+    let here = repo_of(p, &cwd);
+    let others: Vec<String> = p.repos.iter().filter(|r| here.is_none_or(|h| !same(&r.path, &h.path)) && r.shared).map(|r| r.name.clone()).collect();
+    let read = p.enabled && here.is_none_or(|h| h.read) && (!others.is_empty() || p.notes.iter().any(|n| n.status == ACTIVE));
+    let propose = p.enabled && here.is_some_and(|h| h.propose);
     (read || propose).then(|| Reach { product: p.name.clone(), others, read, propose })
 }
 
