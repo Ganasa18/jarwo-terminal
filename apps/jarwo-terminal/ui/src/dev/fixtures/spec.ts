@@ -1,7 +1,8 @@
 // Sample data for Spec (outside Buddy): one blueprint in its interview with
 // a question waiting, one finished with its documents. Answering moves the
 // interview on, as an agent would, and the last answer "writes" the rest.
-import type { FlowCard, IssueMetric, FlowOpened, FlowReview, FlowSettings, NewFlowCard, ReviewStage, ReviewVerdict, SpecOpened, SpecQuestion, SpecState } from "@shared/api/types";
+import type { IssueMetric } from "@shared/api/metric-types";
+import type { FlowCard, FlowOpened, FlowReview, FlowSettings, NewFlowCard, ReviewStage, ReviewVerdict, SpecOpened, SpecQuestion, SpecState } from "@shared/api/types";
 
 const FLOW = `# USER_FLOW.md — OfficeHub
 

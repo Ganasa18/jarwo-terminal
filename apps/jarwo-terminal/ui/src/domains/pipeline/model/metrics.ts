@@ -1,7 +1,8 @@
 // Time and attempts per issue, from the board's `issue_metrics`
 // (domains/pipeline/diagnostics.rs). The backend's stages are folded into the
 // five the owner cares about; time in Backlog is left out.
-import type { FlowCard, IssueMetric } from "@shared/api/types";
+import type { IssueMetric } from "@shared/api/metric-types";
+import type { FlowCard } from "@shared/api/types";
 
 export type Stage = "queue" | "work" | "review" | "qa" | "owner";
 export const STAGES: readonly (readonly [Stage, string])[] = [["queue", "Antre"], ["work", "Agen bekerja"], ["review", "Review AI"], ["qa", "QA"], ["owner", "Menunggu kamu"]];

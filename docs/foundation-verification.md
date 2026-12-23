@@ -87,6 +87,21 @@ The production index keeps up to 600 distinct terms per file and requires a stri
 
 The combined method still missed the two paraphrases about crash recovery and repair loops. Test a definition-first fallback with a tighter snippet cap on held-out tasks before changing defaults. FTS5 stores file content, which needs exclusion, consent, deletion and freshness parity. No suitable local embedding runtime or cached model was identified in the checked environment. Semantic and vector hybrid quality remain unmeasured. If paraphrase failures persist, evaluate a local model on opt-in, digest-bound snippets using a disposable table in existing SQLite and a bounded linear scan. Require improved held-out task success at comparable latency and context cost. No vector database or runtime retrieval change was introduced.
 
+## Search index
+
+The product knowledge search moved from the word index above to definitions and then FTS5, with a cut for weak matches and better chosen lines. The limits were chosen on the 14 queries above (tuned). The 14 held-out queries over the UI sources were written before their first run; two of their expected paths were wrong and were corrected before any result was seen, and nothing was changed after it. Run it with `cargo test --offline repository_retrieval -- --ignored --nocapture`.
+
+| Queries | Index | Recall@5 | MRR | Top one | Context characters | Files for 4 absent topics |
+|---|---|---:|---:|---:|---:|---:|
+| Tuned, 140 files | before | 9/14 | .550 | 7 | 7,715 | 0 |
+| Tuned, 140 files | now | 12/14 | .821 | 11 | 14,573 | 2 |
+| Held out, 577 files | before | 5/14 | .274 | 3 | 14,729 | 0 |
+| Held out, 577 files | now | 9/14 | .560 | 7 | 18,528 | 2 |
+
+The gain costs context: 26% more characters on the held-out set, 89% more on the tuned one. Paraphrases and questions in Indonesian about English code still miss. One person wrote and labelled both sets, and no agent's task success was measured. In a debug build the 577 files took 2.5 to 5.2 s to index the first time, 46 to 51 ms when nothing had changed, 1.4 MB on disk, and a search a median of 3.6 ms.
+
+The table is contentless: the file on disk holds each word and its places, so sentences are not readable in it, but someone with the file could work out much of the word order. It stays on the PC, skips secrets-like and excluded files, is built again when the patterns change and is deleted when a repo is unlinked. An older index is replaced at the first refresh. Rolling back needs no migration: the earlier build makes its own index again and leaves the `.db` files unused.
+
 ## Candidate search and rollback
 
 Keep the single-worker baseline. A successful build cannot select the best implementation. There is no reproducible task-level advantage, independent objective evaluator, side-effect containment or shared provider budget demonstrated here. Only after separate approval, compare at most two candidates against one worker on an objective failing test or benchmark. Pin identical starting states, isolate worktrees and external effects, share a time and token budget, apply deterministic acceptance constraints and existing review and QA, cancel and clean up losers, and measure success, latency and total cost. This would be best-of-two search, not native latent SwarmEvolve.

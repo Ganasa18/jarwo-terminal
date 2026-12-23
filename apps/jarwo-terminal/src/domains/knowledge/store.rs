@@ -122,13 +122,13 @@ fn product_view(dir: &Path, p: &Product) -> ProductView {
         .repos
         .iter()
         .map(|r| {
-            let idx = index::load(dir, &r.path);
+            let (files, updated_ms) = index::stats(dir, &r.path);
             let run = index::run_of(&r.path);
             RepoView {
                 repo: r.clone(),
                 missing: !Path::new(&r.path).is_dir(),
-                files: idx.files.len(),
-                indexed_ms: idx.updated_ms.max(run.last_ms),
+                files,
+                indexed_ms: updated_ms.max(run.last_ms),
                 indexing: run.running,
                 pending: run.pending,
                 error: run.error,
@@ -423,7 +423,7 @@ pub fn search(dir: &Path, root: &str, query: &str, kind: &str) -> Result<Search,
     let mut files = Vec::new();
     if (kind.is_empty() || kind == "file") && !terms.is_empty() {
         for r in &p.repos {
-            files.extend(index::search(dir, r, &terms, 5));
+            files.extend(index::search(dir, r, query, 5));
         }
     }
     Ok(Search { notes, files })
@@ -450,7 +450,7 @@ pub fn agent_search(dir: &Path, cwd: &str, query: &str, kind: &str, agent: &str)
     if (kind.is_empty() || kind == "file") && !terms.is_empty() {
         for r in p.repos.iter().filter(|r| r.shared && !same(&r.path, &own)) {
             index::refresh_now(dir, r);
-            files.extend(index::search(dir, r, &terms, 5));
+            files.extend(index::search(dir, r, query, 5));
         }
     }
     let notes: Vec<serde_json::Value> = p
