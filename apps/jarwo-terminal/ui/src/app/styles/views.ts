@@ -7,7 +7,7 @@ import "@shared/styles/view-kit.css";
 import "@app/layout/panes/mode-switch.css";
 import "@shared/styles/full-page.css";
 import "@shared/styles/boards.css";
-import "@domains/agent/components/mcp/mcp.css";
+import "@domains/agent/components/abilities/abilities.css";
 import "@domains/agent/components/agents-page/agents-page.css";
 import "@domains/settings/components/settings-page/settings-page.css";
 import "@domains/agent/components/token-tools/token-tools.css";

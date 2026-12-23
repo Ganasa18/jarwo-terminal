@@ -2,7 +2,6 @@
 // agents use fewer tokens. One switch each: on installs it in every agent CLI
 // on this PC, off takes it out again (domains/agent/token_tools.rs).
 import type { Store } from "@app/state/store";
-import { securityTile } from "./security";
 import { el } from "@shared/helpers/dom";
 import { pill, type Tone } from "@shared/ui/atoms/pill/pill";
 import { tile } from "@shared/ui/molecules/tile/tile";
@@ -24,7 +23,6 @@ const said = (e: unknown) => String(e).replace(/^Error:\s*/, "");
 
 export function tokenTools(store: Store, changed: () => void): TokenTools {
   const { root, body } = viewMain("Hemat token", "Alat pihak ketiga supaya agen memakai lebih sedikit token");
-  const security = securityTile(store);
   let status: TokenToolsStatus | null = null;
   /** The tool being changed, and to what. */
   let busy: { tool: TokenToolId; on: boolean } | null = null;
@@ -135,7 +133,6 @@ export function tokenTools(store: Store, changed: () => void): TokenTools {
         "Belum ada CLI agen di PC ini.",
         [level(), ...(codex ? [el("p", "", "Di Codex, buka /hooks sekali dan setujui dua hook Ponytail.")] : [])]),
       el("p", "tk-foot", "Berlaku untuk sesi baru, termasuk worker Kanban."),
-      security.root,
     );
   }
 
@@ -153,7 +150,6 @@ export function tokenTools(store: Store, changed: () => void): TokenTools {
   return {
     main: root,
     enter() {
-      security.refresh();
       draw();
       refresh();
     },

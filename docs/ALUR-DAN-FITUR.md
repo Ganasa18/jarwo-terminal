@@ -18,7 +18,7 @@ Sesi langsung bisa digunakan tanpa Spec dan Pipeline. Pada jalur terstruktur, **
 
 1. Pasang dan login ke CLI yang ingin dipakai, seperti Claude Code, Codex, OpenCode, atau Pi. Jarwo menjalankannya dengan akun pengguna PC. Untuk perintah biasa, buka shell.
 2. Buka **Setelan → CLI di PC**. Periksa hasil pemindaian CLI, lokasi instalasi, dan versi yang akan dijalankan.
-3. Untuk pekerjaan terstruktur, buka **MCP & hook** dan pasang MCP `jarwo-terminal` pada setiap CLI yang akan dilibatkan. Melalui MCP, agen bisa mengirim pertanyaan Spec, suara review, issue, dan laporan kartu.
+3. Untuk pekerjaan terstruktur, buka **Setelan › MCP** dan nyalakan MCP `jarwo-terminal` pada setiap CLI yang akan dilibatkan. Melalui MCP, agen bisa mengirim pertanyaan Spec, suara review, issue, dan laporan kartu.
 4. Untuk Claude Code atau Codex, pasang hook bila ingin status sesi lebih akurat dan menjawab permintaan izin melalui Chat. Periksa pratinjau perintah atau perubahan konfigurasi sebelum memasang. Jarwo membuat cadangan sebelum menulis berkas konfigurasi.
 5. Pilih folder kerja. Periksa cabang Git aktif sebelum memulai pekerjaan dengan cabang per issue karena cabang ini menjadi dasar integrasi awal.
 

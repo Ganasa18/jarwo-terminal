@@ -235,7 +235,7 @@ const dock = tools(win, store, {
   commands: {
     "Sesi baru": () => newSession(), "Cari sesi": findSession,
     "Git · perubahan dan diff": openGit, "Handoff": handoff,
-    "MCP & hook": openMcp, "Perintah plugin": plugins.palette,
+    "MCP": openMcp, "Skill": () => { settings.select("skill"); showView("setelan"); }, "Perintah plugin": plugins.palette,
     "Panel sesi": rail.toggleSide,
     ...Object.fromEntries(Object.entries(railLabels()).map(([key, name]) => [name, () => showView(key)])),
   },

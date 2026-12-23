@@ -3,6 +3,7 @@ import type { SafeMode, SafeReport } from "../../api";
 import { workspacePicker } from "@domains/workspace/components/workspace-picker";
 import { el } from "@shared/helpers/dom";
 import { tile } from "@shared/ui/molecules/tile/tile";
+import { viewMain } from "@shared/ui/molecules/view-main/view-main";
 import { pill } from "@shared/ui/atoms/pill/pill";
 
 export function securityTile(store: Store) {
@@ -74,4 +75,12 @@ export function securityTile(store: Store) {
   }
 
   return { root, refresh: () => request(async () => { mode = await store.backend.safeMode(); }) };
+}
+
+/** Setelan › Keamanan › Safe Anything: its own page (was under Hemat token). */
+export function safePanel(store: Store): { main: HTMLElement; enter(): void } {
+  const { root, body } = viewMain("Safe Anything", "Pemindaian keamanan lokal untuk perubahan agen");
+  const tileOf = securityTile(store);
+  body.append(tileOf.root);
+  return { main: root, enter: () => void tileOf.refresh() };
 }
