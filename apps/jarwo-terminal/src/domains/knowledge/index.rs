@@ -8,11 +8,13 @@
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
+use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
 use super::model::{FileHit, LinkedRepo};
+use super::store;
 use crate::domains::workspace::files::{has_ext, rel, walk};
 use crate::helpers::time::now_ms;
 
@@ -20,8 +22,13 @@ const MAX_FILES: usize = 20_000;
 const MAX_DEPTH: usize = 14;
 const MAX_BYTES: u64 = 512 * 1024;
 const MAX_TERMS: usize = 600;
-/// A repo is checked again at most this often by itself (a search always checks).
+/// The page and the background pass check a repo again at most this often (a search always checks).
 const AGAIN_MS: u64 = 30_000;
+/// How long a search waits for a refresh that already runs.
+const WAIT: Duration = Duration::from_secs(3);
+/// The background pass: first after the app has settled, then this often.
+const FIRST_PASS: Duration = Duration::from_secs(60);
+const PASS_EVERY: Duration = Duration::from_secs(5 * 60);
 const TEXT: &[&str] = &[
     "rs", "ts", "tsx", "js", "jsx", "mjs", "cjs", "py", "go", "java", "kt", "kts", "swift", "dart", "c", "h", "cc", "cpp", "hpp", "cs", "rb", "php", "md",
     "txt", "json", "yaml", "yml", "toml", "html", "css", "scss", "sql", "sh", "ps1", "vue", "svelte", "xml", "gradle", "proto", "graphql",
@@ -192,9 +199,17 @@ fn claim(repo: &str) -> bool {
     true
 }
 
-/// Refresh now, unless one runs already or the owner paused it.
+/// Refresh now, unless the owner paused it. When one runs already (the
+/// background pass), wait for it a moment instead of searching an old index.
 pub fn refresh_now(dir: &Path, repo: &LinkedRepo) {
-    if repo.paused || !claim(&repo.path) {
+    if repo.paused {
+        return;
+    }
+    if !claim(&repo.path) {
+        let start = std::time::Instant::now();
+        while run_of(&repo.path).running && start.elapsed() < WAIT {
+            std::thread::sleep(Duration::from_millis(50));
+        }
         return;
     }
     let path = repo.path.clone();
@@ -215,6 +230,43 @@ pub fn kick(dir: &Path, repo: &LinkedRepo) {
     }
     let (dir, repo) = (dir.to_path_buf(), repo.clone());
     std::thread::spawn(move || refresh_now(&dir, &repo));
+}
+
+/// Keep every linked repo's index fresh while the app runs, so an agent's
+/// first search rereads a few files and not a day of changes.
+pub fn watch(dir: PathBuf) {
+    let _ = std::thread::Builder::new().name("knowledge-index".into()).spawn(move || {
+        std::thread::sleep(FIRST_PASS);
+        loop {
+            pass(&dir);
+            std::thread::sleep(PASS_EVERY);
+        }
+    });
+}
+
+/// One background pass, repo by repo: products the owner turned off, paused
+/// repos and folders that are not there now are left alone.
+pub fn pass(dir: &Path) {
+    let repos: Vec<LinkedRepo> = store::load(dir).products.into_iter().filter(|p| p.enabled).flat_map(|p| p.repos).collect();
+    for repo in repos.iter().filter(|r| Path::new(&r.path).is_dir()) {
+        let run = run_of(&repo.path);
+        if run.running || now_ms().saturating_sub(run.last_ms) < AGAIN_MS {
+            continue;
+        }
+        // The owner may have changed the repo's settings since the list was read.
+        let Some(now) = linked(dir, &repo.path) else { continue };
+        refresh_now(dir, &now);
+        // Unlinked, or its patterns changed, while it was read: what was just
+        // saved is not the owner's choice any more.
+        if linked(dir, &repo.path).is_none_or(|after| after.exclude != now.exclude) {
+            clear(dir, &repo.path);
+        }
+    }
+}
+
+/// The repo as the owner has it linked now.
+fn linked(dir: &Path, path: &str) -> Option<LinkedRepo> {
+    store::load(dir).products.into_iter().flat_map(|p| p.repos).find(|r| store::same(&r.path, path))
 }
 
 /// Files of `repo` that have most of `terms`, best first, with their matching lines.

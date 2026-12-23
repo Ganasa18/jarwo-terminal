@@ -39,6 +39,7 @@ pub fn run() {
             tray::build(handle)?;
             crate::infra::hook_pipe::start(handle.clone());
             crate::domains::usage::spawn();
+            crate::domains::knowledge::spawn();
             crate::domains::plugin::events::start(handle.clone());
             // Restore assignments and cancellation records before any recovery tick.
             lifecycle::ensure_started(handle);
