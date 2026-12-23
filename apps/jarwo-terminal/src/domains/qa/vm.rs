@@ -139,6 +139,9 @@ pub fn stop(name: &str, save: Option<&Path>) -> bool {
     if !ours(name) {
         return false;
     }
+    // The app's build first: an open in flight finishes and none starts after,
+    // before the name is free for the next VM.
+    super::app::forget(name);
     let mut saved = false;
     if let Some(to) = save {
         // ffmpeg ends its file on SIGINT; the fragments are playable even when it does not.
@@ -152,7 +155,6 @@ pub fn stop(name: &str, save: Option<&Path>) -> bool {
     }
     let _ = docker(&["rm", "-f", name], 30);
     super::tool::unbind_vm(name);
-    super::app::forget(name);
     saved
 }
 

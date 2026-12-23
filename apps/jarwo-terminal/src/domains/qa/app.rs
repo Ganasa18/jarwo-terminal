@@ -9,7 +9,7 @@
 use std::collections::HashMap;
 use std::path::Path;
 use std::process::{Command, Stdio};
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use serde_json::{json, Value};
@@ -60,6 +60,15 @@ fn active(vm: &str, id: &str) -> bool {
 
 /// The app each VM is getting, by the VM's name.
 static JOBS: Mutex<Option<HashMap<String, Job>>> = Mutex::new(None);
+
+/// One per VM name: held by forget, and by a build while it checks that it is
+/// still the VM's job and changes the VM. A VM name is reused by the next
+/// attempt, so an old build must never copy into or kill the new VM's app.
+static VM_LOCKS: Mutex<Option<HashMap<String, Arc<Mutex<()>>>>> = Mutex::new(None);
+
+fn vm_lock(vm: &str) -> Arc<Mutex<()>> {
+    VM_LOCKS.lock().unwrap().get_or_insert_with(HashMap::new).entry(vm.to_string()).or_default().clone()
+}
 
 /// One call waits this long (the relay gives up after 60 seconds).
 const WAIT: Duration = Duration::from_secs(40);
@@ -117,8 +126,13 @@ pub(super) fn build_args(vm: &str, volume: &str, image: &str) -> Vec<String> {
 
 /// Forgets a VM's app and stops its build.
 pub(super) fn forget(vm: &str) {
-    let removed = JOBS.lock().unwrap().as_mut().and_then(|j| j.remove(vm));
-    if let Some(job) = removed {
+    let lock = vm_lock(vm);
+    // Waits for a build changing the VM now; after this none starts.
+    let removed = {
+        let _held = lock.lock().unwrap_or_else(|e| e.into_inner());
+        JOBS.lock().unwrap().as_mut().and_then(|j| j.remove(vm))
+    };
+    if let Some(job) = removed.filter(|_| ours(vm)) {
         let _ = docker(&["rm", "-f", &builder(&format!("{vm}-{}", job.receipt.invocation_id))], 30);
     }
 }
@@ -174,10 +188,7 @@ pub(super) fn call(vm: &str, session: &str, here: &Path, a: &Value) -> Result<Op
 fn make(vm: &str, key: &str, here: &Path, app: &App, receipt: &mut BuildReceipt) -> Result<(), String> {
     let tmp = std::env::temp_dir().join(builder(key));
     std::fs::create_dir(&tmp).map_err(|e| e.to_string())?;
-    let done = build(vm, key, here, app, &tmp, receipt).and_then(|()| {
-        if !active(vm, &receipt.invocation_id) { return Err(REPLACED.into()); }
-        open(vm, app, &tmp)
-    });
+    let done = build(vm, key, here, app, &tmp, receipt).and_then(|()| open(vm, app, &tmp, &receipt.invocation_id));
     let _ = std::fs::remove_dir_all(&tmp);
     done
 }
@@ -238,16 +249,22 @@ fn build(vm: &str, key: &str, here: &Path, app: &App, tmp: &Path, receipt: &mut 
 }
 
 /// Copies the app into the VM and opens it, closing the one opened before.
-fn open(vm: &str, app: &App, tmp: &Path) -> Result<(), String> {
+fn open(vm: &str, app: &App, tmp: &Path, id: &str) -> Result<(), String> {
     if !ours(vm) {
         return Err("nama VM tidak dikenal".into());
     }
-    docker(&["cp", &tmp.join("app.tar").to_string_lossy(), &format!("{vm}:/tmp/app.tar")], 300)?;
-    exec(vm, &["sh", "-c", "[ -f app.pid ] && kill $(cat app.pid) 2>/dev/null; rm -rf app app.exit && mkdir app && tar xf /tmp/app.tar -C app"])?;
-    let program = format!("./{}", app.program);
-    let mut run = vec!["exec", "-d", "-w", "/home/qa/app", vm, "sh", "-c", "\"$@\" >../app.log 2>&1 & echo $! >../app.pid; wait $!; echo $? >../app.exit", "app", &program];
-    run.extend(app.args.iter().map(String::as_str));
-    docker(&run, 30)?;
+    {
+        // Still this VM's job, checked and acted on under the lock forget takes.
+        let lock = vm_lock(vm);
+        let _held = lock.lock().unwrap_or_else(|e| e.into_inner());
+        if !active(vm, id) { return Err(REPLACED.into()); }
+        docker(&["cp", &tmp.join("app.tar").to_string_lossy(), &format!("{vm}:/tmp/app.tar")], 300)?;
+        exec(vm, &["sh", "-c", "[ -f app.pid ] && kill $(cat app.pid) 2>/dev/null; rm -rf app app.exit && mkdir app && tar xf /tmp/app.tar -C app"])?;
+        let program = format!("./{}", app.program);
+        let mut run = vec!["exec", "-d", "-w", "/home/qa/app", vm, "sh", "-c", "\"$@\" >../app.log 2>&1 & echo $! >../app.pid; wait $!; echo $? >../app.exit", "app", &program];
+        run.extend(app.args.iter().map(String::as_str));
+        docker(&run, 30)?;
+    }
     std::thread::sleep(Duration::from_secs(5));
     // A missing exit file alone says nothing about Docker availability or liveness.
     let probe = r#"if test -s app.exit; then printf 'exit='; cat app.exit; else
@@ -290,6 +307,23 @@ fn another_tester_cannot_inherit_an_old_build() {
         assert_eq!(build_observation(vm, "first").unwrap()["receipt"]["invocation_id"], id);
     });
     assert!(build_observation(vm, "first").is_none());
+}
+
+#[test]
+fn teardown_waits_for_an_open_in_flight_and_none_starts_after() {
+    let vm = "fixture-teardown-race";
+    let receipt = BuildReceipt::new(&parse(&json!({"build":"true","image":"test","hasil":"dist"})).unwrap());
+    let id = receipt.invocation_id.clone();
+    JOBS.lock().unwrap().get_or_insert_with(HashMap::new)
+        .insert(vm.into(), Job { session: "tester".into(), since: Instant::now(), receipt, result: None });
+    let lock = vm_lock(vm);
+    let held = lock.lock().unwrap(); // a build opening the app now
+    let teardown = std::thread::spawn(move || forget(vm));
+    std::thread::sleep(Duration::from_millis(200));
+    assert!(!teardown.is_finished() && active(vm, &id), "teardown went ahead of the open");
+    drop(held);
+    teardown.join().unwrap();
+    assert!(!active(vm, &id));
 }
 
 /// The reply while it still builds.
