@@ -149,7 +149,10 @@ pub(super) fn codex_path(root: &Path, cwd: &str, started: u64, thread: Option<&s
         if let Some(id) = thread {
             return (meta["id"] == id).then_some(0);
         }
-        let at = header["timestamp"].as_str().and_then(crate::domains::usage::live::iso_to_ms)
+        // Codex writes the file at the first prompt, however long after launch:
+        // the row's own timestamp is that moment, the payload's is the launch.
+        let at = meta["timestamp"].as_str().or_else(|| header["timestamp"].as_str())
+            .and_then(crate::domains::usage::live::iso_to_ms)
             .or_else(|| path.metadata().ok()?.created().ok()?.duration_since(SystemTime::UNIX_EPOCH).ok().map(|d| d.as_millis() as u64))?;
         let distance = at.abs_diff(started);
         (distance <= 60_000).then_some(distance)
