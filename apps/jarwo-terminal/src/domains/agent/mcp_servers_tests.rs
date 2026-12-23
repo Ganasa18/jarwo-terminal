@@ -75,3 +75,52 @@ fn a_key_in_a_command_or_address_is_not_shown() {
     let url = Def { name: "x".into(), url: "https://a.b/mcp?api_key=s3cr3t&region=eu".into(), ..Def::default() };
     assert_eq!(shown(&url), "https://a.b/mcp?api_key=•••&region=eu");
 }
+
+#[test]
+fn codex_auth_is_read_in_every_form_it_is_written() {
+    let toml = "[mcp_servers.a]\ncommand = \"npx\"\nenv = { API_KEY = \"k1\", \"Other\" = 'x, y' }\n\n\
+        [mcp_servers.b]\nurl = \"https://b/mcp\"\nhttp_headers = { \"X-Team\" = \"t\" }\nenv_http_headers = { \"X-Api-Key\" = \"B_KEY\" }\nbearer_token_env_var = \"B_TOKEN\"\n\n\
+        [mcp_servers.c]\nurl = \"https://c/mcp\"\n\n[mcp_servers.c.http_headers]\n\"X-Region\" = \"eu\"\n";
+    let got = codex_servers(toml);
+    assert_eq!(got["a"].env, [("API_KEY".to_string(), "k1".to_string()), ("Other".to_string(), "x, y".to_string())].into());
+    let b = &got["b"].headers;
+    assert_eq!((b["X-Team"].as_str(), b["X-Api-Key"].as_str(), b["Authorization"].as_str()), ("t", "${B_KEY}", "Bearer ${B_TOKEN}"));
+    assert_eq!(got["c"].headers["X-Region"], "eu");
+}
+
+#[test]
+fn a_variable_is_named_the_way_each_cli_reads_it() {
+    let oc = from_json("s", &json!({ "type": "remote", "url": "https://s/mcp", "headers": { "Authorization": "Bearer {env:S_TOKEN}" } }));
+    assert_eq!(oc.headers["Authorization"], "Bearer ${S_TOKEN}");
+    assert_eq!(claude_json(&oc)["headers"]["Authorization"], "Bearer ${S_TOKEN}");
+    assert_eq!(opencode_json(&oc)["headers"]["Authorization"], "Bearer {env:S_TOKEN}");
+    let next = codex_with_headers("[mcp_servers.s]\nurl = \"https://s/mcp\"\n", &oc).unwrap();
+    assert!(next.contains("bearer_token_env_var = \"S_TOKEN\""), "{next}");
+    assert!(!next.contains("${"), "{next}");
+    let local = from_json("l", &json!({ "type": "local", "command": ["npx", "x", "--key={env:L_KEY}"], "environment": { "L": "{env:L_KEY}" } }));
+    assert_eq!((local.args[1].as_str(), local.env["L"].as_str()), ("--key=${L_KEY}", "${L_KEY}"));
+    assert_eq!(opencode_json(&local)["command"][2], "--key={env:L_KEY}");
+    assert_eq!(refs("a ${not a var} ${OK}", "${", "}", "{env:", "}"), "a ${not a var} {env:OK}");
+}
+
+#[test]
+fn only_a_server_holding_a_secret_is_sealed() {
+    let named = Def { name: "n".into(), command: "npx".into(), env: [("API_KEY".to_string(), "${API_KEY}".to_string())].into(), ..Def::default() };
+    assert!(!holds_secret(&named));
+    assert_eq!(seal(&named).unwrap(), named);
+    let written = Def { name: "w".into(), command: "npx".into(), args: vec!["--api-key".into(), "abc".into()], ..Def::default() };
+    assert!(holds_secret(&written));
+    assert!(holds_secret(&Def { name: "e".into(), env: [("TOKEN".to_string(), "t".to_string())].into(), ..Def::default() }));
+    assert!(holds_secret(&Def { name: "h".into(), url: "https://h".into(), headers: [("Authorization".to_string(), "Bearer sk-0123456789abc".to_string())].into(), ..Def::default() }));
+}
+
+#[cfg(windows)]
+#[test]
+fn a_sealed_server_keeps_nothing_readable_and_opens_whole() {
+    let d = Def { name: "ctx".into(), command: "npx".into(), args: vec!["--api-key".into(), "do-not-show-1234".into()], env: [("TOKEN".to_string(), "t0k3n".to_string())].into(), ..Def::default() };
+    let stored = seal(&d).unwrap();
+    let text = serde_json::to_string(&stored).unwrap();
+    assert!(!text.contains("do-not-show-1234") && !text.contains("t0k3n") && !text.contains("npx"), "{text}");
+    assert_eq!(unseal(stored).unwrap(), d);
+    assert!(unseal(Def { name: "ctx".into(), sealed: "bm90IHNlYWxlZA==".into(), ..Def::default() }).is_none());
+}

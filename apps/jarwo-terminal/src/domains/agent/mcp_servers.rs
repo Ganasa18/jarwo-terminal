@@ -44,6 +44,10 @@ pub struct Def {
     /// The header the stored key goes in ("" = no key).
     #[serde(default)]
     pub key_header: String,
+    /// In mcp-servers.json only: the whole Def, DPAPI-sealed, when it holds a
+    /// secret (a key in its args, env, headers or address). Empty in memory.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub sealed: String,
 }
 
 #[derive(Serialize)]
@@ -79,13 +83,51 @@ fn keys_file() -> PathBuf {
     platform::config_dir().join("mcp-keys.json")
 }
 
+/// Jarwo's list, sealed entries opened. One written before sealing existed
+/// and holding a secret is written again sealed.
 fn read_list() -> Vec<Def> {
-    std::fs::read(list_file()).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default()
+    let stored: Vec<Def> = std::fs::read(list_file()).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
+    let reseal = stored.iter().any(|d| d.sealed.is_empty() && holds_secret(d));
+    let list: Vec<Def> = stored.into_iter().filter_map(unseal).collect();
+    if reseal {
+        let _ = write_list(&list);
+    }
+    list
 }
 
 fn write_list(list: &[Def]) -> Result<(), String> {
+    let stored = list.iter().map(seal).collect::<Result<Vec<_>, _>>()?;
     std::fs::create_dir_all(platform::config_dir()).map_err(|e| e.to_string())?;
-    std::fs::write(list_file(), serde_json::to_vec_pretty(list).map_err(|e| e.to_string())?).map_err(|e| e.to_string())
+    std::fs::write(list_file(), serde_json::to_vec_pretty(&stored).map_err(|e| e.to_string())?).map_err(|e| e.to_string())
+}
+
+/// A value written out, not a `${VAR}` naming one, that is (or is named like) a secret.
+fn plain_secret(name: &str, value: &str) -> bool {
+    !value.is_empty() && !value.contains("${") && (secret_name(name) || looks_secret(value) || value.split_whitespace().any(looks_secret))
+}
+
+pub(super) fn holds_secret(d: &Def) -> bool {
+    d.env.iter().chain(d.headers.iter()).any(|(k, v)| plain_secret(k, v)) || shown(d).contains(HIDDEN)
+}
+
+pub(super) fn seal(d: &Def) -> Result<Def, String> {
+    if !holds_secret(d) {
+        return Ok(Def { sealed: String::new(), ..d.clone() });
+    }
+    let bytes = serde_json::to_vec(&Def { sealed: String::new(), ..d.clone() }).map_err(|e| e.to_string())?;
+    let sealed = crate::domains::jev::protect(&bytes)?;
+    Ok(Def { name: d.name.clone(), sealed: base64::engine::general_purpose::STANDARD.encode(sealed), ..Def::default() })
+}
+
+/// None when it cannot be opened (sealed by another Windows user): the
+/// server is then read again from the CLI configs.
+pub(super) fn unseal(d: Def) -> Option<Def> {
+    if d.sealed.is_empty() {
+        return Some(d);
+    }
+    let bytes = base64::engine::general_purpose::STANDARD.decode(&d.sealed).ok()?;
+    let plain = crate::domains::jev::unprotect(&bytes).ok()?;
+    serde_json::from_slice::<Def>(&plain).ok().filter(|o| o.name == d.name)
 }
 
 fn read_keys() -> BTreeMap<String, String> {
@@ -156,14 +198,43 @@ pub(super) fn from_json(name: &str, v: &Value) -> Def {
         }
         _ => {}
     }
+    // OpenCode's {env:VAR} as ${VAR}, the form kept here.
+    let common = |s: &mut String| *s = refs(s, "{env:", "}", "${", "}");
+    def.args.iter_mut().for_each(common);
+    def.env.values_mut().chain(def.headers.values_mut()).for_each(common);
     def
 }
 
+/// Each `open VAR close` in `s` written as `to_open VAR to_close`.
+fn refs(s: &str, open: &str, close: &str, to_open: &str, to_close: &str) -> String {
+    let mut out = String::new();
+    let mut rest = s;
+    while let Some(at) = rest.find(open) {
+        let after = &rest[at + open.len()..];
+        let Some(end) = after.find(close).filter(|&e| e > 0 && after[..e].chars().all(|c| c.is_ascii_alphanumeric() || c == '_')) else {
+            out.push_str(&rest[..at + open.len()]);
+            rest = after;
+            continue;
+        };
+        out.push_str(&rest[..at]);
+        out.push_str(&format!("{to_open}{}{to_close}", &after[..end]));
+        rest = &after[end + close.len()..];
+    }
+    out.push_str(rest);
+    out
+}
+
+/// `${VAR}` alone: the variable's name.
+fn only_ref(s: &str) -> Option<&str> {
+    s.strip_prefix("${")?.strip_suffix('}').filter(|v| !v.is_empty() && v.chars().all(|c| c.is_ascii_alphanumeric() || c == '_'))
+}
+
 /// `[mcp_servers.NAME]` tables of Codex's config.toml: name → Def (command,
-/// args, url, env; enough to write it again elsewhere).
+/// args, url, env and headers; enough to write it again elsewhere). Headers
+/// Codex takes from a variable are kept as `${VAR}`, like Claude Code writes them.
 pub(super) fn codex_servers(text: &str) -> BTreeMap<String, Def> {
     let mut out: BTreeMap<String, Def> = BTreeMap::new();
-    let mut current: Option<(String, bool)> = None;
+    let mut current: Option<(String, String)> = None;
     for line in text.lines() {
         let l = line.trim();
         if l.starts_with('[') {
@@ -173,29 +244,66 @@ pub(super) fn codex_servers(text: &str) -> BTreeMap<String, Def> {
                 let (name, sub) = split_key(rest);
                 if !name.is_empty() {
                     out.entry(name.clone()).or_insert_with(|| Def { name: name.clone(), ..Def::default() });
-                    current = Some((name, sub == "env"));
+                    current = Some((name, sub));
                 }
             }
             continue;
         }
-        let Some((name, env_table)) = &current else { continue };
+        let Some((name, sub)) = &current else { continue };
         let Some((k, v)) = l.split_once('=') else { continue };
         let (k, v) = (k.trim().trim_matches('"'), v.trim());
         let def = out.get_mut(name).unwrap();
-        if *env_table {
-            if let Some(s) = toml_string(v) {
-                def.env.insert(k.to_string(), s);
-            }
-            continue;
-        }
-        match k {
+        // A sub-table ([mcp_servers.x.env]) holds what an inline table would.
+        let (field, pairs) = if sub.is_empty() {
+            (k, inline_table(v))
+        } else {
+            (sub.as_str(), toml_string(v).map(|s| BTreeMap::from([(k.to_string(), s)])).unwrap_or_default())
+        };
+        match field {
             "command" => def.command = toml_string(v).unwrap_or_default(),
             "url" => def.url = toml_string(v).unwrap_or_default(),
             "args" => def.args = serde_json::from_str::<Vec<String>>(&v.replace('\'', "\"")).unwrap_or_default(),
+            "env" => def.env.extend(pairs),
+            "http_headers" => def.headers.extend(pairs),
+            "env_http_headers" => def.headers.extend(pairs.into_iter().map(|(h, var)| (h, format!("${{{var}}}")))),
+            "bearer_token_env_var" => {
+                if let Some(var) = toml_string(v) {
+                    def.headers.insert("Authorization".into(), format!("Bearer ${{{var}}}"));
+                }
+            }
             _ => {}
         }
     }
     out
+}
+
+/// `{ K = "v", "Other-Key" = 'w' }` on one line.
+fn inline_table(v: &str) -> BTreeMap<String, String> {
+    let Some(body) = v.trim().strip_prefix('{').and_then(|b| b.rsplit_once('}')).map(|(b, _)| b) else {
+        return BTreeMap::new();
+    };
+    let (mut parts, mut cur, mut quote) = (Vec::new(), String::new(), None::<char>);
+    for c in body.chars() {
+        match (c, quote) {
+            ('"' | '\'', None) => quote = Some(c),
+            (c, Some(q)) if c == q => quote = None,
+            (',', None) => {
+                parts.push(std::mem::take(&mut cur));
+                continue;
+            }
+            _ => {}
+        }
+        cur.push(c);
+    }
+    parts.push(cur);
+    parts
+        .iter()
+        .filter_map(|p| {
+            let (k, v) = p.split_once('=')?;
+            let k = k.trim().trim_matches('"').trim_matches('\'');
+            Some((k.to_string(), toml_string(v.trim())?)).filter(|(k, _)| !k.is_empty())
+        })
+        .collect()
 }
 
 /// "name" or "\"name\"" then an optional ".sub".
@@ -347,30 +455,33 @@ pub(super) fn shown(d: &Def) -> String {
     out.join(" ")
 }
 
-/// Claude Code's `mcp add-json` value.
-pub(super) fn claude_json(d: &Def) -> Value {
-    if d.url.is_empty() {
-        return json!({ "type": "stdio", "command": d.command, "args": d.args, "env": d.env });
-    }
+/// The headers to send, the stored key's as `${VAR}`.
+fn all_headers(d: &Def) -> BTreeMap<String, String> {
     let mut headers = d.headers.clone();
     if !d.key_header.is_empty() {
         headers.insert(d.key_header.clone(), format!("${{{}}}", key_var(&d.name)));
     }
-    json!({ "type": "http", "url": d.url, "headers": headers })
+    headers
 }
 
-/// OpenCode's entry.
+/// Claude Code's `mcp add-json` value (it reads `${VAR}` itself).
+pub(super) fn claude_json(d: &Def) -> Value {
+    if d.url.is_empty() {
+        return json!({ "type": "stdio", "command": d.command, "args": d.args, "env": d.env });
+    }
+    json!({ "type": "http", "url": d.url, "headers": all_headers(d) })
+}
+
+/// OpenCode's entry, `${VAR}` written as its `{env:VAR}`.
 pub(super) fn opencode_json(d: &Def) -> Value {
+    let oc = |s: &String| refs(s, "${", "}", "{env:", "}");
+    let map = |m: &BTreeMap<String, String>| m.iter().map(|(k, v)| (k.clone(), oc(v))).collect::<BTreeMap<_, _>>();
     if d.url.is_empty() {
         let mut command = vec![d.command.clone()];
-        command.extend(d.args.iter().cloned());
-        return json!({ "type": "local", "command": command, "environment": d.env, "enabled": true });
+        command.extend(d.args.iter().map(oc));
+        return json!({ "type": "local", "command": command, "environment": map(&d.env), "enabled": true });
     }
-    let mut headers = d.headers.clone();
-    if !d.key_header.is_empty() {
-        headers.insert(d.key_header.clone(), format!("{{env:{}}}", key_var(&d.name)));
-    }
-    json!({ "type": "remote", "url": d.url, "headers": headers, "enabled": true })
+    json!({ "type": "remote", "url": d.url, "headers": map(&all_headers(d)), "enabled": true })
 }
 
 /// Codex's `mcp add` arguments.
@@ -389,20 +500,36 @@ pub(super) fn codex_args(d: &Def) -> Vec<String> {
     a
 }
 
-/// Codex's header lines, put under the server's table (its `mcp add` has no header option).
+/// Codex's header lines, put under the server's table (its `mcp add` has no
+/// header option). A header that is only `${VAR}` goes in env_http_headers and
+/// `Authorization: Bearer ${VAR}` in bearer_token_env_var: Codex reads no `${}`.
 pub(super) fn codex_with_headers(text: &str, d: &Def) -> Option<String> {
-    if d.url.is_empty() || (d.headers.is_empty() && d.key_header.is_empty()) {
+    let headers = all_headers(d);
+    if d.url.is_empty() || headers.is_empty() {
         return None;
     }
     let heads = [format!("[mcp_servers.{}]", d.name), format!("[mcp_servers.\"{}\"]", d.name)];
     let at = text.lines().position(|l| heads.contains(&l.trim().to_string()))?;
     let inline = |m: &BTreeMap<String, String>| m.iter().map(|(k, v)| format!("{} = {}", json!(k), json!(v))).collect::<Vec<_>>().join(", ");
-    let mut add = Vec::new();
-    if !d.headers.is_empty() {
-        add.push(format!("http_headers = {{ {} }}", inline(&d.headers)));
+    let (mut plain, mut from_env, mut bearer) = (BTreeMap::new(), BTreeMap::new(), None);
+    for (h, v) in headers {
+        if let Some(var) = only_ref(&v) {
+            from_env.insert(h, var.to_string());
+        } else if let Some(var) = v.strip_prefix("Bearer ").and_then(only_ref).filter(|_| h.eq_ignore_ascii_case("authorization")) {
+            bearer = Some(var.to_string());
+        } else {
+            plain.insert(h, v);
+        }
     }
-    if !d.key_header.is_empty() {
-        add.push(format!("env_http_headers = {{ {} = {} }}", json!(d.key_header), json!(key_var(&d.name))));
+    let mut add = Vec::new();
+    if !plain.is_empty() {
+        add.push(format!("http_headers = {{ {} }}", inline(&plain)));
+    }
+    if !from_env.is_empty() {
+        add.push(format!("env_http_headers = {{ {} }}", inline(&from_env)));
+    }
+    if let Some(var) = bearer {
+        add.push(format!("bearer_token_env_var = {}", json!(var)));
     }
     let mut lines: Vec<String> = text.lines().map(str::to_string).collect();
     for (i, l) in add.into_iter().enumerate() {
