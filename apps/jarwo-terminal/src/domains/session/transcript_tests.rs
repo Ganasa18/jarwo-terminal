@@ -191,6 +191,23 @@ fn codex_image_wrappers_stay_with_the_owners_message() {
 }
 
 #[test]
+fn codex_lookup_matches_the_launch_when_the_first_prompt_came_late() {
+    let root = std::env::temp_dir().join(format!("jt-codex-late-{}", std::process::id()));
+    std::fs::create_dir_all(&root).unwrap();
+    let path = root.join("rollout-late.jsonl");
+    let record = serde_json::json!({
+        "type":"session_meta", "timestamp":"2026-01-01T00:02:22.000Z",
+        "payload":{"id":"late","source":"cli","cwd":"D:/project","timestamp":"2026-01-01T00:00:10.000Z"}
+    });
+    std::fs::write(&path, record.to_string()).unwrap();
+    let ms = |s: &str| crate::domains::usage::live::iso_to_ms(s).unwrap();
+    assert_eq!(codex_path(&root, "D:/project", ms("2026-01-01T00:00:00.000Z"), None, None), Some(path));
+    // A terminal opened when the prompt was sent is another session.
+    assert_eq!(codex_path(&root, "D:/project", ms("2026-01-01T00:02:20.000Z"), None, None), None);
+    let _ = std::fs::remove_dir_all(root);
+}
+
+#[test]
 fn codex_lookup_ignores_reviewers_and_unrelated_workspaces() {
     let root = std::env::temp_dir().join(format!("jt-codex-{}", std::process::id()));
     std::fs::create_dir_all(&root).unwrap();
