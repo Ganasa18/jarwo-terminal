@@ -103,21 +103,14 @@ pub async fn show(session: &str, root: &Path, args: &Value) -> Result<String, St
     })
 }
 
-/// The designs shown in one session, oldest first (newest 30). A set saved
-/// without a session (the CLI did not pass it) counts when the session
-/// works inside that set's project.
+/// The designs shown in one session, oldest first (newest 30). An old set
+/// saved without a session belongs to no chat: shown by folder, it turned up
+/// in every new session of the project, waiting for an answer.
 pub fn list(session: &str) -> Vec<Value> {
-    let cwd = sessions::get(session).map(|s| norm(&s.cwd)).unwrap_or_default();
     let _guard = INDEX.lock().unwrap();
     let mut out: Vec<Value> = read_index()
         .into_iter()
-        .filter(|e| match e["session"].as_str() {
-            Some("") | None => {
-                let root = norm(e["root"].as_str().unwrap_or_default());
-                !cwd.is_empty() && !root.is_empty() && (cwd == root || cwd.starts_with(&format!("{root}\\")))
-            }
-            Some(s) => s == session,
-        })
+        .filter(|e| belongs(e, session))
         .filter_map(|e| {
             let path = PathBuf::from(e["dir"].as_str()?).join("design.json");
             serde_json::from_slice(&std::fs::read(path).ok()?).ok()
@@ -126,6 +119,10 @@ pub fn list(session: &str) -> Vec<Value> {
     let skip = out.len().saturating_sub(30);
     out.drain(..skip);
     out
+}
+
+fn belongs(entry: &Value, session: &str) -> bool {
+    !session.is_empty() && entry["session"] == session
 }
 
 /// "gelap", "terang", or both: what to capture for one screen.
@@ -243,6 +240,14 @@ mod tests {
         assert_eq!(slug("Kartu approval — HP!"), "kartu-approval-hp");
         assert_eq!(themes(&json!({ "tema": "keduanya" })), vec!["gelap", "terang"]);
         assert_eq!(themes(&json!({})), vec!["gelap"]);
+    }
+
+    #[test]
+    fn a_design_shows_only_in_the_session_that_made_it() {
+        assert!(belongs(&json!({ "session": "t1", "root": "D:\\p" }), "t1"));
+        assert!(!belongs(&json!({ "session": "t1", "root": "D:\\p" }), "t2"));
+        assert!(!belongs(&json!({ "session": "", "root": "D:\\p" }), "t2"));
+        assert!(!belongs(&json!({ "root": "D:\\p" }), ""));
     }
 
     #[test]
