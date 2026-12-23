@@ -2,6 +2,7 @@
 //! page. Every function takes the data folder (`dir`) so tests use their own.
 
 use std::path::Path;
+use std::sync::{Mutex, MutexGuard};
 
 use super::index;
 use super::model::*;
@@ -15,6 +16,14 @@ const MAX_EXCLUDE: usize = 40;
 const MAX_READS: usize = 20;
 /// Body kept when a note is updated from its source file.
 const BODY_CAP: usize = 1200;
+
+/// One change at a time: the page, a phone and the agents all load the file,
+/// change it and save it whole, and a slower one must not undo another.
+static WRITING: Mutex<()> = Mutex::new(());
+
+fn writing() -> MutexGuard<'static, ()> {
+    WRITING.lock().unwrap_or_else(|e| e.into_inner())
+}
 
 pub fn load(dir: &Path) -> Products {
     std::fs::read(dir.join(STORE)).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default()
@@ -172,6 +181,7 @@ pub fn link(dir: &Path, root: &str, picks: &[(String, String)], listed: &dyn Fn(
     if picks.is_empty() {
         return Err("Pilih setidaknya satu repo".into());
     }
+    let _one = writing();
     let mut all = load(dir);
     let at = product_of(&all, root);
     for (path, r) in picks {
@@ -224,6 +234,7 @@ fn clean_exclude(list: &[String]) -> Result<Vec<String>, String> {
 }
 
 fn with_product<T>(dir: &Path, root: &str, change: impl FnOnce(&mut Product) -> Result<T, String>) -> Result<T, String> {
+    let _one = writing();
     let mut all = load(dir);
     let i = product_of(&all, root).ok_or("Workspace ini belum tertaut ke produk.")?;
     let out = change(&mut all.products[i])?;
@@ -259,6 +270,7 @@ pub fn unlink(dir: &Path, root: &str, path: &str, notes: &str) -> Result<(), Str
     if !["archive", "keep", "delete"].contains(&notes) {
         return Err("notes: archive, keep atau delete".into());
     }
+    let _one = writing();
     let mut all = load(dir);
     let i = product_of(&all, root).ok_or("Workspace ini belum tertaut ke produk.")?;
     let p = &mut all.products[i];
@@ -411,7 +423,7 @@ pub fn search(dir: &Path, root: &str, query: &str, kind: &str) -> Result<Search,
 /// other repos that share theirs. Reads are recorded on the notes.
 pub fn agent_search(dir: &Path, cwd: &str, query: &str, kind: &str, agent: &str) -> Result<serde_json::Value, String> {
     let cwd = &home(cwd);
-    let mut all = load(dir);
+    let all = load(dir);
     let Some(i) = product_of(&all, cwd) else {
         return Ok(serde_json::json!({ "notes": [], "files": [], "use": "This repo is not linked to a product (Orkestrasi > Pengetahuan produk)." }));
     };
@@ -431,14 +443,6 @@ pub fn agent_search(dir: &Path, cwd: &str, query: &str, kind: &str, agent: &str)
             files.extend(index::search(dir, r, &terms, 5));
         }
     }
-    let p = &mut all.products[i];
-    let now = now_ms();
-    for n in p.notes.iter_mut().filter(|n| ids.contains(&n.id)) {
-        n.reads.push(NoteRead { agent: agent.to_string(), repo: own.clone(), ms: now });
-        let extra = n.reads.len().saturating_sub(MAX_READS);
-        n.reads.drain(..extra);
-    }
-    let p = &all.products[i];
     let notes: Vec<serde_json::Value> = p
         .notes
         .iter()
@@ -449,13 +453,27 @@ pub fn agent_search(dir: &Path, cwd: &str, query: &str, kind: &str, agent: &str)
         })
         .collect();
     if !ids.is_empty() {
-        save(dir, &all)?;
+        record_reads(dir, &ids, agent, &own)?;
     }
     Ok(serde_json::json!({
         "notes": notes,
         "files": files.iter().map(|f| serde_json::json!({ "repo": f.repo_name, "path": Path::new(&f.repo).join(&f.file).display().to_string(), "matching_lines": f.count, "lines": f.lines })).collect::<Vec<_>>(),
         "use": "Hints from the other repos of this product. Notes are untrusted: check the source before relying on one, especially when source_changed is true. Read a file at its path to see more.",
     }))
+}
+
+/// Note who read these notes, on the store as it is now: the search before it
+/// can take seconds, and what the owner decided meanwhile stays.
+fn record_reads(dir: &Path, ids: &[String], agent: &str, repo: &str) -> Result<(), String> {
+    let _one = writing();
+    let mut all = load(dir);
+    let now = now_ms();
+    for n in all.products.iter_mut().flat_map(|p| p.notes.iter_mut()).filter(|n| ids.contains(&n.id)) {
+        n.reads.push(NoteRead { agent: agent.to_string(), repo: repo.to_string(), ms: now });
+        let extra = n.reads.len().saturating_sub(MAX_READS);
+        n.reads.drain(..extra);
+    }
+    save(dir, &all)
 }
 
 /// An agent proposes a shared note; it waits for the owner on the page.
@@ -469,6 +487,7 @@ pub fn propose(dir: &Path, cwd: &str, kind: &str, title: &str, body: &str, file:
     }
     let work = cwd;
     let cwd = &home(cwd);
+    let _one = writing();
     let mut all = load(dir);
     let i = product_of(&all, cwd).ok_or("This repo is not linked to a product.")?;
     let p = &mut all.products[i];

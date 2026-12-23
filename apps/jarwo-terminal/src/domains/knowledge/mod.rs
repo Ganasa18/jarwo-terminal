@@ -7,6 +7,7 @@
 
 pub mod index;
 pub mod model;
+mod phone;
 pub mod store;
 mod tool;
 
@@ -16,6 +17,7 @@ mod tests;
 use std::path::PathBuf;
 
 pub use model::*;
+pub use phone::handles as phone_handles;
 pub use tool::handle as tool_handle;
 
 use crate::domains::workspace::projects;
@@ -86,6 +88,11 @@ pub fn reindex(root: &str, path: &str) -> Result<View, String> {
 
 pub fn search(root: &str, query: &str, kind: &str) -> Result<Search, String> {
     store::search(&data_dir(), root, query, kind)
+}
+
+/// A phone's request about the proposals that wait for the owner.
+pub fn phone_reply(r: &serde_json::Value) -> Result<serde_json::Value, String> {
+    phone::reply(&data_dir(), r)
 }
 
 /// Who a prompt is for: the worker on a card, the card's reviewer, or the

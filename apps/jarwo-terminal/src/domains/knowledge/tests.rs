@@ -98,6 +98,51 @@ fn proposals_wait_for_the_owner_before_agents_see_them() {
 }
 
 #[test]
+fn a_phone_keeps_or_rejects_proposals() {
+    use serde_json::json;
+    let (dir, pc, phone) = scratch("phone");
+    linked(&dir, &pc, &phone);
+    let ask = |v: serde_json::Value| super::phone::reply(&dir, &v);
+    let list = ask(json!({ "type": "knowledge_proposals", "request_id": "k1" })).unwrap();
+    assert_eq!((list["type"].as_str(), list["request_id"].as_str(), list["count"].as_u64()), (Some("knowledge_proposals"), Some("k1"), Some(0)));
+    store::propose(&dir, &pc, "contract", "paging", "next_offset", "docs/tool-output.md", "ISS-1", "claude").unwrap();
+    store::propose(&dir, &phone, "rule", "names", "English", "", "", "codex").unwrap();
+    let list = ask(json!({ "type": "knowledge_proposals" })).unwrap();
+    assert_eq!(list["count"], 2);
+    let product = list["products"][0]["id"].clone();
+    let find = |title: &str| list["products"][0]["proposals"].as_array().unwrap().iter().find(|n| n["title"] == title).unwrap().clone();
+    let paging = find("paging");
+    assert_eq!((paging["repo"].as_str(), paging["file"].as_str(), paging["by"].as_str()), (Some("pc"), Some("docs/tool-output.md"), Some("claude")));
+    let decide = |note: &serde_json::Value, action: &str| ask(json!({ "type": "knowledge_decide", "request_id": "k2", "product": product, "note": note["id"], "action": action }));
+    // Only keep and reject: the other note actions stay on the PC.
+    assert!(decide(&paging, "forget").is_err());
+    assert_eq!(decide(&paging, "keep").unwrap()["count"], 1);
+    assert_eq!(decide(&find("names"), "reject").unwrap()["count"], 0);
+    // Decided already (a retry, or on the PC): refused, and nothing changes.
+    assert!(decide(&paging, "reject").is_err());
+    let notes = &store::load(&dir).products[0].notes;
+    assert_eq!((notes.len(), notes[0].status.as_str()), (1, ACTIVE));
+}
+
+#[test]
+fn decisions_and_reads_at_the_same_time_are_all_kept() {
+    let (dir, pc, phone) = scratch("together");
+    linked(&dir, &pc, &phone);
+    let draft = NoteDraft { kind: "rule".into(), title: "shared".into(), body: "text".into(), ..Default::default() };
+    store::write_note(&dir, &pc, "", &draft).unwrap();
+    std::thread::scope(|s| {
+        for n in 0..6 {
+            let (dir, pc, phone) = (&dir, &pc, &phone);
+            s.spawn(move || store::propose(dir, pc, "rule", &format!("p{n}"), "b", "", "", "claude").unwrap());
+            s.spawn(move || store::agent_search(dir, phone, "shared", "", "codex").unwrap());
+        }
+    });
+    let notes = &store::load(&dir).products[0].notes;
+    assert_eq!(notes.len(), 7);
+    assert_eq!(notes.iter().find(|n| n.title == "shared").unwrap().reads.len(), 6);
+}
+
+#[test]
 fn a_changed_source_marks_the_note_until_the_owner_updates_or_accepts_it() {
     let (dir, pc, phone) = scratch("stale");
     linked(&dir, &pc, &phone);
