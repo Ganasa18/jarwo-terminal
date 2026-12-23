@@ -25,6 +25,11 @@ pub fn data_dir() -> PathBuf {
     crate::infra::platform::config_dir()
 }
 
+/// Refresh the linked repos' indexes in the background, from app start.
+pub fn spawn() {
+    index::watch(data_dir());
+}
+
 /// The folders the owner added: workspaces and the repos of parent folders.
 fn listed() -> Vec<(String, String)> {
     let mut out = Vec::new();

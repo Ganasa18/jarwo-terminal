@@ -57,6 +57,32 @@ fn refresh_rereads_only_changed_files_and_drops_removed_ones() {
 }
 
 #[test]
+fn the_background_pass_follows_the_owner_settings() {
+    let (dir, pc, phone) = scratch("pass");
+    linked(&dir, &pc, &phone);
+    let mut repo = store::load(&dir).products[0].repos[1].clone();
+    repo.paused = true;
+    store::repo_save(&dir, &pc, &repo).unwrap();
+    // Turned off: nothing is indexed.
+    store::set_enabled(&dir, &pc, false).unwrap();
+    index::pass(&dir);
+    assert!(index::load(&dir, &pc).files.is_empty());
+    // Turned on: every repo but the paused one.
+    store::set_enabled(&dir, &pc, true).unwrap();
+    index::pass(&dir);
+    assert_eq!(index::load(&dir, &pc).files.len(), 2);
+    assert!(index::load(&dir, &phone).files.is_empty());
+    // Just checked: the next pass leaves it for later.
+    std::fs::write(Path::new(&pc).join("new.rs"), "fn added() {}\n").unwrap();
+    index::pass(&dir);
+    assert_eq!(index::load(&dir, &pc).files.len(), 2);
+    // Unlinked: its index is gone and does not come back.
+    store::unlink(&dir, &phone, &pc, "delete").unwrap();
+    index::pass(&dir);
+    assert!(index::load(&dir, &pc).files.is_empty());
+}
+
+#[test]
 fn a_repo_joins_one_product_only_and_the_last_unlink_removes_it() {
     let (dir, pc, phone) = scratch("link");
     linked(&dir, &pc, &phone);
