@@ -38,7 +38,8 @@ pub fn issues_request(root: &Path, name: &str, agent: &str, text: &str) -> Resul
     })?;
     let dir = format!("docs/spec/{}", spec::slug(&p.name));
     // The request is the owner's own words: it goes in a file, never on the command line.
-    let started = request_file(root, &session, &request_prompt(&p, &dir, text, &session)).and_then(|file| {
+    let prompt = request_prompt(&p, &dir, text, &session) + &crate::domains::knowledge::prompt_rule(root, crate::domains::knowledge::Role::Plan, "", ui_language::agent_language().english());
+    let started = request_file(root, &session, &prompt).and_then(|file| {
         launch::start(Start {
             agent: agent.into(), cwd: root.display().to_string(), title: Some(format!("Issue Generator · {name}")),
             cols: 120, rows: 32, resume: None, prompt: Some(task_prompt(&file)), chain: Vec::new(), id: Some(session.clone()),

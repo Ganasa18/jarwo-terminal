@@ -79,7 +79,7 @@ fn work_rules(root: &Path, here: &Path, s: &Orchestration, p: &Pipeline, c: &Car
     } else {
         " Bila terblokir, awali sebab dengan REQUIREMENT (satu pertanyaan), ENVIRONMENT, TRANSIENT atau IMPLEMENTATION | kegagalan | perbaikan berbeda | uji ulang. Jangan lemahkan tes, delegasikan atau ulangi cara yang gagal."
     };
-    out += &crate::domains::knowledge::card_rule(here, &c.id, english);
+    out += &crate::domains::knowledge::prompt_rule(here, crate::domains::knowledge::Role::Work, &c.id, english);
     out + &qa_rule(s, english)
 }
 
@@ -165,7 +165,7 @@ pub(super) fn review_prompt(root: &Path, here: &Path, p: &Pipeline, c: &Card, re
         };
         return format!(
             "Review issue {} from the Kanban board for blueprint \"{}\" (Jarwo Terminal) before it counts as done. Title: {}. Acceptance criteria: {}.{branch}{check} Do not change the code. Report with kanban_lapor (blueprint \"{}\", kode \"{}\", worker \"{reviewer}\"): status selesai when every criterion holds and the tests pass, or status revisi with each finding on its own line in catatan.{}",
-            c.id, p.name, c.title, c.criteria.join("; "), p.name, c.id, qa_rule(&s, true)
+            c.id, p.name, c.title, c.criteria.join("; "), p.name, c.id, qa_rule(&s, true) + &crate::domains::knowledge::prompt_rule(here, crate::domains::knowledge::Role::Review, &c.id, true)
         );
     }
     let check = if again {
@@ -183,7 +183,7 @@ pub(super) fn review_prompt(root: &Path, here: &Path, p: &Pipeline, c: &Card, re
     };
     format!(
         "Review issue {} dari Kanban blueprint \"{}\" (Jarwo Terminal) sebelum dianggap selesai. Judul: {}. Kriteria penerimaan: {}.{branch}{check} Jangan mengubah kode. Laporkan dengan alat jarwo-terminal kanban_lapor (blueprint \"{}\", kode \"{}\", worker \"{reviewer}\"): status selesai bila semua kriteria terpenuhi dan tes lulus, atau status revisi dengan tiap temuan satu baris di catatan.{}",
-        c.id, p.name, c.title, c.criteria.join("; "), p.name, c.id, qa_rule(&s, false)
+        c.id, p.name, c.title, c.criteria.join("; "), p.name, c.id, qa_rule(&s, false) + &crate::domains::knowledge::prompt_rule(here, crate::domains::knowledge::Role::Review, &c.id, false)
     )
 }
 

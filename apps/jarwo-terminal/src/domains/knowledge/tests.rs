@@ -211,3 +211,29 @@ fn the_owner_writes_and_edits_notes() {
     assert_eq!((n.status.as_str(), n.edited, n.by.as_str(), n.kind.as_str()), (ACTIVE, true, "claude", "rule"));
     assert!(!store::stale(&n));
 }
+
+#[test]
+fn a_parent_folder_plans_with_every_shared_repo() {
+    let (dir, pc, phone) = scratch("parent");
+    linked(&dir, &pc, &phone);
+    let parent = Path::new(&pc).parent().unwrap().display().to_string();
+    let r = store::reach(&dir, &parent).unwrap();
+    assert!(r.read && !r.propose, "the generator reads, never proposes");
+    assert_eq!(r.others, vec!["pc".to_string(), "phone".to_string()]);
+}
+
+#[test]
+fn each_role_gets_its_own_rule() {
+    use super::{rule_text, Role};
+    let r = store::Reach { product: "acme".into(), others: vec!["phone".into()], read: true, propose: true };
+    let work = rule_text(&r, Role::Work, "ISS-7", true);
+    assert!(work.contains("pengetahuan_cari") && work.contains("pengetahuan_usul (kode \"ISS-7\")"));
+    let review = rule_text(&r, Role::Review, "ISS-7", true);
+    assert!(review.contains("jenis contract") && review.contains("BLOCKING") && !review.contains("pengetahuan_usul"));
+    let plan = rule_text(&r, Role::Plan, "", false);
+    assert!(plan.contains("pengetahuan_cari") && plan.contains("kriteria") && !plan.contains("pengetahuan_usul"));
+    let off = store::Reach { read: false, ..r };
+    assert_eq!(rule_text(&off, Role::Review, "ISS-7", true), "");
+    assert_eq!(rule_text(&off, Role::Plan, "", true), "");
+    assert!(rule_text(&off, Role::Work, "ISS-7", true).contains("pengetahuan_usul"), "proposals stay on alone");
+}

@@ -88,27 +88,59 @@ pub fn search(root: &str, query: &str, kind: &str) -> Result<Search, String> {
     store::search(&data_dir(), root, query, kind)
 }
 
-/// One sentence for a Kanban worker's prompt: search the other repos before
-/// guessing their contracts, propose what this card settles. Empty when the
-/// session's repo is in no product or the owner turned it off.
-pub fn card_rule(cwd: &std::path::Path, card: &str, english: bool) -> String {
+/// Who a prompt is for: the worker on a card, the card's reviewer, or the
+/// agent that turns a blueprint or a request into issues.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Role {
+    Work,
+    Review,
+    Plan,
+}
+
+/// A sentence or two for an agent's prompt about product knowledge. Empty when
+/// the folder is in no product, the owner turned it off, or the role has
+/// nothing to do with it. The QA tester gets none: it tries the screen against
+/// the criteria, and contracts are the reviewer's.
+pub fn prompt_rule(cwd: &std::path::Path, role: Role, card: &str, english: bool) -> String {
     let Some(r) = store::reach(&data_dir(), &cwd.display().to_string()) else { return String::new() };
+    rule_text(&r, role, card, english)
+}
+
+/// The wording of `prompt_rule`, apart so the tests read it without a data folder.
+pub fn rule_text(r: &store::Reach, role: Role, card: &str, english: bool) -> String {
     let others = if r.others.is_empty() { String::new() } else { format!(" ({})", r.others.join(", ")) };
+    let product = &r.product;
     let mut out = String::new();
-    if english {
-        if r.read {
-            out += &format!(" This repo is part of product \"{}\"{others}: call pengetahuan_cari before guessing how another repo's API, contract or data works.", r.product);
+    match (role, english) {
+        (Role::Work, true) => {
+            if r.read {
+                out += &format!(" This repo is part of product \"{product}\"{others}: call pengetahuan_cari before guessing how another repo's API, contract or data works.");
+            }
+            if r.propose {
+                out += &format!(" If this issue settles a contract, decision or rule another repo depends on, propose it once with pengetahuan_usul (kode \"{card}\") before your final report.");
+            }
         }
-        if r.propose {
-            out += &format!(" If this issue settles a contract, decision or rule another repo depends on, propose it once with pengetahuan_usul (kode \"{card}\") before your final report.");
+        (Role::Work, false) => {
+            if r.read {
+                out += &format!(" Repo ini bagian dari produk \"{product}\"{others}: panggil pengetahuan_cari sebelum menebak API, kontrak atau data repo lain.");
+            }
+            if r.propose {
+                out += &format!(" Bila issue ini menetapkan kontrak, keputusan atau aturan yang dipakai repo lain, usulkan sekali dengan pengetahuan_usul (kode \"{card}\") sebelum laporan akhir.");
+            }
         }
-    } else {
-        if r.read {
-            out += &format!(" Repo ini bagian dari produk \"{}\"{others}: panggil pengetahuan_cari sebelum menebak API, kontrak atau data repo lain.", r.product);
+        (Role::Review, true) if r.read => {
+            out += &format!(" This repo is part of product \"{product}\"{others}: call pengetahuan_cari with jenis contract for the APIs, data or messages this change touches. Breaking an active contract is a BLOCKING finding that names the note; if the contract itself should change, say so in catatan.");
         }
-        if r.propose {
-            out += &format!(" Bila issue ini menetapkan kontrak, keputusan atau aturan yang dipakai repo lain, usulkan sekali dengan pengetahuan_usul (kode \"{card}\") sebelum laporan akhir.");
+        (Role::Review, false) if r.read => {
+            out += &format!(" Repo ini bagian dari produk \"{product}\"{others}: panggil pengetahuan_cari dengan jenis contract untuk API, data atau pesan yang disentuh perubahan ini. Melanggar kontrak yang aktif adalah temuan BLOCKING yang menyebut catatannya; bila kontraknya sendiri perlu berubah, tulis di catatan.");
         }
+        (Role::Plan, true) if r.read => {
+            out += &format!(" This work is part of product \"{product}\"{others}: call pengetahuan_cari for the contracts and decisions it touches. When an issue changes something another repo relies on, name that repo and the contract in its description, and add a criterion that keeps it working or says how it changes.");
+        }
+        (Role::Plan, false) if r.read => {
+            out += &format!(" Pekerjaan ini bagian dari produk \"{product}\"{others}: panggil pengetahuan_cari untuk kontrak dan keputusan yang disentuhnya. Bila sebuah issue mengubah sesuatu yang dipakai repo lain, sebut repo dan kontraknya di deskripsi, dan tambahkan kriteria yang menjaganya tetap jalan atau menjelaskan perubahannya.");
+        }
+        _ => {}
     }
     out
 }

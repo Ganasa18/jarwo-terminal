@@ -35,6 +35,8 @@ Tiap issue satu unit kerja yang bisa diselesaikan satu agen dalam satu sesi (set
 Urutkan dari fondasi (skema data, setup proyek) ke fitur. Kirim semuanya sekaligus dengan alat jarwo-terminal issue_tulis (blueprint \"{}\", generator \"{session}\"), lalu berhenti. Jangan mulai mengerjakan issue.",
         p.name, p.name
     ) };
+    // Contracts and decisions of the product's other repos, when it is in one.
+    let prompt = prompt + &crate::domains::knowledge::prompt_rule(root, crate::domains::knowledge::Role::Plan, "", ui_language::agent_language().english());
     if let Err(error) = launch::start(Start {
         agent: agent.into(), cwd: root.display().to_string(), title: Some(format!("Issue Generator · {name}")),
         cols: 120, rows: 32, resume: None, prompt: Some(prompt), chain: Vec::new(), id: Some(session.clone()),
