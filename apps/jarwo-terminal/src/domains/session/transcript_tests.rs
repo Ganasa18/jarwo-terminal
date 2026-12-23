@@ -233,3 +233,18 @@ fn codex_lookup_ignores_reviewers_and_unrelated_workspaces() {
     assert!(codex_path(&root, "D:/project", start + 120_000, None, None).is_none());
     let _ = std::fs::remove_dir_all(root);
 }
+
+#[test]
+fn a_pasted_prompt_keeps_only_the_owners_words() {
+    let said = |content: &str| {
+        let line = serde_json::json!({ "type": "user", "message": { "role": "user", "content": content } }).to_string();
+        from_jsonl(&line, "").turns
+    };
+    assert_eq!(said("\n\n<pasted_content id=\"43ac\">\ncek ini\n\nbaris dua\n</pasted_content id=\"43ac\">\n"), [Turn::Owner("cek ini\n\nbaris dua".into())]);
+    assert_eq!(said("lihat: <pasted_content id=\"1\">\na\n</pasted_content id=\"1\"> dan ini"), [Turn::Owner("lihat: a dan ini".into())]);
+    // No closing tag with the same id: the owner's own text, left as it is.
+    assert_eq!(said("apa itu <pasted_content id=\"9\">?"), [Turn::Owner("apa itu <pasted_content id=\"9\">?".into())]);
+    let summary = r#"{"type":"user","isCompactSummary":true,"message":{"role":"user","content":"This session is being continued"}}"#;
+    assert!(from_jsonl(summary, "").turns.is_empty());
+    assert!(said("<task-notification>\n<task-id>b1</task-id>\n</task-notification>").is_empty());
+}

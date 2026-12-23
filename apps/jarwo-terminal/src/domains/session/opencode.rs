@@ -5,7 +5,8 @@
 //!
 //! The session is the one OpenCode opened in the terminal's folder once the
 //! terminal started (or the CLI's own id, when known); the match is kept, so
-//! a later session in the same folder does not take its place.
+//! a later session in the same folder does not take its place. OpenCode opens
+//! it at the first prompt, which may be long after the terminal started.
 
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -65,7 +66,7 @@ fn session_for(conn: &Connection, info: &SessionInfo) -> Option<String> {
         let mut rows = stmt.query_map([since, until], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?, r.get::<_, i64>(2)?)))
             .ok()?.flatten()
             .filter(|(_, dir, _)| same_folder(dir, &info.cwd));
-        let (id, _, _) = rows.next()?;
+        let Some((id, _, _)) = rows.next() else { return late_session(conn, info) };
         rows.next().is_none().then_some(id)
     })()?;
     let mut guard = MATCHED.lock().ok()?;
@@ -73,6 +74,26 @@ fn session_for(conn: &Connection, info: &SessionInfo) -> Option<String> {
     if cache.len() >= 256 { cache.clear(); }
     cache.insert(info.id.clone(), found.clone());
     Some(found)
+}
+
+/// The first prompt came more than a minute after launch. Only a sure match:
+/// one session of the folder since then, and no other OpenCode terminal there
+/// that it could belong to.
+fn late_session(conn: &Connection, info: &SessionInfo) -> Option<String> {
+    let shared = super::sessions::list().iter().any(|s| {
+        s.id != info.id && s.last_ms >= info.started_ms && same_folder(&s.cwd, &info.cwd)
+            && super::adapters::find(&s.agent).is_some_and(|a| a.id == "opencode")
+    });
+    if shared { return None; }
+    let until = if info.alive { i64::MAX } else { info.last_ms as i64 };
+    let mut stmt = conn
+        .prepare("SELECT id, directory FROM session WHERE parent_id IS NULL AND time_created > ?1 AND time_created <= ?2")
+        .ok()?;
+    let mut rows = stmt.query_map([info.started_ms as i64, until], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))
+        .ok()?.flatten()
+        .filter(|(_, dir)| same_folder(dir, &info.cwd));
+    let (id, _) = rows.next()?;
+    rows.next().is_none().then_some(id)
 }
 
 /// (version, items), or None when no OpenCode session matches.
@@ -88,7 +109,7 @@ fn read(conn: &Connection, info: &SessionInfo, after: &str) -> Option<(String, V
         .query_row("SELECT count(*), coalesce(max(time_updated), 0) FROM part WHERE session_id = ?1", [&session], |r| Ok((r.get(0)?, r.get(1)?)))
         .optional()
         .ok()??;
-    let version = format!("oc2-{session}-{}-{}", version.0, version.1);
+    let version = format!("oc3-{session}-{}-{}", version.0, version.1);
     if version == after { return Some((version, Vec::new())); }
     // Allow for synthetic parts and adjacent text blocks. Fetch the tail
     // in reverse order, then reconstruct chronological UI items.
@@ -103,7 +124,28 @@ fn read(conn: &Connection, info: &SessionInfo, after: &str) -> Option<(String, V
     let parts = rows.into_iter().rev().filter_map(|(m, p, key)| {
         Some((serde_json::from_str(&m).ok()?, serde_json::from_str(&p).ok()?, key))
     });
-    Some((version, render(parts, &info.id)))
+    let mut items = render(parts, &info.id);
+    if items.first().is_some_and(|i| i["k"] != "user") {
+        if let Some(ask) = earlier_ask(conn, &session, items[0]["at"].as_u64()) { items.insert(0, ask); }
+    }
+    Some((version, items))
+}
+
+/// The owner's last message before the parts read: the one the turn on screen answers.
+fn earlier_ask(conn: &Connection, session: &str, before: Option<u64>) -> Option<Value> {
+    let mut stmt = conn.prepare(
+        "SELECT m.data, p.data FROM part p JOIN message m ON m.id = p.message_id
+         WHERE p.session_id = ?1 AND m.session_id = ?1 AND m.time_created <= ?2
+         AND json_extract(m.data, '$.role') = 'user' AND json_extract(p.data, '$.type') = 'text'
+         ORDER BY m.time_created DESC, p.time_created DESC, p.id DESC LIMIT 8",
+    ).ok()?;
+    let before = before.map_or(i64::MAX, |at| at as i64);
+    let rows = stmt.query_map(rusqlite::params![session, before], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?))).ok()?;
+    let ask = rows.flatten().find_map(|(m, p)| {
+        let part = (serde_json::from_str(&m).ok()?, serde_json::from_str(&p).ok()?, String::new());
+        render(std::iter::once(part), "").pop()
+    });
+    ask
 }
 
 /// (message, part) in order → the phone's items. Text of one message that comes in
@@ -180,8 +222,7 @@ fn render(parts: impl Iterator<Item = (Value, Value, String)>, id: &str) -> Vec<
             item["tok"] = json!(item["tok"].as_u64().unwrap_or(0) + tok);
         }
     }
-    let skip = out.len().saturating_sub(MAX_ITEMS);
-    out.split_off(skip)
+    super::transcript::recent(out, MAX_ITEMS)
 }
 
 fn cap(text: &str, max: usize) -> String {
@@ -228,6 +269,36 @@ mod tests {
         assert!(read(&db, &info, &version).unwrap().1.is_empty());
         db.execute_batch("UPDATE session SET directory='/moved'").unwrap();
         assert!(read(&db, &info, &version).is_none());
+    }
+
+    #[test]
+    fn a_late_first_prompt_and_a_long_turn_keep_the_owners_message() {
+        let db = Connection::open_in_memory().unwrap();
+        db.execute_batch(r#"
+            CREATE TABLE session(id TEXT, parent_id TEXT, directory TEXT, time_created INTEGER, time_updated INTEGER);
+            CREATE TABLE message(id TEXT, session_id TEXT, time_created INTEGER, data TEXT);
+            CREATE TABLE part(id INTEGER, session_id TEXT, message_id TEXT, time_created INTEGER, time_updated INTEGER, data TEXT);
+            INSERT INTO session VALUES ('ses_late',NULL,'/late',500000,500000);
+            INSERT INTO message VALUES ('u','ses_late',500001,'{"role":"user","time":{"created":500001}}'),
+                ('a','ses_late',500002,'{"role":"assistant","time":{"created":500002}}');
+            INSERT INTO part VALUES (1,'ses_late','u',500001,500001,'{"type":"text","text":"my question"}');
+        "#).unwrap();
+        for n in 0..(MAX_ITEMS * 4 + 5) as i64 {
+            db.execute("INSERT INTO part VALUES (?1,'ses_late','a',?2,?2,?3)",
+                rusqlite::params![n + 2, 500_002 + n, r#"{"type":"tool","tool":"read","state":{"input":{},"output":"x"}}"#]).unwrap();
+        }
+        let mut info: SessionInfo = serde_json::from_value(json!({
+            "id":"opencode-late","agent":"opencode","cwd":"/late","workspace":"late","branch":"",
+            "title":"","state":"done","detail":"","started_ms":1,"last_ms":600000,"chain":[],"turns":0,"alive":false
+        })).unwrap();
+        let (_, rows) = read(&db, &info, "").unwrap();
+        assert_eq!(rows.len(), MAX_ITEMS + 1);
+        assert_eq!((rows[0]["k"].as_str(), rows[0]["text"].as_str()), (Some("user"), Some("my question")));
+
+        // Two sessions after launch: which one is this terminal's is a guess.
+        db.execute_batch("INSERT INTO session VALUES ('ses_two',NULL,'/late',550000,550000)").unwrap();
+        info.id = "opencode-late-2".into();
+        assert!(read(&db, &info, "").is_none());
     }
 
     #[test]

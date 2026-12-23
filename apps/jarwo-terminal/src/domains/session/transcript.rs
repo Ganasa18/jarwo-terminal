@@ -316,7 +316,8 @@ fn line_tokens(v: &Value, counted: &mut std::collections::HashSet<String>, codex
 }
 
 fn read_line(t: &mut Transcript, v: &Value) {
-    if v.get("isMeta").and_then(Value::as_bool) == Some(true) {
+    // isCompactSummary: Claude's own summary after a compaction, logged as the user's.
+    if v["isMeta"] == true || v["isCompactSummary"] == true {
         return;
     }
     if v["type"] == "event_msg" {
@@ -546,7 +547,7 @@ impl Transcript {
             return;
         }
         self.turns.push(match role {
-            "user" => Turn::Owner(text.to_string()),
+            "user" => Turn::Owner(unwrap_pasted(text)),
             "toolResult" | "tool" => Turn::Result(text.to_string()),
             _ => Turn::Agent(text.to_string()),
         });
@@ -608,9 +609,49 @@ impl Transcript {
 
 /// Text the CLI adds itself, not something the owner said.
 fn is_injected(text: &str) -> bool {
-    ["<environment_context", "<user_instructions", "<system-reminder", "# AGENTS.md instructions", "<local-command-caveat", "<ide_opened_file", "<ide_selection", "<ide_diagnostics"]
+    ["<environment_context", "<user_instructions", "<system-reminder", "# AGENTS.md instructions", "<local-command-caveat", "<ide_opened_file", "<ide_selection", "<ide_diagnostics",
+        "<task-notification", "<subagent_notification"]
         .iter()
         .any(|p| text.starts_with(p))
+}
+
+/// Claude Code wraps a pasted prompt in `<pasted_content id="43ac">` … with the
+/// same id on the closing tag. A message sent from the phone is a paste, and the
+/// phone looks for its own words to confirm it arrived: only the words are kept.
+fn unwrap_pasted(text: &str) -> String {
+    const OPEN: &str = "<pasted_content id=\"";
+    let mut out = String::with_capacity(text.len());
+    let mut rest = text;
+    while let Some(i) = rest.find(OPEN) {
+        let tail = &rest[i + OPEN.len()..];
+        let block = tail.split_once("\">").and_then(|(id, body)| {
+            let known = !id.is_empty() && id.len() <= 32 && id.bytes().all(|b| b.is_ascii_alphanumeric());
+            known.then(|| body.split_once(&format!("</pasted_content id=\"{id}\">"))).flatten()
+        });
+        out.push_str(&rest[..i]);
+        if let Some((inner, after)) = block {
+            out.push_str(inner.trim_matches(['\r', '\n']));
+            rest = after;
+        } else {
+            out.push_str(OPEN);
+            rest = tail;
+        }
+    }
+    out.push_str(rest);
+    out.trim().to_string()
+}
+
+/// The newest `max` chat items. When the cut falls inside a long turn, the
+/// message that started it stays on top: else the owner's words disappear
+/// behind the agent's steps.
+pub fn recent(mut items: Vec<Value>, max: usize) -> Vec<Value> {
+    let mut kept = items.split_off(items.len().saturating_sub(max));
+    if kept.first().is_some_and(|i| i["k"] != "user") {
+        if let Some(ask) = items.into_iter().rev().find(|i| i["k"] == "user") {
+            kept.insert(0, ask);
+        }
+    }
+    kept
 }
 
 fn str_of<'a>(v: &'a Value, key: &str) -> Option<&'a str> {

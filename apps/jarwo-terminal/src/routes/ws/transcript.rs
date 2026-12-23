@@ -13,7 +13,7 @@
 
 use std::cell::OnceCell;
 use std::collections::{HashMap, HashSet};
-use std::io::{Read, Seek, SeekFrom};
+use std::io::{BufRead, BufReader, Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::time::{Duration, Instant, UNIX_EPOCH};
@@ -87,7 +87,7 @@ pub fn reply(id: &str, request_id: &str, after: &str) -> Value {
         return empty();
     };
     let modified = meta.modified().ok().and_then(|t| t.duration_since(UNIX_EPOCH).ok()).map_or(0, |d| d.as_millis());
-    let version = format!("v6-{}-{modified}-p{}", meta.len(), crate::domains::workspace::previews::generation());
+    let version = format!("v7-{}-{modified}-p{}", meta.len(), crate::domains::workspace::previews::generation());
     if version == after {
         return json!({ "type": "transcript", "request_id": request_id, "id": id, "source": "jsonl", "version": version, "unchanged": true });
     }
@@ -100,6 +100,9 @@ pub fn reply(id: &str, request_id: &str, after: &str) -> Value {
             }
         });
     read.journal.attach(id,&mut items);
+    if start > 0 && items.first().is_none_or(|i| i["k"] != "user") {
+        if let Some(ask) = earlier_ask(id, &path, start) { items.insert(0, ask); }
+    }
     if items.is_empty() {
         return empty();
     }
@@ -221,6 +224,52 @@ fn forget(id: &str) {
     }
 }
 
+/// How far a session's log was searched, and the owner's last message in it.
+struct Asked {
+    path: PathBuf,
+    end: u64,
+    ask: Option<Value>,
+}
+
+static ASKED: Mutex<Option<HashMap<String, Asked>>> = Mutex::new(None);
+
+/// The owner's last message before `end`, where the tail starts. A turn that
+/// reads pictures or large files passes TAIL_BYTES by itself, and the message
+/// it answers was gone from the chat. The first call reads the log up to
+/// there, the next ones only what the tail has left behind since.
+fn earlier_ask(id: &str, path: &Path, end: u64) -> Option<Value> {
+    let known = ASKED.lock().ok()?.as_mut().and_then(|m| m.remove(id)).filter(|a| a.path == path && a.end <= end);
+    let mut asked = known.unwrap_or_else(|| Asked { path: path.to_path_buf(), end: 0, ask: None });
+    search_ask(&mut asked, end)?;
+    let ask = asked.ask.clone();
+    let mut guard = ASKED.lock().ok()?;
+    let cache = guard.get_or_insert_with(HashMap::new);
+    if cache.len() >= 256 { cache.clear(); }
+    cache.insert(id.to_string(), asked);
+    ask
+}
+
+fn search_ask(asked: &mut Asked, end: u64) -> Option<()> {
+    let mut file = std::fs::File::open(&asked.path).ok()?;
+    file.seek(SeekFrom::Start(asked.end)).ok()?;
+    let mut reader = BufReader::with_capacity(256 * 1024, file.take(end - asked.end));
+    let mut line = Vec::new();
+    loop {
+        line.clear();
+        if reader.read_until(b'\n', &mut line).ok()? == 0 { break; }
+        let Ok(text) = std::str::from_utf8(&line) else { continue };
+        // Most of a log is tool output: parse only rows that can hold a prompt.
+        if !(text.contains("\"user\"") || text.contains("\"queued_command\"")) || text.contains("\"type\":\"tool_result\"") {
+            continue;
+        }
+        let read = transcript::from_jsonl(text, "");
+        let items = paired_items(&read.turns, &read.meta, &read.pics, &read.calls, Vec::new, |_, _, _| {});
+        if let Some(ask) = items.into_iter().rev().find(|i| i["k"] == "user") { asked.ask = Some(ask); }
+    }
+    asked.end = end;
+    Some(())
+}
+
 /// The last TAIL_BYTES of the file, starting at a whole line.
 fn read_tail(path: &Path, len: u64) -> Option<(u64, String)> {
     let mut file = std::fs::File::open(path).ok()?;
@@ -315,8 +364,7 @@ fn paired_items(turns: &[Turn], meta: &[(u64, u64)], pics: &[(usize, String)], c
             }
         }
     }
-    let skip = out.len().saturating_sub(MAX_ITEMS);
-    out.split_off(skip)
+    transcript::recent(out, MAX_ITEMS)
 }
 
 /// Where pasted pictures are kept: outside any workspace, one file per picture (named by its content).
@@ -479,6 +527,32 @@ mod tests {
         assert_eq!(reply["mime"], "image/png");
         assert_eq!(reply["message"], "");
         assert_eq!(reply["data"], "c2FtcGxlIGltYWdlIGJ5dGVz");
+    }
+
+    #[test]
+    fn a_long_turn_keeps_the_message_that_started_it() {
+        let mut turns = vec![Turn::Owner("old".into()), Turn::Owner("my question".into())];
+        for _ in 0..MAX_ITEMS + 20 {
+            turns.push(Turn::Tool { name: "Read".into(), input: "{}".into() });
+        }
+        let feed = items(&turns, &[], &[], Vec::new);
+        assert_eq!(feed.len(), MAX_ITEMS + 1);
+        assert_eq!(feed[0]["text"], "my question");
+    }
+
+    #[test]
+    fn a_message_before_the_tail_is_found_and_the_search_continues() {
+        let user = |s: &str| format!("{}\n", json!({ "type": "user", "message": { "role": "user", "content": s } }));
+        let result = format!("{}\n", json!({ "type": "user", "message": { "role": "user", "content": [{ "type": "tool_result", "tool_use_id": "a", "content": "x" }] } }));
+        let path = std::env::temp_dir().join(format!("jt-ask-{}.jsonl", std::process::id()));
+        let first = format!("{}{result}", user("first"));
+        let log = format!("{first}{}{result}", user("second"));
+        std::fs::write(&path, &log).unwrap();
+        let early = earlier_ask("ask-test", &path, first.len() as u64);
+        let later = earlier_ask("ask-test", &path, log.len() as u64);
+        let _ = std::fs::remove_file(&path);
+        assert_eq!(early.unwrap()["text"], "first");
+        assert_eq!(later.unwrap()["text"], "second");
     }
 
     #[test]
