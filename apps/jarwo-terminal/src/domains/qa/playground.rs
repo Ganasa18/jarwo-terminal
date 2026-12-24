@@ -265,6 +265,7 @@ pub fn recordings(root: &Path, keep_days: u32) -> Vec<Value> {
         let modified = meta.modified().unwrap_or(now);
         if now.duration_since(modified).unwrap_or_default() > keep {
             let _ = std::fs::remove_file(&path);
+            let _ = std::fs::remove_file(super::page::steps_file(&path));
             continue;
         }
         let ms = modified.duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis() as u64).unwrap_or_default();
@@ -303,12 +304,15 @@ pub(super) fn recording_file(root: &Path, file: &str) -> Result<PathBuf, String>
 /// Deletes one recording, or every one when `file` is empty. How many went.
 pub fn delete_recordings(root: &Path, file: &str) -> Result<usize, String> {
     if !file.is_empty() {
-        std::fs::remove_file(recording_file(root, file)?).map_err(|e| e.to_string())?;
+        let path = recording_file(root, file)?;
+        std::fs::remove_file(&path).map_err(|e| e.to_string())?;
+        let _ = std::fs::remove_file(super::page::steps_file(&path));
         return Ok(1);
     }
     let mut gone = 0;
     for e in std::fs::read_dir(root.join(RECORDINGS)).into_iter().flatten().flatten() {
         if e.path().extension().and_then(|x| x.to_str()) == Some("mp4") && std::fs::remove_file(e.path()).is_ok() {
+            let _ = std::fs::remove_file(super::page::steps_file(&e.path()));
             gone += 1;
         }
     }
@@ -379,12 +383,14 @@ mod tests {
         assert!(to.starts_with(root.join(RECORDINGS)));
         assert!(std::fs::read_to_string(root.join(RECORDINGS).join(".gitignore")).unwrap().contains('*'));
         std::fs::write(&to, b"x").unwrap();
+        let steps = super::super::page::steps_file(&to);
+        std::fs::write(&steps, b"{}").unwrap();
         std::fs::write(root.join(RECORDINGS).join("playground-1.mp4"), b"x").unwrap();
         std::fs::write(root.join("keep.mp4"), b"x").unwrap();
         assert!(delete_recordings(&root, "../keep.mp4").is_err());
         assert_eq!(delete_recordings(&root, "playground-1.mp4").unwrap(), 1);
         assert_eq!(delete_recordings(&root, "").unwrap(), 1);
-        assert!(recordings(&root, 14).is_empty());
+        assert!(recordings(&root, 14).is_empty() && !steps.exists());
         assert!(root.join("keep.mp4").exists() && root.join(RECORDINGS).join(".gitignore").exists());
         std::fs::remove_dir_all(root).unwrap();
     }

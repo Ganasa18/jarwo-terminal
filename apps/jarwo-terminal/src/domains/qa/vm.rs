@@ -153,6 +153,9 @@ pub fn stop(name: &str, save: Option<&Path>) -> bool {
         let from = format!("{name}:/home/qa/rec/run.mp4");
         saved = docker(&["cp", &from, &to.to_string_lossy()], 120).is_ok() && to.exists();
     }
+    if let Some(to) = save.filter(|_| saved) {
+        super::page::save(name, to);
+    }
     let _ = docker(&["rm", "-f", name], 30);
     super::tool::unbind_vm(name);
     saved
