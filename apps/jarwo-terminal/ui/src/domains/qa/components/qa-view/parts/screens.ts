@@ -1,6 +1,6 @@
 // Several workers of an automatic test at once: their screens side by side. A
-// press on one fills the whole window with it, the others beside it; Esc or
-// "Semua layar" shows them all again. Tiles are kept between draws, so a
+// press on one fills the whole window with it, the others beside or
+// below it, as the owner likes; Esc or "Semua layar" shows them all again. Tiles are kept between draws, so a
 // screen changes in place.
 import type { FeatureTest } from "@shared/api/feature-test-types";
 import { el } from "@shared/helpers/dom";
@@ -19,6 +19,13 @@ interface Tile {
   ratio: number;
 }
 
+/** Where the small screens stand: "bawah" or beside. */
+const PLACE = "jarwo.terminal.qa-thumbs";
+
+function below(): boolean {
+  try { return localStorage.getItem(PLACE) === "bawah"; } catch { return false; }
+}
+
 export class Screens {
   readonly root = el("div", "ft-multi");
   private readonly grid = el("div", "ft-screens");
@@ -26,16 +33,24 @@ export class Screens {
   private readonly about = el("span", "ft-now");
   private readonly time = el("b", "no-i18n");
   private readonly all: HTMLButtonElement;
+  private readonly place: HTMLButtonElement;
+  private low = below();
   private readonly tiles = new Map<string, Tile>();
 
   constructor(private readonly hook: FeatureTestsHook) {
     this.all = button("Semua layar", () => this.hook.enlarge(""));
+    this.place = button("Thumbnail di bawah", () => {
+      this.low = !this.low;
+      try { localStorage.setItem(PLACE, this.low ? "bawah" : "samping"); } catch { /* kept until the page closes */ }
+      this.arrange();
+    });
+    this.arrange();
     this.root.addEventListener("keydown", (e) => {
       if (e.key !== "Escape" || !this.hook.state.value.screen) return;
       e.stopPropagation();
       this.hook.enlarge("");
     });
-    this.bar.append(pill("LIVE", "info"), this.about, this.all, this.time);
+    this.bar.append(pill("LIVE", "info"), this.about, this.place, this.all, this.time);
     this.root.append(this.grid, this.bar);
   }
 
@@ -67,13 +82,19 @@ export class Screens {
       this.about.dataset.said = about;
       this.about.textContent = about;
     }
-    this.all.hidden = !one;
+    this.all.hidden = this.place.hidden = !one;
     this.time.textContent = clock(Date.now() - run.started);
+  }
+
+  private arrange(): void {
+    this.root.classList.toggle("low", this.low);
+    this.place.textContent = this.low ? "Thumbnail di samping" : "Thumbnail di bawah";
   }
 
   /** The big one takes the width of its picture, the others fill the rest. */
   private shape(one: string, others: number): void {
     const ratio = this.tiles.get(one)?.ratio ?? 1.6;
+    this.grid.style.setProperty("--others", String(others));
     const columns = ratio < 1 && others > 2 ? 2 : 1;
     this.grid.style.setProperty("--ratio", String(ratio));
     this.grid.style.setProperty("--columns", String(columns));

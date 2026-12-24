@@ -25,6 +25,8 @@ export const EN_QA_AUTO: Record<string, string> = {
   // Several screens at once (parts/screens.ts)
   "{0} pekerja bersamaan": "{0} workers at once",
   "Semua layar": "All screens",
+  "Thumbnail di bawah": "Thumbnails below",
+  "Thumbnail di samping": "Thumbnails beside",
   // What a worker does
   'menekan "{0}"': 'pressing "{0}"',
   'mengisi "{0}"': 'filling "{0}"',
