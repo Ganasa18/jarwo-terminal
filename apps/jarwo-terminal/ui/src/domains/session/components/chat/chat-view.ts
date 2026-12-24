@@ -12,6 +12,7 @@
 //
 // Polling: hooks/use-transcript.ts. Rows, pictures, the aside, the header
 // and the ask card: parts/.
+import { Terminal } from "@xterm/xterm";
 import type { Store } from "@app/state/store";
 import type { ChatCard, Session } from "@shared/api/types";
 import { el, reconcile } from "@shared/helpers/dom";
@@ -31,12 +32,14 @@ import { drawAsk } from "./parts/ask-bar";
 import { BRANCH_ICON, drawHead, SIDE_ICON, whereText } from "./parts/chat-head";
 import { mentionPicker } from "./parts/mention";
 import { slashPicker } from "./parts/slash";
-import { slashCommands, slashOf } from "../../model/slash-commands";
+import { PICKERS, slashCommands, slashOf } from "../../model/slash-commands";
 import { editDiff, fileDeltas } from "../../model/chat-model";
 import { ChatRows, drawWorking } from "./parts/messages";
 import { drawQueue } from "./parts/queue";
 import { commandPanel } from "./parts/command-panel";
 import { useCliCommand } from "../../hooks/use-cli-command";
+import { menuCard, menuHint } from "./parts/menu-card";
+import { useCliMenu } from "../../hooks/use-cli-menu";
 import { ShotLoader } from "./parts/shots";
 
 /** Beside the canvas: what a message is about (the picked screen or element), shown as a chip and sent with it. */
@@ -72,6 +75,11 @@ export class ChatView {
   private queue = el("div", "chat-queue");
   /** What the CLI's own command shows, over the box. */
   private command;
+  /** The choice the CLI waits for, over the box. */
+  private menu;
+  private menuCard;
+  /** The error shown is that the menu wants its answer first. */
+  private refused = false;
   private aside = el("aside", "chat-aside");
   private activity = el("button", "chat-activity");
   private input = el("textarea", "chat-in");
@@ -110,7 +118,14 @@ export class ChatView {
       },
       gone: () => this.dispose(),
     });
-    const panel = commandPanel(this.command = useCliCommand(store.backend, id, () => panel.draw()), this.input, options.header ? this.toTerminal : undefined);
+    const panel = commandPanel(this.command = useCliCommand(store.backend, id, () => { panel.draw(); this.drawAsk(); }), this.input, options.header ? this.toTerminal : undefined);
+    this.menu = useCliMenu(store.backend, id, () => {
+      if (this.refused) this.sendError.hidden = !(this.refused = false);
+      this.refreshWorking();
+      this.drawChrome();
+      this.drawAsk();
+    }, (cols, rows) => new Terminal({ cols, rows, scrollback: 200 }));
+    this.menuCard = menuCard(this.menu, this.input, () => ({ agent: store.agent(this.session()?.agent ?? "")?.name ?? "Agen", cwd: this.session()?.cwd ?? "" }));
     this.pictures = new ShotLoader(this.host, store, id, () => this.transcript);
     this.thread.addEventListener("click", (event) => {
       const button = (event.target as Element).closest<HTMLButtonElement>("button[data-card-act]");
@@ -168,7 +183,7 @@ export class ChatView {
     this.threadSize = new ResizeObserver(follow);
     this.threadSize.observe(this.thread);
     this.thread.addEventListener("load", follow, true);
-    compose.append(this.latest, panel.box, this.queue, this.ask, this.extras, this.input, bar);
+    compose.append(this.latest, panel.box, this.queue, this.ask, this.menuCard.box, this.extras, this.input, bar);
     if (options.header && !context) {
       this.draftKey = "jarwo.chat.draft." + id;
       try {
@@ -221,6 +236,8 @@ export class ChatView {
       if (this.input.value) this.grow();
       this.unsubscribe = this.requests.subscribe(() => this.drawAsk());
       this.transcript.start();
+      void this.menu.start();
+      window.addEventListener("resize", this.resized);
       this.pictures.watch();
     }
     this.drawChrome();
@@ -256,6 +273,9 @@ export class ChatView {
     if (!this.transcript.running && !this.unsubscribe && !this.transcript.scheduled) return;
     this.transcript.stop();
     this.command.leave();
+    this.menu.stop();
+    window.removeEventListener("resize", this.resized);
+    clearTimeout(this.resizeTimer);
     this.unsubscribe?.();
     this.unsubscribe = null;
     this.pictures.release();
@@ -276,6 +296,13 @@ export class ChatView {
     this.working.replaceChildren();
   }
 
+  private resizeTimer = 0;
+  /** The CLI's screen may have another size now: read it anew. */
+  private readonly resized = (): void => {
+    clearTimeout(this.resizeTimer);
+    this.resizeTimer = setTimeout(() => void this.menu.start(), 800) as unknown as number;
+  };
+
   private session(): Session | undefined {
     return this.store.session(this.id);
   }
@@ -292,10 +319,11 @@ export class ChatView {
 
   private refreshWorking(): void {
     const session = this.session();
-    const key = this.busy ? `${session?.agent}:${session?.state}:${session?.detail}` : "";
+    const busy = this.busy && !this.menu.shown;
+    const key = busy ? `${session?.agent}:${session?.state}:${session?.detail}` : "";
     if (key === this.workingKey) return;
     this.workingKey = key;
-    drawWorking(this.working, this.store, session, this.busy);
+    drawWorking(this.working, this.store, session, busy);
   }
 
   private reportEdits(): void {
@@ -388,7 +416,7 @@ export class ChatView {
   }
   private stopping(): boolean {
     const s = this.session();
-    return !!s?.alive && this.transcript.working && !this.input.value.trim() && !this.pasted.length && !this.files.length;
+    return !!s?.alive && this.transcript.working && !this.menu.shown && !this.input.value.trim() && !this.pasted.length && !this.files.length;
   }
 
   private sendLook(): void {
@@ -409,9 +437,10 @@ export class ChatView {
     this.send.disabled = !alive;
     this.sendLook();
     if (this.options.header) {
-      drawHead(this.head, this.store, session);
+      drawHead(this.head, this.store, session, !!this.menu.shown);
       if (alive) this.input.placeholder = "Tulis pesan, / perintah, atau @ file";
     }
+    if (alive && this.menu.shown && !this.command.shown) this.input.placeholder = menuHint(this.menu.shown);
     const who = el("span", "chip");
     who.append(badge(agent, true), el("span", "no-i18n", agent?.name ?? "agen"));
     // The owner could not tell whether the picked element went with the message (2026-11-11).
@@ -533,6 +562,10 @@ export class ChatView {
 
   private drawAsk(): void {
     drawAsk(this.ask, this.store, this.requests, this.id, this.toTerminal);
+    // A request the window holds is answered there; a panel in front shows its own choices.
+    const taken = !!this.requests.of(this.id) || !!this.command.shown;
+    this.menuCard.draw(taken);
+    if (this.menu.shown && !this.requests.of(this.id)) this.ask.hidden = true;
   }
 
   private submit(): void {
@@ -542,6 +575,7 @@ export class ChatView {
     const pics = pasted.length;
     const files = this.files;
     if ((!text && !pics && !files.length) || !this.session()?.alive) return;
+    if (this.menu.shown && !this.command.shown) return this.answer(text, pics + files.length > 0);
     // The agent's own command goes to its CLI as typed; Jarwo's are handled here.
     const own = slashCommands(this.session()?.agent ?? "").find((c) => !c.app && c.name === slashOf(text));
     if (!own && !pics && !files.length && this.draftKey && text.startsWith("/")) {
@@ -583,11 +617,33 @@ export class ChatView {
       this.draw();
     });
     // Its picker or panel opens inside the CLI's screen, which only Terminal shows.
-    if (own?.tui) this.toTerminal();
+    if (own?.tui) {
+      if (!PICKERS.has(own.name)) this.toTerminal();
+      else void delivery.then(() => this.menu.opens(2500)).then((open) => { if (!open && this.host.isConnected) this.toTerminal(); }, () => undefined);
+    }
     // Sent from the Activity view: show the conversation the message went into.
     this.showActivity = false;
     this.draw();
     this.thread.scrollTop = this.thread.scrollHeight;
+  }
+
+  /** The box while the CLI waits for a choice: an answer in the owner's words, where it takes one. */
+  private answer(text: string, attached: boolean): void {
+    const takes = !attached && this.menu.shown?.options.some((o) => o.role === "typed");
+    const failed = (): void => {
+      this.refused = true;
+      this.sendError.textContent = "Jawab dulu pilihan di atas, lalu kirim lagi.";
+      this.sendError.hidden = false;
+      this.thread.scrollTop = this.thread.scrollHeight;
+    };
+    if (!takes) return failed();
+    this.sendError.hidden = true;
+    void this.menu.say(text).then((sent) => {
+      if (!sent) return failed();
+      this.input.value = "";
+      this.grow();
+      this.sendLook();
+    }, failed);
   }
 
   private remember(): void {

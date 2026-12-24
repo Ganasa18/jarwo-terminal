@@ -5,6 +5,7 @@ import { Terminal } from "@xterm/xterm";
 import type { Backend } from "@app/backend";
 import type { Output } from "../api";
 import { readScreen } from "../model/cli-screen";
+import { followOutput } from "./output-feed";
 
 /** Output comes in bursts: read once it pauses. */
 const SETTLE_MS = 120;
@@ -16,13 +17,6 @@ const PRINTED_MS = 3000;
 const SILENT_MS = 8000;
 /** A panel inside a panel takes one Esc each. */
 const MAX_ESC = 3;
-
-const feeds = new Set<(o: Output) => void>();
-
-/** Every session's output, for the command that is being followed (app/bootstrap.ts). */
-export function feedCliCommands(o: Output): void {
-  for (const feed of feeds) feed(o);
-}
 
 export interface CliCommand {
   name: string;
@@ -57,6 +51,7 @@ export function useCliCommand(backend: Pick<Backend, "snapshot" | "submit" | "wr
     let before: string[] = [];
     let sentAt = 0;
     let openAt = 0;
+    let unfollow = () => {};
     const feed = (o: Output) => {
       if (o.id !== id) return;
       if (seq < 0) return void early.push(o);
@@ -65,7 +60,7 @@ export function useCliCommand(backend: Pick<Backend, "snapshot" | "submit" | "wr
       term?.write(o.data, later);
     };
     const end = () => {
-      feeds.delete(feed);
+      unfollow();
       clearTimeout(timer);
       clearTimeout(silence);
       term?.dispose();
@@ -104,7 +99,7 @@ export function useCliCommand(backend: Pick<Backend, "snapshot" | "submit" | "wr
     stop = end;
     look = () => !!term && readScreen(before, rows(), term.buffer.active.baseY).open;
     appKeys = () => !!term?.modes.applicationCursorKeysMode;
-    feeds.add(feed);
+    unfollow = followOutput(feed);
     try {
       const snap = await backend.snapshot(id);
       if (shown !== mine) return;

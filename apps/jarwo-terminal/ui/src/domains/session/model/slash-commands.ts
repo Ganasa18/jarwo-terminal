@@ -1,7 +1,8 @@
 // What "/" offers in the chat box: the session's agent's own commands, as its
 // CLI lists them (descriptions are the CLI's own words), then Jarwo's.
-// `tui`: the command opens a picker or panel inside the CLI's screen, which
-// Chat cannot show, so the session switches to Terminal once it is sent.
+// `tui`: the command opens a picker or panel inside the CLI's screen. A plain
+// list to choose from shows in the chat (PICKERS, model/cli-menu.ts); for the
+// others the session switches to Terminal once it is sent.
 // No DOM.
 //
 // Read from the installed CLIs: Claude Code 2.1.334, Codex 0.179.0,
@@ -18,6 +19,9 @@ export interface SlashCommand {
   /** Jarwo's own command (handled by the app, never sent to the CLI). */
   app?: boolean;
 }
+
+/** Commands that open a list the chat can show. */
+export const PICKERS = new Set(["model", "permissions", "approvals", "trust"]);
 
 const cmd = (name: string, description: string, tui = false): SlashCommand => ({ name, description, ...(tui ? { tui } : {}) });
 

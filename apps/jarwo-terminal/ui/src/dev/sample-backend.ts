@@ -37,7 +37,7 @@ async function toDataUrl(r: Response): Promise<string> {
 }
 
 const SAMPLE_BOX = `${"─".repeat(60)}\r\n❯\r\n${"─".repeat(60)}`;
-const SAMPLE_USAGE = ["▔".repeat(60), "  Settings  Status   Config   Usage   Stats", "", "  Current session", "  ██████                                             12% used", "  Resets 11:30am", "", "  Current week (all models)", "  ███████████▌                                       23% used", "  Resets Dec 28, 3am"].join("\r\n");
+const SAMPLE_USAGE = ["▔".repeat(60), "  Settings  Status   Config   Usage   Stats", "", "  Current session", "  ██████                                             12% used", "  Resets 11:30am (Asia/Jakarta)", "", "  Current week (all models)", "  ███████████▌                                       23% used", "  Resets Dec 28, 3am (Asia/Jakarta)", "", "  What's contributing to your usage?", "  Approximate · sessions on this computer only", "", "  Last 24h · shares overlap", "  82%  Start fresh when you switch tasks · run /clear", "  21%  Turn off MCP servers you don't use · 16k tokens per request", "", "  Skills                  % of usage", "  /dataviz                        2%", "", "  Session", "  Estimated cost:         $0.0000", "  Total duration (wall):  9s", "                                                           ↓"].join("\r\n");
 
 export class SampleBackend implements Backend {
   readonly sample = true;
