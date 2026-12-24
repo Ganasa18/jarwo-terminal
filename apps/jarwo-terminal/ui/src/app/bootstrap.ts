@@ -3,7 +3,7 @@
 // in the Kode view, not beside the terminals). Inside Buddy the
 // sessions are real (app/backend.ts); opened in a plain browser the page shows
 // the sample data instead (dev/sample-backend.ts) and says so.
-import { feedCliCommands } from "@domains/session/hooks/use-cli-command";
+import { feedOutput } from "@domains/session/hooks/output-feed";
 import { addFolder } from "@domains/workspace/components/add-folder";
 import { openWorktreeReview } from "@domains/workspace/components/worktrees";
 import "@shared/styles/base.css";
@@ -219,7 +219,7 @@ contributions.subscribe(initStatusbar($("status"), store, plugins.status));
 
 backend.onOutput((o) => {
   panes.output(o);
-  feedCliCommands(o);
+  feedOutput(o);
 });
 backend.onSession((s) => store.upsert(s));
 backend.onForgot((id) => store.removed(id));

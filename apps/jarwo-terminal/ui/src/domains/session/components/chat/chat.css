@@ -265,15 +265,55 @@
 .turn-cost { margin-left: 4px; color: var(--text-muted); font-size: 11.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .msg-you { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
 /* What the CLI's own command shows, on top of the box */
-.chat-cmd { display: grid; gap: 10px; padding: 12px 14px; border-bottom: 1px solid var(--border); }
-.chat-cmd[hidden], .chat-cmd pre[hidden] { display: none; }
-.chat-cmd .hd, .chat-cmd .ft { display: flex; align-items: center; gap: 8px; min-width: 0; font-size: 12.5px; }
-.chat-cmd .hd code { font: 600 12.5px var(--mono); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.chat-cmd small, .chat-cmd .ft span { color: var(--text-muted); font-size: 11.5px; }
-.chat-cmd .hd small, .chat-cmd .btn { flex: none; }
-.chat-cmd .ft span { flex: 1; min-width: 0; }
-.chat-cmd pre { margin: 0; min-width: 0; max-height: min(320px, 45vh); overflow: auto; padding: 10px 12px; border-radius: 8px; background: var(--surface); font: 12px/1.5 var(--mono); white-space: pre; outline: none; }
-.chat-cmd pre:focus-visible { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--focus) 45%, transparent); }
+.chat-cmd { display: grid; gap: 4px; padding: 12px 8px 12px 16px; border-bottom: 1px solid var(--border); }
+.chat-cmd[hidden] { display: none; }
+.chat-cmd .hd { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 13.5px; }
+.chat-cmd .hd b { font-weight: 600; }
+.cmd-x { flex: none; width: 24px; height: 24px; border-radius: 6px; background: none; color: var(--text-muted); font-size: 15px; line-height: 1; }
+.cmd-x:hover { background: color-mix(in srgb, var(--text) 7%, transparent); color: var(--text); }
+.cmd-body { display: grid; gap: 14px; min-width: 0; max-height: min(320px, 45vh); overflow-y: auto; margin-left: -8px; padding: 6px 8px 4px; font-size: 12.5px; line-height: 1.55; outline: none; }
+.cmd-body p, .cmd-body h4, .cmd-body pre { margin: 0; min-width: 0; }
+.cmd-body p { color: var(--text-muted); white-space: pre-line; overflow-wrap: anywhere; }
+.cmd-body h4 { margin-bottom: -10px; font-size: 12.5px; font-weight: 600; }
+.cmd-body pre { overflow-x: auto; font: 12px/1.6 var(--mono); color: var(--text-muted); }
+.cmd-meter { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px 12px; }
+.cmd-meter b { font-weight: 500; overflow-wrap: anywhere; }
+.cmd-meter .pct { font-variant-numeric: tabular-nums; }
+.cmd-meter .fill { grid-column: 1 / -1; height: 5px; overflow: hidden; border-radius: 3px; background: color-mix(in srgb, var(--text) 12%, transparent); }
+.cmd-meter .fill i { display: block; height: 100%; border-radius: 3px; background: var(--text); }
+.cmd-meter .fill i.nearly { background: var(--ask); }
+.cmd-meter small { grid-column: 1 / -1; color: var(--text-muted); font-size: 11.5px; }
+.cmd-rows { display: grid; grid-template-columns: minmax(80px, max-content) minmax(0, 1fr); gap: 5px 20px; }
+.cmd-rows span { color: var(--text-muted); }
+.cmd-rows b { font-weight: 400; overflow-wrap: anywhere; }
+.cmd-choices { display: grid; gap: 1px; margin: 0 -8px; }
+.cmd-choices button { display: grid; gap: 1px; padding: 8px; border-radius: 8px; background: none; color: var(--text); text-align: left; }
+.cmd-choices button.on, .cmd-choices button:hover { background: color-mix(in srgb, var(--text) 7%, transparent); }
+.cmd-choices b { font-size: 13px; font-weight: 500; }
+.cmd-choices span { color: var(--text-muted); font-size: 12px; }
+.chat-menu .cmd-choices button { grid-template-columns: 18px minmax(0, 1fr); gap: 8px; }
+.chat-menu .cmd-choices button > div { display: grid; gap: 1px; min-width: 0; }
+.chat-menu .cmd-choices i { color: var(--text-muted); font: 500 12px/20px var(--mono); }
+.chat-menu .cmd-choices .name { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 8px; }
+.chat-menu .cmd-choices :is(b, span) { overflow-wrap: anywhere; }
+.chat-menu .cmd-choices small { color: var(--text-muted); font-size: 11.5px; }
+.chat-menu .hd b { min-width: 0; overflow-wrap: anywhere; line-height: 1.5; }
+.chat-menu .hd { align-items: flex-start; }
+.cmd-choices i.tick { position: relative; width: 15px; height: 15px; margin-top: 3px; border-radius: 4px; box-shadow: inset 0 0 0 1.5px var(--text-muted); }
+.cmd-choices i.tick.yes { background: var(--text); box-shadow: none; }
+.cmd-choices i.tick.yes::after { content: ""; position: absolute; left: 5px; top: 2px; width: 4px; height: 8px; border: solid var(--card); border-width: 0 2px 2px 0; transform: rotate(45deg); }
+.cmd-body .path { color: var(--text-muted); font: 12px var(--mono); overflow-wrap: anywhere; }
+.cmd-foot { display: flex; justify-content: flex-end; gap: 8px; padding: 4px 8px 0 0; }
+.cmd-foot .btn { flex: none; }
+.cmd-foot .btn.main { background: var(--text); color: var(--surface); }
+.cmd-foot .btn.main:disabled { opacity: .45; }
+.cmd-body details { display: grid; }
+.cmd-body summary { width: max-content; color: var(--text-muted); font-size: 12px; cursor: pointer; }
+.cmd-body summary:hover, .cmd-more:hover { color: var(--text); }
+.cmd-body details > :not(summary) { margin-top: 12px; }
+.cmd-body details > h4 + * { margin-top: 4px; }
+.cmd-body details > h4 { margin-bottom: 0; }
+.cmd-more { justify-self: start; padding: 0; background: none; color: var(--text-muted); font-size: 12px; text-decoration: underline; text-underline-offset: 3px; }
 /* Messages waiting for the agent, on top of the box */
 .chat-queue { display: grid; max-height: 116px; overflow-y: auto; padding: 4px 0; border-bottom: 1px solid var(--border); }
 .chat-queue[hidden] { display: none; }

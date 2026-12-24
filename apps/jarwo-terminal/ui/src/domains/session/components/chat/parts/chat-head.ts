@@ -22,10 +22,10 @@ export function whereText(session: Session | undefined, workspaces: Workspace[] 
   return [session?.workspace, session?.branch].filter(Boolean).join(" · ");
 }
 
-export function drawHead(head: HTMLElement, store: Store, session: Session | undefined): void {
+export function drawHead(head: HTMLElement, store: Store, session: Session | undefined, choosing = false): void {
   const where = el("span", "where no-i18n");
   where.append(icon(BRANCH_ICON), el("span", "", whereText(session, store.state.workspaces)));
-  const [label, tone] = session?.alive ? STATE[session.state] : ["berakhir", "done"];
+  const [label, tone] = !session?.alive ? ["berakhir", "done"] : choosing ? ["menunggu pilihanmu", "ask"] : STATE[session.state];
   const pill = el("span", `state ${tone}`);
   pill.append(el("i"), el("span", "", label));
   head.replaceChildren(el("b", "no-i18n", session?.title ?? ""), where, el("span", "fill"), pill);
