@@ -12,7 +12,7 @@ Code: `apps/jarwo-terminal/src/domains/qa/auto/`. The plan's format is `auto/for
 4. The outcome is checked against the page, the page loaded anew, the app's API and the requests made. The part that acted has no say in the verdict.
 5. A failure is walked once more on fresh data, to see whether it comes back.
 
-The owner watches it in QA › Uji fitur: what each worker does, the questions asked and their cost, the defects, and the report. When several workers run, their screens stand side by side; a press on one fills the window with it and puts the others beside it. Pause and Stop work between two steps.
+The owner watches it in QA › Uji fitur: what each worker does, the questions asked and their cost, the defects, and the report. When several workers run, their screens stand side by side; a press on one fills the page with it and puts the others beside or below it. Pause and Stop work between two steps.
 
 ## Who picks the next step
 

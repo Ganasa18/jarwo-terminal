@@ -1,5 +1,5 @@
 // Several workers of an automatic test at once: their screens side by side. A
-// press on one fills the whole window with it, the others beside or
+// press on one fills the page with it, the others beside or
 // below it, as the owner likes; Esc or "Semua layar" shows them all again. Tiles are kept between draws, so a
 // screen changes in place.
 import type { FeatureTest } from "@shared/api/feature-test-types";

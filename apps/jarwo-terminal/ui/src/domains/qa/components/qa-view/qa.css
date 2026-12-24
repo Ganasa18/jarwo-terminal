@@ -180,17 +180,18 @@
 .ft-screen-h i { flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--busy); }
 .ft-screen-h b { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ft-screen-h small { flex: none; color: var(--text-muted); font-size: 11px; font-variant-numeric: tabular-nums; }
-/* One worker's screen over the whole window, as wide as its picture; the others fill what is left beside it. */
-.ft-multi.full { position: fixed; inset: 0; z-index: 60; grid-template-rows: minmax(0, 1fr) auto; padding: 8px; background: var(--surface); }
-.ft-screens.one { grid-template-columns: min(calc((100vh - 100px) * var(--ratio)), calc(100vw - 236px)) repeat(var(--columns), minmax(0, 1fr)); grid-template-rows: repeat(var(--rows), minmax(0, 1fr)); min-height: 0; }
+/* One worker's screen over the page, under its head (Jeda, Hentikan): as wide as its picture, the others in what is left beside it. */
+.ft-multi.full { position: absolute; inset: 56px 0 0; z-index: 5; container-type: size; align-content: start; padding: 8px; background: var(--surface); }
+.ft-screens.one { --wide: min(calc((100cqh - 86px) * var(--ratio)), calc(100cqw - 168px)); grid-template-columns: var(--wide) repeat(var(--columns), minmax(0, 1fr)); grid-template-rows: repeat(var(--rows), minmax(0, 1fr)); height: calc(var(--wide) / var(--ratio) + 32px); }
 .ft-screens.one .ft-screen { order: 1; aspect-ratio: auto; min-height: 0; }
 .ft-screens.one .ft-screen img { width: 100%; }
+.ft-screens.one .ft-screen:not(.big) .ft-screen-h small { display: none; }
 .ft-screens.one .wide { order: 2; grid-column: 2 / -1; }
 .ft-screens.one .big { order: 0; grid-column: 1; grid-row: 1 / -1; }
 .ft-screens.one .big img { object-fit: contain; }
 /* The small ones in a row below. */
-.ft-multi.low .ft-screens.one { grid-template-columns: repeat(var(--others), minmax(0, 170px)); grid-template-rows: minmax(0, 1fr) 104px; justify-content: center; }
-.ft-multi.low .ft-screens.one .big { grid-column: 1 / -1; grid-row: 1; justify-self: center; width: min(calc((100vh - 212px) * var(--ratio)), calc(100vw - 16px)); }
+.ft-multi.low .ft-screens.one { --wide: min(calc((100cqh - 198px) * var(--ratio)), 100cqw); grid-template-columns: repeat(var(--others), minmax(0, 170px)); grid-template-rows: minmax(0, 1fr) 104px; height: calc(var(--wide) / var(--ratio) + 144px); justify-content: center; }
+.ft-multi.low .ft-screens.one .big { grid-column: 1 / -1; grid-row: 1; justify-self: center; width: var(--wide); }
 .ft-multi.low .ft-screens.one .wide { order: 1; grid-column: auto; }
 .ft-text { margin: 0; padding: 14px 16px; min-height: 200px; max-height: calc(100vh - 330px); overflow: auto; box-sizing: border-box; color: #c9c9d1; font: 11.5px/1.6 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; -webkit-user-select: text; }
 .ft-none { display: grid; place-items: center; min-height: 260px; margin: 0; color: #9a9aa5; font-size: 12.5px; }
