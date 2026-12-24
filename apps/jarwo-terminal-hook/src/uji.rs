@@ -100,7 +100,7 @@ fn start(args: &[String]) -> Result<i32, String> {
             Err(RecvTimeoutError::Disconnected) => std::thread::sleep(Duration::from_millis(50)),
         }
         if beat.is_none_or(|b| b.elapsed() > Duration::from_secs(2)) {
-            let _ = std::fs::write(dir.join("alive"), "");
+            touch(&dir);
             beat = Some(Instant::now());
         }
         if !stopped && dir.join("stop").exists() {
@@ -132,6 +132,12 @@ fn start(args: &[String]) -> Result<i32, String> {
         eprintln!("jarwo uji: the owner stopped this test in Jarwo Terminal. Do not start it again unless they ask.");
     }
     Ok(code.unwrap_or(1))
+}
+
+/// Says that it still runs. With something in it: Windows leaves the time of an
+/// empty file alone when nothing is written to it again.
+fn touch(dir: &Path) {
+    let _ = std::fs::write(dir.join("alive"), "1");
 }
 
 /// Only a folder Jarwo made: `.jarwo/uji/<id>` with its run.json.
@@ -332,7 +338,7 @@ fn video(dir: &Path, started: u64, ended: u64) -> Option<()> {
             if let Ok(Some(status)) = c.try_wait() {
                 return Some(status.success());
             }
-            let _ = std::fs::write(dir.join("alive"), "");
+            touch(dir);
             std::thread::sleep(Duration::from_millis(100));
         }
         let _ = c.kill().and_then(|_| c.wait());
@@ -450,6 +456,18 @@ mod tests {
         assert_eq!((&v["code"], &v["stopped"]), (&json!(3), &json!(false)));
         assert!(!dir.join("alive").exists());
         assert_eq!(run(&args(&dir, &["echo again"])), 2, "one folder, one run");
+        std::fs::remove_dir_all(dir.ancestors().nth(3).unwrap()).unwrap();
+    }
+
+    #[test]
+    fn a_quiet_run_stays_alive() {
+        let dir = folder("alive");
+        let time = || std::fs::metadata(dir.join("alive")).unwrap().modified().unwrap();
+        touch(&dir);
+        let first = time();
+        std::thread::sleep(Duration::from_millis(60));
+        touch(&dir);
+        assert!(time() > first);
         std::fs::remove_dir_all(dir.ancestors().nth(3).unwrap()).unwrap();
     }
 
