@@ -54,6 +54,14 @@ test("a folder to trust is a yes or no", () => {
 });
 
 test("a permission shows what it is for", () => {
+  const dashes = "╌".repeat(60);
+  // Claude Code 2.1.334, recorded.
+  const live = cliMenu([rule, " Bash command", " Tip: auto mode handles these prompts for you", "", " Create directory named satu", dashes, " mkdir satu", " > log.txt", dashes, " Do you want to proceed?", " ❯ 1. Yes", "   2. Yes, and always allow access to D:\\satu from this", "      project", "   3. No", "", " Esc to cancel · Tab to amend"])!;
+  assert.deepEqual([live.title, live.about], ["Do you want to proceed?", "Bash command\nCreate directory named satu\nmkdir satu\n> log.txt"]);
+  assert.equal(live.options[1].name, "Yes, and always allow access to D:\\satu from this project");
+  // A command taller than the screen.
+  const tall = cliMenu([...Array.from({ length: 40 }, (_, i) => ` step ${i}`), dashes, " Do you want to proceed?", " ❯ 1. Yes", "   2. No", "", " Esc to cancel"])!;
+  assert.equal(tall.about.split("\n").length, 40);
   const menu = cliMenu([rule, " Bash command", "", "   cargo test", "   Run the tests", "", " Do you want to proceed?", " ❯ 1. Yes", "   2. Yes, and don't ask again for cargo test", "   3. No", "", " Esc to cancel · Tab to amend"])!;
   assert.deepEqual([menu.kind, menu.title, menu.about, menu.options.length], ["choice", "Do you want to proceed?", "Bash command\ncargo test\nRun the tests", 3]);
 });
