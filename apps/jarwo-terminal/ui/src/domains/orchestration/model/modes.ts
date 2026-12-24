@@ -50,12 +50,12 @@ export function preset(mode: OrchestrationMode, s: Orchestration): Orchestration
 
 /** The advanced rows, each with what it is set to now. */
 export type AdvancedKey = "start" | "after" | "blocked" | "workspace" | "safety";
-export function advancedRows(s: Orchestration): [AdvancedKey, string, string][] {
+export function advancedRows(s: Orchestration, gate = false): [AdvancedKey, string, string][] {
   return [
     ["start", "Kapan agen jalan", s.auto_start ? "otomatis setelah issue dibuat" : "saat kamu menekan Mulai"],
     ["after", "Setelah agen melapor", s.after_done === "ai" ? "AI review" : s.after_done === "selesai" ? "langsung Selesai" : "masuk Review"],
     ["blocked", "Kalau terblokir", s.on_blocked === "retry" ? "coba ulang sekali" : "berhenti, beri tahu aku"],
-    ["workspace", "Workspace kerja", [s.branch_per_issue ? "branch per issue" : "", s.tests_required ? "tes wajib" : ""].filter(Boolean).join(" · ") || "tanpa aturan"],
+    ["workspace", "Workspace kerja", [s.branch_per_issue ? "branch per issue" : "", gate ? "tes oleh Jarwo" : s.tests_required ? "tes wajib" : ""].filter(Boolean).join(" · ") || "tanpa aturan"],
     ["safety", "Rem pengaman", s.quota_pause ? `jeda di kuota ${s.quota_pause}%` : "tanpa jeda kuota"],
   ];
 }

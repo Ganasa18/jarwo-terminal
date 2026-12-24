@@ -132,6 +132,9 @@ export class SampleBackend implements Backend {
   flowCardMove = (...a: Parameters<SampleKanban["flowCardMove"]>) => this.kanban.flowCardMove(...a);
   flowCardRevise = (...a: Parameters<SampleKanban["flowCardRevise"]>) => this.kanban.flowCardRevise(...a);
   flowOrchestrate = (...a: Parameters<SampleKanban["flowOrchestrate"]>) => this.kanban.flowOrchestrate(...a);
+  testGateOpen = (root: string) => this.kanban.testGateOpen(root);
+  testGateSave = (root: string, on: boolean, command: string) => this.kanban.testGateSave(root, on, command);
+  testGateTry = (root: string) => this.kanban.testGateTry(root);
   orchestrationOpen = (root: string) => this.kanban.orchestrationOpen(root);
   orchestrationSave = (...a: Parameters<SampleKanban["orchestrationSave"]>) => this.kanban.orchestrationSave(...a);
   memoryList = (root: string, query: string) => this.kanban.memoryList(root, query);

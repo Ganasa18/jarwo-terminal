@@ -239,6 +239,14 @@ pub(super) fn retry_later(root: &Path, p: &mut Pipeline, s: &Orchestration, id: 
     Some(format!("{id} menunggu pemulihan layanan. {why}"))
 }
 
+/// When this run of Jarwo began (resume_all): a session started before it
+/// ended because Jarwo closed, not because its agent failed.
+pub(super) static STARTED: std::sync::OnceLock<u64> = std::sync::OnceLock::new();
+
+pub(super) fn from_before_start(session: &str) -> bool {
+    STARTED.get().is_some_and(|at| sessions::get(session).is_some_and(|x| x.started_ms < *at))
+}
+
 /// Explicit cancellation takes priority over recovery for every queue.
 pub(super) fn cancel_stopped(root: &Path, p: &mut Pipeline, s: &Orchestration, tell: &mut Vec<String>, stopped: impl Fn(&str) -> bool) -> bool {
     let ids: Vec<_> = p.cards.iter().filter_map(|c| {
@@ -260,12 +268,15 @@ pub(super) fn cancel_stopped(root: &Path, p: &mut Pipeline, s: &Orchestration, t
 /// Inspect each assignment once. A session can exit while its quiet time is
 /// being read. It must not count as both a stall and a second failed worker.
 pub(super) fn recover_ended(root: &Path, p: &mut Pipeline, s: &Orchestration, tell: &mut Vec<String>) -> bool {
+    test_gate::resume(root, p);
     let cancelled = cancel_stopped(root, p, s, tell, sessions::stopped_by_owner);
     let uncertain = STARTED.get().is_some_and(|&boot|
         recovery::reconcile(root, p, s, tell, boot, sessions::stop_history_unreadable()));
     let mut pending = Vec::new();
     for c in &p.cards {
         let session = match c.status.as_str() {
+            // Reported done: its session may end while Jarwo runs the tests.
+            "dikerjakan" if test_gate::busy(root, &p.name, &c.id) => continue,
             "dikerjakan" => &c.session,
             "review" => &c.reviewer,
             _ => continue,

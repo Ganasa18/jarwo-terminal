@@ -7,7 +7,8 @@ import { pill } from "@shared/ui/atoms/pill/pill";
 import type { CardStatus, FlowCard } from "@shared/api/types";
 import { dependents, LANES, locked, type KanbanCtx } from "../context";
 import { moveCard } from "./card";
-import { metricBox } from "./metrics";
+import { metricBox, tokenBox } from "./metrics";
+import { testBox } from "./test-box";
 import { dropdown } from "./toolbar";
 
 function list(title: string, items: string[]): HTMLElement {
@@ -112,7 +113,7 @@ export function cardDrawer(ctx: KanbanCtx, card: FlowCard): HTMLElement {
   head.append(tag, close);
   const title = el("h3", "no-i18n", card.title);
   const reviewing = card.status === "review";
-  box.append(head, title, ...metricBox(ctx, card), ...(reviewing ? reviewGate(ctx, card) : details(ctx, card)));
+  box.append(head, title, ...metricBox(ctx, card), ...testBox(ctx, card), ...tokenBox(ctx, card), ...(reviewing ? reviewGate(ctx, card) : details(ctx, card)));
   box.classList.add("flow-task-detail");
   return box;
 }

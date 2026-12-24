@@ -5,7 +5,7 @@ import { el } from "@shared/helpers/dom";
 import { t } from "@shared/i18n";
 import { pill, type Tone } from "@shared/ui/atoms/pill/pill";
 import type { FlowCard } from "@shared/api/types";
-import { cardMetric, duration, STAGES, summarize, type CardMetric, type Outcome, type Stage } from "../../../model/metrics";
+import { amount, cardMetric, duration, money, STAGES, summarize, tokens, type CardMetric, type Outcome, type Stage } from "../../../model/metrics";
 import { matchingCards, selectCard, type KanbanCtx } from "../context";
 
 const OUTCOMES: Record<Outcome, [string, Tone] | null> = {
@@ -16,7 +16,7 @@ const OUTCOMES: Record<Outcome, [string, Tone] | null> = {
   unknown: null,
 };
 
-const HEADS: [string, string][] = [["Issue", "30%"], ["Waktu per tahap", "32%"], ["Percobaan", "17%"], ["Dikembalikan", "10%"], ["Hasil", "11%"]];
+const HEADS: [string, string][] = [["Issue", "26%"], ["Waktu per tahap", "26%"], ["Percobaan", "14%"], ["Dikembalikan", "11%"], ["Token", "13%"], ["Hasil", "10%"]];
 
 function swatch(stage: Stage): HTMLElement {
   const box = el("i", "fm-dot");
@@ -63,6 +63,15 @@ function tile(label: string, value: string, of = ""): HTMLElement {
   return box;
 }
 
+/** Tokens over calls, and the cost where a CLI logged one. */
+function used(m: CardMetric): HTMLElement {
+  if (!m.usage) return el("span", "fm-n", "—");
+  const { calls, cost } = m.usage;
+  const box = el("div", "fm-tok");
+  box.append(el("b", "no-i18n", amount(tokens(m.usage))), cost === null ? el("small", "", `${calls} panggilan`) : el("small", "no-i18n", `${calls} · ${money(cost)}`));
+  return box;
+}
+
 function row(ctx: KanbanCtx, m: CardMetric, max: number): HTMLElement {
   const { card } = m;
   const line = el("tr");
@@ -87,7 +96,9 @@ function row(ctx: KanbanCtx, m: CardMetric, max: number): HTMLElement {
   const result = el("td");
   const said = OUTCOMES[m.outcome];
   result.append(said ? pill(...said) : el("span", "fm-n", "—"));
-  line.append(issue, time, attempts, el("td", "fm-n", m.returned ? `${m.returned}×` : "—"), result);
+  const spent = el("td");
+  spent.append(used(m));
+  line.append(issue, time, attempts, el("td", "fm-n", m.returned ? `${m.returned}×` : "—"), spent, result);
   return line;
 }
 
@@ -103,6 +114,7 @@ export function metricsView(ctx: KanbanCtx): { root: HTMLElement; draw(): void }
       tile("Lolos di percobaan pertama", s.judged ? String(s.first) : "—", s.judged ? `dari ${s.judged} selesai` : ""),
       tile("Waktu tengah sampai selesai", s.median === null ? "—" : duration(s.median)),
       tile("Total menunggu kamu", s.owner ? duration(s.owner) : "—"),
+      tile("Token dipakai", s.tokens ? amount(s.tokens) : "—", s.cost === null ? "" : `${money(s.cost)} tercatat`),
     );
     const legend = el("div", "fm-legend");
     for (const [stage, name] of STAGES) {
@@ -135,7 +147,7 @@ export function metricsView(ctx: KanbanCtx): { root: HTMLElement; draw(): void }
     scroll.append(table);
     const list = el("div", "flow-list");
     list.append(legend, scroll);
-    root.replaceChildren(tiles, list, el("p", "fm-note", "Waktu di Backlog tidak dihitung. Token dan biaya per issue belum tersedia."));
+    root.replaceChildren(tiles, list, el("p", "fm-note", "Waktu di Backlog tidak dihitung. Token dibaca dari catatan tiap CLI, termasuk yang dibaca dari cache. Biaya hanya ada bila CLI mencatatnya (Pi, OpenCode)."));
   }
   return { root, draw };
 }
@@ -161,5 +173,33 @@ export function metricBox(ctx: KanbanCtx, card: FlowCard): HTMLElement[] {
     note.append(...parts);
     box.append(note);
   }
+  return [box];
+}
+
+const ROLES = [["worker", "work", "Agen bekerja"], ["review", "review", "Review AI"], ["qa", "qa", "QA"]] as const;
+
+/** The drawer's "Token": per role, and what a CLI logged of the cost. */
+export function tokenBox(ctx: KanbanCtx, card: FlowCard): HTMLElement[] {
+  const { usage } = cardMetric(card, ctx.flow.issue_metrics);
+  if (!usage) return [];
+  const box = el("div", "fm-box");
+  const head = el("div", "fm-h");
+  head.append(el("b", "", "Token"), el("b", "no-i18n", amount(tokens(usage))));
+  box.append(head);
+  for (const [role, stage, name] of ROLES) {
+    const part = usage.roles[role];
+    if (!part) continue;
+    const line = el("div", "fm-row");
+    line.append(swatch(stage), el("span", "", name), el("b", "no-i18n", amount(part)));
+    box.append(line);
+  }
+  const note = el("p", "fm-note");
+  note.append(...joined([
+    `${usage.calls} panggilan model`,
+    usage.cache_read ? `${amount(usage.cache_read)} dari cache` : "",
+    usage.cost === null ? "biaya tidak dicatat CLI" : `${money(usage.cost)} tercatat`,
+    usage.unread ? `${usage.unread} sesi belum terbaca` : "",
+  ].filter(Boolean)));
+  box.append(note);
   return [box];
 }

@@ -11,12 +11,13 @@
 .fm-dot[data-stage="owner"], .fm-bar [data-stage="owner"] { background: var(--st-owner); }
 
 .fm { display: grid; gap: 12px; min-width: 0; align-content: start; container-type: inline-size; }
-.fm-tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+.fm-tiles { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; }
 .fm-tile { display: grid; gap: 4px; align-content: space-between; padding: 12px 14px; border: 1px solid var(--border); border-radius: 8px; background: var(--side); }
 .fm-tile small { color: var(--text-muted); font-size: 11.5px; }
 .fm-tile b { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 6px; font-size: 20px; font-weight: 600; }
 .fm-tile .fm-of { font-size: 13px; font-weight: 500; color: var(--text-muted); }
-@container (max-width: 700px) { .fm-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@container (max-width: 940px) { .fm-tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@container (max-width: 600px) { .fm-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 
 .fm-legend { display: flex; flex-wrap: wrap; gap: 6px 16px; padding: 11px 12px; border-bottom: 1px solid var(--border); color: var(--text-muted); font-size: 11.5px; }
 .fm-legend > span { display: inline-flex; align-items: center; gap: 6px; }
@@ -28,6 +29,9 @@
 .fm-bar { display: flex; gap: 2px; height: 12px; min-width: 3px; }
 .fm-bar i { flex: 1 1 0; min-width: 3px; }
 .fm-bar i:last-child { border-radius: 0 4px 4px 0; }
+.fm-tok { display: grid; gap: 1px; font-size: 12px; }
+.fm-tok b { font-weight: 600; font-variant-numeric: tabular-nums; }
+.fm-tok small { color: var(--text-muted); font-size: 11px; white-space: nowrap; }
 .fm-n { font-size: 12px; color: var(--text-muted); }
 .fm-n span, .fm-note span { white-space: pre-wrap; }
 .fm-note { margin: 0; color: var(--text-muted); font-size: 11.5px; line-height: 1.5; }
@@ -37,3 +41,5 @@
 .fm-row { display: grid; grid-template-columns: 9px minmax(0, 1fr) auto; gap: 8px; align-items: center; font-size: 12px; }
 .fm-row span { color: var(--text-muted); }
 .fm-row b { font-weight: 600; font-variant-numeric: tabular-nums; }
+.fm-cmd { font: 12px var(--mono); overflow-wrap: anywhere; }
+.fm-out { margin: 0; padding: 8px 10px; max-height: 220px; overflow-y: auto; border: 1px solid var(--border); border-radius: 6px; background: var(--surface); color: var(--text-muted); font: 11px/1.6 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; -webkit-user-select: text; }

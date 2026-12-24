@@ -69,6 +69,7 @@ pub fn open(root: &Path, name: &str) -> Result<Value, String> {
     Ok(json!({
         "revision": p.revision,
         "pipeline": p,
+        "test_runs": test_gate::view(root, &p),
         "issue_metrics": diagnostics::summary(&p, crate::helpers::time::now_ms()),
         "gates": gates,
         "ready": ready(&p.cards),

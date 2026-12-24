@@ -16,6 +16,10 @@ pub fn route(method: &str, p: &Value) -> Routed {
         "memory_forget" => Some(root(p).and_then(|root| pipeline::memory_forget(&root, &arg::<String>(p, "name")?, &arg::<String>(p, "id")?,
             &arg::<String>(p, "note").unwrap_or_default(), arg::<bool>(p, "forget")?))),
         "orchestration_save" => Some(root(p).and_then(|root| pipeline::orchestration_save(&root, arg(p, "settings")?))),
+        // Which command proves a card's tests: the owner's window only, never an agent or the phone.
+        "test_gate_open" => Some(root(p).map(|root| pipeline::gate_open(&root))),
+        "test_gate_save" => Some(root(p).and_then(|root| pipeline::gate_save(&root, arg::<bool>(p, "on")?, &arg::<String>(p, "command")?))),
+        "test_gate_try" => Some(root(p).and_then(|root| pipeline::gate_try(&root))),
         _ => None,
     }
 }

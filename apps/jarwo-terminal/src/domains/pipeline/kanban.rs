@@ -75,6 +75,7 @@ pub fn card_move(root: &Path, name: &str, id: &str, status: &str, agent: &str) -
                 Err(branches::Unmerged::Failed(e)) => return Err(format!("{id} tidak bisa digabung ke {dev}: {e}")),
             }
         }
+        let untested = matches!(status, "qa" | "selesai") && card.status != "qa" && test_gate::holds(root, p, &s, card).is_err();
         // Moved into progress: an agent starts on it right away, as the orchestrator would;
         // while its dependencies are open or no session is free it waits there and starts by itself.
         let waits = status == "dikerjakan" && (!open_deps.is_empty() || busy(p) >= s.max_sessions.max(1)
@@ -127,6 +128,9 @@ pub fn card_move(root: &Path, name: &str, id: &str, status: &str, agent: &str) -
         }
         card.reviewer.clear();
         card.notes.push(if approved { format!("Pemilik menyetujui review → {status}.") } else { format!("Pemilik memindahkan ke {status}.") });
+        if untested {
+            card.notes.push("Disetujui pemilik tanpa tes Jarwo yang lulus.".into());
+        }
         if !why_qa.is_empty() {
             card.notes.push(why_qa);
         }
@@ -161,6 +165,7 @@ pub fn card_move(root: &Path, name: &str, id: &str, status: &str, agent: &str) -
         Ok((true, true))
     })?;
     if !moved { return open(root, name); }
+    if status == "backlog" { test_gate::forgive(root, name, id); }
     if let Some(grant) = approval { security::approved(grant); }
     // A session started on the card (or QA waiting): noticed when it ends, orchestrator or not.
     if to_qa || watch_after || status == "dikerjakan" {
@@ -212,6 +217,7 @@ pub fn card_revise(root: &Path, name: &str, id: &str, note: &str) -> Result<Valu
         p.log(format!("{id} dikembalikan pemilik: {}", sessions::short(note, 80)));
         Ok(())
     })?;
+    test_gate::forgive(root, name, id);
     open(root, name)
 }
 
@@ -264,5 +270,6 @@ pub fn cards_clear(root: &Path, name: &str) -> Result<Value, String> {
         p.log("Kanban dikosongkan pemilik");
         Ok(())
     })?;
+    test_gate::forget(root, name);
     open(root, name)
 }
