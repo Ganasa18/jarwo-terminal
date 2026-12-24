@@ -1,6 +1,7 @@
 // What the Jarwo Terminal window shows. The shapes match src/terminal/
 // (domains/agent/scan.rs Profile, domains/session/sessions.rs SessionInfo, domains/workspace/projects.rs); dev/fixtures/sample.ts fills
 // them when the page runs outside Buddy (a preview in a browser).
+import type { FlowRecords } from "./metric-types";
 
 /** A CLI found on this PC. "known" ones have an adapter (status, login,
  *  resume, transcript); "generic" ones just run in a tab. */
@@ -577,7 +578,7 @@ export interface ModelList {
   error: string;
 }
 
-export interface FlowOpened {
+export interface FlowOpened extends FlowRecords {
     platform?: string;
   pipeline: {
     name: string;
@@ -592,7 +593,6 @@ export interface FlowOpened {
   } & Record<ReviewStage, FlowReview>;
   gates: Record<ReviewStage | "issues", string | null>;
   ready: string[];
-  issue_metrics?: import("./metric-types").IssueMetric[];
   issue_running: boolean;
   diagrams: string[];
   design: string;

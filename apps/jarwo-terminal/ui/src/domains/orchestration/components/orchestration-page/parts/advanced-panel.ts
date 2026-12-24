@@ -7,6 +7,7 @@ import { tile } from "@shared/ui/molecules/tile/tile";
 import type { Orchestration } from "@shared/api/types";
 import { advancedRows, type AdvancedKey } from "../../../model/modes";
 import { choice, optionRow, type OrchCtx } from "../context";
+import { testGate } from "./test-gate";
 
 function controls(ctx: OrchCtx, key: AdvancedKey): HTMLElement[] {
   const s = ctx.s.settings!;
@@ -39,6 +40,7 @@ function controls(ctx: OrchCtx, key: AdvancedKey): HTMLElement[] {
       return [
         optionRow("Satu branch per issue", "Agen bekerja di issue/ISS-007, tidak di branch kamu.", toggle(s.branch_per_issue, "Satu branch per issue", (on) => set({ branch_per_issue: on }))),
         optionRow("Wajib tes lulus sebelum lapor selesai", "Agen menjalankan tes proyek dan menulis hasilnya.", toggle(s.tests_required, "Wajib tes lulus sebelum lapor selesai", (on) => set({ tests_required: on }))),
+        ...testGate(ctx),
       ];
     case "safety":
       return [
@@ -51,7 +53,7 @@ function controls(ctx: OrchCtx, key: AdvancedKey): HTMLElement[] {
 
 export function advancedPanel(ctx: OrchCtx): HTMLElement {
   const s = ctx.s.settings!;
-  const rows = advancedRows(s).map(([key, title, summary]) => {
+  const rows = advancedRows(s, ctx.s.gate?.on).map(([key, title, summary]) => {
     const open = ctx.s.open.includes(key);
     const box = el("div", `orch-adv${open ? " open" : ""}`);
     const head = el("button", "orch-adv-h");

@@ -92,6 +92,7 @@ pub(super) fn save(root: &Path, p: &mut Pipeline) -> Result<(), String> {
     for card in &mut p.cards {
         diagnostics::observe(card, now);
     }
+    crate::domains::usage::sessions::kick(diagnostics::runs(p));
     p.revision += 1;
     let text = serde_json::to_string_pretty(p).map_err(|e| e.to_string())?;
     crate::infra::platform::atomic_write(&path(root, &p.name)?, text.as_bytes(), "pipeline")

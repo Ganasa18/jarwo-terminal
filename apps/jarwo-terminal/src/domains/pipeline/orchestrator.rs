@@ -74,6 +74,7 @@ fn work_rules(root: &Path, here: &Path, s: &Orchestration, p: &Pipeline, c: &Car
     if s.tests_required {
         out += if english { " Run the project's tests. Report selesai only if they pass, with PASS | command | result in your note." } else { " Jalankan tes proyek. Lapor selesai hanya bila lulus dengan catatan PASS | perintah | hasil." };
     }
+    out += &test_gate::rule(root, english);
     out += if english {
         " On a block, prefix the cause REQUIREMENT (ask one question), ENVIRONMENT, TRANSIENT or IMPLEMENTATION | failure | different fix | recheck. Do not weaken tests, delegate or repeat a failed approach."
     } else {
@@ -321,6 +322,7 @@ pub(super) fn advance(root: &Path, p: &mut Pipeline, s: &Orchestration, id: &str
     let mut climbed = String::new();
     let mut waiting = false;
     let mut qa_failed = false;
+    let mut tests_failed = false;
     let mut via_review = false;
     let mut why_qa = String::new();
     let mut route = None;
@@ -337,6 +339,9 @@ pub(super) fn advance(root: &Path, p: &mut Pipeline, s: &Orchestration, id: &str
         // Passed: its branch goes into the blueprint's dev branch first (branches.rs).
         Next::Passed => {
             via_review = true;
+            if let Err(why) = test_gate::holds(root, p, s, &card) {
+                return advance(root, p, s, id, Next::Status("review"), &format!("{note}\n{why}"));
+            }
             let approved = match branches::checked_change(root, s, p, &card) {
                 Ok(commit) => commit,
                 Err(why) => return advance(root, p, s, id, Next::Status("review"), &format!("{note}\n{why}")),
@@ -384,10 +389,13 @@ pub(super) fn advance(root: &Path, p: &mut Pipeline, s: &Orchestration, id: &str
                 ("review", card.session.clone(), String::new(), false, false)
             }
         },
-        Next::Revise | Next::Retry | Next::QaFail => {
+        Next::Revise | Next::Retry | Next::QaFail | Next::TestFail => {
             let revise = next == Next::Revise;
             qa_failed = next == Next::QaFail;
-            let extra = if qa_failed {
+            tests_failed = next == Next::TestFail;
+            let extra = if tests_failed {
+                test_gate::feedback(root, &p.name, id)
+            } else if qa_failed {
                 let rec = card.recordings.last().map(|r| format!(" ({r})")).unwrap_or_default();
                 say(format!("QA mencoba hasilnya di VM dan menemukan masalah{rec}. Perbaiki lalu lapor selesai lagi: {note}"), format!("QA tried the result in a VM and found problems{rec}. Fix them, then report selesai again: {note}"))
             } else if revise {
@@ -408,17 +416,17 @@ pub(super) fn advance(root: &Path, p: &mut Pipeline, s: &Orchestration, id: &str
             // block, or once that session has ended.
             let first = card.revisions == 0 && card.qa_fails == 0;
             let alive = sessions::get(&card.session).is_some_and(|x| x.alive && x.state != "ask");
-            kept = (revise || qa_failed) && (first || up.is_none()) && alive && tell_worker(p, &card, &extra).is_ok();
+            kept = (revise || qa_failed || tests_failed) && (first || up.is_none()) && alive && tell_worker(p, &card, &extra).is_ok();
             if kept {
-                ("dikerjakan", card.session.clone(), String::new(), revise, !revise)
+                ("dikerjakan", card.session.clone(), String::new(), revise, !revise && !tests_failed)
             } else {
                 if let Some(up) = up {
-                    climbed = format!("Naik level ke {up} setelah {}.", if qa_failed { "gagal QA" } else if revise { "dikembalikan reviewer" } else { "terblokir" });
+                    climbed = format!("Naik level ke {up} setelah {}.", if tests_failed { "gagal tes" } else if qa_failed { "gagal QA" } else if revise { "dikembalikan reviewer" } else { "terblokir" });
                     card.level = up;
                     card.level_why = "naik level".into();
                 }
                 match start_card(root, p, &card, &agent, &extra) {
-                    Ok(info) => ("dikerjakan", info.id, String::new(), revise, !revise),
+                    Ok(info) => ("dikerjakan", info.id, String::new(), revise, !revise && !tests_failed),
                     Err(e) => {
                         tell = Some(format!("{id} tidak bisa dijalankan lagi: {e}"));
                         ("terblokir", card.session.clone(), String::new(), false, false)
@@ -480,6 +488,7 @@ pub(super) fn advance(root: &Path, p: &mut Pipeline, s: &Orchestration, id: &str
         c.notes.push(why_qa);
     }
     let mut line = match (status, revised, retried) {
+        _ if tests_failed && status == "dikerjakan" => format!("{id} gagal tes Jarwo → dikembalikan ke pekerja"),
         _ if qa_failed => format!("{id} dikembalikan QA ({}/{})", c.qa_fails, s.qa.max_fails),
         _ if conflict && status == "dikerjakan" => format!("{id} bentrok dengan {dev} → dikembalikan ke pekerja"),
         _ if waiting => format!("{id} selesai dikerjakan → antre AI review"),
@@ -566,14 +575,6 @@ pub(super) fn worker_failed(root: &Path, p: &mut Pipeline, s: &Orchestration, id
     let hold = if why == LIMIT_WHY { limit_hold(&card.session) } else { HOLD_MS };
     to_backlog(p, id, hold, &format!("{who} gagal ({why}) dan tidak ada agen lain di level ini"));
     Some(format!("{id} kembali ke Backlog: {who} gagal ({why}). Dicoba lagi otomatis dalam {} menit.", hold.div_ceil(60_000)))
-}
-
-/// When this run of Jarwo began (resume_all): a session started before it
-/// ended because Jarwo closed, not because its agent failed.
-pub(super) static STARTED: std::sync::OnceLock<u64> = std::sync::OnceLock::new();
-
-pub(super) fn from_before_start(session: &str) -> bool {
-    STARTED.get().is_some_and(|at| sessions::get(session).is_some_and(|x| x.started_ms < *at))
 }
 
 /// A worker cut off when Jarwo closed: the same agent carries on in a new session.

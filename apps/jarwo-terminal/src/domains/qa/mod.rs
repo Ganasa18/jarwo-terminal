@@ -9,6 +9,7 @@
 //!   cdp.rs         the VM's browser: the element the owner picks, the steps the owner records
 //!   examples.rs    the owner's examples: recorded steps and positive or negative marks
 //!   playground.rs  one VM on demand to try things, explore from examples; the recordings
+//!   feature.rs     Uji fitur: the tests agents run on this PC itself, with their proof
 //!
 //! When a card is tested, and by whom, is the pipeline's (pipeline/qa_flow.rs).
 
@@ -19,6 +20,7 @@ pub(crate) use app::with_failed_job;
 mod cdp;
 mod docker;
 mod examples;
+pub mod feature;
 mod image;
 pub(crate) mod media;
 mod playground;

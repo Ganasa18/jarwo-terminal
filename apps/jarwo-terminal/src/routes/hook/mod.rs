@@ -32,9 +32,19 @@ pub async fn tool(app: &AppHandle, event: &str, payload: &Value) -> Option<Strin
     })
 }
 
+/// The product the session's repo belongs to. A managed session has it in its prompt.
+fn known_at_start(payload: &Value) -> Option<String> {
+    use crate::domains::knowledge::{prompt_rule, Role};
+    let s = session::sessions::get(payload["jarwo_terminal"].as_str()?).filter(|s| !s.managed)?;
+    let english = crate::domains::settings::ui_language::agent_language().english();
+    let text = prompt_rule(std::path::Path::new(&s.cwd), Role::Chat, "", english);
+    (!text.is_empty()).then(|| format!("context: {text}"))
+}
+
 /// A hook event from a CLI. Only events from a CLI running in one of our
 /// sessions carry `jarwo_terminal`; its tab's status follows them. Returns
-/// the decision to write back for a `PermissionRequest`, `None` otherwise.
+/// the decision to write back for a `PermissionRequest`, what a session that
+/// starts should know for a `SessionStart`, `None` otherwise.
 pub async fn event(app: &AppHandle, event: &str, payload: Value) -> Option<String> {
     let in_terminal = payload.get("jarwo_terminal").and_then(Value::as_str).is_some_and(|s| !s.is_empty());
     if !in_terminal {
@@ -45,6 +55,9 @@ pub async fn event(app: &AppHandle, event: &str, payload: Value) -> Option<Strin
     session::sessions::on_hook(event, &payload);
     crate::domains::security::interactive::hook(event, &payload);
     crate::domains::plugin::hooks::tool(event, &payload);
+    if event == "SessionStart" {
+        return known_at_start(&payload);
+    }
     if event != "PermissionRequest" {
         return None;
     }

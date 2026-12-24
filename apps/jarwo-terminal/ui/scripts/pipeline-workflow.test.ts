@@ -4,7 +4,7 @@ import type { FlowCard, FlowOpened } from "../src/shared/api/types";
 import { pipelineProgress, workflowLog } from "../src/domains/pipeline/model/progress";
 import { issueSchedule } from "../src/domains/pipeline/model/timeline";
 import { workflowActivity } from "../src/domains/pipeline/model/activity";
-import { cardMetric, duration, summarize } from "../src/domains/pipeline/model/metrics";
+import { amount, cardMetric, duration, money, summarize } from "../src/domains/pipeline/model/metrics";
 import { hubOf, localTime, logTone, queueOrder, slot } from "../src/domains/pipeline/model/diagram";
 
 const issue = (id: string, estimate: string, deps: string[] = []) => ({ id, estimate, deps });
@@ -129,8 +129,21 @@ test("metrics fold the backend's stages and never invent a value", () => {
   assert.equal(rows[1].returned, 3);
   assert.deepEqual(rows.map((r) => r.outcome), ["first", "again", "unknown", "running", "waiting"]);
   assert.equal(rows[2].ms, null);
-  assert.deepEqual(summarize(rows), { issues: 5, done: 3, judged: 2, first: 1, median: 30 * min, owner: 14 * min });
+  assert.deepEqual(summarize(rows), { issues: 5, done: 3, judged: 2, first: 1, median: 30 * min, owner: 14 * min, tokens: 0, cost: null });
   assert.equal(summarize([]).median, null);
+});
+
+test("tokens add up over issues and a cost is only what a CLI logged", () => {
+  const usage = (input: number, cost: number | null) => ({ calls: 2, input, output: 0, cache_read: 0, cache_write: 0, cost, roles: {}, sessions: 1, unread: 0 });
+  const card = (id: string) => ({ id, status: "dikerjakan" }) as FlowCard;
+  const rows = [card("a"), card("b"), card("c")].map((c) => cardMetric(c, [{ issue_id: "a", usage: usage(900, null) }, { issue_id: "b", usage: usage(100, 0.4) }, { issue_id: "c", usage: usage(0, null) }]));
+  assert.equal(rows[2].usage, null, "A log with nothing in it is not a zero");
+  const s = summarize(rows);
+  assert.deepEqual([s.tokens, s.cost], [1000, 0.4]);
+  assert.equal(summarize(rows.slice(0, 1)).cost, null);
+  assert.match(amount(9_400_000), /^9[.,]4\s?(jt|M)$/);
+  assert.match(money(0.42), /^\$0[.,]42$/);
+  assert.match(money(0.001), /^<\$0[.,]01$/);
 });
 
 test("durations read the same in both languages", () => {

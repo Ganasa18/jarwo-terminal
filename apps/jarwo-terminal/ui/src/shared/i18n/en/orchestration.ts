@@ -124,6 +124,7 @@ export const EN_ORCHESTRATION: Record<string, string> = {
   "branch per issue": "a branch per issue",
   "tes wajib": "tests required",
   "tanpa aturan": "no rules",
+  "branch per issue · tes oleh Jarwo": "a branch per issue · tests by Jarwo",
   "branch per issue · tes wajib": "a branch per issue · tests required",
   "Satu branch per issue": "One branch per issue",
   "Agen bekerja di issue/ISS-007, tidak di branch kamu.": "The agent works on issue/ISS-007, not on your branch.",

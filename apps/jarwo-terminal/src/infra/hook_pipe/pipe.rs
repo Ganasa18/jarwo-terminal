@@ -279,6 +279,9 @@ mod server {
         if let Some(d) = crate::routes::hook::event(&app, &event, payload).await {
             let _ = pipe.write_all(format!("{d}\n").as_bytes()).await;
             let _ = pipe.flush().await;
+            // As above: disconnecting throws away what was not read yet.
+            let mut closed = [0u8; 1];
+            let _ = tokio::time::timeout(std::time::Duration::from_secs(2), pipe.read(&mut closed)).await;
         }
         let _ = pipe.disconnect();
     }

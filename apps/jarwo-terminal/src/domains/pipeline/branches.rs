@@ -80,6 +80,15 @@ pub(super) fn snapshot(here: &Path) -> Result<(String, String), String> {
     Ok((head.into(), format!("dirty-{:x}", hash.finalize())))
 }
 
+/// The folder a card's work is in now; never made here.
+pub(super) fn work_dir(root: &Path, s: &Orchestration, c: &Card) -> Result<PathBuf, String> {
+    if !active(root, s) {
+        return Ok(root.to_path_buf());
+    }
+    let branch = issue_branch(c);
+    worktrees::checked_out(root, &branch).ok_or_else(|| format!("Worktree {branch} tidak tersedia"))
+}
+
 pub(super) fn current(root: &Path, s: &Orchestration, p: &Pipeline, c: &Card, qa: bool) -> Result<(String, String), String> {
     let here = if active(root, s) {
         let branch = if qa { dev_branch(p) } else { issue_branch(c) };

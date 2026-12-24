@@ -4,6 +4,7 @@
 // domains/qa). When a card is tested is the pipeline's; its settings are the
 // Orkestrasi page's.
 import type { ApiClient } from "@shared/api";
+import type { FeatureTest, FeatureTestFile } from "@shared/api/feature-test-types";
 import type { OrchestrationQa, QaElement, QaExample, QaMark, QaPlayground, QaStatus, QaStep } from "@shared/api/types";
 
 /** The VM's size and the app it opens: what the playground's card changes. */
@@ -29,6 +30,14 @@ export interface QaApi {
   qaRecordingOpen(root: string, file: string): Promise<void>;
   /** One recording, or every one with file "": how many were deleted. */
   qaRecordingDelete(root: string, file: string): Promise<number>;
+  /** Uji fitur: the tests agents ran on this PC, newest first. */
+  featureTests(root: string): Promise<FeatureTest[]>;
+  featureTestFile(root: string, id: string, file: string, offset: number): Promise<FeatureTestFile>;
+  featureTestStop(root: string, id: string): Promise<void>;
+  /** The command as shown, run again; the new run's id. */
+  featureTestAgain(root: string, id: string, command: string): Promise<{ id: string }>;
+  /** The proof's folder, or its whole output, in the PC's own program. */
+  featureTestOpen(root: string, id: string, log: boolean): Promise<void>;
 }
 
 export function createQaApi(client: ApiClient): QaApi {
@@ -49,5 +58,10 @@ export function createQaApi(client: ApiClient): QaApi {
     qaVmStop: (name) => call("qa_vm_stop", { name }),
     qaRecordingOpen: async (root, file) => { await call("qa_recording_open", { root, file }); },
     qaRecordingDelete: async (root, file) => (await call<{ deleted: number }>("qa_recording_delete", { root, file })).deleted,
+    featureTests: (root) => call("uji_list", { root }),
+    featureTestFile: (root, id, file, offset) => call("uji_file", { root, id, file, offset }),
+    featureTestStop: async (root, id) => { await call("uji_stop", { root, id }); },
+    featureTestAgain: (root, id, command) => call("uji_again", { root, id, command }),
+    featureTestOpen: async (root, id, log) => { await call("uji_open", { root, id, log }); },
   };
 }

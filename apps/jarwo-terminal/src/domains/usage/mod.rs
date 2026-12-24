@@ -21,6 +21,7 @@
 //! whose reset time has passed is shown as reset.
 
 pub mod live;
+pub mod sessions;
 pub mod tokens;
 
 use std::io::Read;

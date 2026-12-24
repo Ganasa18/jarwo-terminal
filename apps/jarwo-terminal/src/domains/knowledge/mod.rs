@@ -107,6 +107,8 @@ pub enum Role {
     Work,
     Review,
     Plan,
+    /// The owner's own session, told once when it starts.
+    Chat,
 }
 
 /// A sentence or two for an agent's prompt about product knowledge. Empty when
@@ -139,6 +141,12 @@ pub fn rule_text(r: &store::Reach, role: Role, card: &str, english: bool) -> Str
             if r.propose {
                 out += &format!(" Bila issue ini menetapkan kontrak, keputusan atau aturan yang dipakai repo lain, usulkan sekali dengan pengetahuan_usul (kode \"{card}\") sebelum laporan akhir.");
             }
+        }
+        (Role::Chat, true) if r.read => {
+            out += &format!("This repo is part of product \"{product}\"{others}. Before guessing how another repo's API, contract or data works, call the jarwo-terminal tool pengetahuan_cari.");
+        }
+        (Role::Chat, false) if r.read => {
+            out += &format!("Repo ini bagian dari produk \"{product}\"{others}. Sebelum menebak API, kontrak atau data repo lain, panggil alat jarwo-terminal pengetahuan_cari.");
         }
         (Role::Review, true) if r.read => {
             out += &format!(" This repo is part of product \"{product}\"{others}: call pengetahuan_cari with jenis contract for the APIs, data or messages this change touches. Breaking an active contract is a BLOCKING finding that names the note; if the contract itself should change, say so in catatan.");

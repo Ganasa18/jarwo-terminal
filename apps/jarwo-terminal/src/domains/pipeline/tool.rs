@@ -10,6 +10,11 @@ pub async fn handle(payload: &Value) -> String {
         let owned = payload.clone();
         return tokio::task::spawn_blocking(move || crate::domains::qa::tool_handle(&owned)).await.unwrap_or_else(|e| json!({ "ok": false, "error": e.to_string() }).to_string());
     }
+    // A feature test on this PC, with its proof.
+    if payload["tool"] == "uji_fitur" {
+        let owned = payload.clone();
+        return tokio::task::spawn_blocking(move || crate::domains::qa::feature::tool_handle(&owned)).await.unwrap_or_else(|e| json!({ "ok": false, "error": e.to_string() }).to_string());
+    }
     // Pengetahuan produk: off the async threads (a search may refresh an index).
     if payload["tool"].as_str().is_some_and(|t| t.starts_with("pengetahuan_")) {
         let owned = payload.clone();
@@ -113,7 +118,19 @@ pub(super) fn run(p: &Value) -> Result<String, String> {
 /// `qa`: what the reporting worker or AI reviewer says the card needs ("vm",
 /// "tanpa_vm" or "") and why; it decides QA when Jev is off or unsure.
 pub(super) fn report(root: &Path, name: &str, session: &str, id: &str, status: &str, note: &str, qa: (&str, &str)) -> Result<String, String> {
-    let s = orchestration(root);
+    report_as(root, name, session, id, status, note, qa, false)
+}
+
+/// The worker's report again, once Jarwo ran the tests for it (test_gate.rs).
+pub(super) fn report_tested(root: &Path, name: &str, session: &str, id: &str, note: &str, qa: (&str, &str)) -> Result<String, String> {
+    report_as(root, name, session, id, "selesai", note, qa, true)
+}
+
+#[allow(clippy::too_many_arguments)]
+fn report_as(root: &Path, name: &str, session: &str, id: &str, status: &str, note: &str, qa: (&str, &str), tested: bool) -> Result<String, String> {
+    let mut s = orchestration(root);
+    // Jarwo's own run says more than the agent's line about its tests.
+    s.tests_required &= !tested;
     let check = security::prepare(root, name, &s, id, status, Some(session));
     let mut tell = None;
     let reply = edit_if_changed(root, name, |pl| {
@@ -142,6 +159,15 @@ pub(super) fn report(root: &Path, name: &str, session: &str, id: &str, status: &
                 c.notes.push(note.into());
                 pl.log(format!("{id} → dikerjakan"));
                 return Ok(("Tercatat dikerjakan.".into(), true));
+            }
+            if status == "selesai" && !tested {
+                if test_gate::busy(root, name, id) {
+                    return Ok(("Jarwo masih menjalankan tes untuk laporan sebelumnya.".into(), false));
+                }
+                if let Some(reply) = test_gate::begin(root, pl, &s, id, session, note, qa)? {
+                    pl.log(format!("{id} dilaporkan selesai → tes dijalankan Jarwo"));
+                    return Ok((reply, true));
+                }
             }
         } else {
             if !matches!(status, "selesai" | "revisi" | "terblokir") || c.session == session {

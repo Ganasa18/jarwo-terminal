@@ -212,6 +212,8 @@ pub enum Next {
     Status(&'static str),
     /// Passed review: into the QA queue or done, by the QA route (qa_flow.rs).
     Passed,
+    /// The project's tests failed when Jarwo ran them: back to the worker with the output.
+    TestFail,
     /// QA found problems: back to the worker with them (count it as a QA fail).
     QaFail,
     /// Into Review, with an AI reviewer started on it.

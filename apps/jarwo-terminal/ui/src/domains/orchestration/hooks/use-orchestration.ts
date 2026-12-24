@@ -5,6 +5,7 @@
 import type { Store } from "@app/state/store";
 import type { JevStatus } from "@domains/agent/api";
 import type { FlowOpened, LevelAgent, MemoryCard, MemoryList, ModelLevel, ModelList, Orchestration, OrchestrationMode, OrchestrationModels, OrchestrationQa, QaStatus, ReviewStage } from "@shared/api/types";
+import type { TestGate } from "@shared/api/metric-types";
 import { errorMessage } from "@shared/helpers/error";
 import { createState, latest } from "@shared/state";
 import { CONFIG, configName, edit, isConfig, MAX_LEVEL_AGENTS, moved } from "../model/levels";
@@ -63,6 +64,8 @@ export interface OrchestrationState {
   saving: boolean;
   saved: boolean;
   error: string;
+  /** The project's tests, run by Jarwo before a card goes on. */
+  gate: TestGate | null;
   /** The advanced rows unfolded. */
   open: AdvancedKey[];
   /** The model config open in Model per tugas. */
@@ -98,7 +101,7 @@ export function useOrchestration(store: Store) {
   const backend = store.backend;
   const state = createState<OrchestrationState>({
     workspace: "", settings: null, section: "eksekusi", agents: [], agentsKnown: false, blueprints: [], queues: queueCounts([]), qa: null,
-    saving: false, saved: false, error: "", open: [], config: "", modelLists: {}, jev: null,
+    gate: null, saving: false, saved: false, error: "", open: [], config: "", modelLists: {}, jev: null,
     memory: null, memoryQuery: "", memoryError: "", memoryOpen: [],
   });
   const s = state.value;
@@ -107,7 +110,7 @@ export function useOrchestration(store: Store) {
 
   async function load(path: string): Promise<void> {
     const ticket = requests.next();
-    state.set({ workspace: path, settings: null, error: "", saved: false, blueprints: [], memory: null, memoryError: "", memoryOpen: [] });
+    state.set({ workspace: path, settings: null, gate: null, error: "", saved: false, blueprints: [], memory: null, memoryError: "", memoryOpen: [] });
     if (!path) return;
     try {
       const settings = await backend.orchestrationOpen(path);
@@ -116,9 +119,25 @@ export function useOrchestration(store: Store) {
     } catch (e) {
       if (requests.is(ticket)) state.set({ error: errorMessage(e), settings: { ...DEFAULT_ORCHESTRATION } });
     }
+    void loadGate(path);
     void loadBlueprints(path, ticket);
     if (s.section === "memori") void loadMemory();
   }
+
+  /** Asked again each second while a try runs. */
+  const gateRequests = latest();
+  async function gateCall(path: string, ask: () => Promise<TestGate>): Promise<void> {
+    const ticket = gateRequests.next();
+    try {
+      const gate = await ask();
+      if (!gateRequests.is(ticket) || path !== s.workspace) return;
+      state.set({ gate, error: "" });
+      if (gate.trial?.state === "running") window.setTimeout(() => { if (gateRequests.is(ticket)) void loadGate(path); }, 1000);
+    } catch (e) {
+      if (gateRequests.is(ticket)) state.set({ error: errorMessage(e) });
+    }
+  }
+  const loadGate = (path: string) => gateCall(path, () => backend.testGateOpen(path));
 
   /** Memori agen, asked again after every search or change (the newest answer wins). */
   const memoryRequests = latest();
@@ -258,6 +277,15 @@ export function useOrchestration(store: Store) {
       scheduleSave();
     },
     change,
+    saveGate: (on: boolean, command: string) => gateCall(s.workspace, () => backend.testGateSave(s.workspace, on, command)),
+    /** The command as written, saved, then run once. */
+    tryGate(command: string) {
+      const path = s.workspace;
+      return gateCall(path, async () => {
+        await backend.testGateSave(path, true, command);
+        return backend.testGateTry(path);
+      });
+    },
     changeQa,
     refreshQa: () => void loadQa(s.workspace),
     setReviewer(stage: ReviewStage, index: number, agent: string) {

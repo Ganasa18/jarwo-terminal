@@ -5,6 +5,7 @@ import type { Terminal } from "@xterm/xterm";
 import type { Backend } from "@app/backend";
 import type { Output } from "../api";
 import { cliMenu, sameMenu, type CliMenu } from "../model/cli-menu";
+import { opencodeMenu, type ColourRow } from "../model/opencode-menu";
 import { followOutput } from "./output-feed";
 
 /** A screen is read once its output pauses, or this long into a stream of it. */
@@ -20,6 +21,18 @@ function screenOf(term: Terminal): string[] {
   const buffer = term.buffer.active;
   return Array.from({ length: term.rows }, (_, y) => buffer.getLine(buffer.baseY + y)?.translateToString(true) ?? "");
 }
+
+function coloursOf(term: Terminal): ColourRow[] {
+  const buffer = term.buffer.active;
+  return Array.from({ length: term.rows }, (_, y) => {
+    const line = buffer.getLine(buffer.baseY + y);
+    const cells = Array.from({ length: term.cols }, (_, x) => line?.getCell(x));
+    return { text: cells.map((c) => c?.getChars() || " "), bg: cells.map((c) => (c ? `${c.getBgColorMode()}:${c.getBgColor()}` : "")) };
+  });
+}
+
+/** OpenCode's first: its rows hold arrows the other reader could take for a cursor. */
+const menuOn = (term: Terminal) => opencodeMenu(coloursOf(term)) ?? cliMenu(screenOf(term));
 
 /** [open]: a terminal of this size, never shown. */
 export function useCliMenu(backend: Pick<Backend, "snapshot" | "write">, id: string, changed: () => void, open: (cols: number, rows: number) => Terminal) {
@@ -54,7 +67,7 @@ export function useCliMenu(backend: Pick<Backend, "snapshot" | "write">, id: str
     let since = 0;
     const read = () => {
       since = 0;
-      if (term) show(cliMenu(screenOf(term)));
+      if (term) show(menuOn(term));
     };
     const later = () => {
       since ||= Date.now();
@@ -92,7 +105,7 @@ export function useCliMenu(backend: Pick<Backend, "snapshot" | "write">, id: str
   /** The screen as it is now still shows [menu]: with its cursor, or null. */
   async function still(menu: CliMenu): Promise<CliMenu | null> {
     const { term } = await fresh();
-    const now = cliMenu(screenOf(term));
+    const now = menuOn(term);
     term.dispose();
     if (now && sameMenu(now, menu)) return now;
     show(now);
@@ -118,7 +131,10 @@ export function useCliMenu(backend: Pick<Backend, "snapshot" | "write">, id: str
     }
   }
 
-  const steps = (from: number, to: number) => Array<string>(Math.abs(to - from)).fill(to > from ? "\x1b[B" : "\x1b[A");
+  const steps = (now: CliMenu, to: number) => {
+    const [back, on] = now.across ? ["\x1b[D", "\x1b[C"] : ["\x1b[A", "\x1b[B"];
+    return Array<string>(Math.abs(to - now.selected)).fill(to > now.selected ? on : back);
+  };
 
   return {
     get shown() { return shown; },
@@ -128,16 +144,19 @@ export function useCliMenu(backend: Pick<Backend, "snapshot" | "write">, id: str
       show(null);
     },
     /** Picks an option, or ticks it in a multiple choice. */
-    choose: (index: number) => answer((now) => [...steps(now.selected, index), "\r"]),
+    choose: (index: number) => answer((now) => now.options[index].keys ?? [...steps(now, index), "\r"]),
     /** Only moves the CLI's cursor. */
-    move: (index: number) => answer((now) => steps(now.selected, index)),
+    move: (index: number) => answer((now) => (now.options[index].keys ? [] : steps(now, index))),
     /** An answer in the owner's words. In a multiple choice typing ticks the
      *  row and Enter would untick it; on an empty row Enter drops the question. */
     say(text: string): Promise<boolean> {
       const words = text.replace(/\s*\n\s*/g, " ").trim();
       const at = shown?.options.findIndex((o) => o.role === "typed") ?? -1;
       if (!words || at < 0) return Promise.resolve(false);
-      return answer((now) => [...steps(now.selected, at), words, ...(now.kind === "multiple" ? [] : ["\r"])]);
+      return answer((now) => {
+        const opens = now.options[at].opens;
+        return [...steps(now, at), ...(opens ? ["\r"] : []), words, ...(now.kind === "multiple" && !opens ? [] : ["\r"])];
+      });
     },
     cancel: () => answer(() => ["\x1b"]),
     /** Whether a menu opens soon (after "/model"). */

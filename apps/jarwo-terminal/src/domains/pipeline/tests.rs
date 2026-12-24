@@ -1,6 +1,7 @@
 use super::*;
 
 mod convergence;
+mod test_gate;
 
 #[test]
 fn user_flows_give_each_flow_and_its_steps() {

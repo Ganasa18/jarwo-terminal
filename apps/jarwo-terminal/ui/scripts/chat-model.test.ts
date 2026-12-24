@@ -108,3 +108,9 @@ test("changed files add up per file, newest last", () => {
   ]);
   assert.deepEqual(rows, [{ path: "b.rs", add: 1, del: 0 }, { path: "a.rs", add: 3, del: 2 }]);
 });
+
+test("a write cut off before its path names no file", () => {
+  const cut = (text: string): ToolItem => ({ k: "tool", name: "Write", text, result: "" });
+  assert.deepEqual(fileDeltas([cut('{"content":"for (const p of [\\"a\\", permiss…')]), []);
+  assert.deepEqual(fileDeltas([cut('{"file_path":"D:/p/uji.mjs","content":"for (const…')]).map((f) => f.path), ["D:/p/uji.mjs"]);
+});

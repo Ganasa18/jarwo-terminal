@@ -7,6 +7,7 @@ use crate::domains::workspace::{projects, worktrees};
 pub(super) fn reconcile(root: &Path, p: &mut Pipeline, s: &Orchestration, tell: &mut Vec<String>, boot: u64, lost_stops: bool) -> bool {
     let uncertain: Vec<_> = p.cards.iter().filter_map(|c| {
         let session = match c.status.as_str() {
+            "dikerjakan" if test_gate::busy(root, &p.name, &c.id) => return None,
             "dikerjakan" => &c.session,
             "review" => &c.reviewer,
             "qa" => &c.tester,

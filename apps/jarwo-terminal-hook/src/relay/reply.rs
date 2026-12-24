@@ -19,6 +19,11 @@ pub fn takes_decisions(agent: &str) -> bool {
     matches!(agent, "" | "codex" | "copilot" | "muse")
 }
 
+/// The agents that read `additionalContext` when a session starts: Claude Code and Codex.
+pub fn takes_context(agent: &str) -> bool {
+    matches!(agent, "" | "codex")
+}
+
 /// Agents that read a JSON object on stdout after every hook and get `{}` —
 /// "no opinion" — when there is nothing to say.
 fn wants_json(agent: &str) -> bool {
@@ -34,6 +39,10 @@ pub fn stdout(agent: &str, event: &str, decision: Option<&str>, question: Option
         // (and the user's Always Allow): Jarwo never allows a tool by itself.
         if agent.eq_ignore_ascii_case("antigravity") && event == "PreToolUse" {
             return Some(r#"{"decision":"ask"}"#.to_string());
+        }
+        // Words for the agent to read, never a decision.
+        if let Some(text) = decision.and_then(|t| t.strip_prefix("context: ")).filter(|_| event == "SessionStart" && takes_context(agent)) {
+            return Some(json!({ "hookSpecificOutput": { "hookEventName": event, "additionalContext": text } }).to_string());
         }
         return wants_json(agent).then(|| "{}".to_string());
     }
@@ -135,6 +144,16 @@ fn answers_fit(question: &Value, answers: &Map<String, Value>) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_session_that_starts_hears_what_it_should_know() {
+        let line = stdout("", "SessionStart", Some("context: Part of \"Shop\"."), None).unwrap();
+        let v: Value = serde_json::from_str(&line).unwrap();
+        assert_eq!(v["hookSpecificOutput"]["additionalContext"], "Part of \"Shop\".");
+        assert_eq!(stdout("codex", "SessionStart", None, None), None);
+        assert_eq!(stdout("gemini", "SessionStart", Some("context: x"), None).as_deref(), Some("{}"));
+        assert_eq!(stdout("", "PreToolUse", Some("context: x"), None), None);
+    }
 
     const AGENTS: &[&str] = &[
         "", "gemini", "antigravity", "cursor", "codex", "copilot", "muse", "opencode", "amp",

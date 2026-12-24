@@ -2,6 +2,7 @@
 // workspace's settings kept in memory, and cards worked by pretend agents that
 // report after a moment, following the same rules as
 // domains/pipeline/orchestration.rs (Review, AI review, auto start, brakes).
+import type { TestGate } from "@shared/api/metric-types";
 import { DEFAULT_ORCHESTRATION } from "@domains/orchestration";
 import type { CardStatus, FlowCard, FlowOpened, MemoryCard, MemoryList, Orchestration } from "@shared/api/types";
 
@@ -55,6 +56,23 @@ export class SampleKanban {
   private heard: (e: { root: string; name: string; text: string }) => void = () => {};
 
   constructor(private host: KanbanHost) {}
+
+  private gates = new Map<string, TestGate>();
+  testGateOpen = async (root: string): Promise<TestGate> => structuredClone(this.gates.get(root) ?? { on: false, command: "", trial: null });
+  testGateSave = async (root: string, on: boolean, command: string): Promise<TestGate> => {
+    this.gates.set(root, { ...(await this.testGateOpen(root)), on: on && Boolean(command.trim()), command: command.trim() });
+    return this.testGateOpen(root);
+  };
+  testGateTry = async (root: string): Promise<TestGate> => {
+    const gate = await this.testGateOpen(root);
+    const run = { command: gate.command, commit: "", started: Date.now(), ended: 0, fails: 0, code: null, output: "" };
+    this.gates.set(root, { ...gate, trial: { ...run, state: "running" } });
+    window.setTimeout(() => {
+      const now = this.gates.get(root);
+      if (now) now.trial = { ...run, state: "passed", code: 0, ended: Date.now(), output: "Tests  38 passed (38)\nDuration  1.8s" };
+    }, 1800);
+    return this.testGateOpen(root);
+  };
 
   orchestrationOpen = async (root: string): Promise<Orchestration> => structuredClone(this.settings.get(root) ?? { ...DEFAULT_ORCHESTRATION, models: SAMPLE_MODELS });
 

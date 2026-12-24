@@ -43,6 +43,23 @@ const HELD_OUT: &[(&str, &str)] = &[
     ("tema plugin mengubah warna aplikasi", "app/plugin-theme.ts"),
 ];
 
+/// Indonesian questions about the English Rust sources, written before the first
+/// run with translated words and not used to choose any.
+const INDONESIAN: &[(&str, &str)] = &[
+    ("hitung pemakaian token per model", "usage/tokens.rs"),
+    ("lanjutkan sesi di agen lain", "session/handoff.rs"),
+    ("hapus worktree yang sudah digabung", "workspace/worktrees.rs"),
+    ("gambar layar vm saat pengujian", "qa/vm.rs"),
+    ("simpan catatan usulan agen", "knowledge/store.rs"),
+    ("jalankan ulang kartu setelah aplikasi ditutup", "pipeline/recovery.rs"),
+    ("pilih model sesuai tingkat kesulitan issue", "pipeline/levels.rs"),
+    ("rekam layar pengujian desktop", "qa/image.rs"),
+    ("perbarui cli agen otomatis", "session/self_update.rs"),
+    ("lampirkan berkas ke sesi", "session/attach.rs"),
+    ("cabang git untuk setiap issue", "pipeline/branches.rs"),
+    ("pencarian riwayat kartu yang selesai", "pipeline/history.rs"),
+];
+
 const ABSENT: &[&str] = &["kubernetes helm chart rollout", "stripe subscription invoice webhook", "bluetooth pairing handshake", "resep rendang daging sapi"];
 
 /// The word index before it was a database: up to 600 different words a file,
@@ -86,8 +103,8 @@ impl Before {
 fn copy(from: &Path, to: &Path, ext: &[&str]) {
     for path in walk(from, MAX_DEPTH, MAX_FILES, &|p| has_ext(p, ext)) {
         let file = rel(from, &path);
-        // This file holds the queries themselves.
-        if file.ends_with("evaluation.rs") {
+        // The queries themselves, and a list with every word of theirs.
+        if file.ends_with("evaluation.rs") || file.ends_with("indonesian.rs") {
             continue;
         }
         let target = to.join(file);
@@ -129,7 +146,7 @@ fn repository_retrieval() {
         std::fs::copy(here.join("../../docs").join(doc), rust.join(doc)).unwrap();
     }
     copy(&here.join("ui/src"), &ui, &["ts", "css"]);
-    for (name, root, cases) in [("tuned", &rust, TUNED), ("held-out", &ui, HELD_OUT)] {
+    for (name, root, cases) in [("tuned", &rust, TUNED), ("indonesian", &rust, INDONESIAN), ("held-out", &ui, HELD_OUT)] {
         let repo: LinkedRepo = serde_json::from_value(serde_json::json!({ "name": name, "path": root })).unwrap();
         let start = Instant::now();
         let cold = refresh(&dir, &repo, &|_| {}).unwrap();

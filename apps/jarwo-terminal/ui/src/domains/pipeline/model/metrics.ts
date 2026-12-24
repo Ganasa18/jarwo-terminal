@@ -1,7 +1,8 @@
 // Time and attempts per issue, from the board's `issue_metrics`
 // (domains/pipeline/diagnostics.rs). The backend's stages are folded into the
 // five the owner cares about; time in Backlog is left out.
-import type { IssueMetric } from "@shared/api/metric-types";
+import type { IssueMetric, IssueUsage, TokenCount } from "@shared/api/metric-types";
+import { getLang } from "@shared/i18n";
 import type { FlowCard } from "@shared/api/types";
 
 export type Stage = "queue" | "work" | "review" | "qa" | "owner";
@@ -29,6 +30,7 @@ export interface CardMetric {
   /** Times the review, QA or the owner sent it back. */
   returned: number;
   outcome: Outcome;
+  usage: IssueUsage | null;
 }
 
 function outcome(card: FlowCard, m: IssueMetric | undefined): Outcome {
@@ -49,7 +51,24 @@ export function cardMetric(card: FlowCard, all: IssueMetric[] | undefined): Card
     work: m?.attempts ?? 0, reviews: m?.reviews ?? 0, qa: m?.qa_attempts ?? 0,
     returned: (m?.review_rejections ?? 0) + (m?.qa_rejections ?? 0) + (m?.owner_returns ?? 0),
     outcome: outcome(card, m),
+    // Read, but nothing in it yet: as good as not known.
+    usage: m?.usage && tokens(m.usage) ? m.usage : null,
   };
+}
+
+/** Everything the model read and wrote, what came from the cache too. */
+export function tokens(u: TokenCount): number {
+  return u.input + u.output + u.cache_read + u.cache_write;
+}
+
+/** "9,4 jt" or "9.4M", in the page's language. */
+export function amount(n: number): string {
+  return new Intl.NumberFormat(getLang(), { notation: "compact", maximumFractionDigits: 1 }).format(n);
+}
+
+export function money(usd: number): string {
+  if (usd > 0 && usd < 0.01) return "<$" + new Intl.NumberFormat(getLang(), { minimumFractionDigits: 2 }).format(0.01);
+  return "$" + new Intl.NumberFormat(getLang(), { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(usd);
 }
 
 export interface Summary {
@@ -61,6 +80,9 @@ export interface Summary {
   /** Middle time of the done issues; null when none was recorded. */
   median: number | null;
   owner: number;
+  /** Every issue's tokens; the cost null when no CLI logged one. */
+  tokens: number;
+  cost: number | null;
 }
 
 export function summarize(rows: CardMetric[]): Summary {
@@ -74,6 +96,8 @@ export function summarize(rows: CardMetric[]): Summary {
     first: done.filter((r) => r.outcome === "first").length,
     median: !times.length ? null : times.length % 2 ? times[mid] : (times[mid - 1] + times[mid]) / 2,
     owner: rows.reduce((n, r) => n + (r.ms?.owner ?? 0), 0),
+    tokens: rows.reduce((n, r) => n + (r.usage ? tokens(r.usage) : 0), 0),
+    cost: rows.reduce<number | null>((n, r) => (r.usage?.cost == null ? n : (n ?? 0) + r.usage.cost), null),
   };
 }
 

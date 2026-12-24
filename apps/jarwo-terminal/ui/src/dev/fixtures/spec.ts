@@ -1,7 +1,7 @@
 // Sample data for Spec (outside Buddy): one blueprint in its interview with
 // a question waiting, one finished with its documents. Answering moves the
 // interview on, as an agent would, and the last answer "writes" the rest.
-import type { IssueMetric } from "@shared/api/metric-types";
+import type { IssueMetric, TestRun } from "@shared/api/metric-types";
 import type { FlowCard, FlowOpened, FlowReview, FlowSettings, NewFlowCard, ReviewStage, ReviewVerdict, SpecOpened, SpecQuestion, SpecState } from "@shared/api/types";
 
 const FLOW = `# USER_FLOW.md — OfficeHub
@@ -84,10 +84,24 @@ function sampleMetric(card: FlowCard, i: number): IssueMetric {
   if (card.status === "backlog") return { issue_id: card.id, attempts: 0, reviews: 0, qa_attempts: 0, first_pass: null, stage_ms: { backlog: 60_000 } };
   const done = card.status === "selesai";
   const [worker_queue, worker, review, qa, owner_review] = minutes.map((m) => m * 60_000);
+  const [calls, work, checked] = [[46, 1_500_000, 400_000], [118, 3_200_000, 900_000], [71, 2_090_000, 510_000], [19, 820_000, 0], [64, 1_700_000, 220_000]][i % 5];
   return {
     issue_id: card.id, attempts: again ? 2 : 1, reviews: done ? 1 : 0, qa_attempts: done && minutes[3] ? 1 : 0, qa_rejections: again ? 1 : 0,
     first_pass: done ? !again : null, stage_ms: done ? { worker_queue, worker, review, qa, owner_review } : { worker_queue, worker },
+    usage: { calls, input: (work + checked) * 0.08, output: (work + checked) * 0.02, cache_read: (work + checked) * 0.9, cache_write: 0, cost: again ? 0.42 : null, roles: { worker: work, review: checked }, sessions: 2, unread: 0 },
   };
+}
+
+/** The project's tests as Jarwo ran them: two cards passed, a reworked one failed. */
+function sampleTests(cards: FlowCard[]): Record<string, TestRun> {
+  const at = Date.now() - 25 * 60_000;
+  return Object.fromEntries(cards.filter((c) => c.status !== "backlog").map((c, i): [string, TestRun] => {
+    const failed = c.status === "dikerjakan" || c.status === "terblokir";
+    return [c.id, {
+      state: failed ? "failed" : "passed", command: "npm test", commit: "7e87d42", code: failed ? 1 : 0, started: at + i * 60_000, ended: at + i * 60_000 + 42_000, fails: failed ? 1 : 0,
+      output: failed ? "FAIL  bayar.test.ts > kurang bayar ditolak\nexpected 409, got 200\nTests  1 failed | 37 passed (38)" : "Tests  38 passed (38)\nDuration  41.8s",
+    }];
+  }));
 }
 
 export class SampleSpec {
@@ -246,6 +260,7 @@ export class SampleSpec {
       issue_running: tasks.issue_session !== "" && !tasks.cards.length,
       ready: this.ready(tasks.cards),
       issue_metrics: tasks.cards.map(sampleMetric),
+      test_runs: sampleTests(tasks.cards),
     };
   };
 

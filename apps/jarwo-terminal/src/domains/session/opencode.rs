@@ -42,7 +42,7 @@ fn same_folder(a: &str, b: &str) -> bool {
     crate::domains::design::review::norm(a) == crate::domains::design::review::norm(b)
 }
 
-pub(super) fn resume_id(info: &SessionInfo) -> Option<String> {
+pub(crate) fn resume_id(info: &SessionInfo) -> Option<String> {
     session_for(&open()?, info)
 }
 
@@ -209,7 +209,7 @@ fn render(parts: impl Iterator<Item = (Value, Value, String)>, id: &str) -> Vec<
                 out.push(json!({
                     "k": "tool",
                     "name": p["tool"].as_str().unwrap_or("tool"),
-                    "text": cap(&state["input"].to_string(), INPUT_CAP),
+                    "text": cap(&super::output::path_first(&state["input"].to_string(), INPUT_CAP), INPUT_CAP),
                     "result": super::output::excerpt(result, RESULT_CAP),
                 }));
                 if result.len() > RESULT_CAP {
