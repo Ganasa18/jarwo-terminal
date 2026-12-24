@@ -27,6 +27,8 @@ export interface CliMenu {
 
 const OPTION = /^([❯›>▶]\s*)?(\d)[.)]\s+(.+)$/;
 const RULE = /^[─━═╌▔]{2,}.*[─━═╌▔]{6,}$/;
+/** Claude's lines around the command or the file a permission is about. */
+const DASHES = /^╌{8,}$/;
 /** What says that keys answer the screen. "esc to interrupt" is an agent at work. */
 const HINT = /\benter\b\s+(?:to\s+)?(?:select|confirm|continue|submit|save|set|open)\b|\besc(?:ape)?\b[^·•]*\b(?:cancel|back|skip|exit)\b/i;
 /** Claude's tabs over its questions. */
@@ -64,8 +66,13 @@ function saying(rows: string[], from: number): { title: string; about: string } 
   /** How many of them stand together, nearest the options. */
   let near = 0;
   let rule = false;
-  for (let i = from - 1; i >= Math.max(0, from - 24); i--) {
+  let dashes = false;
+  for (let i = from - 1; i >= Math.max(0, from - (dashes ? 80 : 24)); i--) {
     const line = bare(rows[i]);
+    if (DASHES.test(line)) {
+      dashes = true;
+      continue;
+    }
     if ((rule = RULE.test(line))) break;
     if (TABS.test(line)) {
       // A long question wraps, and the last tab lists the answers given.
@@ -75,13 +82,14 @@ function saying(rows: string[], from: number): { title: string; about: string } 
     }
     if (!line) near ||= lines.length;
     // A list's filter ("> gpt") is no title.
-    else if (line !== "Security guide" && !line.startsWith(">")) lines.unshift(line);
+    else if (line !== "Security guide" && !line.startsWith(dashes ? "Tip: " : ">")) lines.unshift(line);
   }
   // Without a rule over it, only what stands nearest belongs to it.
   let asked = -1;
   lines.forEach((l, i) => { if (l.endsWith("?")) asked = i; });
   near ||= lines.length;
-  if (!rule) return asked >= 0 && lines.length - asked <= 10 ? { title: lines[asked], about: lines.slice(asked + 1).join("\n") } : { title: lines[lines.length - near] ?? "", about: near > 1 ? lines.slice(1 - near).join("\n") : "" };
+  // Taller than the screen, its top is gone: show all that is left of it.
+  if (!rule && !dashes) return asked >= 0 && lines.length - asked <= 10 ? { title: lines[asked], about: lines.slice(asked + 1).join("\n") } : { title: lines[lines.length - near] ?? "", about: near > 1 ? lines.slice(1 - near).join("\n") : "" };
   if (lines[0]?.endsWith(":") && lines.length > 1) return { title: lines.slice(0, 2).join(" "), about: lines.slice(2).join("\n") };
   if (asked >= 0 && asked === lines.length - 1) return { title: lines[asked], about: lines.slice(0, -1).join("\n") };
   return { title: lines[0] ?? "", about: lines.slice(1).join("\n") };
@@ -121,7 +129,9 @@ function numbered(rows: string[]): Found | null {
     if (options.length && number !== next - 1) break;
     if (!options.length) hinted = rows.slice(i + 1).some((r) => HINT.test(r));
     multiple ||= TICK.test(m[3]);
-    add(option(m[3], details.join(" ")), !!m[1]);
+    // A long answer to a permission wraps; it has no description.
+    if (/^(?:Yes|No),/.test(m[3])) add(option([m[3], ...details].join(" ")), !!m[1]);
+    else add(option(m[3], details.join(" ")), !!m[1]);
     details = [];
     next = number;
     start = i;
