@@ -65,14 +65,11 @@ pub async fn route(kind: &str, req: &super::Request) -> Option<Vec<Value>> {
     }])
 }
 
-/// How long a terminal may show nothing before an open turn no longer counts as work.
-const STALLED_MS: u64 = 120_000;
-
 /// `working`: the conversation has a turn that has not ended (absent when
 /// unchanged). `stalled`: the terminal has been silent too long to believe it.
 pub fn reply(id: &str, request_id: &str, after: &str) -> Value {
     let mut frame = conversation(id, request_id, after);
-    frame["stalled"] = json!(sessions::quiet_ms(id).is_none_or(|ms| ms > STALLED_MS));
+    frame["stalled"] = json!(sessions::quiet_ms(id).is_none_or(|ms| ms > sessions::STALLED_MS));
     frame
 }
 

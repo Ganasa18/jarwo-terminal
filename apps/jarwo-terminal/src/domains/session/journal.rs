@@ -51,6 +51,14 @@ impl Journal {
         self.entries.last().is_some_and(|e| e.ended == 0 && e.started + 1000 >= since)
     }
 
+    /// Only whether the last turn is open is kept (open_turn.rs).
+    pub(super) fn forget_changes(&mut self) {
+        let done = self.entries.len().saturating_sub(1);
+        self.entries.drain(..done);
+        self.entries.iter_mut().for_each(|e| e.changes.clear());
+        self.calls.clear();
+    }
+
     fn begin(&mut self, key: &str, at: u64) {
         self.finish(self.last_at);
         self.entries.push(Entry { key: key.to_owned(), started: at, ended: 0, changes: vec![], snapshot: false });
