@@ -48,8 +48,15 @@ fn run(root: &Path, session: &str, a: &Value) -> Result<String, String> {
             }
             let steps: Vec<String> = a["langkah"].as_array().into_iter().flatten().take(40)
                 .filter_map(|s| s.as_str()).map(|s| s.trim().chars().take(120).collect::<String>()).filter(|s| !s.is_empty()).collect();
-            let command = one_word(&text(a, "perintah", 2000))?;
-            let dir = make(root, session, &title, &steps, command.is_empty())?;
+            let plan = a.get("rencana").filter(|p| p.is_object()).map(|p| super::auto::Plan::parse(&p.to_string()).map(|plan| (plan, p))).transpose()?;
+            // An automatic test: its scenarios are the checks, and this program walks them.
+            let steps = plan.as_ref().map_or(steps, |(plan, _)| plan.names());
+            let given = one_word(&text(a, "perintah", 2000))?;
+            let dir = make(root, session, &title, &steps, given.is_empty() && plan.is_none())?;
+            let command = match &plan {
+                Some((_, p)) => { write(&dir, "plan.json", p)?; super::auto::command(&slashed(&dir.join("plan.json")))? }
+                None => given,
+            };
             let id = dir.file_name().unwrap_or_default().to_string_lossy().to_string();
             let folder = slashed(&dir);
             if command.is_empty() {
@@ -86,7 +93,8 @@ fn run(root: &Path, session: &str, a: &Value) -> Result<String, String> {
             writeln!(f, "{line}").map_err(|e| e.to_string())?;
             Ok("Tercatat.".into())
         }
-        _ => Err("aksi harus mulai, langkah atau selesai".into()),
+        "format" => Ok(super::auto::FORMAT.into()),
+        _ => Err("aksi harus mulai, langkah, selesai atau format".into()),
     }
 }
 
@@ -252,8 +260,40 @@ fn view(dir: &Path, now: u64) -> Value {
         "line": if state == "berjalan" { output.last().cloned().unwrap_or_default() } else { String::new() },
         // Nothing to look at: the page shows what it printed.
         "output": if pictures.is_empty() && video.is_null() { output } else { Vec::new() },
-        "pictures": pictures, "video": video,
+        "pictures": pictures, "video": video, "auto": auto(dir),
     })
+}
+
+/// What an automatic test (auto/) says of itself: what each worker does now,
+/// what it asked, and the defects once it ended. Null for any other test.
+fn auto(dir: &Path) -> Value {
+    let now = read(dir, "kemajuan.json");
+    if now.is_null() {
+        return Value::Null;
+    }
+    let report = read(dir, "laporan.json");
+    let (now_url, spent) = (now["url"].as_str().unwrap_or_default(), &now["terpakai"]);
+    let host = now_url.split_once("://").map_or(now_url, |(_, r)| r.split(['/', '?', '#']).next().unwrap_or(r));
+    let defects: Vec<Value> = report["cacat"].as_array().into_iter().flatten().take(20).map(|d| json!({
+        "title": d["judul"], "severity": d["parah"], "expected": d["harapan"], "seen": d["terlihat"], "again": d["terulang"], "scenarios": d["skenario"],
+    })).collect();
+    json!({
+        "app": host, "version": now["versi"], "paused": dir.join("jeda").exists(), "asked": spent["tanya"], "cost": spent["biaya"],
+        "workers": now["skenario"], "needs": now["butuh"], "defects": defects, "report": dir.join("laporan.html").is_file(),
+    })
+}
+
+/// The owner holds an automatic test between two steps, or lets it go on.
+pub fn pause(root: &Path, id: &str, on: bool) -> Result<(), String> {
+    let dir = run_dir(root, id)?;
+    let file = dir.join("jeda");
+    if on {
+        return std::fs::write(file, "").map_err(|e| e.to_string());
+    }
+    match std::fs::remove_file(file) {
+        Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e.to_string()),
+        _ => Ok(()),
+    }
 }
 
 /// The workspace's runs, newest first; older than `keep_days` they are removed.
@@ -344,12 +384,12 @@ pub fn again(root: &Path, id: &str, command: &str) -> Result<String, String> {
     Ok(next.file_name().unwrap_or_default().to_string_lossy().to_string())
 }
 
-/// The proof's folder, or its whole output, in the PC's own program.
-pub fn open(root: &Path, id: &str, log: bool) -> Result<(), String> {
+/// The proof's folder (`what` empty), its whole output (`log`) or its report (`laporan`), in the PC's own program.
+pub fn open(root: &Path, id: &str, what: &str) -> Result<(), String> {
     let dir = run_dir(root, id)?;
-    let path = if log { dir.join("log.txt") } else { dir };
+    let path = match what { "log" => dir.join("log.txt"), "laporan" => dir.join("laporan.html"), _ => dir };
     if !path.exists() {
-        return Err("Uji ini belum punya keluaran.".into());
+        return Err("Uji ini belum punya berkas itu.".into());
     }
     #[cfg(windows)]
     std::process::Command::new("explorer.exe").arg(slashed(&path).replace('/', "\\")).spawn().map_err(|e| e.to_string())?;
@@ -392,6 +432,33 @@ mod tests {
         // The owner's rerun only takes what the page showed.
         assert!(again(&r, &id, "rm -rf /").is_err());
         assert!(run(&r, "s1", &json!({ "aksi": "langkah", "id": id, "nama": "Dua", "hasil": "lulus" })).is_err());
+        std::fs::remove_dir_all(r).unwrap();
+    }
+
+    #[test]
+    fn a_plan_is_kept_and_answered_with_a_command_or_refused() {
+        let r = root("plan");
+        let plan = json!({ "tujuan": "Uji", "url": "http://127.0.0.1:5000/", "skenario": [{ "nama": "Buka", "tujuan": "Open", "periksa": [{ "jenis": "teks", "teks": "x" }] }] });
+        let reply = run(&r, "s1", &json!({ "aksi": "mulai", "judul": "Otomatis", "langkah": ["lain"], "rencana": plan })).unwrap();
+        let dir = run_dir(&r, &id_of(&reply)).unwrap();
+        assert!(reply.contains("uji-otomatis") && reply.contains("/plan.json"), "{reply}");
+        assert_eq!((read(&dir, "plan.json"), read(&dir, "run.json")["steps"].clone()), (plan.clone(), json!(["Buka"])));
+        // Its progress and defects reach the page, and it can be held.
+        assert_eq!(list(&r, 14)[0]["auto"], Value::Null);
+        write(&dir, "kemajuan.json", &json!({ "url": "http://127.0.0.1:5000/a?b", "versi": "1", "terpakai": { "tanya": 2, "biaya": 0.1 }, "skenario": { "Buka": { "status": "berjalan" } }, "butuh": { "Buka": [] } })).unwrap();
+        write(&dir, "laporan.json", &json!({ "cacat": [{ "judul": "Tersimpan", "parah": "tinggi", "terulang": true, "skenario": ["Buka"] }] })).unwrap();
+        let id = dir.file_name().unwrap().to_str().unwrap();
+        pause(&r, id, true).unwrap();
+        let a = list(&r, 14)[0]["auto"].clone();
+        assert_eq!((&a["app"], &a["paused"], &a["asked"], &a["defects"][0]["again"]), (&json!("127.0.0.1:5000"), &json!(true), &json!(2), &json!(true)));
+        pause(&r, id, false).unwrap();
+        pause(&r, id, false).unwrap();
+        assert_eq!(list(&r, 14)[0]["auto"]["paused"], false);
+        let mut bad = plan;
+        bad["skenario"][0]["periksa"] = json!([]);
+        assert!(run(&r, "s1", &json!({ "aksi": "mulai", "judul": "Otomatis", "rencana": bad })).unwrap_err().contains("periksa"));
+        // The format an agent is shown is one that is accepted.
+        assert!(run(&r, "s1", &json!({ "aksi": "format" })).unwrap().contains("periksa"));
         std::fs::remove_dir_all(r).unwrap();
     }
 

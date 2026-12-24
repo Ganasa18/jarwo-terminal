@@ -21,23 +21,26 @@ use super::vm::ours;
 
 /// /usr/local/bin/qa-page.py in the image (image.rs).
 pub(super) const SCRIPT: &str = include_str!("page.py");
+/// And the page's side of it, for the VM and for auto/tab.rs.
+pub(super) const LIB: &str = include_str!("page.js");
+pub(super) const DESCRIBE: &str = include_str!("describe.js");
 const PY: &str = "/usr/local/bin/qa-page.py";
 /// The same action without any effect: refused after this many.
 const IDLE: usize = 3;
 const KEEP_STEPS: usize = 2000;
 
 #[derive(Clone, Copy, PartialEq, Default, Debug)]
-struct Print {
+pub(super) struct Print {
     /// Everything on the page.
-    exact: u64,
+    pub exact: u64,
     /// The page without its numbers: a clock or an id does not make it new.
-    alike: u64,
+    pub alike: u64,
 }
 
-struct Step {
-    before: Print,
-    after: Print,
-    act: String,
+pub(super) struct Step {
+    pub before: Print,
+    pub after: Print,
+    pub act: String,
 }
 
 /// What the tester was last told of a VM's page, and what it did there.
@@ -77,21 +80,21 @@ fn script(vm: &str, args: &[&str]) -> Result<Value, String> {
     }
 }
 
-fn s<'a>(v: &'a Value, key: &str) -> &'a str {
+pub(super) fn s<'a>(v: &'a Value, key: &str) -> &'a str {
     v[key].as_str().unwrap_or_default()
 }
 
-fn list<'a>(v: &'a Value, key: &str) -> Vec<&'a str> {
+pub(super) fn list<'a>(v: &'a Value, key: &str) -> Vec<&'a str> {
     v[key].as_array().into_iter().flatten().filter_map(Value::as_str).collect()
 }
 
-fn hash(v: impl Hash) -> u64 {
+pub(super) fn hash(v: impl Hash) -> u64 {
     let mut h = DefaultHasher::new();
     v.hash(&mut h);
     h.finish()
 }
 
-fn print(page: &Value) -> Print {
+pub(super) fn print(page: &Value) -> Print {
     let plain = |t: &str| {
         let t: String = t.chars().map(|c| if c.is_ascii_digit() { '#' } else { c }).collect();
         t.split('#').filter(|p| !p.is_empty()).collect::<Vec<_>>().join("#")
@@ -108,12 +111,12 @@ fn print(page: &Value) -> Print {
 }
 
 /// An address without its host and what may be secret in it.
-fn route(url: &str) -> &str {
+pub(super) fn route(url: &str) -> &str {
     let path = url.split_once("://").map_or(url, |(_, rest)| rest.find('/').map_or("/", |i| &rest[i..]));
     path.split(['?', '#']).next().unwrap_or(path)
 }
 
-fn called(e: &Value) -> String {
+pub(super) fn called(e: &Value) -> String {
     let (role, name) = (s(e, "role"), s(e, "name"));
     if name.is_empty() { role.to_string() } else { format!("{role} \"{name}\"") }
 }
@@ -182,7 +185,7 @@ pub(super) fn key(vm: &str, a: &Value) -> String {
     }
 }
 
-fn idle(steps: &[Step], now: Print, act: &str) -> bool {
+pub(super) fn idle(steps: &[Step], now: Print, act: &str) -> bool {
     steps.iter().rev().take(20).filter(|p| p.act == act && p.before.exact == now.exact && p.after.exact == now.exact).count() >= IDLE
 }
 
@@ -197,7 +200,7 @@ pub(super) fn guard(vm: &str, act: &str) -> Result<(), String> {
 }
 
 /// Going round without getting on, told in words; the tester decides.
-fn circling(steps: &[Step]) -> Option<&'static str> {
+pub(super) fn circling(steps: &[Step]) -> Option<&'static str> {
     let last: Vec<&Step> = steps.iter().rev().take(6).collect();
     if last.len() < 6 {
         return None;

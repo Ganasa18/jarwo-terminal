@@ -1,0 +1,77 @@
+{
+  "tujuan": "Uji pendaftaran merchant: kolom wajib, data ganda, simpan satu merchant, tampilan HP",
+  "url": "http://127.0.0.1:8790/merchants",
+  "versi": "uji-1",
+  "data": {
+    "username": { "nilai": "tester" },
+    "password": { "nilai": "uji-rahasia-918", "rahasia": true },
+    "merchantName": { "nilai": "Toko Uji {acak}" },
+    "phone": { "nilai": "08{angka}" },
+    "category": { "nilai": "Retail" },
+    "search": { "nilai": "Toko Uji {acak}", "alias": ["Search merchants"] }
+  },
+  "paralel": 3,
+  "skenario": [
+    {
+      "nama": "Kolom wajib ditolak bila kosong",
+      "jenis": "negatif",
+      "tujuan": "Create a merchant without a phone number",
+      "masuk": { "mulai": "/login", "tujuan": "Sign in", "data": ["username", "password"], "selesai": "Sign out" },
+      "data": ["merchantName", "category"],
+      "kosongkan": ["phone"],
+      "periksa": [
+        { "jenis": "ditolak", "kolom": "Phone number", "teks": "required", "nama": "Telepon kosong ditolak dengan pesan" },
+        { "jenis": "api", "path": "/api/merchants?q={merchantName}", "jalur": "/total", "jumlah": 0, "nama": "Tidak ada yang tersimpan" }
+      ]
+    },
+    {
+      "nama": "Buat merchant",
+      "tujuan": "Create a new merchant",
+      "masuk": { "mulai": "/login", "tujuan": "Sign in", "data": ["username", "password"], "selesai": "Sign out" },
+      "data": ["merchantName", "phone", "category"],
+      "boleh_ubah": true,
+      "periksa": [
+        { "jenis": "teks", "teks": "Merchant {merchantName} created", "nama": "Ada pesan berhasil" },
+        { "jenis": "jaringan", "metode": "POST", "path": "/api/merchants", "status": 201, "jumlah": 1, "nama": "Dikirim satu kali" },
+        { "jenis": "api", "path": "/api/merchants?q={phone}", "jalur": "/items", "berisi": { "name": "{merchantName}", "phone": "{phone}", "category": "Retail" }, "jumlah": 1, "nama": "Tersimpan tepat satu di server" },
+        { "jenis": "teks", "teks": "{merchantName}", "di": "/merchants", "muat_ulang": true, "nama": "Tampil di daftar setelah dimuat ulang" },
+        { "jenis": "tanpa_galat", "nama": "Tanpa galat" }
+      ]
+    },
+    {
+      "nama": "Telepon ganda ditolak",
+      "jenis": "negatif",
+      "tujuan": "Create a new merchant with a phone number that is already used",
+      "masuk": { "mulai": "/login", "tujuan": "Sign in", "data": ["username", "password"], "selesai": "Sign out" },
+      "setelah": ["Buat merchant"],
+      "data": ["merchantName", "phone", "category"],
+      "boleh_ubah": true,
+      "periksa": [
+        { "jenis": "ditolak", "kolom": "Phone number", "teks": "already", "nama": "Telepon ganda ditolak dengan pesan" },
+        { "jenis": "api", "path": "/api/merchants?q={phone}", "jalur": "/total", "jumlah": 1, "nama": "Tetap satu di server" }
+      ]
+    },
+    {
+      "nama": "Cari merchant",
+      "tujuan": "Search merchants",
+      "masuk": { "mulai": "/login", "tujuan": "Sign in", "data": ["username", "password"], "selesai": "Sign out" },
+      "setelah": ["Telepon ganda ditolak"],
+      "data": ["search"],
+      "periksa": [
+        { "jenis": "baris", "jumlah": 1, "teks": "{merchantName}", "nama": "Hanya merchant itu yang tampil" }
+      ]
+    },
+    {
+      "nama": "Tampilan HP",
+      "jenis": "visual",
+      "tujuan": "Open the merchants list on a phone",
+      "layar": [390, 844],
+      "masuk": { "mulai": "/login", "tujuan": "Sign in", "data": ["username", "password"], "selesai": "Sign out" },
+      "periksa": [
+        { "jenis": "teks", "teks": "Merchants", "nama": "Daftar terbuka" },
+        { "jenis": "tata_letak", "nama": "Daftar muat di layar HP" },
+        { "jenis": "tata_letak", "di": "/merchants/new", "nama": "Formulir muat di layar HP" }
+      ]
+    }
+  ]
+}

@@ -18,5 +18,10 @@ mod infra;
 mod routes;
 
 fn main() {
+    // The same program as a test runner, in an agent's shell: no window.
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    if args.first().is_some_and(|a| a == domains::qa::auto::COMMAND) {
+        std::process::exit(domains::qa::auto::main(&args[1..]));
+    }
     app::run();
 }

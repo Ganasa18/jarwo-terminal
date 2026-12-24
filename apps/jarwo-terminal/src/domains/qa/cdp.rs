@@ -13,30 +13,13 @@ use super::vm::ours;
 ///   pick X Y   the element at that point of the screen, as JSON (or null)
 ///   record     until stopped: the owner's steps as JSON lines in STEPS
 pub const SCRIPT: &str = r#"#!/usr/bin/env python3
-import json, sys, time, urllib.request
+import json, os, sys, time, urllib.request
 import websocket
 
 PORT = 9222
 STEPS = "/home/qa/rec/steps.jsonl"
 
-# What an element is, in words a tester uses: its kind, its label, its value.
-DESCRIBE = r'''
-window.__jarwoDescribe = function (e) {
-  var t = (e.tagName || '').toLowerCase();
-  var type = (e.getAttribute && e.getAttribute('type')) || '';
-  var role = (e.getAttribute && e.getAttribute('role')) || '';
-  var label = (e.getAttribute && (e.getAttribute('aria-label') || '')) || '';
-  if (!label && e.labels && e.labels.length) label = e.labels[0].innerText;
-  if (!label && e.id) { var l = document.querySelector('label[for="' + e.id + '"]'); if (l) label = l.innerText; }
-  if (!label && e.closest) { var w = e.closest('label'); if (w && w !== e) label = w.innerText.replace(e.value || '', ''); }
-  if (!label) label = (e.getAttribute && (e.getAttribute('placeholder') || e.getAttribute('name') || e.getAttribute('title'))) || '';
-  var text = (t === 'input' || t === 'textarea' || t === 'select') ? '' : (e.innerText || '').trim();
-  var value = t === 'select' ? ((e.selectedOptions && e.selectedOptions[0] && e.selectedOptions[0].text) || '')
-    : (t === 'input' || t === 'textarea') ? (type === 'password' ? '****' : (e.value || '')) : '';
-  var clip = function (s) { s = String(s || '').replace(/\s+/g, ' ').trim(); return s.length > 80 ? s.slice(0, 79) + '…' : s; };
-  return { tag: t, type: type, role: role, label: clip(label), text: clip(text), value: clip(value), id: e.id || '' };
-};
-'''
+DESCRIBE = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "qa-describe.js"), encoding="utf8").read()
 
 RECORDER = DESCRIBE + r'''
 (function () {

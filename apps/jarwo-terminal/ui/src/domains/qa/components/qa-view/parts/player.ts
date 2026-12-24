@@ -55,9 +55,12 @@ export class Player {
     if (!watching) this.video?.pause();
     const parts: HTMLElement[] = [watching ? this.video! : chosen ? this.img : lines ? this.text : this.none];
     if (live) {
-      const now = stepRows(run).find((r) => r.kind === "now")?.name || run.line;
+      const doing = stepRows(run).find((r) => r.kind === "now");
+      const now = el("span", "ft-now");
+      now.append(el("span", "no-i18n", doing?.name || run.line));
+      if (doing?.notes?.length) now.append(" · ", el("span", "", doing.notes[0]));
       this.bar.className = "ft-bar";
-      this.bar.replaceChildren(pill("LIVE", "info"), el("span", "ft-now no-i18n", now), el("b", "no-i18n", clock(Date.now() - run.started)));
+      this.bar.replaceChildren(pill("LIVE", "info"), now, el("b", "no-i18n", clock(Date.now() - run.started)));
       parts.push(this.bar);
     } else if (run.video) {
       this.bar.className = "ft-bar ft-video";

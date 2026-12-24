@@ -25,10 +25,16 @@ tmp = tempfile.mkdtemp(prefix="jarwo-qa-page-")
 rust = open(os.path.join(src, "cdp.rs"), encoding="utf8").read()
 with open(os.path.join(tmp, "qa-cdp.py"), "w", encoding="utf8") as f:
     f.write(re.search(r'SCRIPT: &str = r#"(.*?)"#;', rust, re.S).group(1))
-shutil.copy(os.path.join(src, "page.py"), os.path.join(tmp, "qa-page.py"))
+for name in ("page.py", "page.js", "describe.js"):
+    shutil.copy(os.path.join(src, name), os.path.join(tmp, "qa-" + name))
 spec = importlib.util.spec_from_file_location("qa_page", os.path.join(tmp, "qa-page.py"))
 page = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(page)
+
+
+class Server(http.server.ThreadingHTTPServer):
+    def handle_error(self, *a):  # the browser is ended under its connections
+        pass
 
 
 class Quiet(http.server.SimpleHTTPRequestHandler):
@@ -36,7 +42,7 @@ class Quiet(http.server.SimpleHTTPRequestHandler):
         pass
 
 
-web = http.server.ThreadingHTTPServer(("127.0.0.1", 0), functools.partial(Quiet, directory=here))
+web = Server(("127.0.0.1", 0), functools.partial(Quiet, directory=here))
 threading.Thread(target=web.serve_forever, daemon=True).start()
 url = "http://127.0.0.1:%d/fixture.html" % web.server_port
 chrome = subprocess.Popen(

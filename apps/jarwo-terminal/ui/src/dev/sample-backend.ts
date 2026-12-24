@@ -81,6 +81,7 @@ export class SampleBackend implements Backend {
   featureTestFile = (root: string, id: string, file: string, offset: number) => this.tests.featureTestFile(root, id, file, offset);
   featureTestStop = (root: string, id: string) => this.tests.featureTestStop(root, id);
   featureTestAgain = (root: string, id: string, command: string) => this.tests.featureTestAgain(root, id, command);
+  featureTestPause = (root: string, id: string, held: boolean) => this.tests.featureTestPause(root, id, held);
   featureTestOpen = async () => {};
   private gitRepo = new SampleGit();
   gitStatus = (path: string) => this.gitRepo.status(path);

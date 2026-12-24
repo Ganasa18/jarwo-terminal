@@ -1,13 +1,14 @@
 // Uji fitur: the tests agents ran on this PC. A row of runs; the chosen one
 // live or with its pictures and video (parts/player.ts), its steps, and what
 // ran on which code. State lives in hooks/use-feature-tests.ts.
-import type { FeatureTest } from "@shared/api/feature-test-types";
+import type { FeatureTest, FeatureTestDefect } from "@shared/api/feature-test-types";
 import { el } from "@shared/helpers/dom";
 import { getLang } from "@shared/i18n";
 import { button } from "@shared/ui/atoms/button/button";
 import { pill } from "@shared/ui/atoms/pill/pill";
 import { tile } from "@shared/ui/molecules/tile/tile";
 import type { FeatureTestsHook } from "../../../hooks/use-feature-tests";
+import { dollars } from "../../../model/auto-test";
 import { clock, stepRows, TEST_WORD } from "../../../model/feature-test";
 import { caption, Player } from "./player";
 
@@ -63,7 +64,8 @@ export class FeatureTests {
     const list = this.side.querySelector(".ft-steps");
     const at = list?.scrollTop ?? 0;
     const follow = run.state === "berjalan" && (!list || list.scrollTop + list.clientHeight >= list.scrollHeight - 4);
-    this.side.replaceChildren(this.steps(run), this.facts(run));
+    const defects = run.state === "berjalan" ? [] : (run.auto?.defects ?? []);
+    this.side.replaceChildren(...(defects.length ? [this.defects(run, defects)] : []), this.steps(run), this.facts(run));
     const next = this.side.querySelector(".ft-steps")!;
     requestAnimationFrame(() => { next.scrollTop = follow ? next.scrollHeight : at; });
     return out;
@@ -71,8 +73,12 @@ export class FeatureTests {
 
   private actions(run: FeatureTest): HTMLElement {
     const acts = el("div", "qa-h-acts");
-    if (run.state === "berjalan") acts.append(button("Hentikan", () => void this.hook.stop(run.id)));
-    else {
+    if (run.state === "berjalan") {
+      const held = run.auto?.paused;
+      if (run.auto) acts.append(button(held ? "Lanjutkan" : "Jeda", () => void this.hook.pause(run.id, !held)));
+      acts.append(button("Hentikan", () => void this.hook.stop(run.id)));
+    } else {
+      if (run.auto?.report) acts.append(button("Buka laporan", () => void this.hook.open(run.id, "laporan")));
       acts.append(button("Buka folder bukti", () => void this.hook.open(run.id)));
       if (run.command) acts.append(button("Jalankan ulang", () => void this.hook.again(run), { primary: true }));
     }
@@ -115,7 +121,8 @@ export class FeatureTests {
   private steps(run: FeatureTest): HTMLElement {
     const box = el("section", "ft-card");
     const head = el("h4");
-    head.append(el("span", "no-i18n", run.title), pill(...TEST_WORD[run.state]));
+    const held = run.state === "berjalan" && run.auto?.paused;
+    head.append(el("span", "no-i18n", run.title), held ? pill("dijeda", "off") : pill(...TEST_WORD[run.state]));
     const list = el("div", "ft-steps");
     const rows = stepRows(run);
     const more = run.passed + run.failed - run.steps.length;
@@ -130,8 +137,11 @@ export class FeatureTests {
     const { at } = step;
     const seekable = at !== null && run.video !== null;
     const row = el(seekable ? "button" : "div", `ft-step ${step.kind}`);
-    const name = el("span", "no-i18n", step.name);
-    if (step.detail && step.kind === "bad") name.append(el("small", "", step.detail));
+    const name = el("span");
+    name.append(el("span", "no-i18n", step.name));
+    if (step.notes) {
+      if (step.notes.length) name.append(notes(step.notes));
+    } else if (step.detail && step.kind === "bad") name.append(el("small", "no-i18n", step.detail));
     else if (step.detail) row.title = step.detail;
     row.append(
       el("em", "no-i18n", MARK[step.kind]), name,
@@ -139,6 +149,28 @@ export class FeatureTests {
     );
     if (seekable) row.addEventListener("click", () => void this.player?.seekStep(at));
     return row;
+  }
+
+  /** What is wrong with the app; a press shows the moment it was found. */
+  private defects(run: FeatureTest, defects: FeatureTestDefect[]): HTMLElement {
+    const box = el("section", "ft-card");
+    const head = el("h4");
+    head.append(el("span", "", "Cacat"), pill(String(defects.length), "warn"));
+    const list = el("div", "ft-steps");
+    for (const d of defects) {
+      const step = stepRows(run).find((r) => d.scenarios.includes(r.name));
+      const row = el("button", "ft-step bad");
+      row.type = "button";
+      const text = el("span");
+      text.append(el("b", "no-i18n", d.title), line("Seharusnya", d.expected), line("Terlihat", d.seen));
+      if (d.again !== null) text.append(line("Diulang dengan data baru", d.again ? "terjadi lagi" : "tidak terjadi lagi"));
+      row.append(el("em", "no-i18n", MARK.bad), text, el("small", "", d.severity));
+      row.disabled = !run.video || step?.at == null;
+      row.addEventListener("click", () => { if (step?.at != null) void this.player?.seekStep(step.at); });
+      list.append(row);
+    }
+    box.append(head, list);
+    return box;
   }
 
   private facts(run: FeatureTest): HTMLElement {
@@ -149,11 +181,23 @@ export class FeatureTests {
       dd.append(value);
       list.append(el("dt", "", name), dd);
     };
+    if (run.auto) {
+      const app = el("span");
+      app.append(el("span", "no-i18n", run.auto.app));
+      if (run.auto.version) app.append(" · ", el("span", "", `versi ${run.auto.version}`));
+      fact("Aplikasi", app);
+    }
     fact("Dijalankan", run.command ? el("code", "", run.command) : el("span", "", "Langsung oleh agen, tanpa skrip"));
     const result = el("b");
     result.append(el("span", "", `${run.passed} dari ${run.passed + run.failed + run.waiting.length} langkah`));
     if (run.code !== null) result.append(" · ", el("span", "", `kode keluar ${run.code}`));
     fact("Hasil", result);
+    if (run.auto) {
+      const jev = el("span");
+      jev.append(el("span", "", run.auto.asked ? `${run.auto.asked} pertanyaan` : "tidak perlu ditanya"));
+      if (run.auto.asked) jev.append(" · ", el("span", "no-i18n", dollars(run.auto.cost, getLang())));
+      fact("Jev", jev);
+    }
     if (run.commit) {
       const code = el("span");
       code.append(el("span", "no-i18n", [run.commit, run.branch].filter(Boolean).join(" · ")));
@@ -163,12 +207,24 @@ export class FeatureTests {
     if (run.log) {
       const open = el("button", "ft-link", "Buka keluaran lengkap");
       open.type = "button";
-      open.addEventListener("click", () => void this.hook.open(run.id, true));
+      open.addEventListener("click", () => void this.hook.open(run.id, "log"));
       fact("Log", open);
     }
     box.append(el("h4", "", "Rincian"), list);
     return box;
   }
+}
+
+function notes(all: string[]): HTMLElement {
+  const small = el("small");
+  all.forEach((n, i) => small.append(...(i ? [" · "] : []), el("span", "", n)));
+  return small;
+}
+
+function line(name: string, value: string): HTMLElement {
+  const small = el("small");
+  small.append(el("span", "", name), ": ", el("span", "", value));
+  return small;
 }
 
 /** The hour today, else the day too. */

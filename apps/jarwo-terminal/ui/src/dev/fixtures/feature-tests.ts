@@ -1,11 +1,16 @@
 // The browser preview's feature tests (dev/sample-backend.ts): one that runs,
-// one with pictures that failed, a unit test run. The pictures are drawn here.
-import type { FeatureTest, FeatureTestFile } from "@shared/api/feature-test-types";
+// one with pictures that failed, a unit test run, an automatic web test with a
+// defect. The pictures are drawn here.
+import type { FeatureTest, FeatureTestAuto, FeatureTestFile } from "@shared/api/feature-test-types";
 
 const STEPS = ["Halaman cuti terbuka", "Cuti sakit tersimpan", "Tanggal terbalik ditolak"];
 const base = { manual: false, commit: "edf561d", branch: "feat/cuti", dirty: false, code: 0, failed: 0, waiting: [], video: null, log: true, line: "", output: [] };
 const run = { ...base, title: "Form cuti", command: "npx tsx scripts/uji-cuti.mts" };
 const MIN = 60_000;
+const WEB = ["Kolom wajib ditolak bila kosong", "Buat merchant", "Tampilan HP", "Telepon ganda ditolak", "Cari merchant"];
+const NEEDS = { [WEB[3]]: [WEB[1]], [WEB[4]]: [WEB[3]] };
+const web = { ...base, title: "Pendaftaran merchant", command: "jarwo-terminal.exe uji-otomatis plan.json" };
+const auto: FeatureTestAuto = { app: "127.0.0.1:8790", version: "uji-1", paused: false, asked: 1, cost: 0.0000253, workers: {}, needs: NEEDS, defects: [], report: false };
 
 function drawn(text: string): string {
   const c = document.createElement("canvas");
@@ -21,6 +26,24 @@ function drawn(text: string): string {
 
 export class SampleFeatureTests {
   private runs: FeatureTest[] = [
+    {
+      ...web, id: "u5", state: "berjalan", started: Date.now() - 37_000, ended: null, code: null, passed: 1,
+      steps: [{ name: WEB[0], ok: true, at: 9_000 }], waiting: WEB.slice(1), pictures: [{ file: "12-buat-merchant.png", at: 30_000, stamp: 1 }],
+      auto: { ...auto, workers: {
+        [WEB[1]]: { status: "berjalan", langkah: 8, apa: { aksi: "isi", di: { role: "input", name: "Phone number *" } }, oleh: "aturan" },
+        [WEB[2]]: { status: "berjalan", langkah: 3, apa: { aksi: "klik", di: { role: "button", name: "Sign in" } }, oleh: "jev" },
+      } },
+    },
+    {
+      ...web, id: "u4", state: "gagal", started: Date.now() - 12 * MIN, ended: Date.now() - 11 * MIN, code: 1, passed: 2, failed: 3,
+      steps: [
+        { name: WEB[2], ok: true, at: 6_000 }, { name: WEB[0], ok: true, at: 9_000 },
+        { name: WEB[1], ok: false, at: 23_000, detail: "FAIL: Tersimpan tepat satu di server: 0 data tersimpan, seharusnya 1" },
+        { name: WEB[3], ok: false, at: 23_000, detail: `BLOCKED: butuh "${WEB[1]}" lulus dulu` }, { name: WEB[4], ok: false, at: 23_000, detail: `BLOCKED: butuh "${WEB[3]}" lulus dulu` },
+      ],
+      pictures: [{ file: "20-merchant-created.png", at: 23_000, stamp: 1 }],
+      auto: { ...auto, report: true, defects: [{ title: "Tersimpan tepat satu di server", severity: "tinggi", expected: "/api/merchants menyimpan tepat 1 data", seen: "0 data tersimpan, seharusnya 1", again: true, scenarios: [WEB[1]] }] },
+    },
     {
       ...run, id: "u3", state: "berjalan", started: Date.now() - 34_000, ended: null, code: null, passed: 1, line: "mengisi tanggal",
       steps: [{ name: STEPS[0], ok: true, at: 12_000 }], waiting: STEPS.slice(1), pictures: [{ file: "01-halaman-cuti.png", at: 12_000, stamp: 1 }],
@@ -40,6 +63,9 @@ export class SampleFeatureTests {
   featureTestFile = async (_root: string, _id: string, file: string, _offset: number): Promise<FeatureTestFile> => {
     const data = drawn(file);
     return { data, mime: "image/png", size: atob(data).length };
+  };
+  featureTestPause = async (_root: string, id: string, held: boolean): Promise<void> => {
+    this.runs = this.runs.map((r) => (r.id === id && r.auto ? { ...r, auto: { ...r.auto, paused: held } } : r));
   };
   featureTestStop = async (_root: string, id: string): Promise<void> => {
     this.runs = this.runs.map((r) => (r.id === id ? { ...r, state: "dihentikan", ended: Date.now() } : r));

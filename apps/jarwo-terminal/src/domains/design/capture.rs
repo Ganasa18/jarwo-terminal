@@ -30,10 +30,10 @@ fn take_field(value: &mut Value, key: &str) -> Value {
 /// Taller pages are cut here; the agent asks again with `dari_y`.
 pub const MAX_HEIGHT: u32 = 4000;
 
-struct Browser {
+pub(crate) struct Browser {
     child: Child,
     /// `ws://127.0.0.1:<port>/devtools/browser/<id>`
-    ws: String,
+    pub(crate) ws: String,
     used: Instant,
     #[cfg(windows)]
     _job: Option<crate::domains::session::pty::job::Job>,
@@ -62,7 +62,6 @@ fn browser() -> Result<String, String> {
         }
     }
     *guard = None;
-    let exe = executable().ok_or("Microsoft Edge / Chrome tidak ditemukan di PC ini")?;
     // A profile of its own per start: a second browser on the same profile
     // would hand its window to the first and exit.
     let base = crate::infra::platform::state_dir().join("design-browser");
@@ -70,8 +69,40 @@ fn browser() -> Result<String, String> {
         let _ = std::fs::remove_dir_all(old.path());
     }
     let stamp = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis()).unwrap_or(0);
-    let profile = base.join(format!("p{}-{stamp}", std::process::id()));
-    std::fs::create_dir_all(&profile).map_err(|e| e.to_string())?;
+    let started = launch(&base.join(format!("p{}-{stamp}", std::process::id())))?;
+    let ws = started.ws.clone();
+    *guard = Some(started);
+    WATCH.call_once(|| {
+        std::thread::spawn(|| loop {
+            std::thread::sleep(Duration::from_secs(30));
+            let mut guard = BROWSER.lock().unwrap();
+            if guard.as_ref().is_some_and(|b| b.used.elapsed() > IDLE_CLOSE) {
+                if let Some(mut b) = guard.take() {
+                    let _ = b.child.kill();
+                    tracing::info!("design tools: headless browser closed (idle)");
+                }
+            }
+        });
+    });
+    Ok(ws)
+}
+
+impl Browser {
+    /// Ends it and everything it started.
+    pub(crate) fn close(mut self) {
+        let _ = self.child.kill();
+        let _ = self.child.wait();
+    }
+
+    pub(crate) fn pid(&self) -> u32 {
+        self.child.id()
+    }
+}
+
+/// A headless browser on this profile folder, its DevTools port on loopback.
+pub(crate) fn launch(profile: &Path) -> Result<Browser, String> {
+    let exe = executable().ok_or("Microsoft Edge / Chrome tidak ditemukan di PC ini")?;
+    std::fs::create_dir_all(profile).map_err(|e| e.to_string())?;
     let mut cmd = Command::new(&exe);
     cmd.args([
         "--headless=new",
@@ -101,28 +132,15 @@ fn browser() -> Result<String, String> {
         use std::os::windows::io::AsRawHandle;
         crate::domains::session::pty::job::Job::for_process(child.as_raw_handle() as _)
     };
-    let ws = wait_port(&profile)?;
-    tracing::info!(browser = %exe.display(), "design tools: headless browser started");
-    *guard = Some(Browser {
+    let ws = wait_port(profile)?;
+    tracing::info!(browser = %exe.display(), "headless browser started");
+    Ok(Browser {
         child,
-        ws: ws.clone(),
+        ws,
         used: Instant::now(),
         #[cfg(windows)]
         _job: job,
-    });
-    WATCH.call_once(|| {
-        std::thread::spawn(|| loop {
-            std::thread::sleep(Duration::from_secs(30));
-            let mut guard = BROWSER.lock().unwrap();
-            if guard.as_ref().is_some_and(|b| b.used.elapsed() > IDLE_CLOSE) {
-                if let Some(mut b) = guard.take() {
-                    let _ = b.child.kill();
-                    tracing::info!("design tools: headless browser closed (idle)");
-                }
-            }
-        });
-    });
-    Ok(ws)
+    })
 }
 
 /// The browser writes its port and path to `DevToolsActivePort`.

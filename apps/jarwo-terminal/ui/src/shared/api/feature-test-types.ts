@@ -47,6 +47,40 @@ export interface FeatureTest {
   line: string;
   /** The last lines printed, when there is no picture. */
   output: string[];
+  /** Said of itself by an automatic web test (domains/qa/auto); null for any other. */
+  auto?: FeatureTestAuto | null;
+}
+
+/** An action as the engine writes it: which element, never the value. */
+export interface FeatureTestAction {
+  aksi: "klik" | "isi" | "pilih" | "centang" | "gulir" | "kembali" | "tunggu";
+  di?: { role: string; name: string };
+}
+
+export interface FeatureTestDefect {
+  title: string;
+  severity: "tinggi" | "sedang" | "rendah";
+  expected: string;
+  seen: string;
+  /** Walked once more on fresh data; null: not tried. */
+  again: boolean | null;
+  scenarios: string[];
+}
+
+export interface FeatureTestAuto {
+  /** Host and port of the app tested. */
+  app: string;
+  version: string;
+  paused: boolean;
+  /** Questions to Jev, and what they cost in US dollars. */
+  asked: number;
+  cost: number;
+  /** By scenario: what is done now, or how it ended. */
+  workers: Record<string, { status: string; langkah?: number; apa?: FeatureTestAction; oleh?: string }>;
+  /** By scenario: those that must pass first. */
+  needs: Record<string, string[]>;
+  defects: FeatureTestDefect[];
+  report: boolean;
 }
 
 export interface FeatureTestFile {

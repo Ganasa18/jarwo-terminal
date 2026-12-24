@@ -2,6 +2,7 @@
 // runs; the chosen one, its pictures and its video. No DOM: components/qa-view
 // draws it (parts/feature-tests.ts).
 import type { Store } from "@app/state/store";
+import type { FeatureTestFileKind } from "../api";
 import type { FeatureTest } from "@shared/api/feature-test-types";
 import { errorMessage } from "@shared/helpers/error";
 import { createState, latest } from "@shared/state";
@@ -125,7 +126,8 @@ export function useFeatureTests(store: Store) {
       // The new run is the newest.
       state.set({ chosen: "", picture: "" });
     }),
-    open: (id: string, log = false) => act(() => backend.featureTestOpen(s.workspace, id, log)),
+    pause: (id: string, held: boolean) => act(() => backend.featureTestPause(s.workspace, id, held)),
+    open: (id: string, what: FeatureTestFileKind = "") => act(() => backend.featureTestOpen(s.workspace, id, what)),
   };
 }
 

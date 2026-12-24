@@ -10,6 +10,9 @@ import type { OrchestrationQa, QaElement, QaExample, QaMark, QaPlayground, QaSta
 /** The VM's size and the app it opens: what the playground's card changes. */
 export type QaSize = Partial<Pick<OrchestrationQa, "ram_gb" | "cpus" | "disk_gb" | "screen" | "app_url">>;
 
+/** "" is the folder itself. */
+export type FeatureTestFileKind = "" | "log" | "laporan";
+
 export interface QaApi {
   qaStatus(root: string): Promise<QaStatus>;
   qaPlaygroundStart(root: string): Promise<QaPlayground>;
@@ -36,8 +39,10 @@ export interface QaApi {
   featureTestStop(root: string, id: string): Promise<void>;
   /** The command as shown, run again; the new run's id. */
   featureTestAgain(root: string, id: string, command: string): Promise<{ id: string }>;
-  /** The proof's folder, or its whole output, in the PC's own program. */
-  featureTestOpen(root: string, id: string, log: boolean): Promise<void>;
+  /** An automatic test held between two steps, or let go on. */
+  featureTestPause(root: string, id: string, held: boolean): Promise<void>;
+  /** The proof's folder, its whole output or its report, in the PC's own program. */
+  featureTestOpen(root: string, id: string, what: FeatureTestFileKind): Promise<void>;
 }
 
 export function createQaApi(client: ApiClient): QaApi {
@@ -62,6 +67,7 @@ export function createQaApi(client: ApiClient): QaApi {
     featureTestFile: (root, id, file, offset) => call("uji_file", { root, id, file, offset }),
     featureTestStop: async (root, id) => { await call("uji_stop", { root, id }); },
     featureTestAgain: (root, id, command) => call("uji_again", { root, id, command }),
-    featureTestOpen: async (root, id, log) => { await call("uji_open", { root, id, log }); },
+    featureTestPause: async (root, id, held) => { await call("uji_pause", { root, id, on: held }); },
+    featureTestOpen: async (root, id, what) => { await call("uji_open", { root, id, what }); },
   };
 }

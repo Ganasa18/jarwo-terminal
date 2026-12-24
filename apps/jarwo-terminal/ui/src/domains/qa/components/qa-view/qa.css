@@ -194,6 +194,8 @@
 button.ft-step:hover { background: var(--card); }
 .ft-step span { overflow-wrap: anywhere; }
 .ft-step span small { display: block; margin-top: 2px; }
+.ft-step > span > small { color: var(--text-muted); }
+.ft-step:disabled { cursor: default; opacity: 1; }
 .ft-step em { font-style: normal; color: var(--ok-text); }
 .ft-step small { color: var(--text-muted); font-size: 11px; font-variant-numeric: tabular-nums; }
 .ft-step.bad em { color: var(--ask); }
