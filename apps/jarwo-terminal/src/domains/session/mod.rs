@@ -10,6 +10,7 @@ pub mod output;
 pub mod handoff;
 mod journal;
 pub mod launch;
+mod open_turn;
 pub mod opencode;
 pub mod pty;
 pub mod self_update;

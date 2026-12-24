@@ -28,6 +28,8 @@ const RING_BYTES: usize = 2 * 1024 * 1024;
 const KEEP: usize = 60;
 /// No hooks: output within this window means "bekerja".
 const BUSY_MS: u64 = 2500;
+/// How long a terminal may show nothing before an open turn no longer counts as work.
+pub const STALLED_MS: u64 = 120_000;
 
 #[derive(Serialize, Deserialize, Clone, Debug)]
 pub struct SessionInfo {
@@ -356,25 +358,32 @@ pub fn exited(id: &str, code: Option<u32>) {
     });
 }
 
-/// Agents without hooks: busy while output flows, idle after.
+/// Agents without hooks: busy while output flows or their conversation has an
+/// open turn, idle after. A terminal silent too long is not believed to work.
 fn tick() {
     let now = now_ms();
-    let flips: Vec<(String, bool)> = {
+    let flips: Vec<(SessionInfo, u64)> = {
         let list = SESSIONS.lock().unwrap();
         list.iter()
             .filter(|e| !e.info.hooks_seen && e.info.alive)
             .filter_map(|e| {
                 let last = e.live.as_ref()?.ring.lock().unwrap().last_output_ms;
-                let busy = now.saturating_sub(last) < BUSY_MS;
-                (busy != (e.info.state == "busy")).then(|| (e.info.id.clone(), busy))
+                let flows = now.saturating_sub(last) < BUSY_MS;
+                (flows != (e.info.state == "busy")).then(|| (e.info.clone(), last))
             })
             .collect()
     };
-    for (id, busy) in flips {
-        update(&id, |s| {
+    for (info, last) in flips {
+        let silent = now.saturating_sub(last);
+        let busy = silent < BUSY_MS;
+        if !busy && silent <= STALLED_MS && super::open_turn::is_open(&info) {
+            continue;
+        }
+        update(&info.id, |s| {
             s.state = if busy { "busy" } else { "idle" }.into();
             s.detail = if busy { "ada output".into() } else { "menunggu input".into() };
-            s.last_ms = now;
+            // When it rested, not when that was noticed: `quiet_ms` counts from here.
+            s.last_ms = s.last_ms.max(last);
         });
     }
 }
