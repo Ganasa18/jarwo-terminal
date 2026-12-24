@@ -23,7 +23,7 @@ The UI text is in Indonesian.
 
 ## Screenshots
 
-The app with the sample backend (the browser preview):
+The app with the sample backend (the browser preview); the QA ones are from a real run:
 
 | Terminal · two agents side by side | Chat · a permission request in the conversation |
 |---|---|
