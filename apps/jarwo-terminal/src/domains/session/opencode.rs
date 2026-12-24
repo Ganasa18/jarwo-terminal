@@ -209,7 +209,7 @@ fn render(parts: impl Iterator<Item = (Value, Value, String)>, id: &str) -> Vec<
                 out.push(json!({
                     "k": "tool",
                     "name": p["tool"].as_str().unwrap_or("tool"),
-                    "text": cap(&state["input"].to_string(), INPUT_CAP),
+                    "text": cap(&super::output::path_first(&state["input"].to_string(), INPUT_CAP), INPUT_CAP),
                     "result": super::output::excerpt(result, RESULT_CAP),
                 }));
                 if result.len() > RESULT_CAP {

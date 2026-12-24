@@ -106,7 +106,9 @@ function patchFiles(text: string): string[] {
 
 function filePaths(item: ToolItem, action = step(item)): string[] {
   const name = item.name.toLowerCase();
-  return name === "apply_patch" || name === "patch" ? patchFiles(item.text) : action.target ? [action.target] : [];
+  if (name === "apply_patch" || name === "patch") return patchFiles(item.text);
+  // An input cut off before its path leaves only raw text: that names no file.
+  return action.target && !(action.target === item.text && /^\s*[{["]/.test(item.text)) ? [action.target] : [];
 }
 
 /** The latest plan the agent kept (TodoWrite / update_plan). */

@@ -1,5 +1,6 @@
 //! The CLI log remains the artifact store. A handle contains a row locator
 //! and a change detector, never a caller-selected file path or copied output.
+use std::borrow::Cow;
 use std::io::{BufRead, BufReader, Read, Seek, SeekFrom};
 use std::path::Path;
 
@@ -57,6 +58,15 @@ pub fn excerpt(text: &str, max: usize) -> String {
     format!("{}
 … [parsial, {} byte dilewati] …
 {}", &text[..head], tail - head, &text[tail..])
+}
+
+/// A tool's input about to be cut short: the file it names goes first, or a
+/// long `content` (keys come sorted) would push it out.
+pub fn path_first(input: &str, max: usize) -> Cow<'_, str> {
+    if input.len() <= max { return input.into(); }
+    let Ok(Value::Object(args)) = serde_json::from_str::<Value>(input) else { return input.into() };
+    let Some((key, path)) = ["file_path", "filePath", "path", "notebook_path"].iter().find_map(|k| Some((k, args.get(*k)?.as_str()?))) else { return input.into() };
+    format!("{{{}:{},{}", json!(key), json!(path), input.trim_start().trim_start_matches('{')).into()
 }
 
 pub fn attach(item: &mut Value, id: &str, row: &str, part: usize, text: &str) {

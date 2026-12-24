@@ -351,7 +351,7 @@ fn paired_items(turns: &[Turn], meta: &[(u64, u64)], pics: &[(usize, String)], c
             Turn::Agent(s) => out.push(json!({ "k": "agent", "text": cap(s, TEXT_CAP) })),
             Turn::Tool { name, input } => {
                 if let Some(id) = calls.get(&i) { pending.insert(id, before); }
-                out.push(json!({ "k": "tool", "name": name, "text": cap(input, INPUT_CAP), "result": "" }));
+                out.push(json!({ "k": "tool", "name": name, "text": cap(&output::path_first(input, INPUT_CAP), INPUT_CAP), "result": "" }));
             }
             Turn::FileChange { path, add, del } => out.push(json!({
                 "k": "tool", "name": "file_change", "text": json!({ "path": path, "add": add, "del": del }).to_string(), "result": ""
@@ -599,6 +599,9 @@ mod tests {
         assert!(wrote(&step("Write", json!({ "content": "x", "file_path": path })), path));
         let long = json!({ "file_path": path, "zcontent": "x".repeat(5000) }).to_string();
         assert!(wrote(&json!({ "k": "tool", "name": "Write", "text": cap(&long, INPUT_CAP) }), path));
+        let sorted = json!({ "content": "x".repeat(5000), "file_path": path }).to_string();
+        let feed = items(&[Turn::Tool { name: "Write".into(), input: sorted }], &[], &[], Vec::new);
+        assert!(wrote(&feed[0], path), "a long content does not push the path out");
         assert!(!wrote(&step("Read", json!({ "file_path": path })), path));
         assert!(!wrote(&step("Write", json!({ "file_path": "a.md", "content": json!({ "file_path": path }).to_string() })), path));
         assert!(!wrote(&step("Write", json!({ "file_path": format!("{path}.bak") })), path));

@@ -103,6 +103,8 @@ export class ChatView {
   private showActivity = false;
   /** Following the newest message: true until the owner scrolls up. */
   private stuck = true;
+  /** Where the thread stood at its last scroll. */
+  private scrolled = 0;
   private transcript: Transcript;
   private pictures: ShotLoader;
   private readonly threadSize: ResizeObserver;
@@ -172,11 +174,22 @@ export class ChatView {
     this.sendError.role = "alert";
     this.latest.hidden = true;
     this.latest.type = "button";
-    this.latest.onclick = () => { this.thread.scrollTop = this.thread.scrollHeight; };
+    this.latest.onclick = () => { this.stuck = true; this.thread.scrollTop = this.thread.scrollHeight; };
     this.thread.addEventListener("scroll", () => {
       // A hidden thread (another tab) has no size: that is not the owner scrolling up.
-      if (this.thread.clientHeight) this.stuck = this.atBottom();
-      this.latest.hidden = this.atBottom();
+      if (!this.thread.clientHeight) return;
+      const { scrollTop } = this.thread;
+      const bottom = this.atBottom();
+      // Any step up lets go, however small: a wheel starts with a few pixels, and an agent
+      // at work redraws many times a second. Only coming down to the end follows again.
+      if (scrollTop < this.scrolled && this.gap() > 1) this.stuck = false;
+      else if (scrollTop > this.scrolled && bottom) this.stuck = true;
+      this.scrolled = scrollTop;
+      this.latest.hidden = bottom;
+    }, { passive: true });
+    // Before the first pixel has moved, so a redraw in between cannot pull it back.
+    this.thread.addEventListener("wheel", (event) => {
+      if (event.deltaY < 0 && this.thread.scrollTop > 0 && !this.insideScroll(event.target as Element)) this.stuck = false;
     }, { passive: true });
     // Shown again, resized, or a picture loaded: stay at the newest message.
     const follow = () => { if (this.stuck) this.thread.scrollTop = this.thread.scrollHeight; };
@@ -307,8 +320,18 @@ export class ChatView {
     return this.store.session(this.id);
   }
 
+  private gap(): number {
+    return this.thread.scrollHeight - this.thread.scrollTop - this.thread.clientHeight;
+  }
+
   private atBottom(): boolean {
-    return this.thread.scrollHeight - this.thread.scrollTop - this.thread.clientHeight < 40;
+    return this.gap() < 40;
+  }
+
+  /** A box in the thread (a step's output) takes the wheel until it is at its top. */
+  private insideScroll(from: Element): boolean {
+    for (let at: Element | null = from; at && at !== this.thread; at = at.parentElement) if (at.scrollTop > 0) return true;
+    return false;
   }
 
   private readonly openFile = (path: string, changes = false): void => {
@@ -623,6 +646,7 @@ export class ChatView {
     }
     // Sent from the Activity view: show the conversation the message went into.
     this.showActivity = false;
+    this.stuck = true;
     this.draw();
     this.thread.scrollTop = this.thread.scrollHeight;
   }
