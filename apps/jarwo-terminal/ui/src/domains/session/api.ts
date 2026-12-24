@@ -5,7 +5,8 @@ import type { ChatCard, HandoffChoice, HandoffPreview, HookRequest, OutputHandle
 import { InputQueue } from "./model/input-queue";
 
 export interface Output { id: string; seq: number; data: string }
-export interface Snapshot { seq: number; data: string }
+/** `cols` and `rows`: the terminal's size (absent when it is not running). */
+export interface Snapshot { seq: number; data: string; cols?: number; rows?: number }
 
 export interface HandoffStart {
   id: string;
@@ -41,6 +42,8 @@ export interface SessionApi {
   transcript(id: string, after: string): Promise<Transcript>;
   toolOutput(id: string, artifact: OutputHandle, selection: OutputSelection): Promise<OutputPage>;
   chatImage(id: string, path: string): Promise<string>;
+  /** A file outside the workspace that this session's agent wrote. */
+  sessionFile(id: string, path: string): Promise<{ text: string }>;
   /** A Chat card's PNG copied to Downloads as `<name>.png` (shown in Explorer): where it went. */
   chatImageSave(id: string, path: string, name: string): Promise<string>;
   /** A phone's "Buka di PC" on a picture card (routes/ws/cards.rs open_card). */
@@ -83,6 +86,7 @@ export function createSessionApi(client: ApiClient): SessionApi {
     pickFiles: (dir) => call("pick_files", { dir }),
     attachKeep: (name, data) => call("attach_keep", { name, data }),
     chatImage: (id, path) => call<{ mime: string; data: string }>("chat_image", { id, path }).then((r) => `data:${r.mime};base64,${r.data}`),
+    sessionFile: (id, path) => call("session_file", { id, path }),
     chatImageSave: (id, path, name) => call("chat_image_save", { id, path, name }),
     onOpenCard: (f) => on<Pick<ChatCard, "kind" | "name" | "root" | "docs">>("open-card", f),
     hookAnswer: (requestId, decision) => client.command("agent_hook_answer", { requestId, decision }),

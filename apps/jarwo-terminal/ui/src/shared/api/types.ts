@@ -164,7 +164,7 @@ export interface ChatCard {
 /** One step of a conversation as the Chat view draws it
  *  (routes/ws/transcript.rs items): a tool's result is folded into its step. */
 export type ChatItem = (
-  | { k: "user" | "agent"; text: string; /** Pictures the owner pasted, saved on the PC (user only). */ pics?: string[] }
+  | { k: "user" | "agent"; text: string; /** Pictures the owner pasted, saved on the PC (user only). */ pics?: string[]; }
   | { k: "tool"; name: string; text: string; result: string; artifact?: OutputHandle; partial?: boolean; design?: { title: string; note: string; kind: string; screens: { name: string; images: { path: string }[] }[] }; card?: ChatCard }
 ) & {
   /** Epoch ms of the line it came from (a tool step: when its result came). */
@@ -202,8 +202,9 @@ export interface Transcript {
   /** "jsonl": read from the CLI; "screen": none, read the terminal. */
   source: string;
   version: string;
-  items?: ChatItem[];
-  unchanged?: boolean;
+  items?: ChatItem[]; unchanged?: boolean;
+  working?: boolean; // a turn has begun and not ended (absent when unchanged)
+  stalled?: boolean; // the terminal has been silent too long to believe it
 }
 
 /** A permission request from a CLI in one of our sessions (jarwo-terminal-hook). */

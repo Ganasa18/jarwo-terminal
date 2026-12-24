@@ -36,6 +36,9 @@ async function toDataUrl(r: Response): Promise<string> {
   });
 }
 
+const SAMPLE_BOX = `${"─".repeat(60)}\r\n❯\r\n${"─".repeat(60)}`;
+const SAMPLE_USAGE = ["▔".repeat(60), "  Settings  Status   Config   Usage   Stats", "", "  Current session", "  ██████                                             12% used", "  Resets 11:30am", "", "  Current week (all models)", "  ███████████▌                                       23% used", "  Resets Dec 28, 3am"].join("\r\n");
+
 export class SampleBackend implements Backend {
   readonly sample = true;
   private data = sampleState();
@@ -171,9 +174,15 @@ export class SampleBackend implements Backend {
     this.emit(s);
     return s;
   };
-  write = async () => undefined;
+  private outputs: ((o: Output) => void)[] = [];
+  private show = (id: string, data: string) => this.outputs.forEach((f) => f({ id, seq: Date.now(), data: `\x1b[2J\x1b[H${data}` }));
+  /** Esc closes the panel "/usage" opened. */
+  write = async (id: string, data: string) => {
+    if (data === "\x1b") this.show(id, SAMPLE_BOX);
+  };
   /** A diagram request typed in: the stand-in agent answers it with diagram tools. */
   submit = async (_id: string, text: string) => {
+    if (text === "/usage") this.show(_id, SAMPLE_USAGE);
     const calls = sampleDiagramCalls(text);
     if (!calls || !this.diagramRequest) return;
     const ask = this.diagramRequest;
@@ -285,6 +294,7 @@ export class SampleBackend implements Backend {
   };
   localModels = async () => [{ name: "Ollama", url: "127.0.0.1:11434", up: true }, { name: "LM Studio", url: "127.0.0.1:1234", up: false }];
   hookAnswer = async () => true;
+  sessionFile = async (_id: string, path: string) => ({ text: `# ${path}\n` });
   private diagramStore = new Map<string, Diagram>([["alur backup", SAMPLE_DIAGRAM]]);
   designAttach = async () => `.jarwo/attachments/${Date.now()}-0.png`;
   diagrams = async () => [...this.diagramStore.keys()].map((name) => ({ name, modified_ms: Date.now() }));
@@ -626,7 +636,9 @@ export class SampleBackend implements Backend {
     const asking = this.data.sessions.find((s) => s.state === "ask");
     if (asking) window.setTimeout(() => f({ request_id: "r1", jarwo_terminal: asking.id, tool_name: "Bash", tool_input: { command: "cargo test -p band-tool" } }), 300);
   }
-  onOutput(_f: (o: Output) => void): void {}
+  onOutput(f: (o: Output) => void): void {
+    this.outputs.push(f);
+  }
   onSession(f: (s: Session) => void): void {
     this.sessionListeners.push(f);
   }

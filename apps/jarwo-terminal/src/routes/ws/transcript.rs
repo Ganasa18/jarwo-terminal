@@ -65,19 +65,30 @@ pub async fn route(kind: &str, req: &super::Request) -> Option<Vec<Value>> {
     }])
 }
 
+/// How long a terminal may show nothing before an open turn no longer counts as work.
+const STALLED_MS: u64 = 120_000;
+
+/// `working`: the conversation has a turn that has not ended (absent when
+/// unchanged). `stalled`: the terminal has been silent too long to believe it.
 pub fn reply(id: &str, request_id: &str, after: &str) -> Value {
+    let mut frame = conversation(id, request_id, after);
+    frame["stalled"] = json!(sessions::quiet_ms(id).is_none_or(|ms| ms > STALLED_MS));
+    frame
+}
+
+fn conversation(id: &str, request_id: &str, after: &str) -> Value {
     let empty = || json!({ "type": "transcript", "request_id": request_id, "id": id, "source": "screen", "version": "", "items": [] });
     // OpenCode keeps its conversation in a database, not a JSONL.
     if let Some(info) = sessions::get(id).filter(|i| crate::domains::session::adapters::find(&i.agent).is_some_and(|a| a.id == "opencode")) {
         let previews = format!("-p{}", crate::domains::workspace::previews::generation());
-        if let Some((version, mut items)) = crate::domains::session::opencode::transcript(&info, after.strip_suffix(previews.as_str()).unwrap_or("")) {
+        if let Some((version, mut items, working)) = crate::domains::session::opencode::transcript(&info, after.strip_suffix(previews.as_str()).unwrap_or("")) {
             let version = format!("{version}{previews}");
             if version == after {
                 return json!({ "type": "transcript", "request_id": request_id, "id": id, "source": "jsonl", "version": version, "unchanged": true });
             }
             if !items.is_empty() {
                 with_cards(id, &mut items);
-                return json!({ "type": "transcript", "request_id": request_id, "id": id, "source": "jsonl", "version": version, "items": items });
+                return json!({ "type": "transcript", "request_id": request_id, "id": id, "source": "jsonl", "version": version, "working": working, "items": items });
             }
         }
     }
@@ -87,7 +98,7 @@ pub fn reply(id: &str, request_id: &str, after: &str) -> Value {
         return empty();
     };
     let modified = meta.modified().ok().and_then(|t| t.duration_since(UNIX_EPOCH).ok()).map_or(0, |d| d.as_millis());
-    let version = format!("v7-{}-{modified}-p{}", meta.len(), crate::domains::workspace::previews::generation());
+    let version = format!("v8-{}-{modified}-p{}", meta.len(), crate::domains::workspace::previews::generation());
     if version == after {
         return json!({ "type": "transcript", "request_id": request_id, "id": id, "source": "jsonl", "version": version, "unchanged": true });
     }
@@ -107,7 +118,8 @@ pub fn reply(id: &str, request_id: &str, after: &str) -> Value {
         return empty();
     }
     with_cards(id, &mut items);
-    json!({ "type": "transcript", "request_id": request_id, "id": id, "source": "jsonl", "version": version, "items": items })
+    let working = sessions::get(id).is_some_and(|s| read.journal.working(s.started_ms));
+    json!({ "type": "transcript", "request_id": request_id, "id": id, "source": "jsonl", "version": version, "working": working, "items": items })
 }
 
 /// Diagram and spec picture cards (cards.rs), in the session's workspace.
@@ -164,6 +176,34 @@ fn desktop_file(id: &str, path: &str) -> Result<PathBuf, String> {
     // The state folder is refused as a whole; only its folder of pasted pictures is open, and only to pictures (image()).
     if !pasted && (!full.starts_with(&root) || crate::infra::platform::refused(&full)) { return Err("Gambar harus berada di workspace sesi.".into()); }
     Ok(full)
+}
+
+/// Whether a tool step's input names `path` as the file it wrote. Quotes in a
+/// step's content are escaped, so text inside a file cannot pass for the key.
+fn wrote(step: &Value, path: &str) -> bool {
+    const WRITERS: [&str; 9] = ["write", "edit", "multiedit", "notebookedit", "apply_patch", "write_file", "edit_file", "patch", "file_change"];
+    let name = step["name"].as_str().unwrap_or_default().to_lowercase();
+    if step["k"] != "tool" || !WRITERS.contains(&name.as_str()) {
+        return false;
+    }
+    let text = step["text"].as_str().unwrap_or_default();
+    let quoted = json!(path).to_string();
+    ["file_path", "path", "notebook_path", "filePath"].iter().any(|key| text.contains(&format!("\"{key}\":{quoted}")))
+}
+
+/// A file outside the workspace that this session's agent wrote, for the PC
+/// chat's "Buka". Only paths its own conversation names as written.
+pub fn written_file(id: &str, path: &str) -> Result<crate::domains::workspace::ide_files::Opened, String> {
+    let conversation = reply(id, "", "");
+    if !conversation["items"].as_array().is_some_and(|items| items.iter().any(|step| wrote(step, path))) {
+        return Err("File ini tidak ditulis oleh sesi ini.".into());
+    }
+    let full = Path::new(path).canonicalize().map_err(|_| "File tidak ditemukan.")?;
+    if crate::infra::platform::refused(&full) {
+        return Err("File ini tidak boleh dibuka dari chat.".into());
+    }
+    let (Some(folder), Some(name)) = (full.parent(), full.file_name()) else { return Err("File tidak ditemukan.".into()) };
+    crate::domains::workspace::ide_files::read(folder, &name.to_string_lossy())
 }
 
 pub fn image(request_id: &str, path: &str) -> Value {
@@ -553,6 +593,18 @@ mod tests {
         let _ = std::fs::remove_file(&path);
         assert_eq!(early.unwrap()["text"], "first");
         assert_eq!(later.unwrap()["text"], "second");
+    }
+
+    #[test]
+    fn only_a_file_the_agent_wrote_can_be_opened() {
+        let path = r"C:\Users\me\note.md";
+        let step = |name: &str, input: Value| json!({ "k": "tool", "name": name, "text": input.to_string() });
+        assert!(wrote(&step("Write", json!({ "content": "x", "file_path": path })), path));
+        let long = json!({ "file_path": path, "zcontent": "x".repeat(5000) }).to_string();
+        assert!(wrote(&json!({ "k": "tool", "name": "Write", "text": cap(&long, INPUT_CAP) }), path));
+        assert!(!wrote(&step("Read", json!({ "file_path": path })), path));
+        assert!(!wrote(&step("Write", json!({ "file_path": "a.md", "content": json!({ "file_path": path }).to_string() })), path));
+        assert!(!wrote(&step("Write", json!({ "file_path": format!("{path}.bak") })), path));
     }
 
     #[test]

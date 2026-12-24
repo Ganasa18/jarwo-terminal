@@ -187,6 +187,29 @@ export function delta(item: ToolItem): Delta | null {
   return add || del ? { add, del } : null;
 }
 
+const marked = (mark: string, s: string): string[] => (s ? s.replace(/\n$/, "").split("\n").map((line) => mark + line) : []);
+
+/** What the agent changed in one file, as diff lines; "" when a step's input was cut off or does not say. */
+export function editDiff(items: ChatItem[], path: string): string {
+  const out: string[] = [];
+  for (const item of items) {
+    if (item.k !== "tool" || !FILE_WRITE.has(item.name.toLowerCase()) || !filePaths(item).includes(path)) continue;
+    const name = item.name.toLowerCase();
+    const input = parseInput(item.text);
+    const lines: string[] = [];
+    if (name === "write" || name === "write_file") lines.push(...marked("+", str(input?.content)));
+    else {
+      for (const e of Array.isArray(input?.edits) ? (input.edits as Record<string, unknown>[]) : [input]) {
+        lines.push(...marked("-", str(e?.old_string ?? e?.oldString ?? e?.old_str)), ...marked("+", str(e?.new_string ?? e?.newString ?? e?.new_str)));
+      }
+    }
+    if (!lines.length) return "";
+    if (out.length) out.push("");
+    out.push(...lines);
+  }
+  return out.join("\n");
+}
+
 /** A run of steps in one line: how many of each kind, and the lines changed. */
 export interface Summary {
   steps: number;

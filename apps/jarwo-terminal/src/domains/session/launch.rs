@@ -236,6 +236,9 @@ pub fn submit_prompt(id: &str, text: &str) -> Result<(), String> {
     let live = sessions::live(id).ok_or("Sesi agen itu tidak berjalan.")?;
     let before = sessions::get(id).map(|s| s.turns).unwrap_or(0);
     live.pty.submit(text)?;
+    if is_command(text) {
+        return Ok(());
+    }
     let id = id.to_string();
     std::thread::spawn(move || confirm_submit(&id, before));
     Ok(())
@@ -249,9 +252,20 @@ pub fn submit_typed(id: &str, text: &str, paste: bool) -> Result<(), String> {
     let live = sessions::live(id).ok_or("Sesi agen itu tidak berjalan.")?;
     let before = sessions::get(id).map(|s| s.turns).unwrap_or(0);
     live.pty.submit_typed(text, paste)?;
+    if is_command(text) {
+        return Ok(());
+    }
     let id = id.to_string();
     std::thread::spawn(move || confirm_submit(&id, before));
     Ok(())
+}
+
+/// "/usage": the CLI runs it without starting a turn, and a second Enter
+/// would choose something in the panel it opened.
+fn is_command(text: &str) -> bool {
+    let text = text.trim();
+    let name = text.strip_prefix('/').and_then(|rest| rest.split_whitespace().next());
+    !text.contains('\n') && name.is_some_and(|n| n.chars().all(|c| c.is_ascii_alphanumeric() || "-_:".contains(c)))
 }
 
 fn confirm_submit(id: &str, before: u32) {
@@ -321,4 +335,15 @@ pub fn resume(id: &str, cols: u16, rows: u16) -> Result<SessionInfo, String> {
         chain: info.chain.clone(),
         id: Some(info.id.clone()),
     })
+}
+
+#[cfg(test)]
+mod command_tests {
+    use super::is_command;
+
+    #[test]
+    fn only_a_bare_command_goes_without_the_second_enter() {
+        assert!(is_command("/usage") && is_command(" /mcp verbose ") && is_command("/plugin:skill"));
+        assert!(!is_command("/home/me/a.txt is broken") && !is_command("fix /usage") && !is_command("/review\nand more") && !is_command("/"));
+    }
 }

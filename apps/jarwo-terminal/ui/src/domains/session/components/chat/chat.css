@@ -264,6 +264,23 @@
 .turn-actions { align-items: center; }
 .turn-cost { margin-left: 4px; color: var(--text-muted); font-size: 11.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .msg-you { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
+/* What the CLI's own command shows, on top of the box */
+.chat-cmd { display: grid; gap: 10px; padding: 12px 14px; border-bottom: 1px solid var(--border); }
+.chat-cmd[hidden], .chat-cmd pre[hidden] { display: none; }
+.chat-cmd .hd, .chat-cmd .ft { display: flex; align-items: center; gap: 8px; min-width: 0; font-size: 12.5px; }
+.chat-cmd .hd code { font: 600 12.5px var(--mono); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chat-cmd small, .chat-cmd .ft span { color: var(--text-muted); font-size: 11.5px; }
+.chat-cmd .hd small, .chat-cmd .btn { flex: none; }
+.chat-cmd .ft span { flex: 1; min-width: 0; }
+.chat-cmd pre { margin: 0; min-width: 0; max-height: min(320px, 45vh); overflow: auto; padding: 10px 12px; border-radius: 8px; background: var(--surface); font: 12px/1.5 var(--mono); white-space: pre; outline: none; }
+.chat-cmd pre:focus-visible { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--focus) 45%, transparent); }
+/* Messages waiting for the agent, on top of the box */
+.chat-queue { display: grid; max-height: 116px; overflow-y: auto; padding: 4px 0; border-bottom: 1px solid var(--border); }
+.chat-queue[hidden] { display: none; }
+.queue-row { display: flex; align-items: center; gap: 8px; min-width: 0; padding: 5px 14px; font-size: 12.5px; }
+.queue-row svg { width: 14px; height: 14px; flex: none; color: var(--busy); }
+.queue-row .words { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.queue-row small { flex: none; color: var(--text-muted); font-size: 11.5px; }
 .you-pics { justify-content: flex-end; }
 .you-pics .shotv small { display: none; }
 /* The agent is working: its line takes the working colour, and send turns into stop. */

@@ -8,6 +8,7 @@ pub mod adapters;
 pub mod attach;
 pub mod output;
 pub mod handoff;
+mod journal;
 pub mod launch;
 pub mod opencode;
 pub mod pty;

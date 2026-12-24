@@ -1,8 +1,16 @@
 # Phone contract: reviewing and undoing one agent turn
 
-Capability: `turn_review_v1` (in the `capabilities` of the `sessions` frame). When it is listed, the transcript carries a card after each Codex turn that edited files. From that card the phone can show each file's patch and put chosen files back the way they were before the turn.
+Capability: `turn_review_v1` (in the `capabilities` of the `sessions` frame). When it is listed, the transcript carries a card after each agent turn that edited files in the session's folder. From that card the phone can show each file's patch and put chosen files back the way they were before the turn.
 
-Only Codex sessions get these cards, because only Codex reports completed edits as `FileChange` events. A working-tree snapshot alone can't tell which changes the agent made. Sessions started by the pipeline (managed sessions) and refused folders get none.
+Cards come from the agent's own record of its edits, because a working-tree snapshot alone can't tell which changes the agent made:
+
+| Agent | Source | Can restore |
+|---|---|---|
+| Codex | `FileChange` events | When the PC has a snapshot from before the turn. |
+| Claude Code | `toolUseResult` patches | When the file still is as the turn left it. |
+| Pi, OpenCode | Edit results | No, patches only. |
+
+A card appears when its turn ends, not while the agent works. Edits made through shell commands and edits outside the session's folder are not listed. Sessions started by the pipeline (managed sessions) and refused folders get no cards. The phone needs no change for the agents other than Codex.
 
 ## The card in the transcript
 

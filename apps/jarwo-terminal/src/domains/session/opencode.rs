@@ -96,21 +96,21 @@ fn late_session(conn: &Connection, info: &SessionInfo) -> Option<String> {
     rows.next().is_none().then_some(id)
 }
 
-/// (version, items), or None when no OpenCode session matches.
-pub fn transcript(info: &SessionInfo, after: &str) -> Option<(String, Vec<Value>)> {
+/// (version, items, whether a turn is open), or None when no OpenCode session matches.
+pub fn transcript(info: &SessionInfo, after: &str) -> Option<(String, Vec<Value>, bool)> {
     let mut db = open()?;
     let tx = db.transaction().ok()?;
     read(&tx, info, after)
 }
 
-fn read(conn: &Connection, info: &SessionInfo, after: &str) -> Option<(String, Vec<Value>)> {
+fn read(conn: &Connection, info: &SessionInfo, after: &str) -> Option<(String, Vec<Value>, bool)> {
     let session = session_for(conn, info)?;
     let version: (i64, i64) = conn
         .query_row("SELECT count(*), coalesce(max(time_updated), 0) FROM part WHERE session_id = ?1", [&session], |r| Ok((r.get(0)?, r.get(1)?)))
         .optional()
         .ok()??;
-    let version = format!("oc3-{session}-{}-{}", version.0, version.1);
-    if version == after { return Some((version, Vec::new())); }
+    let version = format!("oc4-{session}-{}-{}", version.0, version.1);
+    if version == after { return Some((version, Vec::new(), false)); }
     // Allow for synthetic parts and adjacent text blocks. Fetch the tail
     // in reverse order, then reconstruct chronological UI items.
     let mut stmt = conn.prepare(
@@ -124,11 +124,17 @@ fn read(conn: &Connection, info: &SessionInfo, after: &str) -> Option<(String, V
     let parts = rows.into_iter().rev().filter_map(|(m, p, key)| {
         Some((serde_json::from_str(&m).ok()?, serde_json::from_str(&p).ok()?, key))
     });
-    let mut items = render(parts, &info.id);
+    let parts: Vec<(Value, Value, String)> = parts.collect();
+    let mut journal = super::transcript::Journal::default();
+    for (message, part, key) in &parts {
+        journal.record_part(message, part, key);
+    }
+    let mut items = render(parts.into_iter(), &info.id);
+    journal.attach(&info.id, &mut items);
     if items.first().is_some_and(|i| i["k"] != "user") {
         if let Some(ask) = earlier_ask(conn, &session, items[0]["at"].as_u64()) { items.insert(0, ask); }
     }
-    Some((version, items))
+    Some((version, items, journal.working(info.started_ms)))
 }
 
 /// The owner's last message before the parts read: the one the turn on screen answers.
@@ -257,7 +263,7 @@ mod tests {
             "id":"opencode-fixture","agent":"opencode","cwd":"/app","workspace":"app","branch":"",
             "title":"","state":"done","detail":"","started_ms":1,"last_ms":2,"chain":[],"turns":0,"alive":false
         })).unwrap();
-        let (version, rows) = read(&db, &info, "").unwrap();
+        let (version, rows, _) = read(&db, &info, "").unwrap();
         assert_eq!(rows.len(), 2);
         assert_eq!(rows[1]["text"], "second");
         for id in ["ses_b", "ses_c", "ses_missing"] {
@@ -291,7 +297,7 @@ mod tests {
             "id":"opencode-late","agent":"opencode","cwd":"/late","workspace":"late","branch":"",
             "title":"","state":"done","detail":"","started_ms":1,"last_ms":600000,"chain":[],"turns":0,"alive":false
         })).unwrap();
-        let (_, rows) = read(&db, &info, "").unwrap();
+        let (_, rows, _) = read(&db, &info, "").unwrap();
         assert_eq!(rows.len(), MAX_ITEMS + 1);
         assert_eq!((rows[0]["k"].as_str(), rows[0]["text"].as_str()), (Some("user"), Some("my question")));
 

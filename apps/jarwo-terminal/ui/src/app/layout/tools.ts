@@ -51,6 +51,8 @@ export function tools(win: HTMLElement, store: Store, actions: Actions) {
   let visible = false;
   let generation = 0;
   let previewPath = "";
+  /** The change as the agent made it, for a file git has no diff of. */
+  let previewDiff = "";
   const pages = new Map<Tool, HTMLElement>();
   const api = store.backend;
   const key = (part: string) => "jarwo.dock." + part + "." + root;
@@ -173,8 +175,9 @@ export function tools(win: HTMLElement, store: Store, actions: Actions) {
     pages.set(tool, next);
     void render(tool, next);
   }
-  function preview(path: string) {
+  function preview(path: string, diff = "") {
     previewPath = path;
+    previewDiff = diff;
     expanded = false;
     wide.setAttribute("aria-pressed", "false");
     const loaded = pages.get("changes")?.childElementCount;
@@ -220,18 +223,22 @@ export function tools(win: HTMLElement, store: Store, actions: Actions) {
           const status = note("Memuat…");
           const back = button("Semua perubahan", () => { previewPath = ""; refresh("changes"); });
           const edit = button("Buka di Kode", () => actions.edit(full));
+          const agentDiff = previewDiff;
           controls.append(back, edit);
           page.append(controls, el("p", "no-i18n", relativePreviewPath(cwd, full) || full), status, code);
           const git = await api.gitStatus(cwd).catch(() => null);
           if (!current()) return;
           const repoFile = git && relativePreviewPath(git.root, full);
           const file = relativePreviewPath(cwd, full);
-          const diff = repoFile ? await api.gitDiff(cwd, repoFile).catch(() => "") : "";
+          const gitDiff = repoFile ? await api.gitDiff(cwd, repoFile).catch(() => "") : "";
           if (!current()) return;
+          const diff = gitDiff || agentDiff;
+          // The Kode view opens workspace files only.
+          edit.hidden = !file && !repoFile;
           let showingFile = false;
           const showDiff = () => {
             showingFile = false;
-            status.textContent = "Diff";
+            status.textContent = gitDiff ? "Diff" : "Perubahan oleh agen di chat ini";
             code.replaceChildren();
             for (const line of diff.split("\n")) {
               const tone = line.startsWith("+") ? "added" : line.startsWith("-") ? "removed" : "";
@@ -242,12 +249,8 @@ export function tools(win: HTMLElement, store: Store, actions: Actions) {
             showingFile = true;
             status.textContent = "File";
             code.replaceChildren();
-            if (!file && !repoFile) {
-              status.textContent = "File berada di luar workspace.";
-              return;
-            }
             try {
-              const result = await api.fileRead(file ? cwd : git!.root, file || repoFile!);
+              const result = file || repoFile ? await api.fileRead(file ? cwd : git!.root, file || repoFile!) : await api.sessionFile(s.id, full);
               if (current() && showingFile) code.textContent = result.text;
             } catch (reason) {
               if (current() && showingFile) code.textContent = String(reason);

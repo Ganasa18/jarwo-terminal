@@ -3,6 +3,7 @@
 // in the Kode view, not beside the terminals). Inside Buddy the
 // sessions are real (app/backend.ts); opened in a plain browser the page shows
 // the sample data instead (dev/sample-backend.ts) and says so.
+import { feedCliCommands } from "@domains/session/hooks/use-cli-command";
 import { addFolder } from "@domains/workspace/components/add-folder";
 import { openWorktreeReview } from "@domains/workspace/components/worktrees";
 import "@shared/styles/base.css";
@@ -216,7 +217,10 @@ const plugins = startPlugins({
 });
 contributions.subscribe(initStatusbar($("status"), store, plugins.status));
 
-backend.onOutput((o) => panes.output(o));
+backend.onOutput((o) => {
+  panes.output(o);
+  feedCliCommands(o);
+});
 backend.onSession((s) => store.upsert(s));
 backend.onForgot((id) => store.removed(id));
 
@@ -290,10 +294,10 @@ win.append(caps);
 
 // A file path in a chat step (or anywhere that asks) opens in Kode.
 window.addEventListener("jarwo-open-file", (e) => {
-  const { path, line, changes, beside } = (e as CustomEvent<{ path: string; line?: number; changes?: boolean; beside?: string }>).detail;
+  const { path, line, changes, beside, diff } = (e as CustomEvent<{ path: string; line?: number; changes?: boolean; beside?: string; diff?: string }>).detail;
   if (beside && !win.dataset.view) {
     store.focus(beside);
-    dock.preview(path);
+    dock.preview(path, diff);
     return;
   }
   showView("kode");
