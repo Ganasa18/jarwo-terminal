@@ -23,13 +23,15 @@ The UI text is in Indonesian.
 
 ## Screenshots
 
-The app with the sample backend (the browser preview):
+The app with the sample backend (the browser preview); the QA ones are from a real run:
 
 | Terminal · two agents side by side | Chat · a permission request in the conversation |
 |---|---|
 | ![Terminal split](docs/screenshots/terminal.png) | ![Chat view](docs/screenshots/chat.png) |
 | **Design · the canvas the agent edits** | **Pipeline · PRD review** |
 | ![Design canvas](docs/screenshots/design.png) | ![Pipeline](docs/screenshots/pipeline.png) |
+| **QA: four workers at once** | **QA: one screen in focus** |
+| ![Four workers, each with its own screen](docs/screenshots/qa/side-by-side.png) | ![One screen large, the others beside it](docs/screenshots/qa/focus.png) |
 
 More of the Pipeline (Kanban, UI review, issue generator, agent roles) is in [design/poc-mockups](design/poc-mockups/), with the design variants they were chosen from and their HTML sources in `src/`.
 

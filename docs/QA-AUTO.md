@@ -14,6 +14,14 @@ Code: `apps/jarwo-terminal/src/domains/qa/auto/`. The plan's format is `auto/for
 
 The owner watches it in QA › Uji fitur: what each worker does, the questions asked and their cost, the defects, and the report. When several workers run, their screens stand side by side; a press on one fills the page with it and puts the others beside or below it, and "Layar penuh" leaves only that one over the whole window. Esc goes back a step. The view follows the worker, also when it goes on to another scenario. Pause and Stop work between two steps.
 
+| Several workers side by side | One in focus |
+|---|---|
+| ![Four workers, each with its own screen](screenshots/qa/side-by-side.png) | ![One screen large, the others beside it](screenshots/qa/focus.png) |
+| **Focus, small ones below** | **Full screen** |
+| ![One screen large, the others in a row below](screenshots/qa/focus-thumbnails-below.png) | ![Only one screen over the whole window](screenshots/qa/full-screen.png) |
+
+Taken in a real Jarwo window during a run on the made-up merchant app (2026-12-24).
+
 ## Who picks the next step
 
 In this order; the first one that is sure decides:
