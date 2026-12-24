@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { FeatureTest } from "@shared/api/feature-test-types";
-import { dollars } from "@domains/qa/model/auto-test";
+import { dollars, screens } from "@domains/qa/model/auto-test";
 import { clock, onVideo, stepRows } from "@domains/qa/model/feature-test";
 
 const run = (state: FeatureTest["state"]) => ({ state, steps: [{ name: "a", ok: true, at: 1000 }, { name: "b", ok: false, at: 2000 }], waiting: ["c", "d"] }) as unknown as FeatureTest;
@@ -31,4 +31,13 @@ test("an automatic test says what each worker does and why the rest did not run"
     ["bad", ["tidak pasti", "batas tercapai: jumlah langkah"]], ["bad", ["terhalang", "/x tidak terbuka: ERR"]],
   ]);
   assert.equal(dollars(0.00023456, "id"), "$0,00023");
+});
+
+test("screens show side by side only while two or more workers have one", () => {
+  const worker = (pekerja: number, gambar?: string, status = "berjalan") => ({ status, pekerja, langkah: 2, gambar });
+  const of = (workers: object, state = "berjalan") => screens({ state, auto: { workers }, pictures: [{ file: "1.jpg", at: 0, stamp: 5 }, { file: "2.jpg", at: 0, stamp: 6 }] } as unknown as FeatureTest).map((s) => [s.name, s.file, s.stamp]);
+  assert.deepEqual(of({ b: worker(2, "2.jpg"), a: worker(1, "1.jpg"), c: worker(3) }), [["a", "1.jpg", 5], ["b", "2.jpg", 6]]);
+  assert.deepEqual(of({ a: worker(1, "1.jpg"), b: worker(2, "2.jpg", "PASS") }), []);
+  assert.deepEqual(of({ a: worker(1, "1.jpg"), b: worker(2, "gone.jpg") }), []);
+  assert.deepEqual(of({ a: worker(1, "1.jpg"), b: worker(2, "2.jpg") }, "gagal"), []);
 });

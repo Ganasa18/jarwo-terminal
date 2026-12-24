@@ -44,6 +44,27 @@ export function autoRows(run: FeatureTest, rows: StepRow[]): StepRow[] {
   });
 }
 
+export interface Screen {
+  /** The scenario. */
+  name: string;
+  step: number;
+  file: string;
+  stamp: number;
+}
+
+/** What each worker sees now, when more than one is at it; else none. */
+export function screens(run: FeatureTest): Screen[] {
+  if (run.state !== "berjalan" || !run.auto) return [];
+  const all = Object.entries(run.auto.workers)
+    .filter(([, w]) => w.status === "berjalan" && w.gambar)
+    .sort(([, a], [, b]) => (a.pekerja ?? 0) - (b.pekerja ?? 0))
+    .flatMap(([name, w]): Screen[] => {
+      const picture = run.pictures.find((p) => p.file === w.gambar);
+      return picture ? [{ name, step: w.langkah ?? 0, file: picture.file, stamp: picture.stamp }] : [];
+    });
+  return all.length > 1 ? all : [];
+}
+
 /** 0.00023 → "$0,00023"; nothing after the last digit that says something. */
 export function dollars(cost: number, lang: string): string {
   return `$${cost.toLocaleString(lang, { maximumSignificantDigits: 2, maximumFractionDigits: 6 })}`;

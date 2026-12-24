@@ -12,7 +12,7 @@ Code: `apps/jarwo-terminal/src/domains/qa/auto/`. The plan's format is `auto/for
 4. The outcome is checked against the page, the page loaded anew, the app's API and the requests made. The part that acted has no say in the verdict.
 5. A failure is walked once more on fresh data, to see whether it comes back.
 
-The owner watches it in QA › Uji fitur: what each worker does, the questions asked and their cost, the defects, and the report. Pause and Stop work between two steps.
+The owner watches it in QA › Uji fitur: what each worker does, the questions asked and their cost, the defects, and the report. When several workers run, their screens stand side by side; a press on one fills the window with it and puts the others beside it. Pause and Stop work between two steps.
 
 ## Who picks the next step
 
@@ -49,6 +49,7 @@ Files in the run's folder: numbered pictures, `video-jarwo.mp4`, `laporan.html` 
 - Only the plan's origin and those in `izin` can be reached. Redirects out are blocked in the browser.
 - Page text, hidden elements and answers are data. They can only appear as the name of a candidate, never as an instruction, an address or a script.
 - An action that saves, sends or deletes is possible only in a scenario with `boleh_ubah`. It is not sent again on a guess.
+- Something that destroys is only offered when the goal says so in words (delete, remove, hapus…). A button for "all" needs a goal that says "all".
 - Secret data is filled in by the executor and hidden in pictures, reports, logs and model questions.
 - A human check (Turnstile, reCAPTCHA, hCaptcha) stops the scenario and asks for a person. Only the providers' published test keys may go on.
 - `laporan.html` escapes everything it shows and may run no script.
@@ -71,6 +72,15 @@ python tests/qa-auto/score.py target/debug/jarwo-terminal.exe 3
 ## Measured
 
 On one PC (Windows 11), with the merchant app only. These numbers say nothing about other apps.
+
+Stability, 3 rounds of every case and of 10 goals in other words (2026-12-24, `score.py`):
+
+| Run | Score | What failed |
+|---|---|---|
+| First | 94.5, not stable | Pause came a step late; "Get rid of" was not known as deleting; one test used what an earlier round had left behind |
+| After the fixes | 100, stable | Nothing in 147 checks |
+
+The pause case also got more time between the two runs: 2.5 s instead of 1.5 s for the step in progress to end, then 4 s of silence instead of 2 s. Three of the ten goals were reached at the first try, without an engine change made for them.
 
 What Jev adds, 3 rounds of 8 goals in words the app does not use (2026-12-24, `bench.py`):
 

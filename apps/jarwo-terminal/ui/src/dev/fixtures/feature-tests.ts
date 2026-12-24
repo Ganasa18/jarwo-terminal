@@ -7,7 +7,7 @@ const STEPS = ["Halaman cuti terbuka", "Cuti sakit tersimpan", "Tanggal terbalik
 const base = { manual: false, commit: "edf561d", branch: "feat/cuti", dirty: false, code: 0, failed: 0, waiting: [], video: null, log: true, line: "", output: [] };
 const run = { ...base, title: "Form cuti", command: "npx tsx scripts/uji-cuti.mts" };
 const MIN = 60_000;
-const WEB = ["Kolom wajib ditolak bila kosong", "Buat merchant", "Tampilan HP", "Telepon ganda ditolak", "Cari merchant"];
+const WEB = ["Kolom wajib ditolak bila kosong", "Buat merchant", "Tampilan HP", "Telepon ganda ditolak", "Cari merchant", "Hapus merchant"];
 const NEEDS = { [WEB[3]]: [WEB[1]], [WEB[4]]: [WEB[3]] };
 const web = { ...base, title: "Pendaftaran merchant", command: "jarwo-terminal.exe uji-otomatis plan.json" };
 const auto: FeatureTestAuto = { app: "127.0.0.1:8790", version: "uji-1", paused: false, asked: 1, cost: 0.0000253, workers: {}, needs: NEEDS, defects: [], report: false };
@@ -28,10 +28,12 @@ export class SampleFeatureTests {
   private runs: FeatureTest[] = [
     {
       ...web, id: "u5", state: "berjalan", started: Date.now() - 37_000, ended: null, code: null, passed: 1,
-      steps: [{ name: WEB[0], ok: true, at: 9_000 }], waiting: WEB.slice(1), pictures: [{ file: "12-buat-merchant.png", at: 30_000, stamp: 1 }],
-      auto: { ...auto, workers: {
-        [WEB[1]]: { status: "berjalan", langkah: 8, apa: { aksi: "isi", di: { role: "input", name: "Phone number *" } }, oleh: "aturan" },
-        [WEB[2]]: { status: "berjalan", langkah: 3, apa: { aksi: "klik", di: { role: "button", name: "Sign in" } }, oleh: "jev" },
+      steps: [{ name: WEB[0], ok: true, at: 9_000 }], waiting: WEB.slice(1), pictures: [{ file: "12-buat-merchant.png", at: 30_000, stamp: 1 }, { file: "13-tampilan-hp.png", at: 31_000, stamp: 2 }, { file: "14-cari-merchant.png", at: 32_000, stamp: 3 }, { file: "15-hapus-merchant.png", at: 33_000, stamp: 4 }],
+      auto: { ...auto, needs: { [WEB[3]]: [WEB[1]] }, workers: {
+        [WEB[1]]: { status: "berjalan", pekerja: 1, gambar: "12-buat-merchant.png", langkah: 8, apa: { aksi: "isi", di: { role: "input", name: "Phone number *" } }, oleh: "aturan" },
+        [WEB[2]]: { status: "berjalan", pekerja: 2, gambar: "13-tampilan-hp.png", langkah: 3, apa: { aksi: "klik", di: { role: "button", name: "Sign in" } }, oleh: "jev" },
+        [WEB[4]]: { status: "berjalan", pekerja: 3, gambar: "14-cari-merchant.png", langkah: 5, apa: { aksi: "isi", di: { role: "input search", name: "Search merchants" } }, oleh: "aturan" },
+        [WEB[5]]: { status: "berjalan", pekerja: 4, gambar: "15-hapus-merchant.png", langkah: 4, apa: { aksi: "klik", di: { role: "button", name: "Delete" } }, oleh: "aturan" },
       } },
     },
     {

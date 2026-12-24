@@ -167,6 +167,27 @@
 .ft-main, .ft-side { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; min-width: 0; }
 .ft-stage { border: 1px solid var(--border); border-radius: 10px; overflow: hidden; background: #0a0a0c; }
 .ft-stage img, .ft-stage video { display: block; width: 100%; max-height: calc(100vh - 330px); min-height: 200px; object-fit: contain; }
+.ft-multi { display: grid; gap: 8px; min-width: 0; }
+.ft-multi .ft-bar { display: flex; border: 1px solid var(--border); border-radius: 10px; }
+.ft-multi .ft-now { flex: 1; min-width: 0; }
+.ft-multi [hidden] { display: none; }
+.ft-screens { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.ft-screen { display: flex; flex-direction: column; min-width: 0; padding: 0; overflow: hidden; aspect-ratio: 16 / 11; border: 1px solid var(--border); border-radius: 9px; background: #17171b; color: var(--text); font: inherit; text-align: left; cursor: pointer; }
+.ft-screen.on { border-color: var(--busy); }
+.ft-screen img { flex: 1; width: 100%; min-height: 0; object-fit: cover; object-position: 50% 0; }
+.ft-screen.tall img { width: 45%; align-self: center; }
+.ft-screen-h { display: flex; align-items: center; gap: 7px; flex: none; padding: 7px 10px; background: var(--side); font-size: 12px; }
+.ft-screen-h i { flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--busy); }
+.ft-screen-h b { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ft-screen-h small { flex: none; color: var(--text-muted); font-size: 11px; font-variant-numeric: tabular-nums; }
+/* One worker's screen over the whole window, as wide as its picture; the others fill what is left beside it. */
+.ft-multi.full { position: fixed; inset: 0; z-index: 60; grid-template-rows: minmax(0, 1fr) auto; padding: 8px; background: var(--surface); }
+.ft-screens.one { grid-template-columns: min(calc((100vh - 100px) * var(--ratio)), calc(100vw - 236px)) repeat(var(--columns), minmax(0, 1fr)); grid-template-rows: repeat(var(--rows), minmax(0, 1fr)); min-height: 0; }
+.ft-screens.one .ft-screen { order: 1; aspect-ratio: auto; min-height: 0; }
+.ft-screens.one .ft-screen img { width: 100%; }
+.ft-screens.one .wide { order: 2; grid-column: 2 / -1; }
+.ft-screens.one .big { order: 0; grid-column: 1; grid-row: 1 / -1; }
+.ft-screens.one .big img { object-fit: contain; }
 .ft-text { margin: 0; padding: 14px 16px; min-height: 200px; max-height: calc(100vh - 330px); overflow: auto; box-sizing: border-box; color: #c9c9d1; font: 11.5px/1.6 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; -webkit-user-select: text; }
 .ft-none { display: grid; place-items: center; min-height: 260px; margin: 0; color: #9a9aa5; font-size: 12.5px; }
 .ft-bar { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 12px; align-items: center; min-height: 44px; box-sizing: border-box; padding: 7px 12px; background: var(--side); border-top: 1px solid var(--border); color: var(--text-muted); font-size: 12px; }

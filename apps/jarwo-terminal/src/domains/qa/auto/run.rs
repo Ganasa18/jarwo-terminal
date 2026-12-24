@@ -111,13 +111,23 @@ impl Shared {
         if n > MAX_PICTURES { return String::new(); }
         let plain = |t: &str, max: usize| t.to_lowercase().chars().map(|c| if c.is_ascii_alphanumeric() { c } else { '-' }).collect::<String>().split('-').filter(|p| !p.is_empty()).collect::<Vec<_>>().join("-").chars().take(max).collect::<String>();
         let name = format!("{n:03}-w{lane}-{}-{}.jpg", plain(scenario, 24), plain(about, 36));
-        STANDARD.decode(b64).ok().and_then(|b| std::fs::write(self.dir.join(&name), b).ok()).map(|_| name).unwrap_or_default()
+        if STANDARD.decode(b64).ok().and_then(|b| std::fs::write(self.dir.join(&name), b).ok()).is_none() { return String::new(); }
+        self.doing(scenario, json!({ "status": "berjalan", "pekerja": lane, "gambar": name }));
+        name
     }
 
     pub fn said(&self, lane: usize, scenario: &str, d: &Did) {
         let odds = d.peluang.map(|p| format!(" {:.0}%", p * 100.0)).unwrap_or_default();
         println!("[w{lane}] {scenario} · {} · {} · {}{odds} · {} ms{}", d.n, d.aksi, d.oleh, d.ms, if d.galat.is_empty() { String::new() } else { format!(" · {}", d.galat) });
-        self.now.lock().unwrap().insert(scenario.into(), json!({ "status": "berjalan", "pekerja": lane, "langkah": d.n, "apa": d.apa, "oleh": d.oleh }));
+        self.doing(scenario, json!({ "status": "berjalan", "pekerja": lane, "langkah": d.n, "apa": d.apa, "oleh": d.oleh }));
+    }
+
+    /// What changed about a scenario being walked; the rest of it stays.
+    fn doing(&self, scenario: &str, news: Value) {
+        let mut now = self.now.lock().unwrap();
+        let old = now.entry(scenario.into()).or_insert_with(|| json!({}));
+        if let (Some(old), Value::Object(news)) = (old.as_object_mut(), news) { old.extend(news); }
+        drop(now);
         self.progress();
     }
 
@@ -125,8 +135,11 @@ impl Shared {
 
     /// kemajuan.json: what a watcher shows while it runs.
     fn progress(&self) {
-        let v = json!({ "url": self.plan.url, "versi": self.plan.versi, "butuh": self.plan.skenario.iter().map(|s| (s.nama.clone(), json!(s.setelah))).collect::<serde_json::Map<_, _>>(), "ms": self.begun.elapsed().as_millis() as u64, "jeda": self.paused(), "terpakai": *self.spent.lock().unwrap(), "skenario": *self.now.lock().unwrap() });
-        let _ = std::fs::write(self.dir.join("kemajuan.json"), v.to_string());
+        // One worker at a time, and whole: it is read while it is written.
+        let now = self.now.lock().unwrap();
+        let v = json!({ "url": self.plan.url, "versi": self.plan.versi, "butuh": self.plan.skenario.iter().map(|s| (s.nama.clone(), json!(s.setelah))).collect::<serde_json::Map<_, _>>(), "ms": self.begun.elapsed().as_millis() as u64, "jeda": self.paused(), "terpakai": *self.spent.lock().unwrap(), "skenario": *now });
+        let part = self.dir.join("kemajuan.tmp");
+        let _ = std::fs::write(&part, v.to_string()).and_then(|_| std::fs::rename(&part, self.dir.join("kemajuan.json")));
     }
 }
 

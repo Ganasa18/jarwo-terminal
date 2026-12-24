@@ -22,6 +22,9 @@ export const EN_QA_AUTO: Record<string, string> = {
   "{0} pertanyaan": "{0} questions",
   "1 pertanyaan": "1 question",
   "tidak perlu ditanya": "not needed",
+  // Several screens at once (parts/screens.ts)
+  "{0} pekerja bersamaan": "{0} workers at once",
+  "Semua layar": "All screens",
   // What a worker does
   'menekan "{0}"': 'pressing "{0}"',
   'mengisi "{0}"': 'filling "{0}"',

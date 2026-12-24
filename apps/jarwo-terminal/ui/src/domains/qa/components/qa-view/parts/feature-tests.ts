@@ -8,14 +8,16 @@ import { button } from "@shared/ui/atoms/button/button";
 import { pill } from "@shared/ui/atoms/pill/pill";
 import { tile } from "@shared/ui/molecules/tile/tile";
 import type { FeatureTestsHook } from "../../../hooks/use-feature-tests";
-import { dollars } from "../../../model/auto-test";
+import { dollars, screens } from "../../../model/auto-test";
 import { clock, stepRows, TEST_WORD } from "../../../model/feature-test";
 import { caption, Player } from "./player";
+import { Screens } from "./screens";
 
 const MARK = { ok: "✓", bad: "✕", now: "●", wait: "○" };
 
 export class FeatureTests {
   private player: Player | null = null;
+  private screens: Screens | null = null;
   private playing = "";
   private readonly main = el("div", "ft-main");
   private readonly grid = el("div", "ft-grid");
@@ -53,9 +55,14 @@ export class FeatureTests {
       this.player = new Player(this.hook);
       this.playing = run.id;
       this.drawn = "";
+      this.screens = new Screens(this.hook);
       this.main.replaceChildren(this.player.root, this.thumbs);
     }
-    this.player.draw(run, s.picture);
+    const live = screens(run);
+    if (live.length) this.screens!.draw(run, live, s.screen);
+    else this.player.draw(run, s.picture);
+    const stage = live.length ? this.screens!.root : this.player.root;
+    if (this.main.firstChild !== stage) this.main.replaceChildren(stage, this.thumbs);
     const key = JSON.stringify([run, s.picture]);
     if (key === this.drawn) return out;
     this.drawn = key;

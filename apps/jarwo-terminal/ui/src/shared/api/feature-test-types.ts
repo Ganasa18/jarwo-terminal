@@ -76,7 +76,7 @@ export interface FeatureTestAuto {
   asked: number;
   cost: number;
   /** By scenario: what is done now, or how it ended. */
-  workers: Record<string, { status: string; langkah?: number; apa?: FeatureTestAction; oleh?: string }>;
+  workers: Record<string, { status: string; pekerja?: number; langkah?: number; apa?: FeatureTestAction; oleh?: string; gambar?: string }>;
   /** By scenario: those that must pass first. */
   needs: Record<string, string[]>;
   defects: FeatureTestDefect[];
