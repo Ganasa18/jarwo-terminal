@@ -1,5 +1,6 @@
-//! Completed edits come only from Codex FileChange events. A working tree
-//! snapshot alone cannot identify the agent that made a change.
+//! Completed edits come from the agent's own record: Codex FileChange events,
+//! or the edit results of Claude Code, Pi and OpenCode (domains/session/journal.rs).
+//! A working tree snapshot alone cannot identify the agent that made a change.
 use super::{git, relative_path, LIMIT};
 use crate::domains::session::{sessions, transcript::Journal};
 use crate::helpers::{diff, time::now_ms};
@@ -223,6 +224,12 @@ fn change(root: &Path, path: PathBuf, steps: &[&Value], base: Option<&Baseline>)
         None if b.complete && first["type"] == "add" && listed(root, &path) => Some(None),
         _ => None,
     });
+    // Claude Code records the file as it was before the edit.
+    let original = original.or_else(|| match first.get("original") {
+        Some(Value::String(text)) => Some(Some(text.clone())),
+        Some(Value::Null) => Some(None),
+        _ => None,
+    });
     let mut expected = original.clone();
     let mut patch = String::new();
     for s in steps {
@@ -331,16 +338,18 @@ impl Journal {
         }
         let mut store = STORE.lock().unwrap();
 
+        // A session that is gone never closes its last turn: it ended with its last line.
+        let end = |t: &crate::domains::session::transcript::Entry| if t.ended == 0 && !alive { self.last_at } else { t.ended };
         for task in self
             .entries
             .iter()
             .rev()
-            .filter(|t| t.ended != 0 && !t.changes.is_empty())
+            .filter(|t| end(t) != 0 && !t.changes.is_empty())
             .take(12)
         {
             let Some(index) = rows
                 .iter()
-                .rposition(|row| row["at"].as_u64().is_some_and(|v| v >= task.started && v <= task.ended))
+                .rposition(|row| row["at"].as_u64().is_some_and(|v| v >= task.started && v <= end(task)))
             else {
                 continue;
             };
@@ -414,7 +423,7 @@ impl Journal {
         if let Some(task) = self
             .entries
             .last()
-            .filter(|t| t.ended == 0 && t.changes.is_empty() && alive && now_ms().saturating_sub(t.started) < 60000)
+            .filter(|t| t.snapshot && t.ended == 0 && t.changes.is_empty() && alive && now_ms().saturating_sub(t.started) < 60000)
         {
             if let Some(b) = store
                 .active

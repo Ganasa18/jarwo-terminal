@@ -32,8 +32,11 @@ import { BRANCH_ICON, drawHead, SIDE_ICON, whereText } from "./parts/chat-head";
 import { mentionPicker } from "./parts/mention";
 import { slashPicker } from "./parts/slash";
 import { slashCommands, slashOf } from "../../model/slash-commands";
-import { fileDeltas } from "../../model/chat-model";
+import { editDiff, fileDeltas } from "../../model/chat-model";
 import { ChatRows, drawWorking } from "./parts/messages";
+import { drawQueue } from "./parts/queue";
+import { commandPanel } from "./parts/command-panel";
+import { useCliCommand } from "../../hooks/use-cli-command";
 import { ShotLoader } from "./parts/shots";
 
 /** Beside the canvas: what a message is about (the picked screen or element), shown as a chip and sent with it. */
@@ -66,6 +69,9 @@ export class ChatView {
   private busy = false;
   private sendError = el("p", "chat-send-error");
   private ask = el("div", "chat-ask");
+  private queue = el("div", "chat-queue");
+  /** What the CLI's own command shows, over the box. */
+  private command;
   private aside = el("aside", "chat-aside");
   private activity = el("button", "chat-activity");
   private input = el("textarea", "chat-in");
@@ -104,6 +110,7 @@ export class ChatView {
       },
       gone: () => this.dispose(),
     });
+    const panel = commandPanel(this.command = useCliCommand(store.backend, id, () => panel.draw()), this.input, options.header ? this.toTerminal : undefined);
     this.pictures = new ShotLoader(this.host, store, id, () => this.transcript);
     this.thread.addEventListener("click", (event) => {
       const button = (event.target as Element).closest<HTMLButtonElement>("button[data-card-act]");
@@ -144,6 +151,7 @@ export class ChatView {
     bar.append(this.send);
     // Only while the agent asks: a card on top of the box.
     this.ask.hidden = true;
+    this.queue.hidden = true;
     this.working.hidden = true;
     this.sendError.hidden = true;
     this.sendError.role = "alert";
@@ -160,7 +168,7 @@ export class ChatView {
     this.threadSize = new ResizeObserver(follow);
     this.threadSize.observe(this.thread);
     this.thread.addEventListener("load", follow, true);
-    compose.append(this.latest, this.ask, this.extras, this.input, bar);
+    compose.append(this.latest, panel.box, this.queue, this.ask, this.extras, this.input, bar);
     if (options.header && !context) {
       this.draftKey = "jarwo.chat.draft." + id;
       try {
@@ -235,8 +243,7 @@ export class ChatView {
   refresh(): void {
     this.drawChrome();
     this.drawAsk();
-    const session = this.session();
-    if (this.busy !== (!!session?.alive && session.state === "busy")) {
+    if (this.busy !== this.transcript.working) {
       this.transcript.refresh();
       this.draw();
       return;
@@ -248,6 +255,7 @@ export class ChatView {
   dispose(): void {
     if (!this.transcript.running && !this.unsubscribe && !this.transcript.scheduled) return;
     this.transcript.stop();
+    this.command.leave();
     this.unsubscribe?.();
     this.unsubscribe = null;
     this.pictures.release();
@@ -279,15 +287,15 @@ export class ChatView {
   private readonly openFile = (path: string, changes = false): void => {
     const cwd = this.session()?.cwd;
     const full = cwd && !/^(?:[a-z]:[\\/]|[\\/])/i.test(path) ? `${cwd}/${path}` : path;
-    window.dispatchEvent(new CustomEvent("jarwo-open-file", { detail: { path: full, changes, beside: this.options.header && changes ? this.id : undefined } }));
+    window.dispatchEvent(new CustomEvent("jarwo-open-file", { detail: { path: full, changes, beside: this.options.header && changes ? this.id : undefined, diff: changes ? editDiff(this.transcript.items, path) : "" } }));
   };
 
   private refreshWorking(): void {
     const session = this.session();
-    const key = this.busy ? `${session?.agent}:${session?.detail}` : "";
+    const key = this.busy ? `${session?.agent}:${session?.state}:${session?.detail}` : "";
     if (key === this.workingKey) return;
     this.workingKey = key;
-    drawWorking(this.working, this.store, session);
+    drawWorking(this.working, this.store, session, this.busy);
   }
 
   private reportEdits(): void {
@@ -311,8 +319,8 @@ export class ChatView {
   private draw(): void {
     const stick = this.stuck;
     const t = this.transcript;
-    const session = this.session();
-    this.busy = !!session?.alive && session.state === "busy";
+    drawQueue(this.queue, t.queued);
+    this.busy = this.transcript.working;
     const rows = this.rows.render({
       store: this.store,
       session: () => this.session(),
@@ -380,7 +388,7 @@ export class ChatView {
   }
   private stopping(): boolean {
     const s = this.session();
-    return !!s?.alive && s.state === "busy" && !this.input.value.trim() && !this.pasted.length && !this.files.length;
+    return !!s?.alive && this.transcript.working && !this.input.value.trim() && !this.pasted.length && !this.files.length;
   }
 
   private sendLook(): void {
@@ -554,9 +562,13 @@ export class ChatView {
     this.context?.sent?.();
     this.sendError.hidden = true;
     const previews = pasted.filter(Boolean);
-    const discard = this.transcript.addOwn(pics && !previews.length ? `${said} [${pics} gambar]`.trim() : said, previews);
+    const command = own?.view && !pics && !files.length;
+    // A command that only shows something is no message: its panel is the answer.
+    const discard = command ? () => undefined : this.transcript.addOwn(pics && !previews.length ? `${said} [${pics} gambar]`.trim() : said, previews, !!own);
     // For an image-only message, the clipboard shortcut already put it in the CLI.
-    const delivery = sent ? this.store.backend.submit(this.id, sent) : this.store.backend.write(this.id, "\r");
+    const deliver = () => (sent ? this.store.backend.submit(this.id, sent) : this.store.backend.write(this.id, "\r"));
+    // An open panel would take the message as keys.
+    const delivery = command ? this.command.run(text) : this.command.shown ? this.command.close().then(deliver) : deliver();
     void delivery.catch((error) => {
       discard();
       this.pasted = [...pasted, ...this.pasted];

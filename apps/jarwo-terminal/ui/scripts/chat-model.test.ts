@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { delta, fileDeltas, ownerMessage, summarize, type ToolItem } from "../src/domains/session/model/chat-model.ts";
-import { useTranscript } from "../src/domains/session/hooks/use-transcript.ts";
+import { delta, editDiff, fileDeltas, ownerMessage, summarize, type ToolItem } from "../src/domains/session/model/chat-model.ts";
+import { unseen, useTranscript } from "../src/domains/session/hooks/use-transcript.ts";
 import { relativePreviewPath } from "../src/app/layout/file-preview.ts";
 
 test("pending screenshot messages show pictures immediately and can roll back", () => {
@@ -13,6 +13,39 @@ test("pending screenshot messages show pictures immediately and can roll back", 
   assert.deepEqual(transcript.items, []);
   transcript.addOwn("", pics);
   assert.deepEqual(transcript.items, [{ k: "user", text: "", pics }]);
+});
+
+test("a message sent while the agent works stays until the conversation holds it", () => {
+  const own = (text: string, at: number) => ({ item: { k: "user" as const, text }, at });
+  const sent = [own("cek ini\nlagi", 100_000), own("cek ini\nlagi", 101_000)];
+  assert.equal(unseen(sent, [{ k: "user", text: "cek ini lagi", at: 20_000 }]).length, 2, "an older twin does not count");
+  assert.deepEqual(unseen(sent, [{ k: "user", text: "cek ini lagi", at: 100_200 }]), [sent[1]]);
+  const transcript = useTranscript({ session: () => ({ state: "busy", alive: true }) } as never, "chat", {} as never);
+  transcript.addOwn("antre");
+  transcript.addOwn("/usage", [], true);
+  assert.deepEqual(transcript.queued, [{ k: "user", text: "antre" }]);
+  assert.deepEqual(transcript.items, [{ k: "user", text: "/usage" }], "a CLI command does not wait");
+});
+
+test("a pause in the terminal does not end a turn the conversation says is open", async () => {
+  const session = { state: "idle", alive: true };
+  let frame: object = { source: "jsonl", version: "1", items: [], working: true, stalled: false };
+  const store = { session: () => session, backend: { transcript: async () => frame } };
+  let polled = () => {};
+  const events = { isConnected: () => true, changed: () => polled(), gone: () => {} };
+  Object.assign(globalThis, { window: { setTimeout: () => 1, clearTimeout: () => {} } });
+  const transcript = useTranscript(store as never, "chat", events);
+  const poll = async (next: object) => { frame = next; await new Promise((r) => setImmediate(r)); transcript.refresh(); await new Promise((r) => setImmediate(r)); };
+  transcript.start();
+  await new Promise((r) => setImmediate(r));
+  assert.equal(transcript.working, true);
+  let changes = 0;
+  polled = () => { changes++; };
+  await poll({ source: "jsonl", version: "1", unchanged: true, stalled: true });
+  assert.deepEqual([transcript.working, changes], [false, 1], "a silent terminal ends it, and the chat redraws");
+  await poll({ source: "jsonl", version: "2", items: [], working: false, stalled: false });
+  assert.equal(transcript.working, false);
+  transcript.stop();
 });
 
 test("file previews resolve the exact path inside the session or its git root", () => {
@@ -36,6 +69,15 @@ test("phone uploads and desktop pastes share one gallery without duplicate paths
 });
 
 const tool = (name: string, input: unknown, result = "ok"): ToolItem => ({ k: "tool", name, text: typeof input === "string" ? input : JSON.stringify(input), result });
+
+test("a changed file shows the agent's own edits, unless one was cut off", () => {
+  const write = tool("Write", { file_path: "C:/m/a.md", content: "one\ntwo\n" });
+  const edit = tool("Edit", { file_path: "C:/m/a.md", old_string: "two", new_string: "three" });
+  const other = tool("Edit", { file_path: "C:/m/b.md", old_string: "x", new_string: "y" });
+  assert.equal(editDiff([write, other, edit], "C:/m/a.md"), "+one\n+two\n\n-two\n+three");
+  const cut = tool("Write", '{"file_path":"C:/m/a.md","content":"one\\ntw\n…');
+  assert.equal(editDiff([edit, cut], "C:/m/a.md"), "");
+});
 
 test("an edit counts the lines it put in and took out", () => {
   assert.deepEqual(delta(tool("Edit", { file_path: "a.rs", old_string: "x\ny", new_string: "x\ny\nz" })), { add: 3, del: 2 });

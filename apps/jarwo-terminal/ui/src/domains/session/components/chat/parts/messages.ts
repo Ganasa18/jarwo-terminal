@@ -345,14 +345,15 @@ function empty(ctx: ThreadCtx): HTMLElement {
 }
 
 /** While the agent works: what it is on. Empty otherwise. */
-export function drawWorking(box: HTMLElement, store: Store, session: Session | undefined): void {
-  box.hidden = !session?.alive || session.state !== "busy";
+export function drawWorking(box: HTMLElement, store: Store, session: Session | undefined, busy: boolean): void {
+  box.hidden = !busy;
   if (box.hidden || !session) return void box.replaceChildren();
   const dots = el("span", "dots");
   dots.append(el("i"), el("i"), el("i"));
   const what = el("span", "what");
   what.append(el("b", "", "Sedang bekerja"));
-  if (session.detail) what.append(el("span", "no-i18n", ` · ${t(session.detail)}`));
+  // Between two bursts of output the session says "menunggu input": not so in the middle of a turn.
+  if (session.detail && session.state === "busy") what.append(el("span", "no-i18n", ` · ${t(session.detail)}`));
   // Stopping is the send button's job while the agent works (chat-view.ts).
   box.replaceChildren(badge(store.agent(session.agent), true), dots, what);
 }

@@ -13,18 +13,22 @@ export interface SlashCommand {
   name: string;
   description: string;
   tui?: boolean;
+  /** It only shows something: read from the CLI's screen and shown in the chat (model/cli-screen.ts). */
+  view?: boolean;
   /** Jarwo's own command (handled by the app, never sent to the CLI). */
   app?: boolean;
 }
 
 const cmd = (name: string, description: string, tui = false): SlashCommand => ({ name, description, ...(tui ? { tui } : {}) });
 
+const view = (name: string, description: string): SlashCommand => ({ name, description, view: true });
+
 const CLAUDE: SlashCommand[] = [
   cmd("plan", "Turn on plan mode or view the plan", true),
   cmd("model", "Switch model", true),
   cmd("effort", "Set the model's effort level", true),
-  cmd("usage", "Show session cost, plan usage, and activity stats", true),
-  cmd("context", "Show what fills the context", true),
+  view("usage", "Show session cost, plan usage, and activity stats"),
+  view("context", "Show what fills the context"),
   cmd("compact", "Free up context by summarizing the conversation so far"),
   cmd("clear", "Start a new session with empty context"),
   cmd("resume", "Resume a previous session", true),
@@ -52,13 +56,13 @@ const CLAUDE: SlashCommand[] = [
   cmd("copy", "Copy the last response to clipboard", true),
   cmd("export", "Export this session to a file or clipboard", true),
   cmd("rename", "Rename this session"),
-  cmd("status", "Show version, account, model, MCP servers, and setup warnings", true),
+  view("status", "Show version, account, model, MCP servers, and setup warnings"),
   cmd("config", "Open settings", true),
   cmd("output-style", "Set the output style", true),
   cmd("fast", "Toggle fast mode"),
   cmd("theme", "Change the theme", true),
   cmd("doctor", "Check the installation", true),
-  cmd("help", "Show help and available commands", true),
+  view("help", "Show help and available commands"),
   cmd("feedback", "Send feedback to Anthropic or report a bug", true),
   cmd("login", "Sign in to your Anthropic account", true),
   cmd("logout", "Sign out from your Anthropic account", true),
@@ -69,8 +73,8 @@ const CODEX: SlashCommand[] = [
   cmd("plan", "switch to Plan mode"),
   cmd("model", "choose what model and reasoning effort to use", true),
   cmd("permissions", "choose what Codex is allowed to do", true),
-  cmd("usage", "view account usage or use a usage limit reset", true),
-  cmd("status", "show current session configuration and token usage"),
+  view("usage", "view account usage or use a usage limit reset"),
+  view("status", "show current session configuration and token usage"),
   cmd("compact", "summarize conversation to prevent hitting the context limit"),
   cmd("new", "start a new chat during a conversation"),
   cmd("resume", "resume a saved chat", true),
@@ -100,7 +104,7 @@ const PI: SlashCommand[] = [
   cmd("thinking", "Set thinking level", true),
   cmd("scoped-models", "Enable/disable models for Ctrl+P cycling", true),
   cmd("settings", "Open settings menu", true),
-  cmd("session", "Show session info and stats"),
+  view("session", "Show session info and stats"),
   cmd("compact", "Manually compact the session context"),
   cmd("new", "Start a new session"),
   cmd("resume", "Resume a different session", true),
@@ -114,8 +118,8 @@ const PI: SlashCommand[] = [
   cmd("share", "Share session as a secret GitHub gist"),
   cmd("reload", "Reload keybindings, extensions, skills, prompts, themes, and context files"),
   cmd("trust", "Save project trust decision for future sessions"),
-  cmd("hotkeys", "Show all keyboard shortcuts"),
-  cmd("changelog", "Show changelog entries"),
+  view("hotkeys", "Show all keyboard shortcuts"),
+  view("changelog", "Show changelog entries"),
   cmd("login", "Configure provider authentication", true),
   cmd("logout", "Remove provider authentication", true),
   cmd("quit", "Quit pi"),

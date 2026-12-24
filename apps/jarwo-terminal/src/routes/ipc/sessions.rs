@@ -31,6 +31,7 @@ pub fn route(method: &str, p: &Value) -> Routed {
         "rename" => rename(p),
         // The Chat view: the same turns the phone reads (routes/ws/transcript).
         "tool_output" => arg::<&str>(p, "id").and_then(|id| crate::domains::session::output::read(id, p)),
+        "session_file" => arg::<&str>(p, "id").and_then(|id| to_value(transcript::written_file(id, arg::<&str>(p, "path")?)?)),
         "transcript" => arg::<&str>(p, "id").map(|id| transcript::reply(id, "", arg::<&str>(p, "after").unwrap_or_default())),
         _ => return None,
     })
@@ -96,7 +97,10 @@ fn resize(p: &Value) -> Result<Value, String> {
 fn snapshot(p: &Value) -> Result<Value, String> {
     let id: &str = arg(p, "id")?;
     match sessions::snapshot(id) {
-        Some((seq, data)) => to_value(json!({ "seq": seq, "data": data })),
+        Some((seq, data)) => {
+            let (cols, rows) = sessions::live(id).and_then(|live| live.pty.size()).unwrap_or_default();
+            to_value(json!({ "seq": seq, "data": data, "cols": cols, "rows": rows }))
+        }
         // Not running: the screen it left, if any.
         None => {
             let data = std::fs::read(sessions::screen_log(id)).map(|b| String::from_utf8_lossy(&b).into_owned()).unwrap_or_default();

@@ -180,6 +180,11 @@ impl Pty {
         Ok(())
     }
 
+    /// (cols, rows) as the CLI sees them.
+    pub fn size(&self) -> Option<(u16, u16)> {
+        self.master.lock().unwrap().get_size().ok().map(|s| (s.cols, s.rows))
+    }
+
     pub fn resize(&self, cols: u16, rows: u16) -> Result<(), String> {
         self.master
             .lock()

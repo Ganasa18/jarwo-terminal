@@ -26,12 +26,18 @@ pub enum Turn {
 #[derive(Default)]
 pub(crate) struct Journal {
     pub(crate) entries: Vec<Entry>,
+    /// The last line's time: where an interrupted turn ends (journal.rs).
+    pub(crate) last_at: u64,
+    /// Pi's edit calls waiting for their result: call id → input.
+    pub(super) calls: std::collections::HashMap<String, Value>,
 }
 pub(crate) struct Entry {
     pub(crate) key: String,
     pub(crate) started: u64,
     pub(crate) ended: u64,
     pub(crate) changes: Vec<Value>,
+    /// Its changes can only be undone from a snapshot of the folder (Codex).
+    pub(crate) snapshot: bool,
 }
 impl Journal {
     pub(crate) fn record(&mut self, v: &Value, at: u64) {
@@ -51,6 +57,7 @@ impl Journal {
                     started: at,
                     ended: 0,
                     changes: vec![],
+                    snapshot: true,
                 });
             }
             Some("task_complete" | "turn_aborted") => {
@@ -274,6 +281,7 @@ fn parse_lines(lines: impl Iterator<Item = impl AsRef<str>>, source: &str, keep_
         read_line(&mut t, &v);
         if keep_pictures {
             t.journal.record(&v, at);
+            t.journal.record_line(&v, at);
             for i in before..t.turns.len() {
                 if matches!(t.turns[i], Turn::Result(_)) {
                     t.result_rows.insert(i, (start, i - before));
