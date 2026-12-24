@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Merchants</title>
+<style>
+  body { font: 15px sans-serif; margin: 16px; } main { max-width: 640px; } label { display: block; margin: 8px 0; }
+  .plain { cursor: pointer; display: inline-block; padding: 6px; background: #eee; }
+  .cut { width: 60px; overflow: hidden; white-space: nowrap; }
+  .veil { position: absolute; inset: 0; background: #fffc; } .wrap { position: relative; display: inline-block; }
+  .err { color: #b00; } .wide { width: 2400px; height: 4px; } [hidden] { display: none; }
+  dialog { border: 1px solid #999; }
+</style></head>
+<body><main>
+  <h1>Create merchant</h1>
+  <form id="f" novalidate>
+    <label>Merchant name <input id="name" required aria-describedby="name-err"></label>
+    <p id="name-err" class="err" hidden>Name is required</p>
+    <label>Phone <input id="phone" required maxlength="8"></label>
+    <label>PIN <input id="pin" type="password" value="123456"></label>
+    <label>Type <select id="type"><option value="">Choose</option><option value="r">Retail</option><option value="f">Food</option></select></label>
+    <label>Opens <input id="opens" type="date"></label>
+    <label><input id="agree" type="checkbox"> I agree</label>
+    <button id="save" disabled>Save</button>
+  </form>
+  <div role="status" id="said"></div>
+  <span class="wrap"><button id="under">Covered</button><span class="veil"></span></span>
+  <button class="cut">A label that is far too long</button>
+  <div class="plain" id="plain">Open menu</div>
+  <x-pay></x-pay>
+  <iframe id="frame" width="300" height="60" srcdoc="<button onclick=&quot;parent.said.innerText='from the frame'&quot;>In the frame</button>"></iframe>
+  <button id="ask">Delete</button> <button id="again">Redraw</button> <button id="count">Count</button> <span id="n">0</span>
+  <button id="boom">Break</button> <a href="?page=2">Next page</a>
+  <dialog id="d" aria-label="Delete merchant?"><p>Sure?</p><button id="yes">Yes, delete</button></dialog>
+  <div style="height:1400px"></div><button id="far">At the bottom</button>
+</main>
+<script>
+  const $ = (i) => document.getElementById(i), said = $("said");
+  customElements.define("x-pay", class extends HTMLElement {
+    constructor() {
+      super();
+      const r = this.attachShadow({ mode: "open" });
+      r.innerHTML = "<button>Pay in shadow</button>";
+      r.querySelector("button").onclick = () => { said.innerText = "from the shadow"; };
+    }
+  });
+  const ready = () => { $("save").disabled = !($("phone").value && $("type").value && $("opens").value && $("agree").checked); };
+  document.addEventListener("input", ready);
+  document.addEventListener("change", ready);
+  $("f").onsubmit = (e) => {
+    e.preventDefault();
+    const bad = !$("name").value;
+    $("name-err").hidden = !bad;
+    $("name").setAttribute("aria-invalid", bad);
+    if (!bad) setTimeout(() => { said.innerText = "Merchant " + $("name").value + " created"; history.pushState({}, "", "?merchant=7"); }, 700);
+  };
+  $("plain").onclick = () => { said.innerText = "menu open"; };
+  $("ask").onclick = () => $("d").showModal();
+  $("yes").onclick = () => { $("d").close(); said.innerText = "deleted"; };
+  $("again").onclick = () => { const b = $("again"), c = b.cloneNode(true); c.innerText = "Redrawn"; b.replaceWith(c); };
+  $("count").onclick = () => { $("n").innerText = +$("n").innerText + 1; };
+  $("boom").onclick = () => {
+    fetch("/missing.json?token=secret");
+    console.error("bad thing", 42);
+    setTimeout(() => { null.x; });
+    document.body.insertAdjacentHTML("beforeend", "<div class=wide></div>");
+  };
+  $("far").onclick = () => { said.innerText = "bottom reached"; };
+</script></body></html>

@@ -3,7 +3,8 @@
 //! scrolls or opens a URL there and shows the screen after; qa_app opens a
 //! desktop app there (app.rs). A session may
 //! only drive the VM it was given; every argument reaches xdotool as its own
-//! word, never through a shell.
+//! word, never through a shell. Beside the picture goes the page as text
+//! (page.rs), so an action may name an element ("e5") instead of pixels.
 
 use std::sync::Mutex;
 use std::time::Duration;
@@ -11,6 +12,7 @@ use std::time::Duration;
 use base64::Engine;
 use serde_json::{json, Value};
 
+use super::page;
 use super::vm::{exec, ours};
 
 /// Which VM each session drives (a card's tester, the playground's agent).
@@ -31,6 +33,7 @@ pub fn bound() -> Vec<(String, String)> {
 pub(super) fn unbind_vm(vm: &str) {
     BOUND.lock().unwrap().retain(|(_, v)| v != vm);
     super::progress::clear(vm);
+    page::clear(vm);
 }
 
 /// The VM of the calling session; a session the app no longer knows (it
@@ -84,10 +87,20 @@ fn run(vm: &str, payload: &Value) -> Result<Value, String> {
     let a = &payload["arguments"];
     match payload["tool"].as_str().unwrap_or_default() {
         "qa_layar" => screen(vm, payload, "layar".into(), false),
+        "qa_aksi" if a["aksi"] == "pastikan" => {
+            let said = page::check(vm, a)?;
+            screen(vm, payload, said, false)
+        }
         "qa_aksi" => {
+            // Named before it is done: afterwards the element may be gone.
+            let key = page::key(vm, a);
+            let counts = !matches!(a["aksi"].as_str(), Some("tunggu" | "geser"));
+            if counts {
+                page::guard(vm, &key)?;
+            }
             let done = act(vm, a)?;
             std::thread::sleep(Duration::from_millis(450));
-            screen(vm, payload, done, a["aksi"] != "tunggu")
+            screen_after(vm, payload, done, a["aksi"] != "tunggu", if counts { &key } else { "" })
         }
         "qa_app" => match super::app::call(vm, payload["jarwo_terminal"].as_str().unwrap_or_default(), &folder_of(vm, payload), a)? {
             Some(said) => screen(vm, payload, said, false),
@@ -98,17 +111,25 @@ fn run(vm: &str, payload: &Value) -> Result<Value, String> {
 }
 
 fn screen(vm: &str, payload: &Value, said: String, action: bool) -> Result<Value, String> {
+    screen_after(vm, payload, said, action, "")
+}
+
+/// The screen and the page. `key`: the action it follows (page.rs), empty when only looked.
+fn screen_after(vm: &str, payload: &Value, said: String, action: bool, key: &str) -> Result<Value, String> {
     use std::hash::{DefaultHasher, Hash, Hasher};
+    // The page first: it waits while it loads, so the picture shows it whole.
+    let text = if super::app::shown(vm) { String::new() } else { format!("\n{}", page::after(vm, key)) };
     let png = super::vm::capture(vm)?;
     super::standalone::observe(vm);
     let mut hash = DefaultHasher::new();
     png.hash(&mut hash);
     super::progress::observe(vm, payload["jarwo_terminal"].as_str().unwrap_or_default(), hash.finish(), action);
     let size = exec(vm, &["xdotool", "getdisplaygeometry"]).map(|b| String::from_utf8_lossy(&b).trim().replace(' ', "×")).unwrap_or_default();
+    let picture = payload["arguments"]["gambar"] != false;
     Ok(json!({
         "ok": true,
-        "image": base64::engine::general_purpose::STANDARD.encode(&png),
-        "text": format!("{said} · {vm} · layar {size} (koordinat dalam piksel layar ini)"),
+        "image": if picture { base64::engine::general_purpose::STANDARD.encode(&png) } else { String::new() },
+        "text": format!("{said} · {vm} · layar {size} (koordinat dalam piksel layar ini){text}"),
     }))
 }
 
@@ -177,15 +198,55 @@ pub(super) fn plan(a: &Value) -> Result<(Vec<Vec<String>>, String), String> {
             ];
             (steps, format!("buka {u}"))
         }
+        "isi" | "pilih" => return Err(format!("{aksi} butuh elemen: id dari daftar qa_layar, mis. e5")),
         "tunggu" => {
             let n = a["detik"].as_i64().unwrap_or(2).clamp(1, 10);
             (vec![vec![s("sleep"), n.to_string()]], format!("tunggu {n} detik"))
         }
-        _ => return Err("aksi: klik, klik_kanan, klik_ganda, geser, ketik, tombol, gulir, buka atau tunggu".into()),
+        _ => return Err("aksi: klik, klik_kanan, klik_ganda, geser, ketik, tombol, gulir, buka tunggu, isi, pilih atau pastikan".into()),
+    })
+}
+
+/// A click, or filling a field, on an element of the page: xdotool where the element is now.
+fn act_on(vm: &str, a: &Value, id: &str) -> Result<String, String> {
+    let aksi = a["aksi"].as_str().unwrap_or_default();
+    if !id.starts_with('e') || id.len() > 8 || !id[1..].chars().all(|c| c.is_ascii_digit()) {
+        return Err("elemen: id dari daftar qa_layar, mis. e5".into());
+    }
+    if !matches!(aksi, "klik" | "klik_kanan" | "klik_ganda" | "geser" | "isi" | "pilih") {
+        return Err(format!("{aksi} tidak memakai elemen"));
+    }
+    let text = a["teks"].as_str().unwrap_or_default();
+    if aksi == "isi" && a["teks"].as_str().is_none_or(|t| t.chars().count() > 2000) {
+        return Err("teks wajib (sampai 2000 huruf; kosong untuk mengosongkan)".into());
+    }
+    let p = page::place(vm, id, aksi)?;
+    let named = format!("{aksi} {id} {} \"{}\"", p["role"].as_str().unwrap_or_default(), p["name"].as_str().unwrap_or_default());
+    if aksi == "pilih" || (aksi == "isi" && page::picked(&p)) {
+        page::choose(vm, id, text)?;
+        return Ok(named);
+    }
+    let click = if aksi == "isi" { "klik" } else { aksi };
+    run_plan(vm, &json!({ "aksi": click, "x": p["x"], "y": p["y"] }))?;
+    if aksi != "isi" {
+        return Ok(named);
+    }
+    run_plan(vm, &json!({ "aksi": "tombol", "tombol": "ctrl+a" }))?;
+    run_plan(vm, &if text.is_empty() { json!({ "aksi": "tombol", "tombol": "BackSpace" }) } else { json!({ "aksi": "ketik", "teks": text }) })?;
+    Ok(match page::kept(vm, id, text) {
+        Some(why) => format!("{named}. {why}"),
+        None => named,
     })
 }
 
 fn act(vm: &str, a: &Value) -> Result<String, String> {
+    match a["elemen"].as_str().map(str::trim).filter(|id| !id.is_empty()) {
+        Some(id) => act_on(vm, a, id),
+        None => run_plan(vm, a),
+    }
+}
+
+fn run_plan(vm: &str, a: &Value) -> Result<String, String> {
     let (steps, said) = plan(a)?;
     for step in steps {
         let refs: Vec<&str> = step.iter().map(String::as_str).collect();
@@ -197,6 +258,10 @@ fn act(vm: &str, a: &Value) -> Result<String, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn vm() -> &'static str {
+        "jarwo-qa-test-none"
+    }
 
     #[test]
     fn actions_become_xdotool_words() {
@@ -219,6 +284,14 @@ mod tests {
         assert!(plan(&json!({ "aksi": "buka", "url": "file:///etc/passwd" })).is_err());
         assert!(plan(&json!({ "aksi": "hapus" })).is_err());
         assert!(key_ok("ctrl+shift+Tab") && !key_ok(""));
+        // An element is named by its id; anything else never reaches the VM.
+        assert!(plan(&json!({ "aksi": "isi", "teks": "x" })).is_err());
+        for id in ["button", "e", "e5;reboot", "#save"] {
+            assert!(act(vm(), &json!({ "aksi": "klik", "elemen": id })).is_err(), "{id}");
+        }
+        assert!(act(vm(), &json!({ "aksi": "gulir", "elemen": "e5" })).unwrap_err().contains("tidak memakai"));
+        assert!(act(vm(), &json!({ "aksi": "isi", "elemen": "e5" })).unwrap_err().contains("teks wajib"));
+        assert!(act(vm(), &json!({ "aksi": "klik", "elemen": "e5" })).unwrap_err().contains("daftar terakhir"), "an id it was never shown");
     }
 
     #[test]

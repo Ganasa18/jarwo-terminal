@@ -7,13 +7,16 @@
 //!   tool.rs        qa_layar and qa_aksi, the tester's screen and hands; qa_lapor, a try reported
 //!   app.rs         qa_app: a desktop app built for Linux and opened on the VM's screen
 //!   cdp.rs         the VM's browser: the element the owner picks, the steps the owner records
+//!   page.rs        what the page shows as text: elements with ids, messages, errors; checks; loops
 //!   examples.rs    the owner's examples: recorded steps and positive or negative marks
 //!   playground.rs  one VM on demand to try things, explore from examples; the recordings
+//!   auto/          automatic web tests: a plan walked in a headless browser on this PC
 //!   feature.rs     Uji fitur: the tests agents run on this PC itself, with their proof
 //!
 //! When a card is tested, and by whom, is the pipeline's (pipeline/qa_flow.rs).
 
 mod app;
+pub mod auto;
 pub(crate) use app::build_observation;
 #[cfg(test)]
 pub(crate) use app::with_failed_job;
@@ -22,6 +25,7 @@ mod docker;
 mod examples;
 pub mod feature;
 mod image;
+mod page;
 pub(crate) mod media;
 mod playground;
 pub mod standalone;

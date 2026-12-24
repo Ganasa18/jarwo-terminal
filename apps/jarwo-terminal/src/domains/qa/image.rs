@@ -10,8 +10,9 @@ use std::time::{Duration, Instant};
 
 use super::cdp::SCRIPT as CDP_SCRIPT;
 use super::docker::{docker, text};
+use super::page::{DESCRIBE, LIB, SCRIPT as PAGE_SCRIPT};
 
-pub const IMAGE: &str = "jarwo/qa-desktop:5";
+pub const IMAGE: &str = "jarwo/qa-desktop:6";
 /// The image's name without its tag: every older tag of it is ours to remove.
 const REPO: &str = "jarwo/qa-desktop";
 
@@ -25,9 +26,9 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
  && rm -rf /var/lib/apt/lists/*
 RUN useradd -m -s /bin/sh qa
 COPY start.sh /usr/local/bin/start.sh
-COPY qa-cdp.py /usr/local/bin/qa-cdp.py
+COPY qa-cdp.py qa-page.py qa-page.js qa-describe.js /usr/local/bin/
 COPY search.json /etc/chromium/policies/managed/jarwo-search.json
-RUN chmod 755 /usr/local/bin/start.sh /usr/local/bin/qa-cdp.py \
+RUN chmod 755 /usr/local/bin/start.sh /usr/local/bin/qa-cdp.py /usr/local/bin/qa-page.py \
  && chmod 644 /etc/chromium/policies/managed/jarwo-search.json
 USER qa
 WORKDIR /home/qa
@@ -163,6 +164,9 @@ fn build_now() -> Result<(), String> {
     std::fs::write(dir.join("Dockerfile"), DOCKERFILE.replace('\r', "")).map_err(|e| e.to_string())?;
     std::fs::write(dir.join("start.sh"), START.replace('\r', "")).map_err(|e| e.to_string())?;
     std::fs::write(dir.join("qa-cdp.py"), CDP_SCRIPT.replace('\r', "")).map_err(|e| e.to_string())?;
+    std::fs::write(dir.join("qa-page.py"), PAGE_SCRIPT.replace('\r', "")).map_err(|e| e.to_string())?;
+    std::fs::write(dir.join("qa-page.js"), LIB.replace('\r', "")).map_err(|e| e.to_string())?;
+    std::fs::write(dir.join("qa-describe.js"), DESCRIBE.replace('\r', "")).map_err(|e| e.to_string())?;
     std::fs::write(dir.join("search.json"), SEARCH_POLICY.replace('\r', "")).map_err(|e| e.to_string())?;
     let path = dir.to_string_lossy().to_string();
     text(&["build", "--pull", "-t", IMAGE, &path], 45 * 60).map(|_| ())
@@ -181,7 +185,7 @@ mod tests {
         assert!(START.contains("x11grab") && START.contains("frag_keyframe"));
         // The browser's DevTools port answers inside the VM only, and is not exposed.
         assert!(START.contains("--remote-debugging-address=127.0.0.1") && !DOCKERFILE.contains("9222"));
-        assert!(DOCKERFILE.contains("qa-cdp.py") && DOCKERFILE.contains("python3-websocket"));
+        assert!(DOCKERFILE.contains("qa-cdp.py") && DOCKERFILE.contains("qa-page.py") && DOCKERFILE.contains("python3-websocket"));
     }
 
     #[test]

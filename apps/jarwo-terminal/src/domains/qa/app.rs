@@ -124,6 +124,11 @@ pub(super) fn build_args(vm: &str, volume: &str, image: &str) -> Vec<String> {
         .iter().map(|s| s.to_string()).collect()
 }
 
+/// A desktop app is open there, over the browser.
+pub(super) fn shown(vm: &str) -> bool {
+    JOBS.lock().unwrap().as_ref().and_then(|jobs| jobs.get(vm)).is_some_and(|job| matches!(job.result, Some(Ok(()))))
+}
+
 /// Forgets a VM's app and stops its build.
 pub(super) fn forget(vm: &str) {
     let lock = vm_lock(vm);

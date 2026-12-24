@@ -24,6 +24,7 @@ const MAX_LOG: usize = 20 * 1024 * 1024;
 /// What is still in the pipe once the command ended (a server it left behind keeps it open).
 const DRAIN: Duration = Duration::from_secs(2);
 const VIDEO_LIMIT: Duration = Duration::from_secs(90);
+const GRACE: Duration = Duration::from_secs(8);
 pub const VIDEO: &str = "video-jarwo.mp4";
 
 /// The process's exit code: the command's own.
@@ -92,6 +93,7 @@ fn start(args: &[String]) -> Result<i32, String> {
     let mut out = Output::new(&dir, begun)?;
     let (mut stopped, mut beat) = (false, None::<Instant>);
     let mut ended: Option<(Option<i32>, Instant)> = None;
+    let mut deadline: Option<Instant> = None;
     loop {
         match rx.recv_timeout(Duration::from_millis(200)) {
             Ok(bytes) => out.take(&bytes),
@@ -105,6 +107,11 @@ fn start(args: &[String]) -> Result<i32, String> {
         }
         if !stopped && dir.join("stop").exists() {
             stopped = true;
+            // A runner that said it ends by itself gets a moment to report and tidy up.
+            deadline = Some(Instant::now() + if dir.join("rapi").exists() { GRACE } else { Duration::ZERO });
+        }
+        if ended.is_none() && deadline.is_some_and(|d| Instant::now() >= d) {
+            deadline = None;
             kill(&mut child);
         }
         match &ended {

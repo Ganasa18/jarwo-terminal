@@ -2,6 +2,7 @@
 // a step sits on its video. No DOM.
 import type { FeatureTest, FeatureTestState } from "@shared/api/feature-test-types";
 import type { Tone } from "@shared/ui/atoms/pill/pill";
+import { autoRows } from "./auto-test";
 
 export const TEST_WORD: Record<FeatureTestState, [string, Tone]> = {
   menunggu: ["menunggu", "off"],
@@ -23,13 +24,15 @@ export interface StepRow {
   name: string;
   kind: "ok" | "bad" | "now" | "wait";
   detail: string;
+  /** Said under the name, each translated by itself. */
+  notes?: string[];
   at: number | null;
 }
 
 /** What was checked, then what is still to come; the first of those is being done while it runs. */
 export function stepRows(run: FeatureTest): StepRow[] {
   const done = run.steps.map((s): StepRow => ({ name: s.name, kind: s.ok ? "ok" : "bad", detail: s.detail ?? "", at: s.at }));
-  return [...done, ...run.waiting.map((name, i): StepRow => ({ name, kind: i === 0 && run.state === "berjalan" ? "now" : "wait", detail: "", at: null }))];
+  return autoRows(run, [...done, ...run.waiting.map((name, i): StepRow => ({ name, kind: i === 0 && run.state === "berjalan" ? "now" : "wait", detail: "", at: null }))]);
 }
 
 /** Seconds into the video; null when the step was before it, or its length is not known yet. */

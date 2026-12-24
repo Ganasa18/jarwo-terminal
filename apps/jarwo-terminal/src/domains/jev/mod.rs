@@ -179,13 +179,17 @@ pub fn set_url(url: &str) -> Result<Status, String> {
 
 /// One request to Jev; the reply body, with the budget charged and the status kept.
 fn post(questions: Value, state: Value) -> Result<Value, String> {
+    post_as(MODEL, questions, state)
+}
+
+fn post_as(model: &str, questions: Value, state: Value) -> Result<Value, String> {
     let key = read_key().ok_or("no_key")?;
     let mut s = load();
     if s.cap_tokens == 0 || s.used_today >= s.cap_tokens {
         return Err("budget".into());
     }
     let client = reqwest::blocking::Client::builder().connect_timeout(Duration::from_secs(4)).timeout(TIMEOUT).build().map_err(|e| e.to_string())?;
-    let body = json!({ "model": MODEL, "state": state, "questions": questions }).to_string();
+    let body = json!({ "model": model, "state": state, "questions": questions }).to_string();
     let reply = match client.post(&s.base_url).bearer_auth(key).header("content-type", "application/json").body(body).send() {
         Ok(r) => r,
         Err(_) => {
@@ -232,6 +236,39 @@ pub fn decide(question: &str, choices: &Map<String, Value>, context: &str) -> Op
     }
     let confidence = body.pointer("/answers/pick/confidence").and_then(Value::as_f64).unwrap_or(0.0);
     Some(json!({ "choice": choice, "confidence": confidence }))
+}
+
+/// A choice with every option's probability, for callers with thresholds of their own.
+#[derive(Debug)]
+pub struct Odds {
+    pub choice: String,
+    pub odds: std::collections::BTreeMap<String, f64>,
+    pub tokens: u64,
+}
+
+/// The model automatic tests ask: pinned, because thresholds are measured on one version.
+pub const PINNED: &str = "jev-1.14.0";
+
+/// One typed choice from the pinned model. The error says which kind of no it is:
+/// no_key, budget, network, rate_limited, invalid_key, provider_error or invalid.
+pub fn odds(question: &str, choices: &Map<String, Value>, state: Value) -> Result<Odds, String> {
+    let questions = json!({ "pick": { "type": "choice", "instructions": question, "criteria": choices } });
+    read_odds(&post_as(PINNED, questions, state)?, choices)
+}
+
+/// Checks the answer against what was asked: another option, or odds that are
+/// none, is an invalid answer and not a low one.
+fn read_odds(body: &Value, choices: &Map<String, Value>) -> Result<Odds, String> {
+    let a = body.pointer("/answers/pick").ok_or("invalid")?;
+    let choice = a["choice"].as_str().filter(|c| choices.contains_key(*c)).ok_or("invalid")?.to_string();
+    let odds: std::collections::BTreeMap<String, f64> = a["probabilities"].as_object().ok_or("invalid")?.iter()
+        .filter(|(k, _)| choices.contains_key(*k)).filter_map(|(k, v)| Some((k.clone(), v.as_f64()?))).collect();
+    let sum: f64 = odds.values().sum();
+    if odds.len() != choices.len() || !(0.9..=1.1).contains(&sum) || odds.values().any(|p| !(0.0..=1.0).contains(p)) {
+        return Err("invalid".into());
+    }
+    let tokens = body.pointer("/usage/input_tokens").and_then(Value::as_u64).unwrap_or(0);
+    Ok(Odds { choice, odds, tokens })
 }
 
 /// Several choices in one request (`key` → its question and choices), so a
@@ -312,6 +349,17 @@ mod tests {
         assert!(valid_url("https://api.typesafe.ai/v1/systemone"));
         assert!(!valid_url("http://api.typesafe.ai/v1/systemone"), "the key only goes over https");
         assert!(!valid_url("https:///x"));
+    }
+
+    #[test]
+    fn odds_that_do_not_answer_the_question_are_refused() {
+        let choices: Map<String, Value> = [("a", "one"), ("b", "two")].into_iter().map(|(k, v)| (k.to_string(), json!(v))).collect();
+        let reply = |choice: &str, odds: Value| json!({ "answers": { "pick": { "choice": choice, "confidence": 0.8, "probabilities": odds } }, "usage": { "input_tokens": 41 } });
+        let ok = read_odds(&reply("a", json!({ "a": 0.9, "b": 0.1 })), &choices).unwrap();
+        assert_eq!((ok.choice.as_str(), ok.odds["b"], ok.tokens), ("a", 0.1, 41));
+        for bad in [reply("c", json!({ "a": 0.9, "b": 0.1 })), reply("a", json!({ "a": 0.9 })), reply("a", json!({ "a": 0.0, "b": 0.0 })), reply("a", json!(null)), json!({})] {
+            assert!(read_odds(&bad, &choices).is_err(), "{bad}");
+        }
     }
 
     #[cfg(windows)]
