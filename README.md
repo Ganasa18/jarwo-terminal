@@ -15,7 +15,7 @@ Windows first. It also builds on Linux (WebKitGTK).
 - **Pipeline**: review the PRD, system flows and canvas design by hand or with votes from two independent agent sessions. Generate technical issues, then manage them in Kanban. The Orchestrator starts tasks in dependency and priority order using the selected agent and parallelism.
 - **Git**: a Git pane that splits beside a terminal like a session: commit the files you pick, push and pull, the history as a graph (which commits an agent wrote), pull requests with the GitHub CLI, and line blame and file history in the Code view. Isolated worktrees per session.
 - **MCP, Agents, Usage**: MCP and hook installation into each CLI, the agent list (PATH, npm, nvm versions), and Claude Code / Codex plan usage and tokens per day.
-- **Remote**: open sessions from a phone over Tailscale (`tailscale serve` to a loopback server, with pairing). `tailscale ssh` sessions to other machines on your tailnet.
+- **Remote**: open sessions from a phone over Tailscale (`tailscale serve` to a loopback server, with pairing). Send documents to an agent from the phone and download what it made, right in the chat ([contract](docs/mobile/files.md)). `tailscale ssh` sessions to other machines on your tailnet.
 
 In the **Remote** view, enable the server and Tailscale Serve, then scan the pairing QR from Jarwo Terminal Mobile. On the standalone desktop app, the QR uses `wss://<pc>.<tailnet>.ts.net:8443/` and Serve forwards to `127.0.0.1:47822` by default. Phones that used the desktop app's former address need to scan a new pairing QR. Buddy uses its own pairing QR at the existing address.
 

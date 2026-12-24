@@ -10,7 +10,7 @@ import { getLang, t } from "@shared/i18n";
 import { badge } from "@shared/ui/atoms/badge/badge";
 import { icon } from "@shared/ui/atoms/icon/icon";
 import { copyButton, markdown } from "@shared/ui/organisms/markdown/markdown";
-import { baseName, delta, fileDeltas, isPlan, ownerMessage, shotOf, step, summarize, type Step, type ToolItem } from "../../../model/chat-model";
+import { baseName, delta, fileDeltas, isPlan, ownerMessage, sentName, shotOf, step, summarize, type Step, type ToolItem } from "../../../model/chat-model";
 import { shotView } from "./shots";
 import { outputControls } from "./output";
 
@@ -161,12 +161,22 @@ function threadRows(ctx: ThreadCtx, keep: KeepRow): HTMLElement[] {
 }
 
 function own(raw: string, saved: string[] = []): HTMLElement {
-  const { words: text, pictures: pics } = ownerMessage(raw, saved);
+  const { words: text, pictures: pics, files } = ownerMessage(raw, saved);
   const box = el("div", "msg-you");
   if (pics.length) {
     const grid = el("div", "chat-design-grid you-pics");
     for (const path of pics) grid.append(shotView(path, "Gambar yang ditempel", true));
     box.append(grid);
+  }
+  if (files.length) {
+    const row = el("div", "chat-chips you-files");
+    for (const path of files) {
+      const chip = el("span", "chip file");
+      chip.title = path;
+      chip.append(icon(CHAT_ICONS.doc), el("span", "no-i18n", sentName(path)));
+      row.append(chip);
+    }
+    box.append(row);
   }
   if (text) box.append(el("div", "bub", text));
   return box;
