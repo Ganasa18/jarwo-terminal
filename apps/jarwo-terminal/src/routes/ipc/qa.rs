@@ -79,6 +79,12 @@ pub fn route(method: &str, p: &Value) -> Routed {
         "qa_vm_stop" => arg::<String>(p, "name").map(|name| json!({ "stopped": qa::stop(&name, None) })),
         "qa_live" => arg::<String>(p, "name").map(|name| json!({ "url": qa::live_url(&name, arg::<bool>(p, "control").unwrap_or(false)) })),
         "qa_recording_open" => root(p).and_then(|root| qa::open_recording(&root, &arg::<String>(p, "file")?).map(|_| json!({}))),
+        // Uji fitur: the tests agents ran on this PC, with their proof.
+        "uji_list" => root(p).map(|root| json!(qa::feature::list(&root, pipeline::orchestration(&root).qa.keep_days))),
+        "uji_file" => root(p).and_then(|root| qa::feature::file(&root, &arg::<String>(p, "id")?, &arg::<String>(p, "file")?, arg(p, "offset").unwrap_or(0))),
+        "uji_stop" => root(p).and_then(|root| qa::feature::stop(&root, &arg::<String>(p, "id")?).map(|_| json!({}))),
+        "uji_again" => root(p).and_then(|root| qa::feature::again(&root, &arg::<String>(p, "id")?, &arg::<String>(p, "command")?).map(|id| json!({ "id": id }))),
+        "uji_open" => root(p).and_then(|root| qa::feature::open(&root, &arg::<String>(p, "id")?, arg(p, "log").unwrap_or(false)).map(|_| json!({}))),
         // One recording by its file name, or every one with file "".
         "qa_recording_delete" => root(p).and_then(|root| qa::delete_recordings(&root, &arg::<String>(p, "file").unwrap_or_default()).map(|n| json!({ "deleted": n }))),
         _ => return None,

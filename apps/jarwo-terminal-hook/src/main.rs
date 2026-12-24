@@ -24,7 +24,8 @@
 //! Usage: `jarwo-terminal-hook [--agent <name>] [<EventName>]` (the event name is also
 //! read from the JSON; `--agent` is absent for Claude Code).
 //! `jarwo-terminal-hook mcp-design` is something else: an MCP server for the agent
-//! (mcp/), so it can look at the pages it builds.
+//! (mcp/), so it can look at the pages it builds. `jarwo-terminal-hook uji` runs a
+//! feature test and keeps its proof (uji.rs).
 
 // The MCP tool catalog is one large json! literal (mcp/tools.rs).
 #![recursion_limit = "256"]
@@ -35,6 +36,7 @@ use std::time::Duration;
 
 mod mcp;
 mod relay;
+mod uji;
 
 use relay::{normalize, prepare, reply, Args};
 
@@ -75,6 +77,9 @@ fn main() {
     if std::env::args().nth(1).as_deref() == Some("mcp-design") {
         mcp::run();
         return;
+    }
+    if std::env::args().nth(1).as_deref() == Some("uji") {
+        std::process::exit(uji::run(&std::env::args().skip(2).collect::<Vec<_>>()));
     }
     let args = args();
     let mut raw = Vec::new();

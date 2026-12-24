@@ -65,3 +65,15 @@ Show them as plain text, or not at all. Done is a workflow state, not proof that
 ## Without the capability
 
 On an older PC, hide the live screen and the recording player on pipeline cards. QA runs started from chat keep using `qa_media` from `qa_chat_v1` (see `qa-chat.md`).
+
+## Tests Jarwo ran: `test_runs` in `pipeline_open`
+
+When the owner set a test command (Orkestrasi › Eksekusi issue › Workspace kerja), Jarwo runs it in the card's folder after the agent reports done. The card stays `dikerjakan` until the result is known; a failure sends it back to the agent, and the third failure in a row blocks it. `test_runs` maps a card id to its last run:
+
+- `state`: `running`, `passed`, `failed`, `timeout`, `changed` (it passed, but the work changed meanwhile, so it does not count) or `error` (it could not run).
+- `command`, `commit` (7 characters), `code` (exit code or `null`), `started` and `ended` (ms), `fails`.
+- `output`: the end of what it printed, 1500 characters at most.
+
+The map has no entry for a card whose tests Jarwo never ran. The command can only be set on the PC; the phone shows it and has no call to change it. The tests run on the card's own branch: the result after merging into the dev branch is not tested again.
+
+Feature tests that agents run on the PC itself (QA › Uji fitur, `.jarwo/uji`) have no phone contract yet.

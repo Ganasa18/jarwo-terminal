@@ -11,7 +11,7 @@ import { errorMessage } from "@shared/helpers/error";
 import { createState, latest } from "@shared/state";
 import type { QaSize } from "../api";
 
-export type QaSection = "playground" | "vm" | "rekaman";
+export type QaSection = "uji" | "playground" | "vm" | "rekaman";
 /** Who drives the playground: an agent told what to try, or the owner in the live view. */
 export type QaDriver = "agen" | "aku";
 
@@ -58,7 +58,7 @@ const STEPS = 1500;
 export function useQa(store: Store) {
   const backend = store.backend;
   const state = createState<QaState>({
-    workspace: "", status: null, section: "playground", vm: "", driver: "agen", busy: "", error: "",
+    workspace: "", status: null, section: "uji", vm: "", driver: "agen", busy: "", error: "",
     session: "", sizeOpen: false, recording: null, picking: false, picked: null, chosen: [], tries: 5,
   });
   const s = state.value;

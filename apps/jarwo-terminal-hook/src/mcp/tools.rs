@@ -324,6 +324,7 @@ pub fn tools() -> Value {
         all.extend(diagram_tools());
         all.push(style_tool());
         all.push(qa_app_tool());
+        all.push(test_tool());
         all.push(json!({
             "name": "qa_uji",
             "description": "When the owner explicitly asks in chat to test a feature outside Kanban, start one independent QA tester on local changes. Web uses the workspace QA URL. Supply concrete checks and expected results. No edits, issues or automatic retries. Return the [qa:...] marker, then stop. The mobile card tracks results.",
@@ -352,6 +353,25 @@ fn qa_app_tool() -> Value {
             "argumen": { "type": "array", "items": { "type": "string" }, "description": "Its arguments, e.g. --no-sandbox for Electron." },
             "vm": { "type": "string", "description": "The VM name from your task; only needed when the tool asks for it." },
         }, "additionalProperties": false },
+        "annotations": { "readOnlyHint": false, "destructiveHint": false },
+    })
+}
+
+/// uji_fitur: a feature test on this PC the owner watches, with its proof kept.
+fn test_tool() -> Value {
+    json!({
+        "name": "uji_fitur",
+        "description": "Run a feature test or benchmark on this PC where the owner can watch it (Jarwo › QA › Uji fitur) and keep its proof: output, checks, screenshots, video. Use it whenever you test that something works, unit tests included. aksi mulai with judul, langkah and perintah: it returns the exact command to run in your own shell; that run is recorded. In a test script print one line per check, `PASS | name | detail` or `FAIL | name | detail`, with the names given in langkah, and save screenshots (01-name.png, 02-name.png…) or an mp4/webm into the folder in the environment variable JARWO_UJI_DIR as things happen, so the owner sees them live; lines of node --test, vitest, TAP and cargo test are read too. For a test you do by hand, leave perintah out, save screenshots into the returned folder, report each check with aksi langkah and end with aksi selesai. Report only what really happened.",
+        "inputSchema": { "type": "object", "properties": {
+            "aksi": { "type": "string", "enum": ["mulai", "langkah", "selesai"] },
+            "judul": { "type": "string", "maxLength": 80, "description": "mulai: what is tested, in the owner's language, a few words." },
+            "langkah": { "type": "array", "maxItems": 40, "items": { "type": "string", "maxLength": 120 }, "description": "mulai: the checks, in order. Leave out for unit test runs." },
+            "perintah": { "type": "string", "maxLength": 2000, "description": "mulai: the command that runs the test." },
+            "id": { "type": "string", "description": "langkah, selesai: the id mulai returned." },
+            "nama": { "type": "string", "maxLength": 120, "description": "langkah: the check." },
+            "hasil": { "type": "string", "enum": ["lulus", "gagal"], "description": "langkah: how it went." },
+            "catatan": { "type": "string", "maxLength": 400, "description": "langkah: what you saw." }
+        }, "required": ["aksi"], "additionalProperties": false },
         "annotations": { "readOnlyHint": false, "destructiveHint": false },
     })
 }
