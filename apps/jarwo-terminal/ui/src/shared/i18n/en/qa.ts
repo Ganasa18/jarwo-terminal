@@ -236,6 +236,8 @@ export const EN_QA: Record<string, string> = {
   "Tekan {0} di {1}": "Press {0} in {1}",
   // Uji fitur (parts/feature-tests.ts, parts/player.ts)
   "Uji fitur": "Feature tests",
+  "Ulangi uji": "Run again",
+  "Belum dijalankan": "Not run yet",
   "Agen menguji langsung di PC ini · hasil dan bukti disimpan di sini": "Agents test on this PC itself · results and proof are kept here",
   "Buka folder bukti": "Open proof folder",
   "Memuat uji…": "Loading tests…",
