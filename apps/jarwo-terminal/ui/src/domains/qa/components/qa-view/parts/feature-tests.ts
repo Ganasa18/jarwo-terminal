@@ -80,7 +80,7 @@ export class FeatureTests {
     } else {
       if (run.auto?.report) acts.append(button("Buka laporan", () => void this.hook.open(run.id, "laporan")));
       acts.append(button("Buka folder bukti", () => void this.hook.open(run.id)));
-      if (run.command) acts.append(button("Jalankan ulang", () => void this.hook.again(run), { primary: true }));
+      if (run.command) acts.append(button("Ulangi uji", () => void this.hook.again(run), { primary: true }));
     }
     for (const b of acts.querySelectorAll("button")) b.disabled = this.hook.state.value.busy;
     return acts;
@@ -187,7 +187,7 @@ export class FeatureTests {
       if (run.auto.version) app.append(" · ", el("span", "", `versi ${run.auto.version}`));
       fact("Aplikasi", app);
     }
-    fact("Dijalankan", run.command ? el("code", "", run.command) : el("span", "", "Langsung oleh agen, tanpa skrip"));
+    fact("Dijalankan", run.command ? el("code", "", run.command) : el("span", "", run.state === "menunggu" ? "Belum dijalankan" : "Langsung oleh agen, tanpa skrip"));
     const result = el("b");
     result.append(el("span", "", `${run.passed} dari ${run.passed + run.failed + run.waiting.length} langkah`));
     if (run.code !== null) result.append(" · ", el("span", "", `kode keluar ${run.code}`));
