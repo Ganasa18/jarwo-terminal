@@ -116,6 +116,9 @@ export const EN_KNOWLEDGE: Record<string, string> = {
   "Langsung dipakai agen di semua repo produk, tanpa menunggu. Dengan sumber, catatan ditandai saat file-nya berubah.": "Agents in every repo of the product use it right away. With a source, the note is flagged when its file changes.",
   "Ubah usulan sebelum disimpan": "Edit the proposal before keeping it",
   "Ubah catatan": "Edit note",
+  "Ubah catatan bersama": "Edit shared note",
+  "Agen langsung memakai versi baru.": "Agents use the new version right away.",
+  "Agen langsung memakai versi baru, dan catatan ditandai “diubah pemilik”.": "Agents use the new version right away, and the note says “edited by the owner”.",
   "Diusulkan": "Proposed by",
   "Setelah kamu ubah, tertulis “diubah pemilik”.": "Once you edit it, it says “edited by the owner”.",
   // In the note dialog (data-i18n-ctx "catatan") and on a proposal ("usulan").

@@ -51,9 +51,62 @@ fn refresh_rereads_only_changed_files_and_drops_removed_ones() {
     std::fs::remove_file(Path::new(&pc).join("docs").join("tool-output.md")).unwrap();
     let third = index::refresh(&dir, &repo, &|_| {}).unwrap();
     assert_eq!(third, index::Refresh { files: 1, changed: 1, removed: 1 });
-    let hits = index::search(&dir, &repo, &index::query_terms("refund_retry"), 5);
+    let hits = index::search(&dir, &repo, "refund_retry", 5);
     assert_eq!(hits.len(), 1);
     assert_eq!(hits[0].lines[0].0, 1);
+}
+
+#[test]
+fn a_search_puts_definitions_first_and_leaves_noise_out() {
+    let (dir, pc, _) = scratch("search");
+    let at = |name: &str| Path::new(&pc).join(name);
+    std::fs::write(at("calls.rs"), "refund_order(1);\nrefund_order(2);\nrefund_order(3);\n").unwrap();
+    std::fs::write(at("refund.rs"), "// long file\nuse a;\npub async fn refund_order(id: u32) {\n    retry(id);\n}\n").unwrap();
+    std::fs::write(at("cart.ts"), "export const cartTotal = () => 0;\n").unwrap();
+    std::fs::write(at("other.md"), "the order of things\n").unwrap();
+    let repo = LinkedRepo { path: pc.clone(), name: "pc".into(), role: String::new(), read: true, shared: true, propose: true, paused: false, exclude: Vec::new() };
+    index::refresh(&dir, &repo, &|_| {}).unwrap();
+    let files = |query: &str| index::search(&dir, &repo, query, 5).into_iter().map(|h| h.file).collect::<Vec<_>>();
+    assert_eq!(files("refund_order"), vec!["refund.rs", "calls.rs"]);
+    assert_eq!(files("where is cartTotal computed today"), vec!["cart.ts"]);
+    // One common word of four is not a match.
+    assert!(files("order pizza delivery tracking").is_empty());
+    // Quotes and operators in a query are only words.
+    assert_eq!(files("\"refund_order\" NOT (calls* OR"), files("refund_order not calls or"));
+    assert_eq!(index::search(&dir, &repo, "refund_order", 1)[0].lines, vec![(3, "pub async fn refund_order(id: u32) {".to_string())]);
+}
+
+#[test]
+fn the_index_keeps_no_text_and_forgets_what_is_gone() {
+    let (dir, pc, _) = scratch("forget");
+    let at = |name: &str| Path::new(&pc).join(name);
+    std::fs::write(at("plan.md"), "zebrafish migrate quietly beneath cobalt lanterns\n").unwrap();
+    let mut repo = LinkedRepo { path: pc.clone(), name: "pc".into(), role: String::new(), read: true, shared: true, propose: true, paused: false, exclude: Vec::new() };
+    // The word list from before is replaced, not kept beside it.
+    let folder = dir.join("knowledge-index");
+    std::fs::create_dir_all(&folder).unwrap();
+    index::refresh(&dir, &repo, &|_| {}).unwrap();
+    let file = std::fs::read_dir(&folder).unwrap().map(|e| e.unwrap().path()).find(|p| p.extension().is_some_and(|x| x == "db")).unwrap();
+    let old = file.with_extension("json");
+    std::fs::write(&old, "{}").unwrap();
+    let holds = |text: &str| std::fs::read(&file).unwrap().windows(text.len()).any(|w| w == text.as_bytes());
+    assert!(!holds("migrate quietly"), "the words are kept, not the sentences");
+    assert_eq!(index::search(&dir, &repo, "zebrafish", 5).len(), 1);
+    std::fs::remove_file(at("plan.md")).unwrap();
+    index::refresh(&dir, &repo, &|_| {}).unwrap();
+    assert!(!old.exists());
+    assert!(index::search(&dir, &repo, "zebrafish", 5).is_empty());
+    // Left out by the owner: hidden at once, before the index is built again.
+    assert_eq!(index::search(&dir, &repo, "tool_output", 5).len(), 1);
+    repo.exclude = vec!["docs/".into()];
+    assert!(index::search(&dir, &repo, "tool_output", 5).is_empty());
+    // A file that is no index of ours is built again, not trusted.
+    std::fs::write(&file, "not a database").unwrap();
+    assert_eq!(index::stats(&dir, &pc).0, 0);
+    assert_eq!(index::refresh(&dir, &repo, &|_| {}).unwrap().files, 1);
+    assert_eq!(index::stats(&dir, &pc).0, 1);
+    index::clear(&dir, &pc);
+    assert!(!file.exists());
 }
 
 #[test]
@@ -66,20 +119,20 @@ fn the_background_pass_follows_the_owner_settings() {
     // Turned off: nothing is indexed.
     store::set_enabled(&dir, &pc, false).unwrap();
     index::pass(&dir);
-    assert!(index::load(&dir, &pc).files.is_empty());
+    assert!(index::stats(&dir, &pc).0 == 0);
     // Turned on: every repo but the paused one.
     store::set_enabled(&dir, &pc, true).unwrap();
     index::pass(&dir);
-    assert_eq!(index::load(&dir, &pc).files.len(), 2);
-    assert!(index::load(&dir, &phone).files.is_empty());
+    assert_eq!(index::stats(&dir, &pc).0, 2);
+    assert!(index::stats(&dir, &phone).0 == 0);
     // Just checked: the next pass leaves it for later.
     std::fs::write(Path::new(&pc).join("new.rs"), "fn added() {}\n").unwrap();
     index::pass(&dir);
-    assert_eq!(index::load(&dir, &pc).files.len(), 2);
+    assert_eq!(index::stats(&dir, &pc).0, 2);
     // Unlinked: its index is gone and does not come back.
     store::unlink(&dir, &phone, &pc, "delete").unwrap();
     index::pass(&dir);
-    assert!(index::load(&dir, &pc).files.is_empty());
+    assert!(index::stats(&dir, &pc).0 == 0);
 }
 
 #[test]
@@ -281,6 +334,16 @@ fn the_owner_writes_and_edits_notes() {
     let n = store::load(&dir).products[0].notes.iter().find(|n| n.id == pid).cloned().unwrap();
     assert_eq!((n.status.as_str(), n.edited, n.by.as_str(), n.kind.as_str()), (ACTIVE, true, "claude", "rule"));
     assert!(!store::stale(&n));
+    // A kept note can still be edited once its file is gone, or its repo unlinked; it stays marked.
+    std::fs::remove_file(Path::new(&pc).join("docs").join("tool-output.md")).unwrap();
+    store::write_note(&dir, &pc, &pid, &draft("paging v2", &pc, "docs/tool-output.md")).unwrap();
+    store::unlink(&dir, &phone, &pc, "keep").unwrap();
+    store::write_note(&dir, &phone, &pid, &draft("paging v3", &pc, "docs/tool-output.md")).unwrap();
+    let n = store::load(&dir).products[0].notes.iter().find(|n| n.id == pid).cloned().unwrap();
+    assert_eq!((n.title.as_str(), n.status.as_str()), ("paging v3", ACTIVE));
+    assert!(store::stale(&n));
+    // Moving it to another file of an unlinked repo is still refused.
+    assert!(store::write_note(&dir, &phone, &pid, &draft("x", &pc, "main.rs")).is_err());
 }
 
 #[test]

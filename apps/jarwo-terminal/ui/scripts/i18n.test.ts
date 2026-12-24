@@ -46,3 +46,10 @@ test("a context picks the meaning of a shared word", () => {
   setLang("id");
   assert.equal(tIn("usulan", "Simpan"), "Simpan");
 });
+
+test("the Metrik view's words and durations have English", () => {
+  setLang("en");
+  assert.deepEqual(["<1 mnt", "12 mnt", "1 j 5 mnt", "1 hari 2 j", "2× kerja", "1× dikembalikan", "dari 1 issue", "dari 6 issue", "dari 4 selesai"].map(t), ["<1 min", "12 min", "1 h 5 min", "1 d 2 h", "2× work", "1× sent back", "of 1 issue", "of 6 issues", "of 4 done"]);
+  setLang("id");
+  assert.equal(t("12 mnt"), "12 mnt");
+});

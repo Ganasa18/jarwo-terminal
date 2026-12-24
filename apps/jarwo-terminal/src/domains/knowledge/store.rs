@@ -122,13 +122,13 @@ fn product_view(dir: &Path, p: &Product) -> ProductView {
         .repos
         .iter()
         .map(|r| {
-            let idx = index::load(dir, &r.path);
+            let (files, updated_ms) = index::stats(dir, &r.path);
             let run = index::run_of(&r.path);
             RepoView {
                 repo: r.clone(),
                 missing: !Path::new(&r.path).is_dir(),
-                files: idx.files.len(),
-                indexed_ms: idx.updated_ms.max(run.last_ms),
+                files,
+                indexed_ms: updated_ms.max(run.last_ms),
                 indexing: run.running,
                 pending: run.pending,
                 error: run.error,
@@ -351,15 +351,25 @@ pub fn write_note(dir: &Path, root: &str, id: &str, d: &NoteDraft) -> Result<Str
     }
     let file = d.file.trim().replace('\\', "/");
     with_product(dir, root, |p| {
-        let repo = if d.repo.trim().is_empty() {
+        // The source as the note already has it stays, even when its repo was
+        // unlinked or its file is gone since.
+        let same_source = p.notes.iter().find(|n| n.id == id).filter(|n| !n.repo.is_empty() && same(&n.repo, &d.repo) && n.file == file).map(|n| (n.repo.clone(), n.digest.clone()));
+        let repo = if let Some((repo, _)) = &same_source {
+            repo.clone()
+        } else if d.repo.trim().is_empty() {
             String::new()
         } else {
             p.repos.iter().find(|r| same(&r.path, &d.repo)).map(|r| r.path.clone()).ok_or("repo tidak ditemukan")?
         };
-        if !file.is_empty() && (repo.is_empty() || file.contains("..") || file.starts_with('/') || !Path::new(&repo).join(&file).is_file()) {
+        if same_source.is_none() && !file.is_empty() && (repo.is_empty() || file.contains("..") || file.starts_with('/') || !Path::new(&repo).join(&file).is_file()) {
             return Err(format!("file tidak ditemukan di repo: {file}"));
         }
-        let digest = if file.is_empty() { String::new() } else { index::file_digest(&repo, &file) };
+        let read = if file.is_empty() { String::new() } else { index::file_digest(&repo, &file) };
+        // Gone or unreadable: the old digest keeps the note marked "source changed".
+        let digest = match same_source {
+            Some((_, old)) if read.is_empty() => old,
+            _ => read,
+        };
         if id.is_empty() {
             let id = format!("n{}", index::short_hash(&format!("{title}{repo}{}", now_ms())));
             p.notes.push(Note {
@@ -413,7 +423,7 @@ pub fn search(dir: &Path, root: &str, query: &str, kind: &str) -> Result<Search,
     let mut files = Vec::new();
     if (kind.is_empty() || kind == "file") && !terms.is_empty() {
         for r in &p.repos {
-            files.extend(index::search(dir, r, &terms, 5));
+            files.extend(index::search(dir, r, query, 5));
         }
     }
     Ok(Search { notes, files })
@@ -440,7 +450,7 @@ pub fn agent_search(dir: &Path, cwd: &str, query: &str, kind: &str, agent: &str)
     if (kind.is_empty() || kind == "file") && !terms.is_empty() {
         for r in p.repos.iter().filter(|r| r.shared && !same(&r.path, &own)) {
             index::refresh_now(dir, r);
-            files.extend(index::search(dir, r, &terms, 5));
+            files.extend(index::search(dir, r, query, 5));
         }
     }
     let notes: Vec<serde_json::Value> = p

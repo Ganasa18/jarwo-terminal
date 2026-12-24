@@ -123,6 +123,11 @@ function noteRow(ctx: KnowledgeCtx, n: KnowledgeNote, hit: boolean): HTMLElement
   if (n.stale && !open) tags.append(pill("sumber berubah", "warn"));
   if (n.status === "archived") tags.append(pill("diarsipkan", "off"));
   if (n.status === "forgotten") tags.append(pill("dilupakan", "off"));
+  if (!off) {
+    const change = act("Ubah", () => ctx.hook.openEdit(n.id), "Ubah catatan");
+    change.dataset.i18nCtx = "usulan";
+    tags.append(change);
+  }
   tags.append(off ? act("Pulihkan", () => void ctx.hook.note(n.id, "restore"), "Pulihkan catatan") : act("Lupakan", () => void ctx.hook.note(n.id, "forget"), "Lupakan catatan"));
   row.append(title, source(n), tags);
   if (!open) return row;

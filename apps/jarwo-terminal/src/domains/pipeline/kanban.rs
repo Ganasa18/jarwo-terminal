@@ -208,7 +208,7 @@ pub fn card_revise(root: &Path, name: &str, id: &str, note: &str) -> Result<Valu
         c.reviewer.clear();
         c.ai_waiting = false;
         c.updated = crate::helpers::time::now_ms();
-        c.notes.push(format!("Pemilik meminta revisi: {note}"));
+        c.notes.push(format!("{}{note}", diagnostics::OWNER_RETURN));
         p.log(format!("{id} dikembalikan pemilik: {}", sessions::short(note, 80)));
         Ok(())
     })?;

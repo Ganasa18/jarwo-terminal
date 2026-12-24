@@ -165,6 +165,9 @@ pub(super) fn stale_report(c: &mut Card, session: &str, status: &str, note: &str
     }
 }
 
+/// How a note starts when the owner asked for changes (kanban::card_revise).
+pub(super) const OWNER_RETURN: &str = "Pemilik meminta revisi: ";
+
 pub(super) fn summary(p: &Pipeline, now: u64) -> Vec<Value> {
     p.cards.iter().map(|c| {
         let mut m = c.diagnostics.clone();
@@ -188,6 +191,7 @@ pub(super) fn summary(p: &Pipeline, now: u64) -> Vec<Value> {
             "queue_ms": total(&["worker_queue","review_queue","qa_queue"]),
             "review_rejections": c.rejections.iter().filter(|r| r.source == "review").count(),
             "qa_rejections": c.rejections.iter().filter(|r| r.source == "qa").count(),
+            "owner_returns": c.notes.iter().filter(|n| n.starts_with(OWNER_RETURN)).count(),
             "confirmed_defects": "unavailable", "model_calls": "unavailable",
             "input_tokens": "unavailable", "output_tokens": "unavailable", "provider_cost": "unavailable",
             "inner_command_exit": "unsupported_by_pty"
@@ -214,6 +218,13 @@ fn timing_survives_restart_and_stops_at_done() {
     assert_eq!(row["queue_ms"], 20);
     assert_eq!(row["execution_ms"], 40);
     assert!(row["first_pass"].is_null());
+}
+
+#[test]
+fn owner_returns_are_counted() {
+    let mut p = Pipeline::default();
+    p.cards.push(Card { notes: vec![format!("{OWNER_RETURN}warna"), "selesai: warna".into(), format!("{OWNER_RETURN}teks")], ..Default::default() });
+    assert_eq!(summary(&p, 0)[0]["owner_returns"], 2);
 }
 
 #[test]

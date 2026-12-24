@@ -1,16 +1,18 @@
-//! The incremental repo index: per file its size, modified time and the words
-//! in it, kept in the app's config folder (`knowledge-index/<hash>.json`).
-//! A refresh walks the repo and rereads only the files whose size or time
-//! changed, so after the first pass it costs a directory walk. No file text is
-//! kept, only lowercase words; a search reads the few files that match to show
-//! their lines. Secrets files (no text extension, `.env`, keys) are skipped.
+//! The incremental repo index: per file its size, modified time, the words in
+//! it and the names it defines, kept in the app's config folder
+//! (`knowledge-index/<hash>.db`, index/db.rs). A refresh walks the repo and
+//! rereads only the files whose size or time changed, so after the first pass it
+//! costs a directory walk. No file text is kept; a search reads the few files
+//! that match to show their lines. Secrets files (no text extension, `.env`,
+//! keys) are skipped.
 
-use std::collections::{BTreeMap, HashMap, HashSet};
+mod db;
+
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::time::Duration;
 
-use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
 use super::model::{FileHit, LinkedRepo};
@@ -21,7 +23,6 @@ use crate::helpers::time::now_ms;
 const MAX_FILES: usize = 20_000;
 const MAX_DEPTH: usize = 14;
 const MAX_BYTES: u64 = 512 * 1024;
-const MAX_TERMS: usize = 600;
 /// The page and the background pass check a repo again at most this often (a search always checks).
 const AGAIN_MS: u64 = 30_000;
 /// How long a search waits for a refresh that already runs.
@@ -29,26 +30,19 @@ const WAIT: Duration = Duration::from_secs(3);
 /// The background pass: first after the app has settled, then this often.
 const FIRST_PASS: Duration = Duration::from_secs(60);
 const PASS_EVERY: Duration = Duration::from_secs(5 * 60);
+/// A file must have at least one in this many of the query's terms…
+const MIN_SHARE: usize = 3;
+/// …and score at least this much of the best file's score.
+const NEAR_BEST: f64 = 0.4;
+/// Files read and written in one go.
+const BATCH: usize = 400;
+/// What a search shows of a file.
+const MAX_LINES: usize = 3;
+const LINE_CHARS: usize = 160;
 const TEXT: &[&str] = &[
     "rs", "ts", "tsx", "js", "jsx", "mjs", "cjs", "py", "go", "java", "kt", "kts", "swift", "dart", "c", "h", "cc", "cpp", "hpp", "cs", "rb", "php", "md",
     "txt", "json", "yaml", "yml", "toml", "html", "css", "scss", "sql", "sh", "ps1", "vue", "svelte", "xml", "gradle", "proto", "graphql",
 ];
-
-#[derive(Serialize, Deserialize, Default)]
-pub struct Index {
-    #[serde(default)]
-    pub files: BTreeMap<String, Entry>,
-    #[serde(default)]
-    pub updated_ms: u64,
-}
-
-#[derive(Serialize, Deserialize, Clone, PartialEq, Debug)]
-pub struct Entry {
-    pub size: u64,
-    pub modified_ms: u64,
-    #[serde(default)]
-    pub terms: Vec<String>,
-}
 
 #[derive(Debug, PartialEq)]
 pub struct Refresh {
@@ -78,25 +72,26 @@ pub fn short_hash(text: &str) -> String {
 }
 
 fn index_path(dir: &Path, repo: &str) -> PathBuf {
-    dir.join("knowledge-index").join(format!("{}.json", short_hash(&key(repo))))
+    dir.join("knowledge-index").join(format!("{}.db", short_hash(&key(repo))))
 }
 
-pub fn load(dir: &Path, repo: &str) -> Index {
-    std::fs::read(index_path(dir, repo)).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default()
-}
-
-fn save(dir: &Path, repo: &str, index: &Index) -> Result<(), String> {
-    let path = index_path(dir, repo);
-    if let Some(parent) = path.parent() {
-        std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
-    }
-    let bytes = serde_json::to_vec(index).map_err(|e| e.to_string())?;
-    crate::infra::platform::atomic_write(&path, &bytes, "knowledge-index")
+/// How many files the index holds, and when it last changed.
+pub fn stats(dir: &Path, repo: &str) -> (usize, u64) {
+    db::stats(&index_path(dir, repo))
 }
 
 /// Forget a repo's index (unlinked, or "Indeks ulang semua").
 pub fn clear(dir: &Path, repo: &str) {
-    let _ = std::fs::remove_file(index_path(dir, repo));
+    let path = index_path(dir, repo);
+    // The one from before it was a database.
+    let _ = std::fs::remove_file(path.with_extension("json"));
+    // Windows refuses while a search has it open: that is over in a moment.
+    for _ in 0..40 {
+        match std::fs::remove_file(&path) {
+            Err(e) if e.kind() != std::io::ErrorKind::NotFound => std::thread::sleep(Duration::from_millis(50)),
+            _ => break,
+        }
+    }
     if let Some(runs) = RUNS.lock().unwrap_or_else(|e| e.into_inner()).as_mut() {
         runs.remove(&key(repo));
     }
@@ -130,11 +125,6 @@ pub fn words(text: &str, min: usize) -> impl Iterator<Item = String> + '_ {
     text.split(|c: char| !(c.is_alphanumeric() || c == '_')).filter(move |w| w.chars().count() >= min && w.len() <= 64).map(str::to_lowercase)
 }
 
-fn terms(text: &str) -> Vec<String> {
-    let mut seen = HashSet::new();
-    words(text, 3).filter(|w| seen.insert(w.clone())).take(MAX_TERMS).collect()
-}
-
 /// The terms a search looks for (at most 16).
 pub fn query_terms(query: &str) -> Vec<String> {
     let mut seen = HashSet::new();
@@ -147,35 +137,48 @@ pub fn refresh(dir: &Path, repo: &LinkedRepo, progress: &dyn Fn(usize)) -> Resul
     if !root.is_dir() {
         return Err("folder repo tidak ditemukan".into());
     }
-    let old = load(dir, &repo.path);
+    let path = index_path(dir, &repo.path);
+    let old = db::files(&path);
     let found = walk(root, MAX_DEPTH, MAX_FILES, &|p| readable(p) && !excluded(&rel(root, p), &repo.exclude));
+    let count = found.len();
     let mut fresh = Vec::new();
-    let mut files = BTreeMap::new();
-    for path in found {
-        let Ok(meta) = std::fs::metadata(&path) else { continue };
-        let name = rel(root, &path);
-        let (size, modified) = (meta.len(), modified_ms(&meta));
-        match old.files.get(&name) {
-            Some(e) if e.size == size && e.modified_ms == modified => {
-                files.insert(name, e.clone());
-            }
-            _ => fresh.push((name, path, size, modified)),
+    let mut seen = HashSet::new();
+    for file in found {
+        let Ok(meta) = std::fs::metadata(&file) else { continue };
+        let name = rel(root, &file);
+        let now = (meta.len(), modified_ms(&meta));
+        if old.as_ref().and_then(|o| o.get(&name)) != Some(&now) {
+            fresh.push((name.clone(), file, now));
         }
+        seen.insert(name);
     }
     progress(fresh.len());
     let changed = fresh.len();
-    for (name, path, size, modified) in fresh {
-        let text = if size <= MAX_BYTES { std::fs::read(&path).ok().and_then(|b| String::from_utf8(b).ok()) } else { None };
-        files.insert(name, Entry { size, modified_ms: modified, terms: text.as_deref().map(terms).unwrap_or_default() });
-    }
-    let removed = old.files.keys().filter(|k| !files.contains_key(*k)).count();
-    let index = Index { files, updated_ms: now_ms() };
-    let count = index.files.len();
+    let removed: Vec<String> = old.iter().flat_map(|o| o.keys()).filter(|k| !seen.contains(*k)).cloned().collect();
     // Nothing changed: the file stays as it is (the run keeps the time checked).
-    if changed > 0 || removed > 0 || old.updated_ms == 0 {
-        save(dir, &repo.path, &index)?;
+    if changed == 0 && removed.is_empty() && old.is_some() {
+        return Ok(Refresh { files: count, changed, removed: 0 });
     }
-    Ok(Refresh { files: count, changed, removed })
+    if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+    }
+    let _ = std::fs::remove_file(path.with_extension("json"));
+    let read = |(name, file, (size, modified_ms)): (String, PathBuf, (u64, u64))| {
+        let text = if size <= MAX_BYTES { std::fs::read(&file).ok().and_then(|b| String::from_utf8(b).ok()) } else { None };
+        db::Doc { path: name, size, modified_ms, text: text.unwrap_or_default() }
+    };
+    // A part at a time: a large repo's text is never in memory at once.
+    let mut fresh = fresh.into_iter().map(read);
+    let mut gone = removed.as_slice();
+    loop {
+        let docs: Vec<db::Doc> = fresh.by_ref().take(BATCH).collect();
+        db::write(&path, &docs, gone, now_ms())?;
+        gone = &[];
+        if docs.len() < BATCH {
+            break;
+        }
+    }
+    Ok(Refresh { files: count, changed, removed: removed.len() })
 }
 
 pub fn run_of(repo: &str) -> Run {
@@ -269,42 +272,54 @@ fn linked(dir: &Path, path: &str) -> Option<LinkedRepo> {
     store::load(dir).products.into_iter().flat_map(|p| p.repos).find(|r| store::same(&r.path, path))
 }
 
-/// Files of `repo` that have most of `terms`, best first, with their matching lines.
-pub fn search(dir: &Path, repo: &LinkedRepo, terms: &[String], limit: usize) -> Vec<FileHit> {
+/// The words of a query that may name a definition: written like code
+/// (`card_move`, `cardMove`), or the whole query.
+fn names(query: &str) -> Vec<String> {
+    let all: Vec<&str> = query.split(|c: char| !(c.is_alphanumeric() || c == '_')).filter(|w| w.chars().count() >= 3).collect();
+    let coded = |w: &str| w.contains('_') || w.chars().skip(1).any(char::is_uppercase) && w.chars().any(char::is_lowercase);
+    all.iter().filter(|w| all.len() == 1 || coded(w)).map(|w| w.to_lowercase()).collect()
+}
+
+/// Files of `repo` that fit the query, best first, with the lines that say most.
+pub fn search(dir: &Path, repo: &LinkedRepo, query: &str, limit: usize) -> Vec<FileHit> {
+    let terms = query_terms(query);
     if terms.is_empty() {
         return Vec::new();
     }
-    let index = load(dir, &repo.path);
-    let mut scored: Vec<(usize, &String)> = index
-        .files
-        .iter()
-        .filter(|(name, _)| !excluded(name, &repo.exclude))
-        .map(|(name, e)| {
-            let lower = name.to_lowercase();
-            (terms.iter().filter(|t| lower.contains(t.as_str()) || e.terms.iter().any(|w| w == *t)).count(), name)
-        })
-        .filter(|(score, _)| *score * 2 > terms.len() || (*score > 0 && terms.len() == 1))
-        .collect();
-    scored.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| a.1.cmp(b.1)));
-    scored
+    let names = names(query);
+    let found = db::rank(&index_path(dir, &repo.path), &terms, &names, MAX_FILES);
+    let best = found.iter().map(|r| r.score).fold(0.0, f64::max);
+    found
         .into_iter()
+        .filter(|r| !excluded(&r.path, &repo.exclude))
+        // A few words of many, or far behind the best: noise an agent would have to read.
+        .filter(|r| r.defines || (r.terms * MIN_SHARE >= terms.len() && r.score >= best * NEAR_BEST))
         .take(limit)
-        .map(|(_, name)| {
-            let text = std::fs::read(Path::new(&repo.path).join(name)).ok().and_then(|b| String::from_utf8(b).ok()).unwrap_or_default();
-            let mut lines = Vec::new();
-            let mut count = 0;
-            for (n, line) in text.lines().enumerate() {
-                let lower = line.to_lowercase();
-                if terms.iter().any(|t| lower.contains(t.as_str())) {
-                    count += 1;
-                    if lines.len() < 3 {
-                        lines.push((n + 1, line.trim().chars().take(160).collect()));
-                    }
-                }
-            }
-            FileHit { repo: repo.path.clone(), repo_name: repo.name.clone(), file: name.clone(), lines, count }
+        .map(|r| {
+            let text = std::fs::read(Path::new(&repo.path).join(&r.path)).ok().and_then(|b| String::from_utf8(b).ok()).unwrap_or_default();
+            let (lines, count) = best_lines(&text, &terms, &names);
+            FileHit { repo: repo.path.clone(), repo_name: repo.name.clone(), file: r.path, lines, count }
         })
         .collect()
+}
+
+/// Up to three lines with the most of the terms (a definition first), in file
+/// order, and how many lines have any.
+fn best_lines(text: &str, terms: &[String], names: &[String]) -> (Vec<(usize, String)>, usize) {
+    let mut hits: Vec<(usize, usize, &str)> = Vec::new();
+    for (n, line) in text.lines().enumerate() {
+        let lower = line.to_lowercase();
+        let score = terms.iter().filter(|t| lower.contains(t.as_str())).count();
+        if score > 0 {
+            let defines = db::defined(line).is_some_and(|d| names.contains(&d));
+            hits.push((score + if defines { terms.len() } else { 0 }, n + 1, line));
+        }
+    }
+    let count = hits.len();
+    hits.sort_by(|a, b| b.0.cmp(&a.0).then(a.1.cmp(&b.1)));
+    hits.truncate(MAX_LINES);
+    hits.sort_by_key(|h| h.1);
+    (hits.into_iter().map(|(_, n, line)| (n, line.trim().chars().take(LINE_CHARS).collect())).collect(), count)
 }
 
 /// sha256 of a file, hex ("" when it cannot be read).

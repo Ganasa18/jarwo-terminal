@@ -591,6 +591,7 @@ export interface FlowOpened {
   } & Record<ReviewStage, FlowReview>;
   gates: Record<ReviewStage | "issues", string | null>;
   ready: string[];
+  issue_metrics?: import("./metric-types").IssueMetric[];
   issue_running: boolean;
   diagrams: string[];
   design: string;

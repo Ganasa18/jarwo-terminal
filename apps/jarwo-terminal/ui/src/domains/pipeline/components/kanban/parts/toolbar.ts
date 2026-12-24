@@ -4,7 +4,7 @@ import type { CardPriority } from "@shared/api/types";
 import { LANES, type BoardUi, type KanbanCtx, type WorkView } from "../context";
 
 const PRIORITIES: CardPriority[] = ["P0", "P1", "P2", "P3"];
-const VIEWS: [WorkView, string][] = [["kanban", "Kanban"], ["table", "Tabel"], ["timeline", "Timeline"]];
+const VIEWS: [WorkView, string][] = [["kanban", "Kanban"], ["table", "Tabel"], ["timeline", "Timeline"], ["metrics", "Metrik"]];
 
 export function dropdown(options: [string, string][], value: string): HTMLSelectElement {
   const select = el("select", "vsel");

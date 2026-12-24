@@ -1,0 +1,39 @@
+/* The Metrik view and the drawer's "Waktu & percobaan" (parts/metrics.ts).
+   The stage colours were checked for colour blindness on both surfaces. */
+:root { --st-queue: #8b8b96; --st-work: #2a78d6; --st-review: #1baf7a; --st-qa: #4a3aa7; --st-owner: #eda100; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --st-queue: #6f6f7b; --st-work: #3987e5; --st-review: #199e70; --st-qa: #9085e9; --st-owner: #c98500; } }
+:root[data-theme="dark"] { --st-queue: #6f6f7b; --st-work: #3987e5; --st-review: #199e70; --st-qa: #9085e9; --st-owner: #c98500; }
+
+.fm-dot[data-stage="queue"], .fm-bar [data-stage="queue"] { background: var(--st-queue); }
+.fm-dot[data-stage="work"], .fm-bar [data-stage="work"] { background: var(--st-work); }
+.fm-dot[data-stage="review"], .fm-bar [data-stage="review"] { background: var(--st-review); }
+.fm-dot[data-stage="qa"], .fm-bar [data-stage="qa"] { background: var(--st-qa); }
+.fm-dot[data-stage="owner"], .fm-bar [data-stage="owner"] { background: var(--st-owner); }
+
+.fm { display: grid; gap: 12px; min-width: 0; align-content: start; container-type: inline-size; }
+.fm-tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+.fm-tile { display: grid; gap: 4px; align-content: space-between; padding: 12px 14px; border: 1px solid var(--border); border-radius: 8px; background: var(--side); }
+.fm-tile small { color: var(--text-muted); font-size: 11.5px; }
+.fm-tile b { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 6px; font-size: 20px; font-weight: 600; }
+.fm-tile .fm-of { font-size: 13px; font-weight: 500; color: var(--text-muted); }
+@container (max-width: 700px) { .fm-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+.fm-legend { display: flex; flex-wrap: wrap; gap: 6px 16px; padding: 11px 12px; border-bottom: 1px solid var(--border); color: var(--text-muted); font-size: 11.5px; }
+.fm-legend > span { display: inline-flex; align-items: center; gap: 6px; }
+.fm-dot { width: 9px; height: 9px; border-radius: 3px; flex: none; }
+.fm .flow-issues-table { table-layout: fixed; min-width: 860px; }
+.fm-time { display: grid; grid-template-columns: minmax(0, 1fr) 84px; gap: 10px; align-items: center; }
+.fm-time b { font-size: 12px; font-weight: 600; text-align: end; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.fm-track { min-width: 0; }
+.fm-bar { display: flex; gap: 2px; height: 12px; min-width: 3px; }
+.fm-bar i { flex: 1 1 0; min-width: 3px; }
+.fm-bar i:last-child { border-radius: 0 4px 4px 0; }
+.fm-n { font-size: 12px; color: var(--text-muted); }
+.fm-n span, .fm-note span { white-space: pre-wrap; }
+.fm-note { margin: 0; color: var(--text-muted); font-size: 11.5px; line-height: 1.5; }
+
+.fm-box { display: grid; gap: 9px; padding: 11px 12px; border: 1px solid var(--border); border-radius: 8px; background: var(--card); }
+.fm-h { display: flex; justify-content: space-between; gap: 8px; font-size: 12px; }
+.fm-row { display: grid; grid-template-columns: 9px minmax(0, 1fr) auto; gap: 8px; align-items: center; font-size: 12px; }
+.fm-row span { color: var(--text-muted); }
+.fm-row b { font-weight: 600; font-variant-numeric: tabular-nums; }
