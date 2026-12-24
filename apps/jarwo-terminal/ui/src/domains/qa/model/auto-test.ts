@@ -45,6 +45,7 @@ export function autoRows(run: FeatureTest, rows: StepRow[]): StepRow[] {
 }
 
 export interface Screen {
+  worker: number;
   /** The scenario. */
   name: string;
   step: number;
@@ -52,17 +53,35 @@ export interface Screen {
   stamp: number;
 }
 
-/** What each worker sees now, when more than one is at it; else none. */
-export function screens(run: FeatureTest): Screen[] {
+/** What each worker sees now, when at least `least` are at it; else none. */
+export function screens(run: FeatureTest, least = 2): Screen[] {
   if (run.state !== "berjalan" || !run.auto) return [];
   const all = Object.entries(run.auto.workers)
     .filter(([, w]) => w.status === "berjalan" && w.gambar)
     .sort(([, a], [, b]) => (a.pekerja ?? 0) - (b.pekerja ?? 0))
     .flatMap(([name, w]): Screen[] => {
       const picture = run.pictures.find((p) => p.file === w.gambar);
-      return picture ? [{ name, step: w.langkah ?? 0, file: picture.file, stamp: picture.stamp }] : [];
+      return picture ? [{ worker: w.pekerja ?? 0, name, step: w.langkah ?? 0, file: picture.file, stamp: picture.stamp }] : [];
     });
-  return all.length > 1 ? all : [];
+  return all.length >= least ? all : [];
+}
+
+/** Between two scenarios a worker has no picture for a moment: its last one stays this long. */
+const GAP = 4_000;
+
+/**
+ * The screens to draw, given those drawn before (empty: none yet). A run once
+ * shown side by side stays so until it ends, and a worker keeps its place.
+ */
+export function hold(before: Held[], run: FeatureTest, now: number): Held[] {
+  const live = screens(run, before.length ? 1 : 2).map((s) => ({ ...s, seen: now }));
+  if (run.state !== "berjalan") return [];
+  const gone = before.filter((b) => now - b.seen < GAP && !live.some((s) => s.worker === b.worker));
+  return [...live, ...gone].sort((a, b) => a.worker - b.worker);
+}
+
+export interface Held extends Screen {
+  seen: number;
 }
 
 /** 0.00023 → "$0,00023"; nothing after the last digit that says something. */

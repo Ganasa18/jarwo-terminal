@@ -395,7 +395,11 @@ export function tools(win: HTMLElement, store: Store, actions: Actions) {
   }
   palette.onkeydown = e => {
     const rows = [...results.querySelectorAll("button")];
-    if (e.key === "Enter" && e.target === query && !e.isComposing) rows[0]?.click();
+    if (e.key === "Enter" && e.target === query && !e.isComposing) {
+      // Closing gives the focus back to the button that opened this: the same Enter would press it again.
+      e.preventDefault();
+      rows[0]?.click();
+    }
     if (["ArrowUp", "ArrowDown"].includes(e.key) && rows.length) {
       e.preventDefault();
       const i = rows.indexOf(document.activeElement as HTMLButtonElement);

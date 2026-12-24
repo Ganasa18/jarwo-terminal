@@ -193,6 +193,11 @@
 .ft-multi.low .ft-screens.one { --wide: min(calc((100cqh - 198px) * var(--ratio)), 100cqw); grid-template-columns: repeat(var(--others), minmax(0, 170px)); grid-template-rows: minmax(0, 1fr) 104px; height: calc(var(--wide) / var(--ratio) + 144px); justify-content: center; }
 .ft-multi.low .ft-screens.one .big { grid-column: 1 / -1; grid-row: 1; justify-self: center; width: var(--wide); }
 .ft-multi.low .ft-screens.one .wide { order: 1; grid-column: auto; }
+/* Only that one, over the whole window. */
+.ft-multi.full.solo { position: fixed; inset: 0; z-index: 60; }
+.ft-multi.solo .ft-screens.one { --wide: min(calc((100cqh - 86px) * var(--ratio)), 100cqw); grid-template-columns: var(--wide); grid-template-rows: minmax(0, 1fr); height: calc(100cqh - 52px); justify-content: center; }
+.ft-multi.solo .ft-screen:not(.big) { display: none; }
+.ft-multi.solo .ft-screens.one .big { grid-column: 1; grid-row: 1; width: auto; }
 .ft-text { margin: 0; padding: 14px 16px; min-height: 200px; max-height: calc(100vh - 330px); overflow: auto; box-sizing: border-box; color: #c9c9d1; font: 11.5px/1.6 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; -webkit-user-select: text; }
 .ft-none { display: grid; place-items: center; min-height: 260px; margin: 0; color: #9a9aa5; font-size: 12.5px; }
 .ft-bar { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 12px; align-items: center; min-height: 44px; box-sizing: border-box; padding: 7px 12px; background: var(--side); border-top: 1px solid var(--border); color: var(--text-muted); font-size: 12px; }

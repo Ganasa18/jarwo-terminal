@@ -15,8 +15,8 @@ export interface FeatureTestsState {
   chosen: string;
   /** The picture looked at; "" the last one, or the video. */
   picture: string;
-  /** The scenario whose screen is big while several run; "" all of them. */
-  screen: string;
+  /** The worker whose screen is big while several run; null: all of them. */
+  screen: number | null;
   busy: boolean;
   error: string;
 }
@@ -28,7 +28,7 @@ const KEEP = 60;
 
 export function useFeatureTests(store: Store) {
   const backend = store.backend;
-  const state = createState<FeatureTestsState>({ workspace: "", runs: null, chosen: "", picture: "", screen: "", busy: false, error: "" });
+  const state = createState<FeatureTestsState>({ workspace: "", runs: null, chosen: "", picture: "", screen: null, busy: false, error: "" });
   const s = state.value;
   const requests = latest();
   let timer = 0;
@@ -98,7 +98,7 @@ export function useFeatureTests(store: Store) {
       on = true;
       if (path !== s.workspace) {
         for (const key of [...urls.keys()]) drop(key);
-        state.set({ workspace: path, runs: null, chosen: "", picture: "", screen: "", error: "" });
+        state.set({ workspace: path, runs: null, chosen: "", picture: "", screen: null, error: "" });
       }
       void load();
     },
@@ -106,8 +106,8 @@ export function useFeatureTests(store: Store) {
       on = false;
       window.clearTimeout(timer);
     },
-    choose: (chosen: string) => state.set({ chosen, picture: "", screen: "" }),
-    enlarge: (screen: string) => state.set({ screen }),
+    choose: (chosen: string) => state.set({ chosen, picture: "", screen: null }),
+    enlarge: (screen: number | null) => state.set({ screen }),
     look: (picture: string) => { if (picture !== s.picture) state.set({ picture }); },
     /** A picture or video of a run; `stamp` tells a file written again apart. */
     url(id: string, file: string, stamp = 0): Promise<string> {
@@ -127,7 +127,7 @@ export function useFeatureTests(store: Store) {
     again: (run: FeatureTest) => act(async () => {
       await backend.featureTestAgain(s.workspace, run.id, run.command);
       // The new run is the newest.
-      state.set({ chosen: "", picture: "", screen: "" });
+      state.set({ chosen: "", picture: "", screen: null });
     }),
     pause: (id: string, held: boolean) => act(() => backend.featureTestPause(s.workspace, id, held)),
     open: (id: string, what: FeatureTestFileKind = "") => act(() => backend.featureTestOpen(s.workspace, id, what)),

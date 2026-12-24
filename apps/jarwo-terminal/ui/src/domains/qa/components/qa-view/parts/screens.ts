@@ -1,18 +1,20 @@
 // Several workers of an automatic test at once: their screens side by side. A
-// press on one fills the page with it, the others beside or
-// below it, as the owner likes; Esc or "Semua layar" shows them all again. Tiles are kept between draws, so a
-// screen changes in place.
+// press on one fills the page with it, the others beside or below it, as the
+// owner likes; "Layar penuh" leaves only that one, over the whole window. Esc
+// goes back a step. Tiles are kept between draws and belong to a worker, so a
+// screen changes in place, also when its worker goes on to another scenario.
 import type { FeatureTest } from "@shared/api/feature-test-types";
 import { el } from "@shared/helpers/dom";
 import { button } from "@shared/ui/atoms/button/button";
 import { pill } from "@shared/ui/atoms/pill/pill";
 import type { FeatureTestsHook } from "../../../hooks/use-feature-tests";
-import type { Screen } from "../../../model/auto-test";
+import { hold, type Held } from "../../../model/auto-test";
 import { clock } from "../../../model/feature-test";
 
 interface Tile {
   root: HTMLButtonElement;
   img: HTMLImageElement;
+  name: HTMLElement;
   step: HTMLElement;
   shown: string;
   /** Width by height of its picture. */
@@ -34,11 +36,16 @@ export class Screens {
   private readonly time = el("b", "no-i18n");
   private readonly all: HTMLButtonElement;
   private readonly place: HTMLButtonElement;
+  private readonly whole: HTMLButtonElement;
   private low = below();
-  private readonly tiles = new Map<string, Tile>();
+  /** Only the big one, over the whole window. */
+  private solo = false;
+  private held: Held[] = [];
+  private readonly tiles = new Map<number, Tile>();
 
   constructor(private readonly hook: FeatureTestsHook) {
-    this.all = button("Semua layar", () => this.hook.enlarge(""));
+    this.all = button("Semua layar", () => this.hook.enlarge(null));
+    this.whole = button("Layar penuh", () => this.fill(!this.solo));
     this.place = button("Thumbnail di bawah", () => {
       this.low = !this.low;
       try { localStorage.setItem(PLACE, this.low ? "bawah" : "samping"); } catch { /* kept until the page closes */ }
@@ -46,23 +53,29 @@ export class Screens {
     });
     this.arrange();
     this.root.addEventListener("keydown", (e) => {
-      if (e.key !== "Escape" || !this.hook.state.value.screen) return;
+      if (e.key !== "Escape" || this.hook.state.value.screen === null) return;
       e.stopPropagation();
-      this.hook.enlarge("");
+      if (this.solo) this.fill(false);
+      else this.hook.enlarge(null);
     });
-    this.bar.append(pill("LIVE", "info"), this.about, this.place, this.all, this.time);
+    this.bar.append(pill("LIVE", "info"), this.about, this.place, this.whole, this.all, this.time);
     this.root.append(this.grid, this.bar);
   }
 
-  draw(run: FeatureTest, screens: Screen[], big: string): void {
-    const one = screens.some((s) => s.name === big) ? big : "";
+  /** False when there are not several to show: the player does it then. */
+  draw(run: FeatureTest, big: number | null): boolean {
+    const screens = this.held = hold(this.held, run, Date.now());
+    if (!screens.length) return false;
+    const one = screens.find((s) => s.worker === big);
+    if (!one && this.solo) this.fill(false);
     const newest = Math.max(...screens.map((s) => s.stamp));
-    for (const name of [...this.tiles.keys()]) if (!screens.some((s) => s.name === name)) this.tiles.delete(name);
+    for (const worker of [...this.tiles.keys()]) if (!screens.some((s) => s.worker === worker)) this.tiles.delete(worker);
     const nodes = screens.map((s) => {
-      const t = this.tile(s.name);
-      t.root.classList.toggle("big", s.name === one);
+      const t = this.tile(s.worker);
+      t.root.classList.toggle("big", s === one);
       t.root.classList.toggle("on", s.stamp === newest);
-      t.root.setAttribute("aria-pressed", String(s.name === one));
+      t.root.setAttribute("aria-pressed", String(s === one));
+      if (t.name.textContent !== s.name) t.name.textContent = t.name.title = s.name;
       t.step.textContent = `langkah ${s.step}`;
       const key = `${s.file}/${s.stamp}`;
       if (key !== t.shown) {
@@ -72,18 +85,28 @@ export class Screens {
       }
       return t.root;
     });
-    this.grid.classList.toggle("one", one !== "");
-    this.shape(one, screens.length - 1);
-    this.root.classList.toggle("full", one !== "");
+    this.grid.classList.toggle("one", !!one);
+    this.shape();
+    this.root.classList.toggle("full", !!one);
+    this.root.classList.toggle("solo", this.solo);
     if (nodes.length !== this.grid.childNodes.length || nodes.some((n, i) => this.grid.childNodes[i] !== n)) this.grid.replaceChildren(...nodes);
-    const about = one || `${screens.length} pekerja bersamaan`;
-    this.about.classList.toggle("no-i18n", one !== "");
+    const about = one?.name ?? `${screens.length} pekerja bersamaan`;
+    this.about.classList.toggle("no-i18n", !!one);
     if (this.about.dataset.said !== about) {
       this.about.dataset.said = about;
       this.about.textContent = about;
     }
-    this.all.hidden = this.place.hidden = !one;
+    this.all.hidden = this.whole.hidden = !one;
+    this.place.hidden = !one || this.solo;
     this.time.textContent = clock(Date.now() - run.started);
+    return true;
+  }
+
+  private fill(solo: boolean): void {
+    this.solo = solo;
+    this.root.classList.toggle("solo", solo);
+    this.place.hidden = solo;
+    this.whole.textContent = solo ? "Kembali ke fokus" : "Layar penuh";
   }
 
   private arrange(): void {
@@ -92,39 +115,43 @@ export class Screens {
   }
 
   /** The big one takes the width of its picture, the others fill the rest. */
-  private shape(one: string, others: number): void {
-    const ratio = this.tiles.get(one)?.ratio ?? 1.6;
+  private shape(): void {
+    const one = this.hook.state.value.screen;
+    const others = this.tiles.size - 1;
+    const ratio = (one === null ? undefined : this.tiles.get(one))?.ratio ?? 1.6;
     this.grid.style.setProperty("--others", String(others));
     const columns = ratio < 1 && others > 2 ? 2 : 1;
     this.grid.style.setProperty("--ratio", String(ratio));
     this.grid.style.setProperty("--columns", String(columns));
     this.grid.style.setProperty("--rows", String(Math.ceil(others / columns)));
     // An odd one out takes the whole row.
-    const last = [...this.tiles].filter(([name]) => name !== one).pop()?.[1].root;
+    const last = [...this.tiles].filter(([worker]) => worker !== one).pop()?.[1].root;
     for (const { root } of this.tiles.values()) root.classList.toggle("wide", root === last && others % columns === 1);
   }
 
-  private tile(name: string): Tile {
-    let t = this.tiles.get(name);
+  private tile(worker: number): Tile {
+    let t = this.tiles.get(worker);
     if (t) return t;
     const root = el("button", "ft-screen");
     root.type = "button";
     const head = el("span", "ft-screen-h");
     const step = el("small");
-    const said = el("b", "no-i18n", name);
-    said.title = name;
-    head.append(el("i"), said, step);
+    const name = el("b", "no-i18n");
+    head.append(el("i"), name, step);
     const img = el("img");
     img.alt = "";
     img.addEventListener("load", () => {
       t!.ratio = img.naturalWidth / img.naturalHeight;
       root.classList.toggle("tall", t!.ratio < 1);
-      this.shape(this.hook.state.value.screen, this.tiles.size - 1);
+      this.shape();
     });
     root.append(head, img);
-    root.addEventListener("click", () => this.hook.enlarge(this.hook.state.value.screen === name ? "" : name));
-    t = { root, img, step, shown: "", ratio: 1.6 };
-    this.tiles.set(name, t);
+    root.addEventListener("click", () => {
+      if (this.solo) this.fill(false);
+      else this.hook.enlarge(this.hook.state.value.screen === worker ? null : worker);
+    });
+    t = { root, img, name, step, shown: "", ratio: 1.6 };
+    this.tiles.set(worker, t);
     return t;
   }
 }

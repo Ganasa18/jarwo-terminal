@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { FeatureTest } from "@shared/api/feature-test-types";
-import { dollars, screens } from "@domains/qa/model/auto-test";
+import { dollars, hold, screens } from "@domains/qa/model/auto-test";
 import { clock, onVideo, stepRows } from "@domains/qa/model/feature-test";
 
 const run = (state: FeatureTest["state"]) => ({ state, steps: [{ name: "a", ok: true, at: 1000 }, { name: "b", ok: false, at: 2000 }], waiting: ["c", "d"] }) as unknown as FeatureTest;
@@ -40,4 +40,20 @@ test("screens show side by side only while two or more workers have one", () => 
   assert.deepEqual(of({ a: worker(1, "1.jpg"), b: worker(2, "2.jpg", "PASS") }), []);
   assert.deepEqual(of({ a: worker(1, "1.jpg"), b: worker(2, "gone.jpg") }), []);
   assert.deepEqual(of({ a: worker(1, "1.jpg"), b: worker(2, "2.jpg") }, "gagal"), []);
+});
+
+test("a worker keeps its screen between two scenarios, and the view stays until the run ends", () => {
+  const run = (workers: Record<string, number>, state = "berjalan") => ({
+    state, pictures: [{ file: "1.jpg", at: 0, stamp: 5 }],
+    auto: { workers: Object.fromEntries(Object.entries(workers).map(([n, pekerja]) => [n, { status: "berjalan", pekerja, langkah: 1, gambar: "1.jpg" }])) },
+  }) as unknown as FeatureTest;
+  const seen = (h: ReturnType<typeof hold>) => h.map((s) => `${s.worker} ${s.name}`);
+  assert.deepEqual(hold([], run({ a: 1 }), 0), []);
+  const two = hold([], run({ a: 1, b: 2 }), 0);
+  assert.deepEqual(seen(two), ["1 a", "2 b"]);
+  const gap = hold(two, run({ b: 2 }), 1000);
+  assert.deepEqual(seen(gap), ["1 a", "2 b"]);
+  assert.deepEqual(seen(hold(gap, run({ c: 1, b: 2 }), 2000)), ["1 c", "2 b"]);
+  assert.deepEqual(seen(hold(gap, run({ b: 2 }), 5000)), ["2 b"]);
+  assert.deepEqual(hold(gap, run({ b: 2 }, "lulus"), 1500), []);
 });

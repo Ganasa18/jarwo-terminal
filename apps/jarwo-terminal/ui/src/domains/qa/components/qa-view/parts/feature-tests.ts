@@ -8,7 +8,7 @@ import { button } from "@shared/ui/atoms/button/button";
 import { pill } from "@shared/ui/atoms/pill/pill";
 import { tile } from "@shared/ui/molecules/tile/tile";
 import type { FeatureTestsHook } from "../../../hooks/use-feature-tests";
-import { dollars, screens } from "../../../model/auto-test";
+import { dollars } from "../../../model/auto-test";
 import { clock, stepRows, TEST_WORD } from "../../../model/feature-test";
 import { caption, Player } from "./player";
 import { Screens } from "./screens";
@@ -24,6 +24,8 @@ export class FeatureTests {
   private readonly side = el("div", "ft-side");
   private readonly thumbs = el("div", "ft-thumbs");
   private drawn = "";
+  /** Where the list of steps was scrolled to for the owner. */
+  private put = 0;
 
   constructor(private readonly hook: FeatureTestsHook) {
     this.grid.append(this.main, this.side);
@@ -58,23 +60,27 @@ export class FeatureTests {
       this.screens = new Screens(this.hook);
       this.main.replaceChildren(this.player.root, this.thumbs);
     }
-    const live = screens(run);
-    if (live.length) this.screens!.draw(run, live, s.screen);
-    else this.player.draw(run, s.picture);
-    const stage = live.length ? this.screens!.root : this.player.root;
+    const several = this.screens!.draw(run, s.screen);
+    if (!several) this.player.draw(run, s.picture);
+    const stage = several ? this.screens!.root : this.player.root;
     if (this.main.firstChild !== stage) this.main.replaceChildren(stage, this.thumbs);
     const key = JSON.stringify([run, s.picture]);
     if (key === this.drawn) return out;
     this.drawn = key;
     this.pictures(run, s.picture);
-    // While it runs the newest step stays in sight, unless the owner scrolled up.
+    // While it runs the steps going on stay in sight, unless the owner scrolled.
     const list = this.side.querySelector(".ft-steps");
     const at = list?.scrollTop ?? 0;
-    const follow = run.state === "berjalan" && (!list || list.scrollTop + list.clientHeight >= list.scrollHeight - 4);
+    const follow = run.state === "berjalan" && (!list || Math.abs(list.scrollTop - this.put) < 4);
     const defects = run.state === "berjalan" ? [] : (run.auto?.defects ?? []);
     this.side.replaceChildren(...(defects.length ? [this.defects(run, defects)] : []), this.steps(run), this.facts(run));
     const next = this.side.querySelector(".ft-steps")!;
-    requestAnimationFrame(() => { next.scrollTop = follow ? next.scrollHeight : at; });
+    requestAnimationFrame(() => {
+      const now = [...next.querySelectorAll<HTMLElement>(".ft-step.now")].pop();
+      const end = now ? now.getBoundingClientRect().bottom - next.getBoundingClientRect().top + next.scrollTop : next.scrollHeight;
+      next.scrollTop = follow ? end - next.clientHeight : at;
+      if (follow) this.put = next.scrollTop;
+    });
     return out;
   }
 
