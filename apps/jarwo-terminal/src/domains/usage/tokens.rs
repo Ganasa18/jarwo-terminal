@@ -130,6 +130,33 @@ fn file_sums(cli: &'static str, path: &Path, offset: i64) -> Sums {
     sums
 }
 
+/// One session's log, whole.
+pub fn of_log(cli: &'static str, path: &Path) -> Totals {
+    // Only summed over its days: not kept, since the cache holds the days of the owner's clock.
+    let text = std::fs::read(path).map(|b| String::from_utf8_lossy(&b).into_owned()).unwrap_or_default();
+    let mut total = Totals::default();
+    parse(cli, &text, 0).values().for_each(|t| total.add(t));
+    total
+}
+
+/// One OpenCode session and the subagent sessions it started.
+pub fn opencode_session(id: &str) -> Option<Totals> {
+    let db = home()?.join(".local").join("share").join("opencode").join("opencode.db");
+    let flags = rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY | rusqlite::OpenFlags::SQLITE_OPEN_NO_MUTEX;
+    let conn = rusqlite::Connection::open_with_flags(db, flags).ok()?;
+    let _ = conn.busy_timeout(std::time::Duration::from_secs(2));
+    let mut stmt = conn.prepare("SELECT data FROM message WHERE session_id = ?1 OR session_id IN (SELECT id FROM session WHERE parent_id = ?1)").ok()?;
+    let rows = stmt.query_map([id], |r| r.get::<_, String>(0)).ok()?;
+    let mut total = Totals::default();
+    for data in rows.flatten() {
+        let Some((_, _, t)) = serde_json::from_str(&data).ok().and_then(|v| opencode_row(&v)) else { continue };
+        if t.tokens() > 0 {
+            total.add(&t);
+        }
+    }
+    Some(total)
+}
+
 fn day_of(ms: u64, offset: i64) -> i64 {
     (ms as i64 / 60_000 + offset).div_euclid(1440)
 }

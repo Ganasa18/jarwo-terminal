@@ -42,7 +42,7 @@ fn same_folder(a: &str, b: &str) -> bool {
     crate::domains::design::review::norm(a) == crate::domains::design::review::norm(b)
 }
 
-pub(super) fn resume_id(info: &SessionInfo) -> Option<String> {
+pub(crate) fn resume_id(info: &SessionInfo) -> Option<String> {
     session_for(&open()?, info)
 }
 

@@ -2,7 +2,7 @@
 // a trust prompt, a model picker. Read from the rows of the screen, since no
 // CLI reports all of them another way. Made from the screens of Claude Code
 // 2.1.334, Codex 0.179.0 and Pi 0.85.1; OpenCode marks its choice only with a
-// background colour and is not read. The phone reads the same screens
+// background colour (opencode-menu.ts). The phone reads the same screens
 // (jarwo-terminal-mobile, screen_reader.dart). No DOM.
 
 export interface CliOption {
@@ -12,6 +12,10 @@ export interface CliOption {
   ticked: boolean;
   /** Rows the chat has another place for: its box, the send button, ×. */
   role: "" | "typed" | "submit" | "chat";
+  /** What picks it, where that is not the cursor moved there and Enter. */
+  keys?: string[];
+  /** A typed answer is written only after Enter on its row. */
+  opens?: boolean;
 }
 
 export interface CliMenu {
@@ -23,6 +27,8 @@ export interface CliMenu {
   /** The option the CLI's cursor is on. */
   selected: number;
   yes: number;
+  /** The options stand beside each other: left and right move the cursor. */
+  across?: boolean;
 }
 
 const OPTION = /^([❯›>▶]\s*)?(\d)[.)]\s+(.+)$/;

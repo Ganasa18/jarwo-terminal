@@ -56,6 +56,7 @@ When polling the live screen, poll every 1–2 s, only while the card is visible
 - Counts: `attempts`, `reviews`, `qa_attempts`, `revisions`, `qa_fails`, `recoveries`, `conflicts`, `stale_reports`.
 - `first_pass`: `true`, `false` or `null`.
 - Time: `stage_ms` (milliseconds per stage), `execution_ms`, `queue_ms`.
+- `usage`: what the card's sessions used, from the CLIs' own logs, or `null`: `calls`, `input`, `output`, `cache_read`, `cache_write`, `cost` (USD, `null` when no CLI wrote one down), `roles` (tokens per `worker`, `review`, `qa`), `sessions` and `unread` (sessions without a readable log).
 - Fields that are always the literal string `"unavailable"`: `model_calls`, `input_tokens`, `output_tokens`, `provider_cost`.
 - `inner_command_exit` is always `"unsupported_by_pty"`.
 

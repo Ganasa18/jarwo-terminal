@@ -7,8 +7,8 @@ import type { CliMenu } from "../../../model/cli-menu";
 
 type Menu = ReturnType<typeof useCliMenu>;
 
-const TITLES: Record<string, string> = { "Select model": "Pilih model", "Review your answers": "Periksa jawabanmu", "Do you want to proceed?": "Izinkan ini?" };
-const NAMES: Record<string, string> = { "Submit answers": "Kirim jawaban", Cancel: "Batal", Yes: "Ya", No: "Tidak" };
+const TITLES: Record<string, string> = { "Select model": "Pilih model", "Review your answers": "Periksa jawabanmu", "Do you want to proceed?": "Izinkan ini?", "Permission required": "Izinkan ini?", "Always allow": "Selalu izinkan?" };
+const NAMES: Record<string, string> = { "Submit answers": "Kirim jawaban", Cancel: "Batal", Yes: "Ya", No: "Tidak", "Allow once": "Izinkan sekali", "Allow always": "Selalu izinkan", Reject: "Tolak", Confirm: "Ya, izinkan" };
 
 const said = (tag: "b" | "span" | "p", text: string) => el(tag, "no-i18n", text);
 const picks = (menu: CliMenu) => menu.options.flatMap((o, i) => (o.role ? [] : [i]));

@@ -1,6 +1,7 @@
 //! Diagnostic history only. Persisted records never authorize transitions.
 use super::*;
 use crate::domains::qa;
+use crate::domains::usage::sessions::Used;
 use std::collections::BTreeMap;
 
 #[derive(Default, Clone, Debug, Serialize, Deserialize)]
@@ -18,6 +19,9 @@ pub(super) struct Metrics {
     blocked: bool,
     started_in_progress: bool,
     stale_reports: u32,
+    /// Every session that worked on the card, and as what: whose tokens are its.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    runs: BTreeMap<String, String>,
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     tool_samples: BTreeMap<String, sessions::ToolSample>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -85,6 +89,11 @@ pub(super) fn observe(c: &mut Card, now: u64) {
     let m = c.diagnostics.get_or_insert_with(Metrics::default);
     if m.stage.is_empty() {
         m.started_in_progress = !matches!(next, "backlog" | "worker_queue" | "worker");
+    }
+    for (session, role) in [(&c.session, "worker"), (&c.reviewer, "review"), (&c.tester, "qa")] {
+        if !session.is_empty() && !m.runs.contains_key(session) {
+            m.runs.insert(session.clone(), role.into());
+        }
     }
     if m.stage != next {
         m.accrue(now);
@@ -165,6 +174,33 @@ pub(super) fn stale_report(c: &mut Card, session: &str, status: &str, note: &str
     }
 }
 
+/// The sessions whose logs the summary wants read.
+pub(super) fn runs(p: &Pipeline) -> impl Iterator<Item = String> + '_ {
+    p.cards.iter().filter_map(|c| c.diagnostics.as_ref()).flat_map(|m| m.runs.keys().cloned())
+}
+
+/// What the card's sessions used, as their CLIs logged it; `unread` of its
+/// `sessions` have no readable log (yet). Null when none has.
+fn usage(m: &Metrics, kept: impl Fn(&str) -> Option<Used>) -> Value {
+    let mut total = Used::default();
+    let mut roles: BTreeMap<&str, u64> = BTreeMap::new();
+    let mut read = 0;
+    for (session, role) in &m.runs {
+        let Some(used) = kept(session).filter(|u| u.calls > 0) else { continue };
+        read += 1;
+        *roles.entry(role).or_default() += used.input + used.output + used.cache_read + used.cache_write;
+        total.add(&used);
+    }
+    if read == 0 {
+        return Value::Null;
+    }
+    json!({
+        "calls": total.calls, "input": total.input, "output": total.output,
+        "cache_read": total.cache_read, "cache_write": total.cache_write, "cost": total.cost,
+        "roles": roles, "sessions": m.runs.len(), "unread": m.runs.len() - read,
+    })
+}
+
 /// How a note starts when the owner asked for changes (kanban::card_revise).
 pub(super) const OWNER_RETURN: &str = "Pemilik meminta revisi: ";
 
@@ -192,6 +228,7 @@ pub(super) fn summary(p: &Pipeline, now: u64) -> Vec<Value> {
             "review_rejections": c.rejections.iter().filter(|r| r.source == "review").count(),
             "qa_rejections": c.rejections.iter().filter(|r| r.source == "qa").count(),
             "owner_returns": c.notes.iter().filter(|n| n.starts_with(OWNER_RETURN)).count(),
+            "usage": m.as_ref().map_or(Value::Null, |v| usage(v, crate::domains::usage::sessions::kept)),
             "confirmed_defects": "unavailable", "model_calls": "unavailable",
             "input_tokens": "unavailable", "output_tokens": "unavailable", "provider_cost": "unavailable",
             "inner_command_exit": "unsupported_by_pty"
@@ -218,6 +255,22 @@ fn timing_survives_restart_and_stops_at_done() {
     assert_eq!(row["queue_ms"], 20);
     assert_eq!(row["execution_ms"], 40);
     assert!(row["first_pass"].is_null());
+}
+
+#[test]
+fn a_card_counts_every_session_that_worked_on_it() {
+    let mut c = Card { status: "dikerjakan".into(), session: "w1".into(), ..Default::default() };
+    observe(&mut c, 1);
+    c.session = "w2".into();
+    observe(&mut c, 2);
+    (c.status, c.reviewer) = ("review".into(), "r1".into());
+    observe(&mut c, 3);
+    let m = c.diagnostics.unwrap();
+    let kept = |id: &str| (id != "w2").then(|| Used { calls: 2, input: 10, output: 5, cost: (id == "r1").then_some(0.5), ..Default::default() });
+    let u = usage(&m, kept);
+    assert_eq!((&u["calls"], &u["input"], &u["cost"], &u["sessions"], &u["unread"]), (&json!(4), &json!(20), &json!(0.5), &json!(3), &json!(1)));
+    assert_eq!(u["roles"], json!({ "worker": 15, "review": 15 }));
+    assert!(usage(&m, |_| None).is_null());
 }
 
 #[test]

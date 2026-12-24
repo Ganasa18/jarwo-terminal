@@ -362,6 +362,8 @@ fn each_role_gets_its_own_rule() {
     let r = store::Reach { product: "acme".into(), others: vec!["phone".into()], read: true, propose: true };
     let work = rule_text(&r, Role::Work, "ISS-7", true);
     assert!(work.contains("pengetahuan_cari") && work.contains("pengetahuan_usul (kode \"ISS-7\")"));
+    let chat = rule_text(&r, Role::Chat, "", true);
+    assert!(chat.contains("pengetahuan_cari") && !chat.contains("pengetahuan_usul"), "{chat}");
     let review = rule_text(&r, Role::Review, "ISS-7", true);
     assert!(review.contains("jenis contract") && review.contains("BLOCKING") && !review.contains("pengetahuan_usul"));
     let plan = rule_text(&r, Role::Plan, "", false);

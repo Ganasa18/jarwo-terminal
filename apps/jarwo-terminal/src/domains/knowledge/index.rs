@@ -7,6 +7,7 @@
 //! keys) are skipped.
 
 mod db;
+mod indonesian;
 
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -287,13 +288,32 @@ pub fn search(dir: &Path, repo: &LinkedRepo, query: &str, limit: usize) -> Vec<F
         return Vec::new();
     }
     let names = names(query);
-    let found = db::rank(&index_path(dir, &repo.path), &terms, &names, MAX_FILES);
-    let best = found.iter().map(|r| r.score).fold(0.0, f64::max);
+    let ask = |terms: &[String]| {
+        let found = db::rank(&index_path(dir, &repo.path), terms, &names, MAX_FILES);
+        let best = found.iter().map(|r| r.score).fold(f64::MIN_POSITIVE, f64::max);
+        found
+            .into_iter()
+            .filter(|r| !excluded(&r.path, &repo.exclude))
+            // A few words of many, or far behind the best: noise an agent would have to read.
+            .filter(|r| r.defines || (r.terms * MIN_SHARE >= terms.len() && r.score >= best * NEAR_BEST))
+            .map(|r| db::Ranked { score: r.score / best, ..r })
+            .collect::<Vec<_>>()
+    };
+    let mut found = ask(&terms);
+    let mut terms = terms;
+    if let Some(english) = indonesian::translated(&terms) {
+        // Both ways of asking, each file by the one it fits best.
+        for r in ask(&english) {
+            match found.iter_mut().find(|f| f.path == r.path) {
+                Some(f) => f.score = f.score.max(r.score),
+                None => found.push(r),
+            }
+        }
+        found.sort_by(|a, b| b.defines.cmp(&a.defines).then(b.score.total_cmp(&a.score)));
+        terms.extend(english);
+    }
     found
         .into_iter()
-        .filter(|r| !excluded(&r.path, &repo.exclude))
-        // A few words of many, or far behind the best: noise an agent would have to read.
-        .filter(|r| r.defines || (r.terms * MIN_SHARE >= terms.len() && r.score >= best * NEAR_BEST))
         .take(limit)
         .map(|r| {
             let text = std::fs::read(Path::new(&repo.path).join(&r.path)).ok().and_then(|b| String::from_utf8(b).ok()).unwrap_or_default();
