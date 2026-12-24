@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { delta, editDiff, fileDeltas, ownerMessage, summarize, type ToolItem } from "../src/domains/session/model/chat-model.ts";
+import { delta, editDiff, fileDeltas, ownerMessage, sentName, summarize, type ToolItem } from "../src/domains/session/model/chat-model.ts";
 import { unseen, useTranscript } from "../src/domains/session/hooks/use-transcript.ts";
 import { relativePreviewPath } from "../src/app/layout/file-preview.ts";
 
@@ -60,12 +60,20 @@ test("phone uploads and desktop pastes share one gallery without duplicate paths
   const b = "/tmp/my project/.jarwo/attachments/2-phone.PNG";
   const line = (path: string) => 'Gambar terlampir dari HP: "' + path + '"';
   assert.deepEqual(ownerMessage("cek\r\n\r\n" + line(a) + "\r\n" + line(b), ["pc.png", a]),
-    { words: "cek", pictures: ["pc.png", a, b] });
-  assert.deepEqual(ownerMessage(line(a)), { words: "", pictures: [a] });
-  assert.deepEqual(ownerMessage("", [a]), { words: "", pictures: [a] });
+    { words: "cek", pictures: ["pc.png", a, b], files: [] });
+  assert.deepEqual(ownerMessage(line(a)), { words: "", pictures: [a], files: [] });
+  assert.deepEqual(ownerMessage("", [a]), { words: "", pictures: [a], files: [] });
   for (const text of ["contoh " + line(a), line("/tmp/private.png"), line(a + ".txt")]) {
-    assert.deepEqual(ownerMessage(text), { words: text, pictures: [] });
+    assert.deepEqual(ownerMessage(text), { words: text, pictures: [], files: [] });
   }
+});
+
+test("documents sent from the phone show by name, not as a path in the message", () => {
+  const doc = "D:\\Toko Baru\\.jarwo\\attachments\\1798122885495-Syarat - baru.docx";
+  const line = `File terlampir dari HP: "${doc}"`;
+  assert.deepEqual(ownerMessage(`cek ini\n\n${line}`), { words: "cek ini", pictures: [], files: [doc] });
+  assert.equal(sentName(doc), "Syarat - baru.docx");
+  assert.equal(ownerMessage(`contoh ${line}`).files.length, 0);
 });
 
 const tool = (name: string, input: unknown, result = "ok"): ToolItem => ({ k: "tool", name, text: typeof input === "string" ? input : JSON.stringify(input), result });

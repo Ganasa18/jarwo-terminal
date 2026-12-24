@@ -8,15 +8,25 @@ import type { ChatItem } from "@shared/api/types";
 export type ToolItem = Extract<ChatItem, { k: "tool" }>;
 
 /** Phone uploads travel as prompt lines. Keep the raw transcript for the CLI,
- * but show the same clickable pictures as desktop pastes in the chat. */
+ * but show the same clickable pictures as desktop pastes in the chat, and
+ * documents by their name. */
 export function ownerMessage(text: string, saved: readonly string[] = []) {
   const pics = new Set(saved);
   const marker = /^Gambar terlampir dari HP: "([^"\r\n]*[\\/]\.jarwo[\\/]attachments[\\/][^"\\/\r\n]+\.(?:png|jpe?g|webp|gif|bmp))"[ \t]*$/gim;
+  const files = new Set<string>();
   const words = text.replace(marker, (_, path: string) => {
     pics.add(path);
     return "";
+  }).replace(/^File terlampir dari HP: "((?:[A-Za-z]:[\\/]|\/)[^"\r\n]+)"[ \t]*$/gm, (_, path: string) => {
+    files.add(path);
+    return "";
   });
-  return { words: words === text ? text : words.trim(), pictures: [...pics] };
+  return { words: words === text ? text : words.trim(), pictures: [...pics], files: [...files] };
+}
+
+/** A file kept as "<time>-<name>" by the name its owner knows. */
+export function sentName(path: string): string {
+  return (path.split(/[\\/]/).pop() ?? path).replace(/^\d{13}-/, "");
 }
 
 export interface Step {

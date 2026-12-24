@@ -33,7 +33,7 @@ import { BRANCH_ICON, drawHead, SIDE_ICON, whereText } from "./parts/chat-head";
 import { mentionPicker } from "./parts/mention";
 import { slashPicker } from "./parts/slash";
 import { PICKERS, slashCommands, slashOf } from "../../model/slash-commands";
-import { editDiff, fileDeltas } from "../../model/chat-model";
+import { editDiff, fileDeltas, sentName } from "../../model/chat-model";
 import { ChatRows, drawWorking } from "./parts/messages";
 import { drawQueue } from "./parts/queue";
 import { commandPanel } from "./parts/command-panel";
@@ -494,7 +494,7 @@ export class ChatView {
         this.drawChrome();
       });
       // A dropped file is kept as "<time>-<name>": the name is what the owner knows.
-      chip.append(icon("M6 3h9l4 4v14H6z|M14 3v5h5"), el("span", "no-i18n", (path.split(/[\\/]/).pop() ?? path).replace(/^\d{13}-/, "")), x);
+      chip.append(icon("M6 3h9l4 4v14H6z|M14 3v5h5"), el("span", "no-i18n", sentName(path)), x);
       this.extras.append(chip);
     }
     if (this.pasted.length) {

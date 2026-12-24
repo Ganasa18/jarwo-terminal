@@ -95,7 +95,7 @@ fn conversation(id: &str, request_id: &str, after: &str) -> Value {
         return empty();
     };
     let modified = meta.modified().ok().and_then(|t| t.duration_since(UNIX_EPOCH).ok()).map_or(0, |d| d.as_millis());
-    let version = format!("v8-{}-{modified}-p{}", meta.len(), crate::domains::workspace::previews::generation());
+    let version = format!("v9-{}-{modified}-p{}", meta.len(), crate::domains::workspace::previews::generation());
     if version == after {
         return json!({ "type": "transcript", "request_id": request_id, "id": id, "source": "jsonl", "version": version, "unchanged": true });
     }
@@ -119,11 +119,13 @@ fn conversation(id: &str, request_id: &str, after: &str) -> Value {
     json!({ "type": "transcript", "request_id": request_id, "id": id, "source": "jsonl", "version": version, "working": working, "items": items })
 }
 
-/// Diagram and spec picture cards (cards.rs), in the session's workspace.
+/// Diagram and spec picture cards (cards.rs) in the session's workspace, and
+/// the files a message carries or names (files.rs).
 fn with_cards(id: &str, items: &mut [Value]) {
     if let Ok((_, root)) = crate::domains::design::tool::session_root(&json!({ "jarwo_terminal": id })) {
         super::cards::attach(items, &root);
     }
+    super::files::attach(id, items);
 }
 
 const MAX_IMAGE_BYTES: u64 = 10 * 1024 * 1024;
@@ -175,17 +177,32 @@ fn desktop_file(id: &str, path: &str) -> Result<PathBuf, String> {
     Ok(full)
 }
 
+fn writes(step: &Value) -> bool {
+    const WRITERS: [&str; 9] = ["write", "edit", "multiedit", "notebookedit", "apply_patch", "write_file", "edit_file", "patch", "file_change"];
+    step["k"] == "tool" && WRITERS.contains(&step["name"].as_str().unwrap_or_default().to_lowercase().as_str())
+}
+
+const PATH_KEYS: [&str; 4] = ["file_path", "path", "notebook_path", "filePath"];
+
+/// The file a tool step wrote. The input may be cut short, so only the value
+/// after its key is read.
+pub(super) fn written_path(step: &Value) -> Option<String> {
+    let text = step["text"].as_str().filter(|_| writes(step))?;
+    PATH_KEYS.iter().find_map(|key| {
+        let (_, value) = text.split_once(&format!("\"{key}\":"))?;
+        serde_json::Deserializer::from_str(value).into_iter::<String>().next()?.ok()
+    })
+}
+
 /// Whether a tool step's input names `path` as the file it wrote. Quotes in a
 /// step's content are escaped, so text inside a file cannot pass for the key.
 fn wrote(step: &Value, path: &str) -> bool {
-    const WRITERS: [&str; 9] = ["write", "edit", "multiedit", "notebookedit", "apply_patch", "write_file", "edit_file", "patch", "file_change"];
-    let name = step["name"].as_str().unwrap_or_default().to_lowercase();
-    if step["k"] != "tool" || !WRITERS.contains(&name.as_str()) {
+    if !writes(step) {
         return false;
     }
     let text = step["text"].as_str().unwrap_or_default();
     let quoted = json!(path).to_string();
-    ["file_path", "path", "notebook_path", "filePath"].iter().any(|key| text.contains(&format!("\"{key}\":{quoted}")))
+    PATH_KEYS.iter().any(|key| text.contains(&format!("\"{key}\":{quoted}")))
 }
 
 /// A file outside the workspace that this session's agent wrote, for the PC

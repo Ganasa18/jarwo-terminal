@@ -7,6 +7,7 @@
 //!   review       files, file_diff, summary
 //!   transcript   transcript, image (with picture cards: cards.rs)
 //!   folders      folders
+//!   files        file_put, file_get, file_list (documents both ways; `files` itself is review's)
 //!   usage        usage, tokens
 //!   designs      designs
 //!   cards        open_card (picture cards ride on transcript items)
@@ -19,6 +20,7 @@
 
 mod cards;
 mod designs;
+mod files;
 pub mod folders;
 mod handoff;
 mod permissions;
@@ -113,7 +115,7 @@ pub fn welcome(device: &str) -> Value {
         "capabilities": ["keys", "upload", "transcript", "tool_output", "image", "forget", "folders", "usage", "tokens", "handoff", "permissions", "files", "file_diff", "summary", "designs",
             "pipeline_read_v1", "spec_v1", "pipeline_review_v1", "pipeline_control_v1", "pipeline_diagram_v1", "pipeline_manage_v1", "pipeline_qa_media_v1", "qa_chat_v1", "turn_review_v1",
             // Diagram and spec picture cards in the transcript, and open_card (routes/ws/cards.rs).
-            "picture_cards_v1", "submit_v1", "knowledge_v1"],
+            "picture_cards_v1", "submit_v1", "knowledge_v1", "files_v1"],
         "permissions": remote::permissions::snapshot(),
     })
 }
@@ -181,6 +183,7 @@ pub async fn handle(body: &Value, device: &str, attached: &mut HashSet<String>, 
         "files" | "file_diff" | "summary" | "review_begin" | "turn_diff" | "turn_restore" | "turn_compare" | "turn_review" => return review::dispatch(req, late),
         "transcript" | "tool_output" | "image" => transcript::route(kind, &req).await,
         "folders" => folders::route(&req).await,
+        "file_put" | "file_get" | "file_list" => files::route(kind, &req).await,
         "usage" | "tokens" => usage::route(kind, &req).await,
         "designs" => designs::route(&req).await,
         "open_card" => Some(vec![cards::open(&req)]),
