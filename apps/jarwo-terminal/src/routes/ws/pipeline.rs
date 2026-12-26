@@ -16,14 +16,13 @@
 //! pipeline::changed and domains/spec); the phone then reloads what it shows.
 
 use std::collections::HashMap;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
 use serde_json::{json, Value};
 
 use crate::domains::{pipeline, spec};
-use crate::domains::design::draw_tool;
 use crate::domains::pipeline::{Guard, Receiver};
 use crate::domains::session::launch;
 use crate::domains::session::launch::Start;
@@ -63,8 +62,6 @@ const ACTIONS: [&str; 15] = [
 /// How long an action's result is kept for `pipeline_action_status`, and how many.
 const KEEP: Duration = Duration::from_secs(24 * 60 * 60);
 const MAX_OPERATIONS: usize = 500;
-/// Drawing the gallery stops here; the rest is drawn on the next request.
-const RENDER_BUDGET: Duration = Duration::from_secs(40);
 
 pub fn handles(kind: &str) -> bool {
     READS.contains(&kind) || ACTIONS.contains(&kind)
@@ -75,7 +72,7 @@ pub async fn handle(r: Value) -> Value {
     let request_id = text(&r, "request_id").to_string();
     let kind = text(&r, "type").to_string();
     let result = if kind == "pipeline_ui_manifest" {
-        ui_manifest(r).await
+        super::gallery::manifest(r).await
     } else {
         tauri::async_runtime::spawn_blocking(move || reply(&r)).await.unwrap_or_else(|e| Err(e.to_string()))
     };
@@ -378,83 +375,6 @@ fn spec_answer(root: &Path, name: &str, r: &Value) -> Result<Value, String> {
     opened(root, name)
 }
 
-// ── Review UI gallery ─────────────────────────────────────────────────
-
-/// The screens of the design Review UI looks at, each drawn to a PNG in
-/// jarwo-export/<design>-mobile/ (the `image` request reads it). Pictures
-/// are kept until the design changes; one that cannot be drawn (the window
-/// is closed) has an empty path and the phone shows a placeholder.
-async fn ui_manifest(r: Value) -> Result<Value, String> {
-    let (root, name) = (text(&r, "root").to_string(), text(&r, "name").trim().to_string());
-    let (root, design, version, mut screens) = tauri::async_runtime::spawn_blocking({
-        let name = name.clone();
-        move || {
-            let root = files::workspace_root(&root)?;
-            let (design, version, screens) = pipeline::ui_screens(&root, &name)?;
-            Ok::<_, String>((root, design, version, screens))
-        }
-    })
-    .await
-    .map_err(|e| e.to_string())??;
-    let dir = gallery_dir(&root, &design);
-    let current = std::fs::read_to_string(dir.join(".version")).is_ok_and(|v| v.trim() == version.to_string());
-    if !current {
-        // Another version of the design: its old pictures go.
-        let _ = std::fs::remove_dir_all(&dir);
-    }
-    let started = Instant::now();
-    let mut window = pipeline::app();
-    let mut drew = false;
-    for (i, screen) in screens.iter_mut().enumerate() {
-        let title = screen["name"].as_str().unwrap_or_default().to_string();
-        let file = dir.join(format!("{:02}-{}.png", i + 1, file_slug(&title)));
-        if !file.is_file() {
-            if let Some(app) = window.as_ref().filter(|_| started.elapsed() < RENDER_BUDGET) {
-                let which = screen["id"].as_str().filter(|id| !id.is_empty()).unwrap_or(&title).to_string();
-                match draw_tool::screen_png(app, &root, &design, &which).await.and_then(|png| write_png(&dir, &file, &png)) {
-                    Ok(()) => drew = true,
-                    Err(error) => {
-                        tracing::warn!(%error, design = %design, screen = %title, "Pipeline gallery: screen not drawn");
-                        // The window did not draw one: it will not draw the next either.
-                        window = None;
-                    }
-                }
-            }
-        }
-        screen["path"] = json!(if file.is_file() { files::plain_path(&file.display().to_string()) } else { String::new() });
-        if let Some(o) = screen.as_object_mut() {
-            o.remove("id");
-        }
-    }
-    let mut version = version;
-    if drew {
-        // Drawing saves the design again (the window normalises it): the
-        // pictures belong to what is in the file now.
-        let (root, name) = (root.clone(), name.clone());
-        if let Ok(Ok((_, after, _))) = tauri::async_runtime::spawn_blocking(move || pipeline::ui_screens(&root, &name)).await {
-            version = after;
-        }
-        let _ = std::fs::write(dir.join(".version"), version.to_string());
-    }
-    Ok(json!({ "design": design, "version": version.to_string(), "screens": screens }))
-}
-
-fn gallery_dir(root: &Path, design: &str) -> PathBuf {
-    root.join("jarwo-export").join(format!("{}-mobile", file_slug(design.trim())))
-}
-
-fn file_slug(name: &str) -> String {
-    let s: String = name.trim().chars().map(|c| if c.is_alphanumeric() || c == '-' || c == '_' { c } else { '-' }).take(60).collect();
-    if s.trim_matches('-').is_empty() { "layar".into() } else { s }
-}
-
-fn write_png(dir: &Path, file: &Path, png: &str) -> Result<(), String> {
-    use base64::Engine;
-    let bytes = base64::engine::general_purpose::STANDARD.decode(png).map_err(|e| e.to_string())?;
-    std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
-    std::fs::write(file, bytes).map_err(|e| e.to_string())
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -526,14 +446,5 @@ mod tests {
         assert!(matches!(receiver(&json!({ "session": "t1" })), Ok(Receiver::Session("t1"))));
         assert!(matches!(receiver(&json!({ "agent": "claude" })), Ok(Receiver::Agent("claude"))));
         assert!(receiver(&json!({})).is_err());
-    }
-
-    #[test]
-    fn gallery_files_stay_in_their_folder() {
-        assert_eq!(file_slug("Masuk / Daftar"), "Masuk---Daftar");
-        assert_eq!(file_slug("../.."), "layar");
-        let dir = gallery_dir(Path::new("C:/w"), "../luar");
-        assert!(dir.starts_with("C:/w/jarwo-export"));
-        assert!(!dir.to_string_lossy().contains(".."));
     }
 }
