@@ -21,7 +21,7 @@ const AGENT_KEY = "jarwo.terminal.agent-lang";
 const ATTRS = ["title", "placeholder", "aria-label", "data-tip"] as const;
 /** Where people's own words are: never translated. */
 const SKIP = [
-  ".xterm", ".dw-world", ".md", ".sp-doc", ".you", ".answer", ".out", ".chat-tool-items", ".ci",
+  ".xterm", ".dw-world", ".md", ".sp-doc", ".you", ".msg-you .bub", ".answer", ".out", ".chat-tool-items", ".ci",
   ".monaco-editor", "pre", "code", "svg", "script", "style", "[contenteditable]", "[data-no-i18n]", "textarea",
   ".no-i18n",
   ".dmg-text b", ".dws-name", ".dws-lay-name .l", ".pu-need-name", ".pu-code",

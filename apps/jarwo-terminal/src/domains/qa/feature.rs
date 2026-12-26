@@ -9,7 +9,6 @@ use std::io::{Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use base64::{engine::general_purpose::STANDARD, Engine};
 use serde_json::{json, Value};
 
 use crate::helpers::time::now_ms;
@@ -23,8 +22,6 @@ const SILENT_BY_HAND: u64 = 30 * 60_000;
 const NEVER_RAN: u64 = 10 * 60_000;
 const MAX_RUNS: usize = 40;
 const MAX_STEPS: usize = 60;
-const MAX_FILE: u64 = 256 * 1024 * 1024;
-const CHUNK: u64 = 2 * 1024 * 1024;
 
 pub fn tool_handle(p: &Value) -> String {
     let done = crate::domains::design::tool::session_root(p).and_then(|(session, root)| run(&root, &session, &p["arguments"]));
@@ -317,13 +314,7 @@ pub fn list(root: &Path, keep_days: u32) -> Vec<Value> {
 /// A picture or video of a run, in parts.
 pub fn file(root: &Path, id: &str, name: &str, offset: u64) -> Result<Value, String> {
     let path = media_file(&run_dir(root, id)?, name)?;
-    let mut f = std::fs::File::open(path).map_err(|e| e.to_string())?;
-    let size = f.metadata().map_err(|e| e.to_string())?.len();
-    if size > MAX_FILE {
-        return Err("Berkas ini terlalu besar untuk diputar di sini. Buka dari folder bukti.".into());
-    }
-    let mut bytes = Vec::new();
-    f.seek(SeekFrom::Start(offset)).and_then(|_| f.take(CHUNK).read_to_end(&mut bytes)).map_err(|e| e.to_string())?;
+    let (size, data) = crate::infra::media::piece(&path, offset)?.ok_or("Berkas ini terlalu besar untuk diputar di sini. Buka dari folder bukti.")?;
     let mime = match extension(name).as_str() {
         "png" => "image/png",
         "webp" => "image/webp",
@@ -331,7 +322,7 @@ pub fn file(root: &Path, id: &str, name: &str, offset: u64) -> Result<Value, Str
         "webm" => "video/webm",
         _ => "image/jpeg",
     };
-    Ok(json!({ "size": size, "mime": mime, "data": STANDARD.encode(bytes) }))
+    Ok(json!({ "size": size, "mime": mime, "data": data }))
 }
 
 pub(super) fn media_file(dir: &Path, name: &str) -> Result<PathBuf, String> {

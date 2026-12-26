@@ -11,6 +11,7 @@ import "@domains/agent/components/abilities/abilities.css";
 import "@domains/agent/components/agents-page/agents-page.css";
 import "@domains/settings/components/settings-page/settings-page.css";
 import "@domains/agent/components/token-tools/token-tools.css";
+import "@domains/production/components/hyperframes-page/hyperframes-page.css";
 import "@domains/plugin/components/plugin-page/plugin-page.css";
 import "@domains/plugin/components/plugin-frame/plugin-frame.css";
 import "@domains/diagram/components/diagram-page/diagram.css";

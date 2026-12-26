@@ -1,6 +1,6 @@
 // Setelan (the gear): the settings that hold for the whole app, on one page.
 // Umum › Bahasa; Agen & model › CLI di PC, Model & kunci; Kemampuan agen › Skill,
-// MCP, Hook, Hemat token; Keamanan › Safe Anything; Integrasi › Plugin; Desain ›
+// MCP, HyperFrames, Hook, Hemat token; Keamanan › Safe Anything; Integrasi › Plugin; Desain ›
 // Gaya desain. What a workspace runs with (executors, Model per
 // tugas, QA) stays on the Orkestrasi page. The side list can be searched.
 import type { View } from "@app/layout/rail/rail";
@@ -14,12 +14,13 @@ import { cliCount, cliList, modelKeys, type AgentsCtx } from "@domains/agent/com
 import { hooksPanel, mcpServersPanel, skillsPanel } from "@domains/agent/components/abilities";
 import { safePanel, tokenTools } from "@domains/agent/components/token-tools";
 import type { Session } from "@shared/api/types";
+import { hyperframesPanel } from "@domains/production/components/hyperframes-page";
 import { pluginPage } from "@domains/plugin/components/plugin-page";
 import { useDesignStyles } from "../../hooks/use-design-styles";
 import { languageSection } from "./parts/language";
 import { stylesSection } from "./parts/styles-section";
 
-export type SettingsSection = "bahasa" | "cli" | "model" | "skill" | "mcp" | "hook" | "hemat" | "aman" | "plugin" | "gaya";
+export type SettingsSection = "bahasa" | "cli" | "model" | "skill" | "mcp" | "hyperframes" | "hook" | "hemat" | "aman" | "plugin" | "gaya";
 
 /** Setelan's view, and a way to open it at one section. */
 export interface SettingsPage extends View {
@@ -40,6 +41,7 @@ const SECTIONS: Section[] = [
   { key: "model", group: "Agen & model", label: "Model & kunci", words: "jev key kunci api model lokal local ollama loopback" },
   { key: "skill", group: "Kemampuan agen", label: "Skill", words: "skill skills stitch ui craft github paket pack agen agent" },
   { key: "mcp", group: "Kemampuan agen", label: "MCP", words: "mcp server alat tools kanvas stitch context7 kunci key" },
+  { key: "hyperframes", group: "Kemampuan agen", label: "HyperFrames", words: "video hyperframes render produksi iklan film storyboard ffmpeg" },
   { key: "hook", group: "Kemampuan agen", label: "Hook", words: "hook relay izinkan tolak status tab" },
   { key: "hemat", group: "Kemampuan agen", label: "Hemat token", words: "rtk ponytail token hemat irit saving biaya cost plugin" },
   { key: "aman", group: "Keamanan", label: "Safe Anything", words: "safe anything keamanan security scan pindai rahasia secret" },
@@ -97,6 +99,7 @@ export function settingsPage(store: Store, opened: (s: Session) => void): Settin
   const tokens = tokenTools(store, () => drawSide());
   const skills = skillsPanel(store, () => drawSide());
   const servers = mcpServersPanel(store, () => drawSide());
+  const video = hyperframesPanel(store, () => drawSide());
   const hooks = hooksPanel(store, () => drawSide());
   const safe = safePanel(store);
   const plugins = pluginPage(store, () => drawSide(), opened);
@@ -159,6 +162,7 @@ export function settingsPage(store: Store, opened: (s: Session) => void): Settin
     model: agents(keys),
     skill: skills,
     mcp: servers,
+    hyperframes: video,
     hook: hooks,
     hemat: tokens,
     aman: safe,
@@ -173,6 +177,7 @@ export function settingsPage(store: Store, opened: (s: Session) => void): Settin
     if (key === "hemat") return trail(tokens.word());
     if (key === "skill") return el("span", "r", skills.word());
     if (key === "mcp") return el("span", "r", servers.word());
+    if (key === "hyperframes") return el("span", "r", video.word());
     if (key === "hook") return el("span", "r", hooks.word());
     if (key === "plugin") {
       const n = plugins.count();
@@ -230,6 +235,7 @@ export function settingsPage(store: Store, opened: (s: Session) => void): Settin
       if (section !== "hemat") tokens.refresh();
       if (section !== "skill") skills.refresh();
       if (section !== "mcp") servers.refresh();
+      if (section !== "hyperframes") video.refresh();
       if (section !== "hook") hooks.refresh();
       if (section !== "plugin") plugins.refresh();
       if (!styles.state.value.catalog) styles.enter();

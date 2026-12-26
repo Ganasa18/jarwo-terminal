@@ -1,0 +1,55 @@
+/* A video in the chat (domains/production/components/video-card): the
+   storyboard to approve, the player with one bar per scene, what happens. */
+.vid-card { display: grid; gap: 10px; min-width: 0; }
+.vid-player { width: 100%; max-width: min(720px, calc(480px * var(--ratio, 1.78))); overflow: hidden; border-radius: 10px; background: var(--card); box-shadow: inset 0 0 0 1px var(--border); }
+.vid-stage { position: relative; aspect-ratio: var(--ratio, 1.78); background: #000; }
+.vid-stage video { display: block; width: 100%; height: 100%; object-fit: contain; cursor: pointer; }
+.vid-wait { position: absolute; inset: 0; margin: 0; display: grid; place-items: center; padding: 0 24px; background: #000; color: #b9b9c2; font-size: 12.5px; text-align: center; }
+.vid-wait[hidden] { display: none; }
+.vid-bar { display: flex; align-items: center; gap: 10px; padding: 8px 12px; }
+.vid-b { width: 28px; height: 28px; display: grid; place-items: center; flex: none; border-radius: 7px; color: var(--text); }
+.vid-b[hidden] { display: none; }
+.vid-b:hover { background: color-mix(in srgb, var(--text) 9%, transparent); }
+.vid-b svg { width: 16px; height: 16px; }
+.vid-time { flex: none; min-width: 70px; color: var(--text-muted); font-size: 11.5px; font-variant-numeric: tabular-nums; }
+.vid-bars { flex: 1; display: flex; gap: 3px; min-width: 0; }
+.vid-scene { position: relative; flex: 1 1 0; min-width: 6px; height: 24px; }
+.vid-scene::before, .vid-scene u { content: ""; position: absolute; left: 0; top: 10px; height: 4px; border-radius: 2px; }
+.vid-scene::before { width: 100%; background: color-mix(in srgb, var(--text) 26%, transparent); }
+.vid-scene.on::before { background: color-mix(in srgb, var(--text) 48%, transparent); }
+.vid-scene u { background: var(--text); }
+.vid-scene:hover::before { background: color-mix(in srgb, var(--text) 60%, transparent); }
+.vid-player:fullscreen { display: flex; flex-direction: column; max-width: none; border-radius: 0; background: #000; }
+.vid-player:fullscreen .vid-stage { flex: 1; min-height: 0; aspect-ratio: auto; }
+
+.vid-f { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-width: 0; }
+.vid-f small { color: var(--text-muted); font-size: 11.5px; }
+.vid-act { height: 32px; padding: 0 12px; border-radius: 8px; color: var(--text-muted); font: 600 12.5px var(--font); white-space: nowrap; }
+.vid-act[hidden] { display: none; }
+.vid-act:hover:not(:disabled) { color: var(--text); background: color-mix(in srgb, var(--text) 7%, transparent); }
+.vid-act.sec { background: var(--card); color: var(--text); }
+.vid-act.sec:hover:not(:disabled) { background: var(--surface-2); }
+.vid-act.pri, .vid-act.pri:hover:not(:disabled) { background: var(--accent); color: var(--accent-text); }
+.vid-act:disabled { opacity: 0.55; cursor: default; }
+
+.vid-board { display: grid; gap: 12px; padding: 14px 16px; border-radius: 10px; background: var(--card); box-shadow: inset 0 0 0 1px var(--border); }
+.vid-h { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 16px; font-size: 13.5px; }
+.vid-h small { color: var(--text-muted); font-size: 11.5px; }
+.vid-scenes { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px 16px; margin: 0; padding: 0; list-style: none; max-height: 420px; overflow-y: auto; }
+.vid-scenes li { display: grid; align-content: start; gap: 2px; min-width: 0; padding-top: 8px; border-top: 2px solid color-mix(in srgb, var(--text) 22%, transparent); }
+.vid-scenes b { overflow: hidden; font-size: 12.5px; text-overflow: ellipsis; white-space: nowrap; }
+.vid-scenes small { color: var(--text-muted); font-size: 11.5px; }
+.vid-scenes p { display: -webkit-box; margin: 4px 0 0; overflow: hidden; color: var(--text-muted); font-size: 12px; line-height: 1.45; overflow-wrap: anywhere; -webkit-box-orient: vertical; -webkit-line-clamp: 4; }
+
+.vid-line { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-width: 0; margin: 0; color: var(--text-muted); font-size: 12.5px; }
+.vid-line b { color: var(--text); font-weight: 600; }
+.vid-what { min-width: 0; overflow-wrap: anywhere; }
+.vid-line p { flex-basis: 100%; margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.vid-line.bad p { color: var(--err-text); }
+
+/* The scene the next message is about, over the box. */
+.chat-chips.chat-extras .chip.scene { flex: none; max-width: 100%; height: 44px; gap: 10px; padding: 0 4px 0 6px; color: var(--text-muted); }
+.chat-chips .chip.scene img { height: 32px; border-radius: 4px; }
+.chat-chips .chip.scene b { color: var(--text); font-size: 12px; }
+.chat-chips .chip.scene .x { width: 22px; height: 22px; border-radius: 5px; font-size: 10px; }
+.chat-chips .chip.scene .x:hover { background: color-mix(in srgb, var(--text) 10%, transparent); color: var(--text); }

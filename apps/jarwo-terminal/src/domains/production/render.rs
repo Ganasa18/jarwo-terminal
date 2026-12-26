@@ -27,6 +27,11 @@ pub fn running(id: &str) -> bool {
     jobs(|j| j.contains_key(id))
 }
 
+/// A render anywhere, or one that waits its turn.
+pub fn busy() -> bool {
+    jobs(|j| !j.is_empty())
+}
+
 /// Leaves the list however the job ends, also by a panic.
 struct Listed(String);
 impl Drop for Listed {

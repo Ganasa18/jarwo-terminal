@@ -44,4 +44,4 @@ Screens, PC: 1 ask, 2 result, 3 editor, 4 frame by frame, 5 storyboard, 6 qualit
 
 ## Already built
 
-ISS-001, ISS-002, ISS-003 and ISS-005 are in the code (`docs/PRODUCTION.md`). The Issue Generator leaves them out and takes them as done where another issue depends on them. The one tool is `produksi_video`; later issues add to it instead of making more tools. Not in it yet: render checkpoints and reuse of unchanged scenes (ISS-008, ISS-026).
+ISS-001, ISS-002, ISS-003, ISS-005, ISS-010 and ISS-031 are in the code (`docs/PRODUCTION.md`). The Issue Generator leaves them out and takes them as done where another issue depends on them. The one tool is `produksi_video`; later issues add to it instead of making more tools. Not in it yet: render checkpoints and reuse of unchanged scenes (ISS-008, ISS-026); on the chat card, the table of files and roles (ISS-006), pictures in the storyboard (ISS-009) and the buttons to the Produksi page, the editor and the quality report, which come with those pages; on the settings page, everything below the table of abilities (ISS-025, ISS-032).

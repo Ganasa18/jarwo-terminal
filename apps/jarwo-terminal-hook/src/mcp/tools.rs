@@ -387,10 +387,12 @@ fn test_tool() -> Value {
 fn video_tool() -> Value {
     json!({
         "name": "produksi_video",
-        "description": "Make a video on this PC (HyperFrames: HTML rendered to MP4, no cloud, no cost) when the owner asks for one. aksi mulai with judul and permintaan (the owner's words) returns an id, a folder and the rules for writing it; rencana sets the scenes in order with their seconds and writes a page to fill in; render makes the file in the background, mutu draf to look at first, akhir for the finished one; baca shows the state, the problem if a render failed, and where the files are; batal stops it. The storyboard may wait for the owner's yes. Look at frames of the draft yourself before the final render, and say plainly what you could not check. Do not use a paid or online service for any part without asking the owner first.",
+        "description": "Make a video on this PC (HyperFrames: HTML rendered to MP4, no cloud, no cost) when the owner asks for one. aksi panduan lists guides on how to make a good one (topik reads one). aksi mulai with judul and permintaan (the owner's words) returns an id, a folder and the rules for writing it; rencana sets the scenes in order with their seconds and writes a page to fill in; render makes the file in the background, mutu draf to look at first, akhir for the finished one; baca shows the state, the problem if a render failed, and where the files are; batal stops it; bunyi lists free sound effects, with id and nama it copies one into the video's assets. The owner sees the storyboard and the finished video in the chat by itself, so do not list files or paste the plan again. The storyboard may wait for the owner's yes, and an ability may be switched off by them. Look at frames of the draft yourself before the final render, and say plainly what you could not check. Do not use a paid or online service for any part without asking the owner first.",
         "inputSchema": { "type": "object", "properties": {
-            "aksi": { "type": "string", "enum": ["mulai", "rencana", "render", "baca", "batal"] },
+            "aksi": { "type": "string", "enum": ["panduan", "mulai", "rencana", "bunyi", "render", "baca", "batal"] },
             "id": { "type": "string", "description": "What mulai returned. baca without it lists this chat's videos." },
+            "topik": { "type": "string", "maxLength": 60, "description": "panduan: the guide to read; without it the list." },
+            "nama": { "type": "string", "maxLength": 60, "description": "bunyi: the sound effect to copy; without it the list." },
             "judul": { "type": "string", "maxLength": 80, "description": "mulai: a few words, in the owner's language." },
             "permintaan": { "type": "string", "maxLength": 4000, "description": "mulai: what the owner asked for." },
             "ukuran": { "type": "string", "enum": ["16:9", "9:16", "4:5", "1:1"], "description": "mulai: 16:9 unless asked otherwise." },

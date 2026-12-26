@@ -150,19 +150,9 @@ pub fn desktop_image(id: &str, path: &str) -> Result<Value, String> {
 pub fn save_desktop_image(id: &str, path: &str, name: &str) -> Result<String, String> {
     let full = desktop_file(id, path)?;
     if !full.extension().is_some_and(|e| e.eq_ignore_ascii_case("png")) { return Err("Hanya gambar PNG yang bisa disimpan.".into()); }
-    let home = crate::infra::platform::home().ok_or("Folder Downloads tidak ditemukan.")?;
-    let downloads = home.join("Downloads");
-    std::fs::create_dir_all(&downloads).map_err(|e| e.to_string())?;
     let base = crate::domains::workspace::previews::stem_part(name);
-    let base = if base.is_empty() { "gambar".to_string() } else { base };
-    let target = (0..100).map(|n| downloads.join(if n == 0 { format!("{base}.png") } else { format!("{base}-{n}.png") }))
-        .find(|p| !p.exists()).ok_or("Folder Downloads penuh dengan nama ini.")?;
-    std::fs::copy(&full, &target).map_err(|e| e.to_string())?;
-    #[cfg(windows)]
-    {
-        let _ = std::process::Command::new("explorer.exe").arg(format!("/select,{}", target.display())).spawn();
-    }
-    Ok(target.to_string_lossy().into_owned())
+    let base = if base.is_empty() { "gambar" } else { &base };
+    crate::infra::media::to_downloads(&full, base, "png").map(|p| p.to_string_lossy().into_owned())
 }
 
 /// A picture the PC chat may open: in the session's workspace, or a pasted one.

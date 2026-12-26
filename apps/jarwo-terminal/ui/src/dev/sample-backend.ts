@@ -15,6 +15,7 @@ import { SampleKnowledge } from "./fixtures/knowledge";
 import type { NewPlugin, PluginAnswer } from "@domains/plugin";
 import { SamplePlugins } from "./fixtures/plugins";
 import { SampleGit } from "./fixtures/git";
+import { SAMPLE_VIDEO_CHAT, SAMPLE_VIDEO_SESSION, SampleProductions } from "./fixtures/production";
 import { SampleFeatureTests } from "./fixtures/feature-tests";
 import { SampleQa } from "./fixtures/qa";
 import { SampleWorktrees } from "./fixtures/worktrees";
@@ -76,6 +77,18 @@ export class SampleBackend implements Backend {
   qaVmStop = (name: string) => this.qa.vmStop(name);
   qaRecordingOpen = async () => {};
   qaRecordingDelete = (root: string, file: string) => this.qa.recordingDelete(root, file);
+  private videos = new SampleProductions();
+  production = this.videos.production;
+  productionApprove = this.videos.productionApprove;
+  productionCancel = this.videos.productionCancel;
+  productionFile = this.videos.productionFile;
+  productionSave = this.videos.productionSave;
+  hyperframes = this.videos.hyperframes;
+  hyperframesInstall = this.videos.hyperframesInstall;
+  hyperframesRemove = this.videos.hyperframesRemove;
+  hyperframesLatest = this.videos.hyperframesLatest;
+  hyperframesAbilities = this.videos.hyperframesAbilities;
+  hyperframesAbilitySet = this.videos.hyperframesAbilitySet;
   private tests = new SampleFeatureTests();
   featureTests = (root: string) => this.tests.featureTests(root);
   featureTestFile = (root: string, id: string, file: string, offset: number) => this.tests.featureTestFile(root, id, file, offset);
@@ -281,6 +294,7 @@ export class SampleBackend implements Backend {
   transcript = async (id: string, after: string): Promise<Transcript> => {
     const s = this.data.sessions.find((x) => x.id === id);
     const known = s?.agent !== "pwsh";
+    if (id === SAMPLE_VIDEO_SESSION) return after === "video" ? { source: "jsonl", version: "video", unchanged: true } : { source: "jsonl", version: "video", items: SAMPLE_VIDEO_CHAT };
     if (after === "1") return { source: "jsonl", version: "1", unchanged: true };
     return known ? { source: "jsonl", version: "1", items: SAMPLE_CHAT } : { source: "screen", version: "", items: [] };
   };

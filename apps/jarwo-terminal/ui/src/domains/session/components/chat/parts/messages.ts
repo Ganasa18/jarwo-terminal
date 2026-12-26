@@ -1,7 +1,7 @@
 // The conversation as rows: the owner's messages as bubbles, the agent's
 // turns (its name, the steps it took folded into one line of counts, its
 // answers with the pictures they name, design cards, diagram and spec
-// picture cards (routes/ws/cards.rs), what it looked at),
+// picture cards (routes/ws/cards.rs), the video it makes, what it looked at),
 // and while it works a line that says so, with Esc to stop it.
 import type { Store } from "@app/state/store";
 import type { ChatCard, ChatItem, Session } from "@shared/api/types";
@@ -11,6 +11,7 @@ import { badge } from "@shared/ui/atoms/badge/badge";
 import { icon } from "@shared/ui/atoms/icon/icon";
 import { copyButton, markdown } from "@shared/ui/organisms/markdown/markdown";
 import { baseName, delta, fileDeltas, isPlan, ownerMessage, sentName, shotOf, step, summarize, type Step, type ToolItem } from "../../../model/chat-model";
+import { videoOf } from "@domains/production";
 import { shotView } from "./shots";
 import { outputControls } from "./output";
 
@@ -28,6 +29,8 @@ export interface ThreadCtx {
   toTerminal(): void;
   openFile(path: string, changes?: boolean): void;
   fileCards: boolean;
+  /** The card of a video, the same one each time. */
+  videoCard(id: string): HTMLElement;
   watchPictures(): void;
 }
 
@@ -116,6 +119,12 @@ function threadRows(ctx: ThreadCtx, keep: KeepRow): HTMLElement[] {
     }
     pending = [];
   };
+  // One card per video, where the conversation last spoke of it.
+  const videos = new Map<string, number>();
+  ctx.items.forEach((item, index) => {
+    const video = item.k === "tool" && videoOf(item.name, item.result);
+    if (video) videos.set(video, index);
+  });
   ctx.items.forEach((item, index) => {
     if (item.k === "user") {
       flush();
@@ -147,6 +156,11 @@ function threadRows(ctx: ThreadCtx, keep: KeepRow): HTMLElement[] {
         flush();
         bodyRows.push(keep(`shot:${index}`, item, () => lookCard(item)));
       } else pending.push({ item, index });
+      const video = videoOf(item.name, item.result);
+      if (video && videos.get(video) === index) {
+        flush();
+        bodyRows.push(ctx.videoCard(video));
+      }
       if (item.card) {
         flush();
         const card = item.card;

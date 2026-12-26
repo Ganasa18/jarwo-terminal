@@ -10,9 +10,26 @@ A video is asked for in chat, planned in scenes, written as one HTML composition
 | Install, doctor, render with HyperFrames 0.10.70 | `domains/production/engine/` |
 | Render queue, stop, check of the result | `domains/production/render.rs` |
 | Agent tool `produksi_video` | `domains/production/tool.rs` |
+| Which agent may use what | `domains/production/abilities.rs` |
+| HyperFrames' own guides, looks and sounds for the agents | `domains/production/engine/guide.rs` |
 | Owner's calls `production_*` | `routes/ipc/production.rs` |
+| The card in the chat, Settings › HyperFrames | `ui/src/domains/production/` |
 
-There is no screen for it yet (ISS-010, 011, 031). Until then HyperFrames cannot be installed from the window.
+## In the window
+
+**Chat.** Every answer of `produksi_video` starts with `[video:<id>]`. The chat finds it and draws one card per video, where it was last mentioned: the storyboard with "Start production", the render with "Stop", what went wrong with "Ask the agent to fix it", or the video. The card reads the state itself, only while it is on screen. "Change scene 2" puts that scene in the message box; the agent gets its number, name and times before the owner's words. "Save video" copies the file to Downloads.
+
+![A scene changed from the chat](screenshots/production/scene-changed.png)
+
+**Settings › HyperFrames.** Install, remove, look for a newer version, and one switch per agent and ability. Only what is off is stored (`hyperframes/abilities.json` in Jarwo's data folder). The tool itself refuses what is off, so it holds at once, also in a session already running. "Ready-made components" and "Learn from an example video" are listed but cannot be switched on: they come with ISS-023 and with a registry that needs no network.
+
+![Settings per agent](screenshots/production/hyperframes-settings.png)
+
+Not there yet: the files with their roles (ISS-006), pictures in the storyboard, the Produksi page and the editor (ISS-011, 027 and on), and the lower half of the settings page: preview size, renders at once, the repair limit, paid services (ISS-025, 032).
+
+## Guides for the agents
+
+Nothing is copied into the agents' skill folders. `aksi panduan` serves the reference texts that come with HyperFrames, one topic per call, without the lines that would tell an agent to run its command line, sign in, download, use a paid service, or send a usage note. `aksi bunyi` lists the sound effects in the package and copies one into the composition.
 
 ## A render
 
@@ -27,7 +44,7 @@ HyperFrames' own switch, `PRODUCER_RESTRICT_PAGE_NETWORK`, closes private addres
 
 HyperFrames asks Google for each font before it takes its bundled one. The guard refuses that quietly. A font that is not bundled and not in the composition is a failure.
 
-Usage data and update checks are off. The skills that come with HyperFrames tell an agent to send a usage note and to keep the owner's preferences in HyperFrames; that has to be taken out before they are given to an agent (ISS-031).
+Usage data and update checks are off. The skills that come with HyperFrames tell an agent to send a usage note and to keep the owner's preferences in HyperFrames; `guide.rs` takes that out, and a live test reads every topic for what slipped through.
 
 ## Install
 
