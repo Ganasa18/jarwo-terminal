@@ -54,7 +54,7 @@ fn run(root: &Path, session: &str, a: &Value) -> Result<String, String> {
             let given = one_word(&text(a, "perintah", 2000))?;
             let dir = make(root, session, &title, &steps, given.is_empty() && plan.is_none())?;
             let command = match &plan {
-                Some((_, p)) => { write(&dir, "plan.json", p)?; super::auto::command(&slashed(&dir.join("plan.json")))? }
+                Some((_, p)) => { write(&dir, "plan.json", p)?; tell(session); super::auto::command(&slashed(&dir.join("plan.json")))? }
                 None => given,
             };
             let id = dir.file_name().unwrap_or_default().to_string_lossy().to_string();
@@ -122,12 +122,12 @@ fn write(dir: &Path, name: &str, v: &Value) -> Result<(), String> {
     std::fs::write(dir.join(name), v.to_string()).map_err(|e| e.to_string())
 }
 
-fn read(dir: &Path, name: &str) -> Value {
+pub(super) fn read(dir: &Path, name: &str) -> Value {
     std::fs::read_to_string(dir.join(name)).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or(Value::Null)
 }
 
 /// The run's folder; the id is one plain name, and no link leads out.
-fn run_dir(root: &Path, id: &str) -> Result<PathBuf, String> {
+pub(super) fn run_dir(root: &Path, id: &str) -> Result<PathBuf, String> {
     if id.is_empty() || !id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-') {
         return Err("id uji tidak dikenal".into());
     }
@@ -233,7 +233,7 @@ fn state(now: u64, run: &Value, start: &Value, exit: &Value, alive: u64, missing
     if missing || (by_hand && none) { "kurang" } else { "lulus" }
 }
 
-fn view(dir: &Path, now: u64) -> Value {
+pub(super) fn view(dir: &Path, now: u64) -> Value {
     let (run, start, exit) = (read(dir, "run.json"), read(dir, "start.json"), read(dir, "exit.json"));
     let started = start["started"].as_u64().or(run["created"].as_u64()).unwrap_or_default();
     let done = steps(dir);
@@ -334,7 +334,7 @@ pub fn file(root: &Path, id: &str, name: &str, offset: u64) -> Result<Value, Str
     Ok(json!({ "size": size, "mime": mime, "data": STANDARD.encode(bytes) }))
 }
 
-fn media_file(dir: &Path, name: &str) -> Result<PathBuf, String> {
+pub(super) fn media_file(dir: &Path, name: &str) -> Result<PathBuf, String> {
     let plain = Path::new(name).file_name().and_then(|n| n.to_str()) == Some(name) && !name.contains(':');
     if !plain || !(is_picture(name) || matches!(extension(name).as_str(), "mp4" | "webm")) {
         return Err("berkas bukti tidak dikenal".into());
@@ -355,33 +355,58 @@ pub fn stop(root: &Path, id: &str) -> Result<(), String> {
     std::fs::write(dir.join("stop"), "").map_err(|e| e.to_string())
 }
 
-/// The same command again, on the owner's click. `command` is what the page
-/// showed: the files are where agents can write, so another one is refused.
-pub fn again(root: &Path, id: &str, command: &str) -> Result<String, String> {
+/// The same test again, on the owner's click, for the session it belonged to.
+/// `command` is what the page showed: the files are where agents can write, so
+/// another one is refused. None (a phone, which shows no command): only an
+/// automatic test, by its plan and this program's own runner.
+pub fn again(root: &Path, id: &str, command: Option<&str>) -> Result<String, String> {
     let dir = run_dir(root, id)?;
     let (run, start) = (read(&dir, "run.json"), read(&dir, "start.json"));
-    if command.trim().is_empty() || start["command"] != command {
+    if command.is_some_and(|c| c.trim().is_empty() || start["command"] != c) {
         return Err("Perintah uji ini berubah sejak ditampilkan. Muat ulang, lalu periksa lagi.".into());
     }
     let cwd = PathBuf::from(start["cwd"].as_str().unwrap_or_default());
     if !cwd.is_dir() {
         return Err(format!("Folder uji ini sudah tidak ada: {}", cwd.display()));
     }
+    let plan = std::fs::read_to_string(dir.join("plan.json")).ok();
+    if command.is_none() {
+        super::auto::Plan::parse(plan.as_deref().ok_or("Rencana uji ini sudah tidak ada.")?)?;
+    }
     let steps: Vec<String> = run["steps"].as_array().into_iter().flatten().filter_map(|s| s.as_str().map(String::from)).collect();
-    let next = make(root, "", run["title"].as_str().unwrap_or("Uji"), &steps, false)?;
+    let session = run["session"].as_str().unwrap_or_default();
+    let next = make(root, session, run["title"].as_str().unwrap_or("Uji"), &steps, false)?;
+    if let Err(e) = start_again(&next, plan.as_deref(), command, &cwd) {
+        let _ = std::fs::remove_dir_all(&next);
+        return Err(e);
+    }
+    tell(session);
+    Ok(next.file_name().unwrap_or_default().to_string_lossy().to_string())
+}
+
+fn start_again(next: &Path, plan: Option<&str>, command: Option<&str>, cwd: &Path) -> Result<(), String> {
+    // Kept with every run: the old one may be gone when it is run again.
+    if let Some(plan) = plan {
+        std::fs::write(next.join("plan.json"), plan).map_err(|e| e.to_string())?;
+    }
+    let command = match command {
+        Some(c) => c.to_string(),
+        None => super::auto::command(&slashed(&next.join("plan.json")))?,
+    };
     let mut cmd = std::process::Command::new(crate::domains::agent::hooks::relay_path());
-    cmd.arg("uji").arg(slashed(&next)).arg("--").arg(command).current_dir(cwd)
+    cmd.arg("uji").arg(slashed(next)).arg("--").arg(command).current_dir(cwd)
         .stdin(std::process::Stdio::null()).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null());
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
         cmd.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
     }
-    if let Err(e) = cmd.spawn() {
-        let _ = std::fs::remove_dir_all(&next);
-        return Err(format!("Uji tidak bisa dijalankan: {e}"));
-    }
-    Ok(next.file_name().unwrap_or_default().to_string_lossy().to_string())
+    cmd.spawn().map(drop).map_err(|e| format!("Uji tidak bisa dijalankan: {e}"))
+}
+
+/// Phones that show this session look for its new test.
+fn tell(session: &str) {
+    crate::infra::events::emit_with(|| json!({ "type": "uji_changed", "id": session }));
 }
 
 /// The proof's folder (`what` empty), its whole output (`log`) or its report (`laporan`), in the PC's own program.
@@ -430,8 +455,9 @@ mod tests {
         write(&dir, "exit.json", &json!({ "code": 0, "ended": now_ms(), "stopped": false })).unwrap();
         assert_eq!(list(&r, 14)[0]["state"], "kurang", "a planned check nobody reported is not a pass");
         // The owner's rerun only takes what the page showed.
-        assert!(again(&r, &id, "rm -rf /").is_err());
+        assert!(again(&r, &id, Some("rm -rf /")).is_err());
         assert!(run(&r, "s1", &json!({ "aksi": "langkah", "id": id, "nama": "Dua", "hasil": "lulus" })).is_err());
+        assert!(again(&r, &id, None).is_err(), "without a plan a phone cannot run it");
         std::fs::remove_dir_all(r).unwrap();
     }
 

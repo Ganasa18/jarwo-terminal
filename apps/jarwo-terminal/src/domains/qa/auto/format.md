@@ -39,6 +39,7 @@ periksa, what proves it ("nama" is its title, "wajib": false makes it a note, {m
   { "jenis": "jaringan", "metode": "POST", "path": "/api/merchants", "status": 201, "jumlah": 1 }
   { "jenis": "api", "path": "/api/merchants?q={phone}", "jalur": "/items", "berisi": { "phone": "{phone}" }, "jumlah": 1 }   GET with the page's session
   { "jenis": "tanpa_galat" }, { "jenis": "tata_letak" }          no script or server errors; nothing off the screen or cut
+A scenario that only looks (no data, no boleh_ubah) needs a sign that its page is open: "di" on every check, or a teks or url check beside them.
 
 Saving is only proven by api, or by text after muat_ulang: a success message alone is not. Results: PASS, FAIL (the app is wrong), BLOCKED (environment, or a check only a person may pass), INCONCLUSIVE (no proof either way, or nobody knew the next step: then the message lists what the page offered; make the goal's words clearer or split the scenario), TIMEOUT, CANCELLED. laporan.md and laporan.json land in the run's folder.
 Use only an environment, accounts and data meant for testing. Optional: "batas" { langkah, detik, tanya, token, biaya, gagal_beruntun, keadaan_berulang, pemulihan, kandidat }, "ambang" { langsung, periksa, amati }, "penyedia" (order of deciders: ingatan, aturan, jev).

@@ -82,7 +82,8 @@ pub struct Scenario {
     pub layar: Option<[u32; 2]>,
     #[serde(default)]
     pub gangguan: Vec<Fault>,
-    /// What proves it. Without any it can never pass.
+    /// What proves it. Only `jelajah` goes without.
+    #[serde(default)]
     pub periksa: Vec<Check>,
     /// Signing in and the like, done first by the same rules.
     #[serde(default)]
@@ -101,6 +102,14 @@ pub struct Scenario {
 }
 
 fn functional() -> String { "fungsional".into() }
+
+impl Scenario {
+    /// It fills in or presses something; otherwise it only looks.
+    pub fn acts(&self) -> bool { !self.data.is_empty() || !self.kosongkan.is_empty() || self.boleh_ubah }
+
+    /// Each check goes to its own page: there is no way to look for.
+    pub fn opens_itself(&self) -> bool { !self.periksa.is_empty() && self.periksa.iter().all(|c| !c.di.is_empty()) }
+}
 
 #[derive(Deserialize, Serialize, Clone, Debug)]
 #[serde(deny_unknown_fields)]
@@ -261,6 +270,9 @@ impl Plan {
             }
             if s.periksa.is_empty() && s.jenis != "jelajah" { return bad("periksa wajib: apa yang membuktikan hasilnya".into()); }
             for c in &s.periksa { valid(c).or_else(|e| bad(e))?; }
+            if s.jenis != "jelajah" && !s.acts() && !s.opens_itself() && !s.periksa.iter().any(|c| !c.late() || c.jenis == "api") {
+                return bad("tidak ada tanda halamannya sudah terbuka: beri \"di\" pada tiap periksa, atau tambah periksa teks atau url".into());
+            }
             for f in &s.gangguan {
                 if f.path.is_empty() || !["lambat", "gagal", "putus"].contains(&f.aksi.as_str()) || f.ms > 30_000 { return bad("gangguan: path dan aksi lambat (sampai 30000 ms), gagal atau putus".into()); }
             }
@@ -325,33 +337,85 @@ impl Data {
 
     /// Without what must not be written down or sent on.
     pub fn redact(&self, text: &str) -> String { redact(text, &self.secret) }
+
+    /// Every text in a value.
+    pub fn clean(&self, v: Value) -> Value {
+        match v {
+            Value::String(t) => Value::String(self.redact(&t)),
+            Value::Array(all) => all.into_iter().map(|v| self.clean(v)).collect(),
+            Value::Object(all) => Value::Object(all.into_iter().map(|(k, v)| (k, self.clean(v))).collect()),
+            v => v,
+        }
+    }
 }
 
-/// Known secrets, then what looks like one: `token=…`, `Bearer …`.
+/// Known secrets, then what looks like one: `token=…`, `Bearer …`, whole
+/// Authorization and Cookie headers, signed tokens, private keys.
 pub fn redact(text: &str, secrets: &[String]) -> String {
-    const KEYS: [&str; 11] = ["token", "password", "passwd", "secret", "apikey", "api_key", "authorization", "cookie", "session", "pin", "otp"];
     let mut t = text.to_string();
-    for s in secrets { t = t.replace(s.as_str(), "[rahasia]"); }
-    let mut out = String::with_capacity(t.len());
-    let mut word = String::new();
-    let mut hide = 0u8; // 1: after a secret's name, 2: in its value
-    for c in t.chars() {
-        if hide == 2 {
-            if c.is_whitespace() || matches!(c, '&' | '"' | '\'' | ',' | ';' | '}' | '<' | ')') { hide = 0; } else { continue; }
-        } else if hide == 1 {
-            if c.is_alphanumeric() { out.push_str("[rahasia]"); hide = 2; continue; }
-            if !matches!(c, '=' | ':' | ' ' | '"' | '\'') { hide = 0; }
+    for s in secrets { t = t.replace(s.as_str(), HIDDEN); }
+    while let Some(from) = t.find("-----BEGIN ") {
+        let to = t[from..].find("-----END ").and_then(|e| t[from + e + 9..].find("-----").map(|x| from + e + 9 + x + 5)).unwrap_or(t.len());
+        t.replace_range(from..to, HIDDEN);
+    }
+    let c: Vec<char> = t.chars().collect();
+    let part = |c: char| c.is_alphanumeric() || matches!(c, '_' | '-');
+    let (mut out, mut i) = (String::with_capacity(t.len()), 0);
+    while i < c.len() {
+        if !part(c[i]) { out.push(c[i]); i += 1; continue; }
+        let from = i;
+        while i < c.len() && part(c[i]) { i += 1; }
+        let word: String = c[from..i].iter().collect();
+        let end = signed(&c, from);
+        if end > i { out.push_str(HIDDEN); i = end; continue; }
+        out.push_str(&word);
+        if let Some((at, to)) = value(&c, i, &word.to_lowercase().replace('-', "_")) {
+            out.extend(&c[i..at]);
+            out.push_str(HIDDEN);
+            i = to;
         }
-        if c.is_alphanumeric() || c == '_' { word.push(c.to_ascii_lowercase()); } else {
-            if word == "bearer" && c == ' ' { hide = 1; }
-            if matches!(c, '=' | ':') || (c == '"' && !word.is_empty()) {
-                if KEYS.iter().any(|k| word == *k || word.ends_with(&format!("_{k}")) || (k.len() > 4 && word.ends_with(k))) { hide = 1; }
-            }
-            word.clear();
-        }
-        out.push(c);
     }
     out
+}
+
+const HIDDEN: &str = "[rahasia]";
+
+/// Where a signed token (`eyJ….….…`) that begins here ends; 0: none does.
+fn signed(c: &[char], from: usize) -> usize {
+    if !c[from..].starts_with(&['e', 'y', 'J']) { return 0; }
+    let end = c[from..].iter().position(|x| !(x.is_ascii_alphanumeric() || matches!(x, '_' | '-' | '.'))).map_or(c.len(), |n| from + n);
+    if c[from..end].contains(&'.') { end } else { 0 }
+}
+
+/// The value that follows a secret's name, which ends at `i`: from and to.
+fn value(c: &[char], i: usize, word: &str) -> Option<(usize, usize)> {
+    const KEYS: [&str; 14] = ["token", "password", "passwd", "secret", "apikey", "api_key", "authorization", "cookie", "session", "session_id", "sid", "private_key", "pin", "otp"];
+    let quote = |x: char| matches!(x, '"' | '\'' | '\\');
+    let ends = |x: char| x.is_whitespace() || quote(x) || matches!(x, '&' | ',' | ';' | '}' | '<' | ')');
+    let past = |n: usize, skip: &dyn Fn(char) -> bool| c[n.min(c.len())..].iter().position(|x| !skip(*x)).map_or(c.len(), |k| n + k);
+    let until = |n: usize, stop: &dyn Fn(char) -> bool| c[n..].iter().position(|x| stop(*x)).map_or(c.len(), |k| n + k);
+    let some = |at: usize, end: usize| (end > at).then_some((at, end));
+    if matches!(word, "bearer" | "basic") && c.get(i) == Some(&' ') {
+        let at = past(i, &|x| x == ' ');
+        let end = until(at, &ends);
+        // "Basic plan" is a name, "Basic dXNlcjpwYXNz" is not.
+        let coded = end - at >= 12 && c[at..end].iter().any(|x| x.is_ascii_uppercase() || x.is_ascii_digit());
+        return if word == "bearer" || coded { some(at, end) } else { None };
+    }
+    if !KEYS.iter().any(|k| word == *k || word.ends_with(&format!("_{k}")) || (k.len() > 4 && word.ends_with(k))) { return None; }
+    let sign = past(i, &|x| quote(x) || x == ' ');
+    if !matches!(c.get(sign), Some('=' | ':')) { return None; }
+    let open = past(sign + 1, &|x| x == ' ');
+    let at = past(open, &quote);
+    if at > open { return some(at, until(at, &quote)); }
+    // A header's value has spaces and semicolons of its own.
+    if c[sign] == ':' && (word.ends_with("authorization") || word.ends_with("cookie")) {
+        return some(at, until(at, &|x| quote(x) || matches!(x, '\n' | '|' | '<' | '}')));
+    }
+    let end = until(at, &ends);
+    let scheme: String = c[at..end].iter().collect::<String>().to_lowercase();
+    if matches!(scheme.as_str(), "bearer" | "basic") { return some(at, until(past(end, &|x| x == ' '), &ends)); }
+    some(at, end)
 }
 
 #[cfg(test)]
@@ -381,6 +445,11 @@ pub(super) mod tests {
             s[key] = bad.clone();
             assert!(Plan::parse(&plan(s).to_string()).is_err(), "{key} {bad}");
         }
+        assert!(Plan::parse(&plan(json!({ "nama": "All", "tujuan": "Visit", "jenis": "jelajah" })).to_string()).is_ok(), "exploring needs no checks");
+        let looks = |periksa: Value| Plan::parse(&plan(json!({ "nama": "Look", "tujuan": "Look", "jenis": "visual", "periksa": periksa })).to_string());
+        assert!(looks(json!([{ "jenis": "tata_letak", "di": "/a" }])).is_ok());
+        assert!(looks(json!([{ "jenis": "tata_letak" }, { "jenis": "teks", "teks": "x" }])).is_ok());
+        assert!(looks(json!([{ "jenis": "tata_letak" }, { "jenis": "tata_letak", "di": "/a" }])).unwrap_err().contains("\"di\""), "which page is meant?");
     }
 
     #[test]
@@ -398,12 +467,16 @@ pub(super) mod tests {
         assert!(d.is_secret("pin") && !d.is_secret("nama"));
         assert_eq!(d.redact("typed 918273 ok"), "typed [rahasia] ok");
         for (raw, kept) in [
-            ("GET /a?token=abc123&page=2", "GET /a?token=[rahasia]&page=2"), ("{\"password\":\"hunter2\",\"a\":1}", "{\"password\":\"[rahasia]\",\"a\":1}"),
-            ("Authorization: Bearer ey.J0", "Authorization: [rahasia] ey.J0"), ("Phone is required", "Phone is required"), ("access_token=zz", "access_token=[rahasia]"),
-        ] {
-            let got = redact(raw, &[]);
-            if raw.starts_with("Auth") { assert!(!got.contains("ey") || got == kept, "{got}"); } else { assert_eq!(got, kept); }
-        }
+            ("GET /a?token=abc123&page=2", "GET /a?token=[rahasia]&page=2"), (r#"{"password":"hun ter2","a":1}"#, r#"{"password":"[rahasia]","a":1}"#),
+            (r#"{\"apiKey\":\"k1 k2\",\"a\":1}"#, r#"{\"apiKey\":\"[rahasia]\",\"a\":1}"#), ("password: $ecret!9 x", "password: [rahasia] x"),
+            ("Authorization: Bearer ey.J0 z", "Authorization: [rahasia]"), ("authorization=Bearer abc x", "authorization=[rahasia] x"), ("Set-Cookie: sid=1; theme=dark", "Set-Cookie: [rahasia]"),
+            (r#"{"authorization":"Bearer a.b","n":2}"#, r#"{"authorization":"[rahasia]","n":2}"#), ("x-api-key: 99 z", "x-api-key: [rahasia] z"), ("Basic dXNlcjpwYXNz", "Basic [rahasia]"),
+            ("got eyJhbGci.eyJzdWIi.sig-1, ok", "got [rahasia], ok"), ("k -----BEGIN PRIVATE KEY-----\nMII\n-----END PRIVATE KEY----- z", "k [rahasia] z"), ("access_token=zz", "access_token=[rahasia]"),
+            ("token=", "token="), ("password", "password"),
+        ] { assert_eq!(redact(raw, &[]), kept); }
+        // Names of fields and plans are no secrets.
+        for t in ["Phone is required", r#"fill input password "Password *" with test data "password""#, r#""Password" is required"#, "Basic plan", "12:30 session ended", "Telepon: 0812"] { assert_eq!(redact(t, &[]), t); }
+        assert_eq!(d.clean(json!({ "a": ["pin 918273", 1] })), json!({ "a": ["pin [rahasia]", 1] }));
         assert_eq!(redact("sent Bearer abc.def now", &[]), "sent Bearer [rahasia] now");
     }
 }

@@ -175,6 +175,39 @@ def explores():
 
 
 @case
+def expires():
+    reset(["expire"])
+    r = run(plan(["Buat merchant"]), "--tanpa-ulang")
+    one = r["by"]["Buat merchant"]
+    n = sum("Create merchant" in d["aksi"] for d in one["langkah"])
+    check("Login habis di tengah jalan: terhalang, bukan cacat, tidak dikirim ulang", one["hasil"] == "BLOCKED" and one["sebab"] == "lingkungan" and not r["report"]["cacat"] and n == 1 and not items(), told(r))
+
+
+@case
+def leaks():
+    reset(["leak"])
+    s = scenario("Jelajah", "Visit every page", [], jenis="jelajah")
+    del s["periksa"]  # it needs none
+    r = run(plan(skenario=[s]))
+    files = SEEN[-1]
+    shown = [t for t in app.LEAKED if t in files]
+    check("Rahasia yang dicetak aplikasi tidak sampai ke laporan", r["code"] == 1 and "[rahasia]" in files and not shown, f"bocor: {shown}" if shown else f"{len(r['report'].get('cacat', []))} galat dilaporkan, isinya disamarkan")
+
+
+@case
+def looks_only():
+    """Nothing to fill in or press: each check opens its own page."""
+    reset(["wide"], seed=3)
+    s = scenario("Tata letak saja", "Look at the pages on a phone", [{"jenis": "tata_letak", "di": "/merchants"}, {"jenis": "tata_letak", "di": "/merchants/new"}], jenis="visual", layar=[390, 844])
+    r = run(plan(skenario=[s]), "--tanpa-ulang")
+    one = r["by"].get("Tata letak saja", {})
+    check("Hanya memeriksa tampilan: langsung dinilai, tanpa berputar-putar", one.get("hasil") == "FAIL" and [c["status"] for c in one["periksa"]] == ["tidak", "ya"] and len(one["langkah"]) == 3, told(r))
+    del s["periksa"][1]["di"]
+    r = run(plan(skenario=[s]))
+    check("Tanpa tanda halamannya terbuka, rencana ditolak dengan petunjuk", r["code"] == 2 and "di" in r["out"], r["out"].strip())
+
+
+@case
 def deletes():
     reset(seed=3)
     r = run(plan(skenario=[scenario("Hapus Seed 02", "Delete the merchant Seed 02", [

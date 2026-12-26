@@ -12,6 +12,7 @@
 //!   playground.rs  one VM on demand to try things, explore from examples; the recordings
 //!   auto/          automatic web tests: a plan walked in a headless browser on this PC
 //!   feature.rs     Uji fitur: the tests agents run on this PC itself, with their proof
+//!   feature_phone.rs  the automatic ones on a paired phone
 //!
 //! When a card is tested, and by whom, is the pipeline's (pipeline/qa_flow.rs).
 
@@ -24,6 +25,7 @@ mod cdp;
 mod docker;
 mod examples;
 pub mod feature;
+pub mod feature_phone;
 mod image;
 mod page;
 pub(crate) mod media;
