@@ -330,6 +330,7 @@ pub fn tools() -> Value {
         all.push(style_tool());
         all.push(qa_app_tool());
         all.push(test_tool());
+        all.push(video_tool());
         all.push(json!({
             "name": "qa_uji",
             "description": "When the owner explicitly asks in chat to test a feature outside Kanban, start one independent QA tester on local changes. Web uses the workspace QA URL. Supply concrete checks and expected results. No edits, issues or automatic retries. Return the [qa:...] marker, then stop. The mobile card tracks results.",
@@ -377,6 +378,29 @@ fn test_tool() -> Value {
             "nama": { "type": "string", "maxLength": 120, "description": "langkah: the check." },
             "hasil": { "type": "string", "enum": ["lulus", "gagal"], "description": "langkah: how it went." },
             "catatan": { "type": "string", "maxLength": 400, "description": "langkah: what you saw." }
+        }, "required": ["aksi"], "additionalProperties": false },
+        "annotations": { "readOnlyHint": false, "destructiveHint": false },
+    })
+}
+
+/// produksi_video: a video planned, written and rendered on this PC.
+fn video_tool() -> Value {
+    json!({
+        "name": "produksi_video",
+        "description": "Make a video on this PC (HyperFrames: HTML rendered to MP4, no cloud, no cost) when the owner asks for one. aksi mulai with judul and permintaan (the owner's words) returns an id, a folder and the rules for writing it; rencana sets the scenes in order with their seconds and writes a page to fill in; render makes the file in the background, mutu draf to look at first, akhir for the finished one; baca shows the state, the problem if a render failed, and where the files are; batal stops it. The storyboard may wait for the owner's yes. Look at frames of the draft yourself before the final render, and say plainly what you could not check. Do not use a paid or online service for any part without asking the owner first.",
+        "inputSchema": { "type": "object", "properties": {
+            "aksi": { "type": "string", "enum": ["mulai", "rencana", "render", "baca", "batal"] },
+            "id": { "type": "string", "description": "What mulai returned. baca without it lists this chat's videos." },
+            "judul": { "type": "string", "maxLength": 80, "description": "mulai: a few words, in the owner's language." },
+            "permintaan": { "type": "string", "maxLength": 4000, "description": "mulai: what the owner asked for." },
+            "ukuran": { "type": "string", "enum": ["16:9", "9:16", "4:5", "1:1"], "description": "mulai: 16:9 unless asked otherwise." },
+            "fps": { "type": "integer", "enum": [24, 25, 30, 50, 60], "description": "mulai: 30 unless asked otherwise." },
+            "adegan": { "type": "array", "maxItems": 60, "description": "rencana: every scene, in order. At most 10 minutes together.", "items": { "type": "object", "properties": {
+                "nama": { "type": "string", "maxLength": 80 },
+                "detik": { "type": "number", "exclusiveMinimum": 0 },
+                "isi": { "type": "string", "maxLength": 600, "description": "What is seen and heard, in the owner's language." }
+            }, "required": ["nama", "detik"], "additionalProperties": false } },
+            "mutu": { "type": "string", "enum": ["draf", "akhir"], "description": "render: draf unless given." }
         }, "required": ["aksi"], "additionalProperties": false },
         "annotations": { "readOnlyHint": false, "destructiveHint": false },
     })

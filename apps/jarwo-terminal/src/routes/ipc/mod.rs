@@ -19,6 +19,7 @@
 //!   knowledge     knowledge_* (Pengetahuan produk)
 //!   integrations  mcp_status, mcp_install, hooks_status/preview/apply, token_tools, token_tool_set, ponytail_level_set, skills, skill_set/check/install, skill_source_remove, mcp_servers, mcp_server_set/add/remove
 //!   plugins       plugins, plugin_*
+//!   production    production_* (Produksi Video)
 //!   remote        remote_*, tailnet, ssh_open
 //!   settings      ui_language_set, usage
 //!
@@ -37,6 +38,7 @@ mod jev;
 mod knowledge;
 mod pipeline;
 mod plugins;
+mod production;
 mod qa;
 mod remote;
 mod sessions;
@@ -79,7 +81,7 @@ pub async fn terminal_call(app: AppHandle, window: WebviewWindow, method: String
 }
 
 fn call(method: &str, p: &Value) -> Result<Value, String> {
-    const ROUTES: [fn(&str, &Value) -> Routed; 18] = [
+    const ROUTES: [fn(&str, &Value) -> Routed; 19] = [
         sessions::route,
         agents::route,
         handoff::route,
@@ -98,6 +100,7 @@ fn call(method: &str, p: &Value) -> Result<Value, String> {
         remote::route,
         settings::route,
         plugins::route,
+        production::route,
     ];
     ROUTES.iter().find_map(|route| route(method, p)).unwrap_or_else(|| Err(format!("metode tidak dikenal: {method}")))
 }

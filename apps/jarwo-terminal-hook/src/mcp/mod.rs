@@ -26,8 +26,8 @@ const ASK_BUDGET: Duration = Duration::from_secs(31 * 60);
 const SPEC_TOOLS: [&str; 3] = ["rencana_spec", "tanya_pengguna", "gaya_desain"];
 /// Pipeline (review gates, issues, Kanban): JarwoFlow.
 /// And the QA tester's computer tools (qa_layar, qa_aksi, qa_app) in its Docker VM, and qa_lapor on the playground.
-/// And Pengetahuan produk: pengetahuan_cari, pengetahuan_usul. And uji_fitur: a test on this PC, with its proof.
-const FLOW_TOOLS: [&str; 12] = ["uji_fitur", "review_kirim", "issue_tulis", "kanban_baca", "kanban_lapor", "qa_layar", "qa_aksi", "qa_app", "qa_lapor", "qa_uji", "pengetahuan_cari", "pengetahuan_usul"];
+/// And Pengetahuan produk: pengetahuan_cari, pengetahuan_usul. And uji_fitur: a test on this PC, with its proof. And produksi_video: a video made on this PC.
+const FLOW_TOOLS: [&str; 13] = ["uji_fitur", "produksi_video", "review_kirim", "issue_tulis", "kanban_baca", "kanban_lapor", "qa_layar", "qa_aksi", "qa_app", "qa_lapor", "qa_uji", "pengetahuan_cari", "pengetahuan_usul"];
 /// The Diagram view's flows and sequence diagrams: JarwoDiagram.
 const DIAGRAM_TOOLS: [&str; 2] = ["diagram_baca", "diagram_tulis"];
 const DRAW_TOOLS: [&str; 8] = ["kanvas_baca", "kanvas_tulis", "kanvas_lihat", "kanvas_ekspor", "kanvas_gaya", "kanvas_referensi", "kanvas_nilai", "jev_putuskan"];
@@ -187,7 +187,7 @@ mod tests {
     fn the_design_show_the_spec_pair_and_the_canvas_tools() {
         let t = tools();
         let t = t.as_array().unwrap();
-        assert_eq!(t.len(), 28);
+        assert_eq!(t.len(), 29);
         let names: Vec<&str> = t.iter().filter_map(|x| x["name"].as_str()).collect();
         assert!(names.contains(&"dev_cleanup"));
         for n in SPEC_TOOLS {
