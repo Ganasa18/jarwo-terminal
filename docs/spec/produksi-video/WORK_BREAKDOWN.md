@@ -41,3 +41,7 @@ Screens, PC: 1 ask, 2 result, 3 editor, 4 frame by frame, 5 storyboard, 6 qualit
 | ISS-033 | — | Phone repository, not for this factory: editor | 013, 035 | Matches phone 6, 6b and 6c: the timeline is dragged under a fixed playhead, tools change with what is picked, settings come up from the bottom; pick a layer, step a frame, split, text, keyframe, undo; every target at least 44 px |
 | ISS-034 | P3 | Editor, next round: masks, speed, colour, curves | 030 | Decided with the owner after the core has been used |
 | ISS-035 | P1 | Phone contract, second part: revise, quality report, download of each size, answer to a paid service, and the editor's commands with single frames as pictures | 012, 018, 020, 030, 032 | Contract test for each request; an edit from the phone and one from the PC cannot overwrite each other unseen; everything phone screens 5 to 9 show can be asked for |
+
+## Already built
+
+ISS-001, ISS-002, ISS-003 and ISS-005 are in the code (`docs/PRODUCTION.md`). The Issue Generator leaves them out and takes them as done where another issue depends on them. The one tool is `produksi_video`; later issues add to it instead of making more tools. Not in it yet: render checkpoints and reuse of unchanged scenes (ISS-008, ISS-026).

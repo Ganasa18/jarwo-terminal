@@ -8,6 +8,7 @@ pub mod jev;
 pub mod knowledge;
 pub mod pipeline;
 pub mod plugin;
+pub mod production;
 pub mod qa;
 pub mod remote;
 pub mod security;

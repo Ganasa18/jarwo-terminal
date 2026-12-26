@@ -15,6 +15,11 @@ pub async fn handle(payload: &Value) -> String {
         let owned = payload.clone();
         return tokio::task::spawn_blocking(move || crate::domains::qa::feature::tool_handle(&owned)).await.unwrap_or_else(|e| json!({ "ok": false, "error": e.to_string() }).to_string());
     }
+    // A video made on this PC.
+    if payload["tool"] == "produksi_video" {
+        let owned = payload.clone();
+        return tokio::task::spawn_blocking(move || crate::domains::production::tool_handle(&owned)).await.unwrap_or_else(|e| json!({ "ok": false, "error": e.to_string() }).to_string());
+    }
     // Pengetahuan produk: off the async threads (a search may refresh an index).
     if payload["tool"].as_str().is_some_and(|t| t.starts_with("pengetahuan_")) {
         let owned = payload.clone();

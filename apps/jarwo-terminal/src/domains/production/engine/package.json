@@ -1,0 +1,8 @@
+{
+  "name": "jarwo-hyperframes",
+  "version": "0.0.0",
+  "private": true,
+  "dependencies": {
+    "hyperframes": "0.10.70"
+  }
+}
