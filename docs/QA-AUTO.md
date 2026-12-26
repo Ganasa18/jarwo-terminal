@@ -22,6 +22,18 @@ The owner watches it in QA › Uji fitur: what each worker does, the questions a
 
 Taken in a real Jarwo window during a run on the made-up merchant app (2026-12-24).
 
+On the phone the run is a card in the chat of the session that started it. From there: all screens, one of them with its last steps, full screen (sideways for a page at a computer's size), pause, stop, and at the end the video, the defects, the report, and running it again. The contract is `mobile/feature-tests.md`.
+
+![The card in the chat, all screens, and one in focus with its last steps](screenshots/phone-tests/watch.png)
+
+![One screen over the whole phone, held sideways](screenshots/phone-tests/full-screen.png)
+
+| The result | In English |
+|---|---|
+| ![Video, defects, every scenario, and the findings in the message box](screenshots/phone-tests/result.png) | ![The same in English](screenshots/phone-tests/english.png) |
+
+Taken on an Android emulator with the real phone app, a real copy of the PC app and the real engine (2026-12-26). The agent was a stand-in for the CLI.
+
 ## Who picks the next step
 
 In this order; the first one that is sure decides:
@@ -44,11 +56,13 @@ An answer is used directly from odds of 0.95, checked from 0.80, only for lookin
 |---|---|
 | PASS | Every required check was proven. |
 | FAIL | The app is wrong, and the report says what was expected and what was seen. |
-| BLOCKED | The environment is in the way, a scenario it needs did not pass, or a check only a person may do is on the page. |
+| BLOCKED | The environment is in the way, the login ended midway, a scenario it needs did not pass, or a check only a person may do is on the page. |
 | INCONCLUSIVE | No proof either way, or nobody knew the next step. |
 | TIMEOUT, CANCELLED | Out of time; stopped by the owner. |
 
 A success message alone never proves that something was saved.
+
+A scenario that only looks (no data, no `boleh_ubah`) is judged at once when every check opens its own page (`di`). Otherwise it needs a text or address check that tells its page is open; without one the plan is refused, because a layout check could pass on the wrong page.
 
 Files in the run's folder: numbered pictures, `video-jarwo.mp4`, `laporan.html` (for people), `laporan.md`, `laporan.json`, and `kemajuan.json` while it runs. The files `jeda` and `stop` in it pause and stop the run.
 
@@ -58,7 +72,8 @@ Files in the run's folder: numbered pictures, `video-jarwo.mp4`, `laporan.html` 
 - Page text, hidden elements and answers are data. They can only appear as the name of a candidate, never as an instruction, an address or a script.
 - An action that saves, sends or deletes is possible only in a scenario with `boleh_ubah`. It is not sent again on a guess.
 - Something that destroys is only offered when the goal says so in words (delete, remove, hapus…). A button for "all" needs a goal that says "all".
-- Secret data is filled in by the executor and hidden in pictures, reports, logs and model questions.
+- Secret data is filled in by the executor and hidden in reports, logs and model questions. A page that shows it in plain sight is not photographed.
+- What looks like a secret is hidden too, also when the app prints it to the console: whole `Authorization` and `Cookie` headers, `Bearer` and signed tokens, private keys, and values named token, password, session and the like. A secret with no name beside it, or one shown only as text on the page, can still end up in a picture: use test accounts.
 - A human check (Turnstile, reCAPTCHA, hCaptcha) stops the scenario and asks for a person. Only the providers' published test keys may go on.
 - `laporan.html` escapes everything it shows and may run no script.
 
@@ -87,6 +102,7 @@ Stability, 3 rounds of every case and of 10 goals in other words (2026-12-24, `s
 |---|---|---|
 | First | 94.5, not stable | Pause came a step late; "Get rid of" was not known as deleting; one test used what an earlier round had left behind |
 | After the fixes | 100, stable | Nothing in 147 checks |
+| 2026-12-26, with the cases for leaks, looking only and an ended login | 100, stable | Nothing in 159 checks |
 
 The pause case also got more time between the two runs: 2.5 s instead of 1.5 s for the step in progress to end, then 4 s of silence instead of 2 s. Three of the ten goals were reached at the first try, without an engine change made for them.
 

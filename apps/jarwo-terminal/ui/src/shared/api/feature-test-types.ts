@@ -53,7 +53,7 @@ export interface FeatureTest {
 
 /** An action as the engine writes it: which element, never the value. */
 export interface FeatureTestAction {
-  aksi: "klik" | "isi" | "pilih" | "centang" | "gulir" | "kembali" | "tunggu";
+  aksi: "klik" | "isi" | "pilih" | "centang" | "gulir" | "kembali" | "tunggu" | "periksa";
   di?: { role: string; name: string };
 }
 

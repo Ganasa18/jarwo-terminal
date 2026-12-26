@@ -7,6 +7,7 @@ import type { StepRow } from "./feature-test";
 const DOING: Record<FeatureTestAction["aksi"], string> = {
   klik: 'menekan "{0}"', isi: 'mengisi "{0}"', pilih: 'memilih di "{0}"', centang: 'mencentang "{0}"',
   gulir: "menggulir", kembali: "kembali ke halaman sebelumnya", tunggu: "menunggu halaman",
+  periksa: "memeriksa hasilnya",
 };
 
 export function doing(act: FeatureTestAction): string {
@@ -23,7 +24,7 @@ function verdict(row: StepRow): StepRow {
   if (needs) return { ...row, kind: "wait", at: null, notes: [`tidak dijalankan: butuh ${needs[1]} lulus`] };
   const said = { BLOCKED: "terhalang", INCONCLUSIVE: "tidak pasti", TIMEOUT: "waktu habis" }[word];
   // "Title of the check: what was seen": the title is on the defect.
-  const seen = word === "FAIL" ? rest.replace(/^.*?: (?=\S)/, "") : rest;
+  const seen = rest.replace(word === "FAIL" ? /^.*?: (?=\S)/ : /^tidak bisa dibuktikan: .*?: (?=\S)/, "");
   return { ...row, notes: said ? (word === "TIMEOUT" ? [said] : [said, seen]) : [seen] };
 }
 

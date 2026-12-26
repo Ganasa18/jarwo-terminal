@@ -80,9 +80,10 @@ pub fn judge(c: &Check, page: &Value, requests: &[Request], errors: &[String], d
             told(rows == n, format!("{rows} baris"), format!("{rows} baris, seharusnya {n}"))
         }
         "jaringan" => {
-            let same: Vec<&Request> = requests.iter().filter(|r| r.path.contains(&c.path) && (c.metode.is_empty() || r.metode.eq_ignore_ascii_case(&c.metode))).collect();
+            let path = data.fill(&c.path);
+            let same: Vec<&Request> = requests.iter().filter(|r| r.path.contains(&path) && (c.metode.is_empty() || r.metode.eq_ignore_ascii_case(&c.metode))).collect();
             let hits = same.iter().filter(|r| c.status.is_none_or(|x| r.status == x)).count() as u64;
-            let seen = if same.is_empty() { format!("tidak ada permintaan {} {}", c.metode, c.path) } else { same.iter().map(|r| format!("{} {} → {}", r.metode, r.path, r.status)).collect::<Vec<_>>().join(", ") };
+            let seen = if same.is_empty() { format!("tidak ada permintaan {} {path}", c.metode) } else { same.iter().map(|r| format!("{} {} → {}", r.metode, r.path, r.status)).collect::<Vec<_>>().join(", ") };
             told(c.jumlah.map_or(hits > 0, |n| hits == n), short(&seen), short(&seen))
         }
         "tanpa_galat" => {
@@ -98,9 +99,10 @@ pub fn judge(c: &Check, page: &Value, requests: &[Request], errors: &[String], d
 
 /// An answer of the app's API against what is expected of it.
 fn api(c: &Check, status: u16, body: &Value, data: &Data) -> Verdict {
-    if let Some(want) = c.status { if status != want { return Verdict::Tidak(format!("{} → {status}, seharusnya {want}", c.path)); } }
-    if status != 200 && c.status.is_none() { return Verdict::TakTerlihat(format!("{} → {status}", c.path)); }
-    let Some(at) = (if c.jalur.is_empty() { Some(body) } else { body.pointer(&c.jalur) }) else { return Verdict::TakTerlihat(format!("{} tidak punya {}", c.path, c.jalur)) };
+    let path = data.fill(&c.path);
+    if let Some(want) = c.status { if status != want { return Verdict::Tidak(format!("{} → {status}, seharusnya {want}", path)); } }
+    if status != 200 && c.status.is_none() { return Verdict::TakTerlihat(format!("{} → {status}", path)); }
+    let Some(at) = (if c.jalur.is_empty() { Some(body) } else { body.pointer(&c.jalur) }) else { return Verdict::TakTerlihat(format!("{} tidak punya {}", path, c.jalur)) };
     let fits = |v: &Value| c.berisi.iter().all(|(k, want)| {
         let want = match want { Value::String(t) => json!(data.fill(t)), w => w.clone() };
         v[k.as_str()] == want
@@ -111,16 +113,16 @@ fn api(c: &Check, status: u16, body: &Value, data: &Data) -> Verdict {
             let want = c.jumlah.unwrap_or(1);
             if (n == want) == c.there() { Verdict::Ya(format!("{n} data tersimpan")) } else { Verdict::Tidak(format!("{n} data tersimpan, seharusnya {want}")) }
         }
-        Value::Number(n) if c.jumlah.is_some() => if (n.as_u64() == c.jumlah) == c.there() { Verdict::Ya(n.to_string()) } else { Verdict::Tidak(format!("{n}, seharusnya {}", c.jumlah.unwrap_or(0))) },
+        Value::Number(n) if c.jumlah.is_some() => if (n.as_u64() == c.jumlah) == c.there() { Verdict::Ya(format!("{n} data tersimpan")) } else { Verdict::Tidak(format!("{n} data tersimpan, seharusnya {}", c.jumlah.unwrap_or(0))) },
         Value::Object(_) if !c.berisi.is_empty() => if fits(at) == c.there() { Verdict::Ya("isinya sesuai".into()) } else { Verdict::Tidak("isinya berbeda".into()) },
-        _ => Verdict::TakTerlihat(format!("{}: bentuk jawaban tidak dikenal", c.path)),
+        _ => Verdict::TakTerlihat(format!("{}: bentuk jawaban tidak dikenal", path)),
     }
 }
 
 /// In words, for the report.
 fn expected(c: &Check, data: &Data) -> String {
     let no = if c.there() { "" } else { "tidak " };
-    let what = data.fill(&c.teks);
+    let (what, path) = (data.fill(&c.teks), data.fill(&c.path));
     let t = match c.jenis.as_str() {
         "teks" => format!("{no}tampil \"{what}\""),
         "url" => format!("{no}berada di alamat {what}"),
@@ -128,8 +130,8 @@ fn expected(c: &Check, data: &Data) -> String {
         "aktif" => format!("{} {no}aktif", c.kolom),
         "ditolak" => format!("kolom {} {no}ditolak{}", c.kolom, if what.is_empty() { String::new() } else { format!(" dengan \"{what}\"") }),
         "baris" => format!("{no}{} baris{}", c.jumlah.unwrap_or(1), if what.is_empty() { String::new() } else { format!(" berisi \"{what}\"") }),
-        "jaringan" => format!("{no}{} {} {}{}", c.metode, c.path, c.status.map(|x| format!("→ {x} ")).unwrap_or_default(), c.jumlah.map(|n| format!("{n} kali")).unwrap_or_default()),
-        "api" => format!("{} {no}menyimpan {}", c.path, c.jumlah.map_or("data yang sesuai".into(), |n| format!("tepat {n} data"))),
+        "jaringan" => format!("{no}{} {path} {}{}", c.metode, c.status.map(|x| format!("→ {x} ")).unwrap_or_default(), c.jumlah.map(|n| format!("{n} kali")).unwrap_or_default()),
+        "api" => format!("{path} {no}menyimpan {}", c.jumlah.map_or("data yang sesuai".into(), |n| format!("tepat {n} data"))),
         "tanpa_galat" => "tanpa galat di browser dan jaringan".into(),
         _ => "semua muat di layar".into(),
     };
@@ -233,6 +235,15 @@ mod tests {
     }
 
     #[test]
+    fn a_path_is_told_and_matched_with_its_data() {
+        let p = Plan::parse(&crate::domains::qa::auto::plan::tests::plan(json!({ "nama": "A", "tujuan": "B", "data": ["nama"], "periksa": [{ "jenis": "teks", "teks": "x" }] })).to_string()).unwrap();
+        let d = Data::new(&p, "k3x").unwrap();
+        assert_eq!(expected(&check(json!({ "jenis": "api", "path": "/api/m?q={nama}&p={pin}", "jumlah": 1 })), &d), format!("/api/m?q=Toko k3x&p={} menyimpan tepat 1 data", d.redact("918273")));
+        let r = Request { metode: "GET".into(), path: "/api/m/Toko k3x".into(), status: 200, ms: 1, langkah: 1 };
+        assert!(matches!(judge(&check(json!({ "jenis": "jaringan", "path": "/api/m/{nama}" })), &page(), &[r], &[], &d, false), Verdict::Ya(_)));
+    }
+
+    #[test]
     fn a_saved_record_is_counted_and_a_silent_api_is_no_proof() {
         let c = check(json!({ "jenis": "api", "path": "/api/m", "jalur": "/items", "berisi": { "phone": "081" }, "jumlah": 1 }));
         let d = Data::default();
@@ -240,6 +251,8 @@ mod tests {
         assert!(matches!(api(&c, 200, &one, &d), Verdict::Ya(_)));
         assert!(matches!(api(&c, 200, &json!({ "items": [] }), &d), Verdict::Tidak(_)));
         assert!(matches!(api(&c, 200, &json!({ "items": [{ "phone": "081" }, { "phone": "081" }] }), &d), Verdict::Tidak(_)));
+        let count = |n: u64| api(&check(json!({ "jenis": "api", "path": "/api/m", "jalur": "/total", "jumlah": 0 })), 200, &json!({ "total": n }), &d);
+        assert_eq!((count(0), count(1)), (Verdict::Ya("0 data tersimpan".into()), Verdict::Tidak("1 data tersimpan, seharusnya 0".into())));
         for (status, body) in [(401, json!({})), (200, json!({})), (200, json!({ "items": "x" }))] { assert!(matches!(api(&c, status, &body, &d), Verdict::TakTerlihat(_)), "{status} {body}"); }
     }
 }

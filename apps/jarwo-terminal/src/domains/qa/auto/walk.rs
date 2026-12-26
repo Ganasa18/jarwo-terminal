@@ -209,7 +209,7 @@ impl<'a> Walker<'a> {
                         Ok(o) => {
                             self.sh.count(who);
                             self.sh.spent.lock().unwrap().paid(&o);
-                            self.sh.asked(self.name, who, &o, c);
+                            self.sh.asked(self.name, who, &o, c, self.data);
                             self.asked = Some((question, o.clone()));
                             match decide::route_odds(&o, c, &self.sh.plan.ambang, looked) {
                                 Say::Do(k, why) => return (Say::Do(k, why), who.clone(), Some(o.peluang)),
@@ -360,7 +360,8 @@ impl<'a> Walker<'a> {
         let changed = before.exact != after.exact || s(page, "doc") != s(&next, "doc");
         let wrote = self.tab.net.lock().unwrap().done.iter().any(|q| q.langkah == n && writes(&q.metode));
         self.sent |= wrote;
-        let say = pick.act.say();
+        // Names come from the page: one may hold what nobody should read.
+        let say = self.data.redact(&pick.act.say());
         self.sh.walked(before.alike, route(s(page, "url")), &say, after.alike, route(s(&next, "url")));
         self.steps.push(Step { before, after, act: say.clone() });
         self.done.push((before.alike, pick.act.clone()));
@@ -386,7 +387,7 @@ impl<'a> Walker<'a> {
             self.useless.entry(before.alike).or_default().insert(pick.act.clone());
         }
         let gambar = self.picture(&say).await;
-        let did = Did { n, apa: serde_json::to_value(&pick.act).unwrap_or_default(), aksi: say, oleh: who.into(), alasan: why.into(), halaman: route(s(page, "url")).into(), kandidat: of, peringkat: rank, peluang: odds, berubah: changed, galat: r.as_ref().err().cloned().unwrap_or_default(), gambar, ms };
+        let did = Did { n, apa: self.data.clean(serde_json::to_value(&pick.act).unwrap_or_default()), aksi: say, oleh: who.into(), alasan: why.into(), halaman: route(s(page, "url")).into(), kandidat: of, peringkat: rank, peluang: odds, berubah: changed, galat: r.as_ref().err().map(|e| self.data.redact(e)).unwrap_or_default(), gambar, ms };
         self.sh.said(self.lane, self.name, &did);
         self.log.push(did);
         Ok((next, r.is_ok()))
@@ -411,16 +412,28 @@ impl<'a> Walker<'a> {
                 self.picture("buka").await;
             }
             if sc.jenis == "jelajah" { found = self.explore().await?; return Ok(End::Reached); }
+            if !sc.acts() && sc.opens_itself() { return Ok(End::Reached); }
             Ok(self.pursue(&Aim::of(plan, sc), Goal::Checks(&sc.periksa), &mut met).await)
         }.await.unwrap_or_else(|e| e);
+        let end = if matches!(end, End::Reached | End::Sent) && self.signed_out(sc).await { End::Env("login habis di tengah jalan: aplikasi menjawab 401 dan kembali ke halaman masuk".into()) } else { end };
         let judged = matches!(end, End::Reached | End::Sent) && entered;
+        if judged && !sc.periksa.is_empty() { self.sh.judging(self.lane, self.name); }
         let periksa = if judged { let at = Instant::now(); let p = check::all(&self.tab, plan, &sc.periksa, &met, self.data, self.pushed || self.sent).await; self.sh.time("periksa", at); p } else { vec![] };
         let last = self.picture("hasil").await;
         if let (Some(d), false) = (self.log.last_mut(), last.is_empty()) { if d.gambar.is_empty() { d.gambar = last; } }
+        let found: Vec<(String, String)> = found.into_iter().map(|(at, what)| (at, self.data.redact(&what))).collect();
         let (hasil, sebab, pesan) = verdict(&end, &periksa, entered, &found);
         let r = Result1 { hasil, sebab, pesan: self.data.redact(&pesan), periksa, langkah: self.log, gambar: self.pictures, ms: self.begun.elapsed().as_millis() as u64, jalan: self.route, sent: self.sent, temuan: found };
         self.tab.close().await;
         r
+    }
+
+    /// Back at the door with a 401: the login ended, which says nothing about what was tested.
+    async fn signed_out(&self, sc: &Scenario) -> bool {
+        let Some(m) = &sc.masuk else { return false };
+        if sc.periksa.iter().any(|c| c.status == Some(401)) || !self.tab.net.lock().unwrap().done.iter().any(|r| r.status == 401) { return false; }
+        let door = self.sh.plan.at(&m.mulai);
+        self.tab.state(1).await.is_ok_and(|p| route(s(&p, "url")) == route(&door))
     }
 
     /// Goes where nobody went yet, without changing anything; notes what looks wrong.

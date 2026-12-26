@@ -115,7 +115,7 @@ pub fn welcome(device: &str) -> Value {
         "capabilities": ["keys", "upload", "transcript", "tool_output", "image", "forget", "folders", "usage", "tokens", "handoff", "permissions", "files", "file_diff", "summary", "designs",
             "pipeline_read_v1", "spec_v1", "pipeline_review_v1", "pipeline_control_v1", "pipeline_diagram_v1", "pipeline_manage_v1", "pipeline_qa_media_v1", "qa_chat_v1", "turn_review_v1",
             // Diagram and spec picture cards in the transcript, and open_card (routes/ws/cards.rs).
-            "picture_cards_v1", "submit_v1", "knowledge_v1", "files_v1"],
+            "picture_cards_v1", "submit_v1", "knowledge_v1", "files_v1", "feature_tests_v1"],
         "permissions": remote::permissions::snapshot(),
     })
 }
@@ -133,12 +133,14 @@ pub async fn handle(body: &Value, device: &str, attached: &mut HashSet<String>, 
         });
         return Vec::new();
     }
-    if matches!(kind.as_str(), "qa_runs" | "qa_media" | "qa_cancel") {
+    let test = crate::domains::qa::feature_phone::handles(&kind);
+    if test || matches!(kind.as_str(), "qa_runs" | "qa_media" | "qa_cancel") {
         let body = body.clone();
         let request = body["request_id"].as_str().unwrap_or_default().to_owned();
         let late = late.clone();
         tauri::async_runtime::spawn(async move {
-            let reply = blocking(&request, move || crate::domains::qa::standalone::phone(&body)).await;
+            let answer = if test { crate::domains::qa::feature_phone::phone } else { crate::domains::qa::standalone::phone };
+            let reply = blocking(&request, move || answer(&body)).await;
             let _ = late.send(reply);
         });
         return Vec::new();

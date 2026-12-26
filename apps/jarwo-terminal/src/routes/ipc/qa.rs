@@ -84,7 +84,7 @@ pub fn route(method: &str, p: &Value) -> Routed {
         "uji_file" => root(p).and_then(|root| qa::feature::file(&root, &arg::<String>(p, "id")?, &arg::<String>(p, "file")?, arg(p, "offset").unwrap_or(0))),
         "uji_stop" => root(p).and_then(|root| qa::feature::stop(&root, &arg::<String>(p, "id")?).map(|_| json!({}))),
         "uji_pause" => root(p).and_then(|root| qa::feature::pause(&root, &arg::<String>(p, "id")?, arg(p, "on")?).map(|_| json!({}))),
-        "uji_again" => root(p).and_then(|root| qa::feature::again(&root, &arg::<String>(p, "id")?, &arg::<String>(p, "command")?).map(|id| json!({ "id": id }))),
+        "uji_again" => root(p).and_then(|root| qa::feature::again(&root, &arg::<String>(p, "id")?, Some(&arg::<String>(p, "command")?)).map(|id| json!({ "id": id }))),
         "uji_open" => root(p).and_then(|root| qa::feature::open(&root, &arg::<String>(p, "id")?, &arg::<String>(p, "what").unwrap_or_default()).map(|_| json!({}))),
         // One recording by its file name, or every one with file "".
         "qa_recording_delete" => root(p).and_then(|root| qa::delete_recordings(&root, &arg::<String>(p, "file").unwrap_or_default()).map(|n| json!({ "deleted": n }))),

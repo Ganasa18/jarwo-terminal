@@ -24,6 +24,7 @@ use crate::domains::qa::page::{hash, route};
 
 const MAX_PICTURES: u32 = 400;
 const MAX_AGAIN: usize = 5;
+const TRAIL: usize = 12;
 
 /// What the pages and the ways between them turned out to be.
 #[derive(Default)]
@@ -75,8 +76,8 @@ impl Shared {
     pub fn trouble(&self, who: &str, e: &Trouble) { self.count(&format!("{who}_{}", serde_json::to_value(e).ok().and_then(|v| v.as_str().map(String::from)).unwrap_or_default())); }
 
     /// Every answer of a model, to see later how sure it was and whether that was right.
-    pub fn asked(&self, scenario: &str, who: &str, o: &Odds, c: &[Candidate]) {
-        let said = c.iter().find(|c| c.key == o.kunci).map(|c| c.act.say()).unwrap_or_else(|| "tidak ada".into());
+    pub fn asked(&self, scenario: &str, who: &str, o: &Odds, c: &[Candidate], data: &Data) {
+        let said = c.iter().find(|c| c.key == o.kunci).map(|c| data.redact(&c.act.say())).unwrap_or_else(|| "tidak ada".into());
         self.asks.lock().unwrap().push(json!({ "skenario": scenario, "oleh": who, "pilihan": said, "dari": c.len(), "peluang": o.peluang, "selisih": o.selisih, "entropi": o.entropi, "token": o.token, "biaya": o.biaya, "ms": o.ms }));
     }
 
@@ -119,8 +120,15 @@ impl Shared {
     pub fn said(&self, lane: usize, scenario: &str, d: &Did) {
         let odds = d.peluang.map(|p| format!(" {:.0}%", p * 100.0)).unwrap_or_default();
         println!("[w{lane}] {scenario} · {} · {} · {}{odds} · {} ms{}", d.n, d.aksi, d.oleh, d.ms, if d.galat.is_empty() { String::new() } else { format!(" · {}", d.galat) });
-        self.doing(scenario, json!({ "status": "berjalan", "pekerja": lane, "langkah": d.n, "apa": d.apa, "oleh": d.oleh }));
+        // The last steps, for who looks at this one alone.
+        let mut trail = self.now.lock().unwrap().get(scenario).and_then(|w| w["jejak"].as_array().cloned()).unwrap_or_default();
+        trail.push(json!({ "apa": d.apa, "at": self.begun.elapsed().as_millis() as u64 }));
+        if trail.len() > TRAIL { trail.remove(0); }
+        self.doing(scenario, json!({ "status": "berjalan", "pekerja": lane, "langkah": d.n, "apa": d.apa, "oleh": d.oleh, "jejak": trail }));
     }
+
+    /// The way is walked; now what it led to is judged.
+    pub fn judging(&self, lane: usize, scenario: &str) { self.doing(scenario, json!({ "status": "berjalan", "pekerja": lane, "apa": { "aksi": "periksa" }, "oleh": "" })); }
 
     /// What changed about a scenario being walked; the rest of it stays.
     fn doing(&self, scenario: &str, news: Value) {
