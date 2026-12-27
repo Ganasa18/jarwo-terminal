@@ -1,6 +1,7 @@
 use super::*;
 
 mod convergence;
+mod review_stuck;
 mod test_gate;
 
 #[test]

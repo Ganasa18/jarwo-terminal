@@ -81,6 +81,13 @@
 .flow-who b { color: var(--text); font-size: 11.5px; font-weight: 700; overflow-wrap: anywhere; }
 .flow-ai.flow-ai-col { flex-direction: column; align-items: flex-start; gap: 3px; white-space: normal; }
 .flow-ai-col .flow-who b { color: inherit; }
+/* Why a card waits: on the card (parts/card.ts) and in its drawer. */
+.flow-ai-why { color: var(--text); font-size: 11.5px; font-weight: 500; line-height: 1.4; overflow-wrap: anywhere; }
+.flow-why { display: grid; gap: 7px; padding: 12px 14px; border-radius: 10px; font-size: 12.5px; line-height: 1.5; background: rgb(169 155 224 / .12); border: 1px solid rgb(169 155 224 / .35); }
+.flow-why > b { color: #a99be0; }
+.flow-why > code { color: var(--text-muted); font-size: 11.5px; overflow-wrap: anywhere; }
+.flow-why.err { color: var(--text); background: color-mix(in srgb, var(--err) 12%, transparent); border-color: color-mix(in srgb, var(--err) 35%, transparent); }
+.flow-why.err > b { color: var(--err-text); }
 /* Issue Generator: the owner's bug or feature in plain words. */
 .flow-work-issues textarea { width: 100%; box-sizing: border-box; resize: vertical; }
 .flow-work-issues .flow-actions { align-items: center; }

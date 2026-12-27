@@ -2,6 +2,7 @@
 // a question waiting, one finished with its documents. Answering moves the
 // interview on, as an agent would, and the last answer "writes" the rest.
 import type { IssueMetric, TestRun } from "@shared/api/metric-types";
+import { sampleWaiting } from "./waiting-cards";
 import type { FlowCard, FlowOpened, FlowReview, FlowSettings, NewFlowCard, ReviewStage, ReviewVerdict, SpecOpened, SpecQuestion, SpecState } from "@shared/api/types";
 
 const FLOW = `# USER_FLOW.md — OfficeHub
@@ -116,7 +117,7 @@ export class SampleSpec {
   issuesWritten: (root: string, name: string) => void = () => {};
 
   taskState(name: string) {
-    if (!this.tasks.has(name)) this.tasks.set(name, { cards: [], orch: { running: false, agent: "", parallel: 1, log: [] }, settings: { reviewers: {}, generator: "", worker: "", parallel: 1 }, issue_session: "" });
+    if (!this.tasks.has(name)) this.tasks.set(name, { cards: sampleWaiting(), orch: { running: false, agent: "", parallel: 1, log: [] }, settings: { reviewers: {}, generator: "", worker: "", parallel: 1 }, issue_session: "" });
     return this.tasks.get(name)!;
   }
 

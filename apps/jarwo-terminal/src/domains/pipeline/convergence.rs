@@ -3,12 +3,24 @@
 //! independent of wording in the recommendation or ordering of other findings.
 use super::*;
 
-pub(super) fn instructions(english: bool) -> &'static str {
+/// A turn that ends while a command still runs in the background looks like a
+/// hung session: it goes quiet, and is stopped before the result is in.
+pub(super) fn stay(english: bool) -> &'static str {
     if english {
+        " Run tests in the foreground. If a command has to run in the background, keep checking it until it ends. Do not end your turn before your final kanban_lapor: a session that goes quiet is stopped."
+    } else {
+        " Jalankan tes di foreground. Bila sebuah perintah harus di background, periksa terus sampai selesai. Jangan akhiri giliran sebelum kanban_lapor terakhir: sesi yang diam akan dihentikan."
+    }
+}
+
+/// How a reviewer or a QA tester reports, after its task.
+pub(super) fn instructions(english: bool) -> String {
+    let report = if english {
         " Use revisi only for reproducible blockers, one per line: BLOCKING | location | defect | evidence | requirement | expected | recheck. Use NON_BLOCKING, SUGGESTION or INFORMATIONAL for other notes. Never reopen without new evidence. For selesai include PASS | check | observed result. For terblokir prefix REQUIREMENT, ENVIRONMENT or TRANSIENT and give the question or cause."
     } else {
         " Gunakan revisi hanya untuk hambatan yang terbukti, satu per baris: BLOCKING | lokasi | cacat | bukti | syarat | harapan | cara uji ulang. Gunakan NON_BLOCKING, SUGGESTION atau INFORMATIONAL untuk catatan lain. Jangan buka ulang tanpa bukti baru. Untuk selesai sertakan PASS | pemeriksaan | hasil pengamatan. Untuk terblokir awali REQUIREMENT, ENVIRONMENT atau TRANSIENT dan tulis pertanyaan atau sebab."
-    }
+    };
+    report.to_string() + stay(english)
 }
 
 fn normalized(s: &str) -> String {
@@ -19,12 +31,39 @@ fn blocking(line: &str) -> bool {
     line.trim_start_matches([' ', '\t', '-', '*', '[']).split(['|', ':', ' ', ']']).next().is_some_and(|s| s.eq_ignore_ascii_case("BLOCKING"))
 }
 
+/// The check results in a note, each from its PASS or FAIL on: at the start of
+/// a line (after a list mark, number or table bar), or after a sentence, as
+/// agents write them in one paragraph ("Merged. PASS | cargo test | 12 passed").
+/// Inside a line only capitals count, so prose is not read as a result.
+fn checks(note: &str) -> Vec<&str> {
+    let mut out = Vec::new();
+    for line in note.lines() {
+        let start = line.trim_start_matches([' ', '\t', '-', '*', '|']);
+        out.push(start);
+        // "1 PASS | …" numbers a criterion; "0 failed | …" is a count.
+        let numbered = start.trim_start_matches(|c: char| c.is_ascii_digit() || matches!(c, '.' | ')' | ' '));
+        if !start.starts_with('0') && ["PASS", "FAIL", "GAGAL"].iter().any(|w| numbered.starts_with(w)) {
+            out.push(numbered);
+        }
+        for word in ["PASS", "FAIL", "FAILED", "GAGAL"] {
+            for (at, _) in line.match_indices(word) {
+                let before = &line[..at];
+                let ends = before.ends_with(char::is_whitespace) && before.trim_end().ends_with(['.', ';', ':', ')']);
+                if ends && line[at + word.len()..].trim_start().starts_with('|') {
+                    out.push(&line[at..]);
+                }
+            }
+        }
+    }
+    out
+}
+
 pub(super) fn failed_check(note: &str) -> bool {
-    note.lines().any(|l| matches!(normalized(l.split('|').next().unwrap_or_default()).as_str(), "fail" | "failed" | "gagal"))
+    checks(note).into_iter().any(|l| matches!(normalized(l.split('|').next().unwrap_or_default()).as_str(), "fail" | "failed" | "gagal"))
 }
 
 pub(super) fn passed_check(note: &str) -> bool {
-    note.lines().any(|line| {
+    checks(note).into_iter().any(|line| {
         let mut fields = line.splitn(3, '|').map(str::trim);
         fields.next().is_some_and(|s| s.eq_ignore_ascii_case("PASS"))
             && fields.next().is_some_and(|s| !s.is_empty())

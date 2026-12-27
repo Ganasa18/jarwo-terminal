@@ -74,7 +74,7 @@ fn work_rules(root: &Path, here: &Path, s: &Orchestration, p: &Pipeline, c: &Car
     if s.tests_required {
         out += if english { " Run the project's tests. Report selesai only if they pass, with PASS | command | result in your note." } else { " Jalankan tes proyek. Lapor selesai hanya bila lulus dengan catatan PASS | perintah | hasil." };
     }
-    out += &test_gate::rule(root, english);
+    out += &(test_gate::rule(root, english) + convergence::stay(english));
     out += if english {
         " On a block, prefix the cause REQUIREMENT (ask one question), ENVIRONMENT, TRANSIENT or IMPLEMENTATION | failure | different fix | recheck. Do not weaken tests, delegate or repeat a failed approach."
     } else {
@@ -308,7 +308,7 @@ fn start_reviewer(root: &Path, p: &Pipeline, card: &mut Card, agent: &str) -> Re
     (card.review_revision, card.verification_tree) = branches::snapshot(&here)?;
     card.verification_context = convergence::context(root, p, card)?;
     start(root, &here, agent, card, "Review ", |reviewer| {
-        review_prompt(root, &here, p, card, reviewer) + convergence::instructions(ui_language::agent_language().english())
+        review_prompt(root, &here, p, card, reviewer) + &convergence::instructions(ui_language::agent_language().english())
             + &security::objective(root, card, &here, false)
     })
 }
@@ -321,8 +321,7 @@ pub(super) fn advance(root: &Path, p: &mut Pipeline, s: &Orchestration, id: &str
     let mut tell = None;
     let mut climbed = String::new();
     let mut waiting = false;
-    let mut qa_failed = false;
-    let mut tests_failed = false;
+    let (mut qa_failed, mut tests_failed) = (false, false);
     let mut via_review = false;
     let mut why_qa = String::new();
     let mut route = None;
@@ -460,6 +459,7 @@ pub(super) fn advance(root: &Path, p: &mut Pipeline, s: &Orchestration, id: &str
     c.retries += u32::from(retried && !qa_failed);
     c.qa_fails += u32::from(qa_failed);
     c.ai_waiting = waiting;
+    c.review_tries = if card.status == "review" { c.review_tries } else { 0 };
     c.level = card.level.clone();
     c.level_why = card.level_why.clone();
     c.findings = card.findings.clone();
@@ -504,6 +504,7 @@ pub(super) fn advance(root: &Path, p: &mut Pipeline, s: &Orchestration, id: &str
     }
     match status {
         "review" if c.reviewer.is_empty() && !waiting => {
+            c.notes.extend(tell.clone());
             tell.get_or_insert_with(|| format!("{id} masuk Review dan menunggu kamu."));
         }
         "selesai" => p.orch.blocked_run = 0,
