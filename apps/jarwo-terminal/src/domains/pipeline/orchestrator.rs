@@ -321,8 +321,7 @@ pub(super) fn advance(root: &Path, p: &mut Pipeline, s: &Orchestration, id: &str
     let mut tell = None;
     let mut climbed = String::new();
     let mut waiting = false;
-    let mut qa_failed = false;
-    let mut tests_failed = false;
+    let (mut qa_failed, mut tests_failed) = (false, false);
     let mut via_review = false;
     let mut why_qa = String::new();
     let mut route = None;
@@ -505,6 +504,7 @@ pub(super) fn advance(root: &Path, p: &mut Pipeline, s: &Orchestration, id: &str
     }
     match status {
         "review" if c.reviewer.is_empty() && !waiting => {
+            c.notes.extend(tell.clone());
             tell.get_or_insert_with(|| format!("{id} masuk Review dan menunggu kamu."));
         }
         "selesai" => p.orch.blocked_run = 0,

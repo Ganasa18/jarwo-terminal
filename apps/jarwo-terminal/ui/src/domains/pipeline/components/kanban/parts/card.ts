@@ -5,6 +5,7 @@ import { pill } from "@shared/ui/atoms/pill/pill";
 import { sessionText } from "@domains/session/components/session-picker";
 import type { CardStatus, FlowCard, Session } from "@shared/api/types";
 import type { Store } from "@app/state/store";
+import { reviewRetry, waitReason } from "../../../model/wait-reason";
 import { agentFor, locked, type KanbanCtx } from "../context";
 
 /** Who works in a session: the model first (what the owner looks for), then the agent and the level. */
@@ -20,6 +21,14 @@ function who(store: Store, s: Session | undefined): HTMLElement | null {
   return box;
 }
 
+/** Who the card waits for, and under it why, when that is known. */
+function waits(tone: string, head: string, why: string): HTMLElement {
+  if (!why) return el("span", `flow-ai ${tone}`, head);
+  const box = el("div", `flow-ai ${tone} flow-ai-col`);
+  box.append(el("span", "", head), el("span", "flow-ai-why", why));
+  return box;
+}
+
 /** What the card waits for, in a word: its dependencies, an AI review, QA, a revision, the owner. */
 function marker(store: Store, card: FlowCard, cards: FlowCard[]): HTMLElement | null {
   if (card.status === "dikerjakan" && !card.session) {
@@ -27,7 +36,7 @@ function marker(store: Store, card: FlowCard, cards: FlowCard[]): HTMLElement | 
     const open = card.deps.filter((d) => !cards.some((c) => c.id === d && c.status === "selesai"));
     return el("span", "flow-ai", open.length ? `menunggu ${open.join(", ")}` : "menunggu sesi kosong");
   }
-  if (card.status === "review" && card.ai_waiting) return el("span", "flow-ai", "antre AI review");
+  if (card.status === "review" && card.ai_waiting) return waits("busy", "antre AI review", reviewRetry(card));
   if (card.status === "review" && card.reviewer) {
     const box = el("div", "flow-ai busy flow-ai-col");
     box.append(el("span", "", "AI review berjalan"));
@@ -35,11 +44,11 @@ function marker(store: Store, card: FlowCard, cards: FlowCard[]): HTMLElement | 
     if (by) box.append(by);
     return box;
   }
-  if (card.status === "review") return el("span", "flow-ai owner", "menunggu kamu");
+  if (card.status === "review") return waits("owner", "menunggu kamu", waitReason(card)?.short ?? "");
   if (card.status === "qa") return card.tester ? el("span", "flow-ai busy", "dites di VM") : el("span", "flow-ai", "antre QA");
   if (card.status === "dikerjakan" && card.qa_fails && card.revisions) return el("span", "flow-ai warn", `revisi ${card.revisions}/2 · gagal QA ${card.qa_fails}×`);
   if (card.status === "dikerjakan" && card.qa_fails) return el("span", "flow-ai warn", `gagal QA ${card.qa_fails}×`);
-  if (card.status === "terblokir") return el("span", "flow-ai err", "butuh kamu");
+  if (card.status === "terblokir") return waits("err", "butuh kamu", waitReason(card)?.short ?? "");
   if (card.status === "dikerjakan" && card.revisions) return el("span", "flow-ai warn", `revisi ${card.revisions}/2`);
   if (card.status === "dikerjakan" && card.retries) return el("span", "flow-ai warn", "dicoba lagi");
   return null;

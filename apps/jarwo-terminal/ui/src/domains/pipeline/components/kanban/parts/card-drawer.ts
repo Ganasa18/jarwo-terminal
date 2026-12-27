@@ -5,6 +5,7 @@
 import { el } from "@shared/helpers/dom";
 import { pill } from "@shared/ui/atoms/pill/pill";
 import type { CardStatus, FlowCard } from "@shared/api/types";
+import { waitReason } from "../../../model/wait-reason";
 import { dependents, LANES, locked, type KanbanCtx } from "../context";
 import { moveCard } from "./card";
 import { metricBox, tokenBox } from "./metrics";
@@ -23,6 +24,23 @@ function fact(label: string, value: string, tone = ""): HTMLElement {
   const box = el("div");
   box.append(el("small", "", label), el("b", tone, value));
   return box;
+}
+
+/** Why the card waits for the owner, and what to check. */
+function whyBox(card: FlowCard): HTMLElement[] {
+  const why = waitReason(card);
+  if (!why) return [];
+  const blocked = card.status === "terblokir";
+  const box = el("div", `flow-why${blocked ? " err" : ""}`);
+  box.append(el("b", "", blocked ? "Kenapa butuh kamu" : "Kenapa menunggu kamu"), el("p", "", why.what));
+  if (why.file) {
+    const file = el("code", "no-i18n");
+    // A long path breaks after a slash, not inside a name.
+    for (const part of why.file.split(/(?<=\/)/)) file.append(part, el("wbr"));
+    box.append(file);
+  }
+  box.append(el("p", "", why.todo));
+  return [box];
 }
 
 /** What to change, then send: to the card's agent (or a new session when it ended). */
@@ -47,7 +65,11 @@ function reviewGate(ctx: KanbanCtx, card: FlowCard): HTMLElement[] {
   const out: HTMLElement[] = [];
   const report = card.notes.filter((n) => !/^(Pemilik|Dijalankan) /.test(n)).at(-1);
   if (card.reviewer) out.push(el("p", "flow-lock-note", "AI reviewer sedang memeriksa. Kamu tetap bisa menyetujui atau meminta revisi sendiri."));
-  if (report) out.push(el("p", "flow-report", report));
+  if (report) {
+    const said = el("div", "flow-stack");
+    said.append(el("b", "", "Laporan terakhir"), el("p", "flow-report", report));
+    out.push(said);
+  }
   const facts = el("div", "flow-facts");
   const worker = card.session ? store.session(card.session) : undefined;
   if (worker) facts.append(fact("Agen", store.agent(worker.agent)?.name ?? worker.agent));
@@ -113,7 +135,7 @@ export function cardDrawer(ctx: KanbanCtx, card: FlowCard): HTMLElement {
   head.append(tag, close);
   const title = el("h3", "no-i18n", card.title);
   const reviewing = card.status === "review";
-  box.append(head, title, ...metricBox(ctx, card), ...testBox(ctx, card), ...tokenBox(ctx, card), ...(reviewing ? reviewGate(ctx, card) : details(ctx, card)));
+  box.append(head, title, ...whyBox(card), ...metricBox(ctx, card), ...testBox(ctx, card), ...tokenBox(ctx, card), ...(reviewing ? reviewGate(ctx, card) : details(ctx, card)));
   box.classList.add("flow-task-detail");
   return box;
 }
