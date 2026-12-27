@@ -193,7 +193,7 @@ fn queued(p: &Pipeline) -> Vec<String> {
 pub(super) fn qa_tick(root: &Path, p: &mut Pipeline, s: &Orchestration, tell: &mut Vec<String>) -> bool {
     // Testers that ended or went quiet without a verdict: tested again later (waits.rs).
     let mut dirty = recover_testers(root, p, s, tell);
-    let waiting: Vec<String> = p.cards.iter().filter(|c| c.status == "review" && c.ai_waiting && c.reviewer.is_empty()).map(|c| c.id.clone()).collect();
+    let waiting: Vec<String> = p.cards.iter().filter(|c| c.status == "review" && c.ai_waiting && c.reviewer.is_empty() && !qa_held(c)).map(|c| c.id.clone()).collect();
     for id in waiting {
         if !review_slot(p, s) {
             break;
@@ -266,7 +266,7 @@ pub(super) fn qa_tick(root: &Path, p: &mut Pipeline, s: &Orchestration, tell: &m
             }
         };
         match start(root, &here, &agent, &card, "QA ", |tester| {
-            qa_prompt(root, &here, p, &card, s, tester, &vm) + convergence::instructions(ui_language::agent_language().english())
+            qa_prompt(root, &here, p, &card, s, tester, &vm) + &convergence::instructions(ui_language::agent_language().english())
             + &security::objective(root, &card, &here, true)
         }) {
             Ok(info) => {

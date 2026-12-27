@@ -3,12 +3,12 @@ use super::*;
 use super::super::convergence as policy;
 use crate::domains::workspace::worktrees::git;
 
-const ID: &str = "ISS-001";
+pub(super) const ID: &str = "ISS-001";
 
-struct Fixture(PathBuf);
+pub(super) struct Fixture(pub(super) PathBuf);
 
 impl Fixture {
-    fn new(tag: &str, c: Card) -> Self {
+    pub(super) fn new(tag: &str, c: Card) -> Self {
         let root = blueprint_with_prd(tag);
         edit(&root, "Rev", |p| {
             p.cards.push(c);
@@ -17,7 +17,7 @@ impl Fixture {
         Self(root)
     }
 
-    fn state(&self) -> Pipeline {
+    pub(super) fn state(&self) -> Pipeline {
         load(&self.0, "Rev").unwrap()
     }
 
@@ -33,7 +33,7 @@ impl Drop for Fixture {
     }
 }
 
-fn working() -> Card {
+pub(super) fn working() -> Card {
     Card { session: "worker".into(), work_attempts: 1, ..card(ID, "P1", &[], "dikerjakan") }
 }
 
@@ -163,7 +163,7 @@ fn simple_manual_approval_finishes_without_another_session() {
 const FAILURE: &str = "BLOCKING | cart.rs:7 | negative total | test_discount got -1 | no debt | clamp at 0 | run test_discount";
 const OTHER: &str = "BLOCKING | cart.rs:9 | wrong currency | test_price USD | use EUR | EUR | run test_price";
 
-fn reviewing() -> Card {
+pub(super) fn reviewing() -> Card {
     Card { status: "review".into(), reviewer: "rev".into(), review_attempts: 1, ..working() }
 }
 
@@ -325,7 +325,7 @@ fn disabling_optional_routes_preserves_direct_completion() {
     assert_eq!(c.work_attempts + c.review_attempts + c.qa_attempts, 1);
 }
 
-fn dark(f: &Fixture) {
+pub(super) fn dark(f: &Fixture) {
     orchestration_save(&f.0, preset("dark", Orchestration { reviewer: "test".into(), ..Default::default() })).unwrap();
 }
 

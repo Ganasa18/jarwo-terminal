@@ -215,6 +215,12 @@ export const EN_ORCHESTRATION: Record<string, string> = {
   "Pemilik meminta revisi: {0}": "The owner asked for changes: {0}",
   "Sesi agen berakhir sebelum melapor selesai.": "The agent session ended before reporting done.",
   "AI reviewer berakhir tanpa laporan.": "The AI reviewer ended without a report.",
+  "AI reviewer tidak merespons.": "The AI reviewer stopped responding.",
+  "AI reviewer berakhir tanpa laporan → AI review diulang di sesi baru ({0}/{1}).": "The AI reviewer ended without a report → reviewed again in a new session ({0}/{1}).",
+  "AI reviewer tidak merespons → AI review diulang di sesi baru ({0}/{1}).": "The AI reviewer stopped responding → reviewed again in a new session ({0}/{1}).",
+  "batas pemakaian agen tercapai → AI review diulang di sesi baru ({0}/{1}).": "the agent's usage limit is reached → reviewed again in a new session ({0}/{1}).",
+  "AI reviewer berakhir tanpa laporan; AI review sudah diulang {0} kali.": "The AI reviewer ended without a report; the review was already repeated {0} times.",
+  "AI reviewer tidak merespons; AI review sudah diulang {0} kali.": "The AI reviewer stopped responding; the review was already repeated {0} times.",
 
   // From the backend: the log (time first)
   "{0} Orchestrator mulai: {1} paralel, agen {2}": "{0} Orchestrator started: {1} at once, agent {2}",
@@ -229,6 +235,10 @@ export const EN_ORCHESTRATION: Record<string, string> = {
   "Temuan dikirim ke sesi pekerja yang sama ({0}).": "Findings sent to the same worker session ({0}).",
   "{0} {1} terblokir, dicoba lagi di sesi baru": "{0} {1} blocked, trying again in a new session",
   "{0} {1} dipindahkan pemilik ke {2} dan dijalankan ({3})": "{0} {1} moved to {2} by the owner and started ({3})",
+  "{0} {1}: AI reviewer berakhir tanpa laporan → AI review diulang ({2}/{3})": "{0} {1}: the AI reviewer ended without a report → reviewed again ({2}/{3})",
+  "{0} {1}: AI reviewer tidak merespons → AI review diulang ({2}/{3})": "{0} {1}: the AI reviewer stopped responding → reviewed again ({2}/{3})",
+  "{0} {1}: batas pemakaian agen tercapai → AI review diulang ({2}/{3})": "{0} {1}: the agent's usage limit is reached → reviewed again ({2}/{3})",
+  "{0} {1} dipindahkan pemilik ke review → antre AI review": "{0} {1} moved to review by the owner → waiting for AI review",
   "{0} {1} dipindahkan pemilik ke {2}": "{0} {1} moved to {2} by the owner",
   "{0} {1} dikembalikan pemilik: {2}": "{0} {1} sent back by the owner: {2}",
   "{0} {1} issue ditulis oleh sesi {2}": "{0} {1} issues written by session {2}",

@@ -239,6 +239,11 @@ pub fn after_worker(s: &Orchestration, card: &Card, status: &str) -> Next {
     }
 }
 
+/// Finished cards go to an AI reviewer (dark factory with a reviewer chosen).
+pub(super) fn ai_reviews(s: &Orchestration) -> bool {
+    s.after_done == "ai" && !s.reviewer.trim().is_empty()
+}
+
 /// The AI reviewer reported `status` ("selesai" passes, "revisi" sends it back).
 pub fn after_reviewer(card: &Card, status: &str) -> Next {
     match status {

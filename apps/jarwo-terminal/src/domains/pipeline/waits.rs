@@ -1,5 +1,5 @@
-//! Waiting instead of blocking. An agent that hit its usage limit, a QA
-//! tester that ended or went quiet without a verdict, or one that could not
+//! Waiting instead of blocking. An agent that hit its usage limit, an AI
+//! reviewer or QA tester that ended or went quiet without a verdict, or one that could not
 //! run the app: none of these is the card's fault, so the card waits and is
 //! tried again in a new session. Only after too many tries does the owner
 //! decide (Terblokir). A QA verdict of "revisi" is not handled here: that
@@ -12,6 +12,8 @@ use crate::helpers::time::now_ms;
 
 /// QA runs that ended without a verdict, tried again before the owner decides.
 pub const MAX_QA_TRIES: u32 = 2;
+/// AI reviews that ended without a verdict, tried again before the owner decides.
+pub const MAX_REVIEW_TRIES: u32 = 2;
 /// The same, when the tester's usage limit was the reason: it passes by itself.
 pub const MAX_LIMIT_TRIES: u32 = 12;
 
@@ -187,6 +189,34 @@ pub(super) fn qa_again(root: &Path, p: &mut Pipeline, s: &Orchestration, id: &st
     None
 }
 
+/// An AI reviewer ended without a verdict (`why`): the work is not at fault, so
+/// the card goes back in the review queue for a new reviewer. After too many
+/// tries it goes to the owner. What the owner should hear, if anything.
+pub(super) fn review_again(root: &Path, p: &mut Pipeline, s: &Orchestration, id: &str, why: &str, limit: bool) -> Option<String> {
+    let card = p.cards.iter().find(|c| c.id == id)?.clone();
+    if !ai_reviews(s) {
+        return advance(root, p, s, id, Next::Status("review"), &format!("{why}."));
+    }
+    let tries = card.review_tries.saturating_add(1);
+    let max = if limit { MAX_LIMIT_TRIES } else { MAX_REVIEW_TRIES };
+    if tries > max {
+        return advance(root, p, s, id, Next::Status("terblokir"), &format!("{why}; AI review sudah diulang {max} kali."));
+    }
+    if !reserve_recovery(p, id) {
+        return advance(root, p, s, id, Next::Status("terblokir"), &format!("{why}. Batas pemulihan kartu tercapai."));
+    }
+    let hold = if limit { limit_hold(&card.reviewer) } else { 0 };
+    let c = p.cards.iter_mut().find(|c| c.id == id)?;
+    c.reviewer.clear();
+    c.ai_waiting = true;
+    c.review_tries = tries;
+    c.hold_until = if hold == 0 { 0 } else { now_ms() + hold };
+    c.updated = now_ms();
+    c.notes.push(format!("{why} → AI review diulang di sesi baru ({tries}/{max})."));
+    p.log(format!("{id}: {why} → AI review diulang ({tries}/{max})"));
+    None
+}
+
 /// Testers that went quiet or ended without a verdict: QA again, later.
 /// True when a card changed.
 pub(super) fn recover_testers(root: &Path, p: &mut Pipeline, s: &Orchestration, tell: &mut Vec<String>) -> bool {
@@ -210,7 +240,7 @@ pub(super) fn recover_testers(root: &Path, p: &mut Pipeline, s: &Orchestration, 
     moved
 }
 
-/// A card in the QA queue waits out its hold.
+/// A card in the QA or AI review queue waits out its hold.
 pub(super) fn qa_held(c: &Card) -> bool {
     c.hold_until > now_ms()
 }
@@ -293,9 +323,10 @@ pub(super) fn recover_ended(root: &Path, p: &mut Pipeline, s: &Orchestration, te
         if sessions::stopped_by_owner(&session) {
             tell.extend(advance(root, p, s, &id, Next::Status("terblokir"), "Sesi dihentikan pemilik. Pindahkan ke backlog untuk melanjutkan."));
         } else if reviewer {
-            let why = if stall.is_some() { "AI reviewer tidak merespons." } else { "AI reviewer berakhir tanpa laporan." };
+            let limit = stall.unwrap_or_else(|| limited(&session));
+            let why = if limit { LIMIT_WHY } else if stall.is_some() { "AI reviewer tidak merespons" } else { "AI reviewer berakhir tanpa laporan" };
             if stall.is_some() { sessions::stop(&session); }
-            tell.extend(advance(root, p, s, &id, Next::Status("terblokir"), why));
+            tell.extend(review_again(root, p, s, &id, why, limit));
         } else if let Some(limit) = stall {
             let why = if limit { LIMIT_WHY.to_string() } else { format!("{} menit tanpa output", STALL_MS / 60_000) };
             sessions::stop(&session);

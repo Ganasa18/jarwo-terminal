@@ -76,6 +76,10 @@ pub fn card_move(root: &Path, name: &str, id: &str, status: &str, agent: &str) -
             }
         }
         let untested = matches!(status, "qa" | "selesai") && card.status != "qa" && test_gate::holds(root, p, &s, card).is_err();
+        // Unblocked into Review in dark factory: an AI reviewer checks it, as after
+        // a worker's report. With its rework used up the owner decides.
+        let ai_review = status == "review" && card.status == "terblokir" && card.work_attempts > 0
+            && ai_reviews(&s) && !convergence::rework_spent(card, &s);
         // Moved into progress: an agent starts on it right away, as the orchestrator would;
         // while its dependencies are open or no session is free it waits there and starts by itself.
         let waits = status == "dikerjakan" && (!open_deps.is_empty() || busy(p) >= s.max_sessions.max(1)
@@ -109,7 +113,12 @@ pub fn card_move(root: &Path, name: &str, id: &str, status: &str, agent: &str) -
         }
         card.status = status.into();
         card.updated = crate::helpers::time::now_ms();
-        card.ai_waiting = false;
+        card.ai_waiting = ai_review;
+        if ai_review {
+            card.review_tries = 0;
+            card.hold_until = 0;
+            watch_after = true;
+        }
         if status == "qa" {
             card.tester.clear();
             card.vm.clear();
@@ -148,6 +157,7 @@ pub fn card_move(root: &Path, name: &str, id: &str, status: &str, agent: &str) -
             None if waits => format!("{id} dipindahkan pemilik ke {status}, menunggu {wait_for}"),
             Some(s) => format!("{id} dipindahkan pemilik ke {status} dan dijalankan ({s})"),
             None if approved && status == "qa" => format!("{id} lulus review pemilik → antrean QA"),
+            None if ai_review => format!("{id} dipindahkan pemilik ke review → antre AI review"),
             None => format!("{id} dipindahkan pemilik ke {status}"),
         };
         if !folder.is_empty() {

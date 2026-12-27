@@ -114,6 +114,9 @@ pub struct Card {
     /// Waits in Review for a free AI reviewer (the review queue was full).
     #[serde(default)]
     pub ai_waiting: bool,
+    /// AI reviewers in a row that ended without a verdict on this work.
+    #[serde(default)]
+    pub review_tries: u32,
     /// The QA session testing it in a VM (status "qa"); empty while it waits in the QA queue.
     #[serde(default)]
     pub tester: String,
