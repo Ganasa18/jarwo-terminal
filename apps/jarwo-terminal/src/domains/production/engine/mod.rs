@@ -8,6 +8,7 @@
 //! closes what the renderer fetches by itself. Its usage data is off, and it
 //! gets none of the owner's environment but what a program needs to start.
 
+mod guide;
 mod probe;
 mod process;
 
@@ -24,6 +25,7 @@ use crate::domains::agent::host::find_on_path;
 use crate::infra::{platform, shell};
 use process::{Done, End};
 
+pub use guide::topics;
 pub use probe::Probe;
 
 pub const VERSION: &str = "0.10.70";
@@ -114,6 +116,31 @@ impl Engine {
         Ok(())
     }
 
+    /// Taken off this PC; the videos stay. It can be installed again at any time.
+    pub fn remove(&self) -> Result<(), String> {
+        if INSTALLING.load(Ordering::SeqCst) {
+            return Err("HyperFrames sedang dipasang. Tunggu sampai selesai.".into());
+        }
+        INSTALL_ERROR.lock().unwrap().clear();
+        // First what says it is installed: half a folder is not one that works.
+        let _ = std::fs::remove_file(self.dir.join(DONE));
+        match std::fs::remove_dir_all(&self.dir) {
+            Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(format!("Sebagian berkas HyperFrames belum terhapus: {e}")),
+            _ => Ok(()),
+        }
+    }
+
+    /// The newest version npm has. Jarwo moves to it with an update of its own:
+    /// the lock file, the guides and the network guard belong to one version.
+    pub fn latest() -> Result<String, String> {
+        let said = shell::run(&std::env::temp_dir(), "npm view hyperframes version", Duration::from_secs(60))?;
+        let version = said.output.trim();
+        if said.code != Some(0) || version.is_empty() || version.len() > 30 || !version.chars().all(|c| c.is_ascii_alphanumeric() || ".-".contains(c)) {
+            return Err("Versi terbaru tidak bisa diperiksa. Periksa koneksi internet.".into());
+        }
+        Ok(version.to_string())
+    }
+
     /// Exactly the packages of our lock file, none of their scripts, then the browser it renders with.
     fn fetch(&self) -> Result<(), String> {
         std::fs::create_dir_all(&self.dir).map_err(|e| e.to_string())?;
@@ -130,7 +157,21 @@ impl Engine {
             return Err(tail(&(browser.out + &browser.log.join("\n"))));
         }
         let doctor = self.doctor()?;
-        std::fs::write(self.dir.join(DONE), doctor.to_string()).map_err(|e| e.to_string())
+        std::fs::write(self.dir.join(DONE), doctor.to_string()).map_err(|e| e.to_string())?;
+        self.drop_older();
+        Ok(())
+    }
+
+    /// The versions an earlier Jarwo used, beside this one: folders named like a version.
+    fn drop_older(&self) {
+        let Some(home) = self.dir.parent() else { return };
+        for e in std::fs::read_dir(home).into_iter().flatten().flatten() {
+            let name = e.file_name().to_string_lossy().into_owned();
+            let version = name.split('.').count() == 3 && name.split('.').all(|n| !n.is_empty() && n.chars().all(|c| c.is_ascii_digit()));
+            if version && e.path() != self.dir && e.path().join("package-lock.json").is_file() {
+                let _ = std::fs::remove_dir_all(e.path());
+            }
+        }
     }
 
     /// Its own examination of this PC; an error when it says it cannot render.

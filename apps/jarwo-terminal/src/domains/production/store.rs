@@ -5,11 +5,12 @@
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
-use serde_json::json;
+use serde_json::{json, Value};
 
 use super::model::{Production, State};
 use crate::helpers::time::now_ms;
-use crate::infra::{events, platform};
+use crate::domains::workspace::previews;
+use crate::infra::{events, media, platform};
 
 static WRITING: Mutex<()> = Mutex::new(());
 
@@ -90,6 +91,31 @@ pub fn approve(root: &Path, id: &str) -> Result<Production, String> {
     })
 }
 
+/// The file of version `n`, as the store wrote it: never a path from outside.
+fn video(root: &Path, id: &str, n: u32) -> Result<(Production, PathBuf), String> {
+    let p = open(root, id)?;
+    if !p.versions.iter().any(|v| v.n == n) {
+        return Err("Versi itu tidak ada.".into());
+    }
+    let file = folder(root, id)?.join("renders").join(format!("v{n}.mp4"));
+    let plain = std::fs::symlink_metadata(&file).is_ok_and(|m| m.is_file());
+    if plain { Ok((p, file)) } else { Err("Berkas video ini sudah tidak ada.".into()) }
+}
+
+/// A video for the window's player, in pieces.
+pub fn piece(root: &Path, id: &str, n: u32, offset: u64) -> Result<Value, String> {
+    let (_, file) = video(root, id, n)?;
+    let (size, data) = media::piece(&file, offset)?.ok_or("Video ini terlalu besar untuk diputar di sini. Simpan dulu, lalu buka dari Downloads.")?;
+    Ok(json!({ "size": size, "data": data }))
+}
+
+/// A copy in Downloads; its path.
+pub fn save(root: &Path, id: &str, n: u32) -> Result<String, String> {
+    let (p, file) = video(root, id, n)?;
+    let name = previews::stem_part(&p.title);
+    media::to_downloads(&file, if name.is_empty() { "video" } else { &name }, "mp4").map(|to| to.to_string_lossy().into_owned())
+}
+
 #[cfg(test)]
 pub(super) fn temp_root(name: &str) -> PathBuf {
     let root = std::env::temp_dir().join(format!("jt-production-{}-{name}-{}", std::process::id(), now_ms()));
@@ -99,7 +125,7 @@ pub(super) fn temp_root(name: &str) -> PathBuf {
 
 #[cfg(test)]
 mod tests {
-    use super::super::model::sample;
+    use super::super::model::{sample, Version};
     use super::*;
 
     #[test]
@@ -130,6 +156,14 @@ mod tests {
         assert!(approve(&root, "p1").is_err());
         edit(&root, "p1", |p| p.go(State::Waiting)).unwrap();
         assert_eq!(approve(&root, "p1").unwrap().state, State::Building);
+        // Only a version that is listed, and only a plain file.
+        std::fs::create_dir_all(root.join(".jarwo/productions/p1/renders")).unwrap();
+        std::fs::write(root.join(".jarwo/productions/p1/renders/v1.mp4"), b"abc").unwrap();
+        assert!(piece(&root, "p1", 1, 0).is_err() && save(&root, "p1", 1).is_err());
+        let v = Version { n: 1, draft: true, file: "../../../secret".into(), width: 1, height: 1, frames: 1, sound: false, bytes: 3, sha256: String::new(), at: 1, took_ms: 1 };
+        edit(&root, "p1", |p| { p.versions = vec![v.clone(), Version { n: 2, ..v }]; Ok(()) }).unwrap();
+        assert_eq!(piece(&root, "p1", 1, 1).unwrap(), json!({ "size": 3, "data": "YmM=" }));
+        assert!(piece(&root, "p1", 2, 0).unwrap_err().contains("sudah tidak ada"));
         std::fs::create_dir_all(root.join(".jarwo/productions/p2")).unwrap();
         std::fs::copy(root.join(".jarwo/productions/p1/production.json"), root.join(".jarwo/productions/p2/production.json")).unwrap();
         assert_eq!(list(&root).len(), 1, "a copied folder is not a second production");

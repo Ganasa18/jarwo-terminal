@@ -1,0 +1,15 @@
+/* Setelan › HyperFrames: its state on this PC, and one switch per ability and agent. */
+.hf-top { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; max-width: 1080px; min-height: 48px; }
+.hf-state { flex: 1 1 260px; display: grid; gap: 3px; min-width: 0; }
+.hf-state b { font-size: 14px; }
+.hf-state small { color: var(--text-muted); font-size: 12px; line-height: 1.45; overflow-wrap: anywhere; }
+.hf-state small.err { color: var(--err-text); }
+.hf-top .hf-off { color: var(--err-text); }
+.hf-top .spin { width: 16px; height: 16px; flex: none; border-radius: 50%; border: 2px solid color-mix(in srgb, var(--busy) 25%, transparent); border-top-color: var(--busy); animation: chat-spin 0.9s linear infinite; }
+.hf-table { max-width: 1080px; overflow-x: auto; border: 1px solid var(--border); border-radius: 10px; background: var(--card); }
+.hf-row { display: grid; grid-template-columns: minmax(190px, 1fr) repeat(var(--agents), minmax(84px, 120px)); align-items: center; gap: 8px; min-width: calc(214px + var(--agents) * 92px); padding: 9px 16px; border-top: 1px solid var(--border); }
+.hf-row:first-child { border-top: 0; }
+.hf-row > :not(:first-child) { display: grid; place-items: center; text-align: center; }
+.hf-row .ab-words b { font: 600 12.5px var(--font); }
+.hf-head { font-size: 12px; font-weight: 600; }
+.hf-head > :first-child { color: var(--text-muted); }

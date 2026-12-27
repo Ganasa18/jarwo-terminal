@@ -12,7 +12,7 @@
 //!   designs      designs
 //!   cards        open_card (picture cards ride on transcript items)
 //!   handoff      handoff_preview, handoff_start
-//!   pipeline     pipeline_*, spec_create, spec_answer
+//!   pipeline     pipeline_*, spec_create, spec_answer (the design's pictures: gallery.rs)
 //!   knowledge    knowledge_proposals, knowledge_decide (domains/knowledge/phone.rs)
 //!
 //! Every error answers its request (`request_id`): without it the phone
@@ -22,6 +22,7 @@ mod cards;
 mod designs;
 mod files;
 pub mod folders;
+mod gallery;
 mod handoff;
 mod permissions;
 pub mod pipeline;

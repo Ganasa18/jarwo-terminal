@@ -16,12 +16,14 @@ import { Terminal } from "@xterm/xterm";
 import type { Store } from "@app/state/store";
 import type { ChatCard, Session } from "@shared/api/types";
 import { el, reconcile } from "@shared/helpers/dom";
-import { t } from "@shared/i18n";
+import { getLang, t } from "@shared/i18n";
 import { badge } from "@shared/ui/atoms/badge/badge";
 import { icon } from "@shared/ui/atoms/icon/icon";
 import { dragsFiles, fileDragOf } from "@shared/helpers/file-drag";
 import { toast } from "@shared/ui/organisms/toast/toast";
 import { errorMessage } from "@shared/helpers/error";
+import { sceneRequest, sceneTime, type SceneRef } from "@domains/production";
+import { VideoCard } from "@domains/production/components/video-card";
 import { useAttach } from "../../hooks/use-attach";
 import { useTranscript, type Transcript } from "../../hooks/use-transcript";
 import { withAttachments } from "../../model/attach";
@@ -94,6 +96,9 @@ export class ChatView {
   private pasted: string[] = [];
   /** Local files going with the next message (their paths). */
   private files: string[] = [];
+  /** The scene of a video the next message is about. */
+  private scene: SceneRef | null = null;
+  private readonly videos = new Map<string, VideoCard>();
   private attach;
   private clip = el("button", "chat-clip");
   /** The workspace's files for "@", read once a minute at most. */
@@ -299,6 +304,8 @@ export class ChatView {
     this.dispose();
     this.threadSize.disconnect();
     this.pictures.drop();
+    for (const card of this.videos.values()) card.dispose();
+    this.videos.clear();
     this.transcript.forget();
     this.rows.clear();
     this.open.clear();
@@ -384,6 +391,7 @@ export class ChatView {
       openFile: this.openFile,
       busy: this.busy,
       watchPictures: () => this.pictures.watch(),
+      videoCard: (id) => this.videoCard(id),
       toTerminal: this.toTerminal,
     });
     reconcile(this.thread, [...rows, this.working, this.sendError]);
@@ -393,6 +401,40 @@ export class ChatView {
     else this.count = t.items.filter(i => i.k === "tool").length;
     this.updateActivity();
     this.pictures.watch();
+  }
+
+  private videoCard(id: string): HTMLElement {
+    let card = this.videos.get(id);
+    if (!card) {
+      card = new VideoCard(this.store.backend, this.id, id, {
+        say: (text) => this.say(text),
+        pick: (scene) => {
+          this.scene = scene;
+          this.drawChrome();
+          this.sendLook();
+          this.input.focus();
+        },
+      });
+      card.start();
+      this.threadSize.observe(card.root);
+      this.videos.set(id, card);
+    }
+    return card.root;
+  }
+
+  /** A message a card sends for the owner; what is typed in the box stays. */
+  private async say(text: string): Promise<void> {
+    if (!this.session()?.alive) throw new Error("Sesi ini sudah berakhir. Klik Lanjutkan dulu.");
+    if (this.menu.shown || this.requests.of(this.id)) throw new Error("Jawab dulu pertanyaan agen di bawah.");
+    const discard = this.transcript.addOwn(text);
+    this.stuck = true;
+    this.draw();
+    try {
+      await this.store.backend.submit(this.id, text);
+    } catch (e) {
+      discard();
+      throw e;
+    }
   }
 
   private updateActivity(): void {
@@ -463,6 +505,7 @@ export class ChatView {
       drawHead(this.head, this.store, session, !!this.menu.shown);
       if (alive) this.input.placeholder = "Tulis pesan, / perintah, atau @ file";
     }
+    if (alive && this.scene) this.input.placeholder = "Tulis perubahan untuk adegan ini";
     if (alive && this.menu.shown && !this.command.shown) this.input.placeholder = menuHint(this.menu.shown);
     const who = el("span", "chip");
     who.append(badge(agent, true), el("span", "no-i18n", agent?.name ?? "agen"));
@@ -482,6 +525,7 @@ export class ChatView {
       this.chips.replaceChildren(who);
     } else this.chips.replaceChildren(who, second);
     this.extras.replaceChildren();
+    if (this.scene) this.extras.append(this.sceneChip(this.scene));
     for (const path of this.files) {
       const chip = el("span", "chip on file");
       chip.title = path;
@@ -505,6 +549,20 @@ export class ChatView {
       this.extras.append(pics);
     }
     this.extras.hidden = !this.extras.childElementCount;
+  }
+
+  private sceneChip(scene: SceneRef): HTMLElement {
+    const chip = el("span", "chip on scene");
+    if (scene.thumb) chip.append(Object.assign(el("img"), { src: scene.thumb, alt: "" }));
+    const x = el("button", "x", "✕");
+    x.type = "button";
+    x.title = "Lepas";
+    x.addEventListener("click", () => {
+      this.scene = null;
+      this.drawChrome();
+    });
+    chip.append(el("b", "", `Adegan ${scene.number}`), el("span", "no-i18n", sceneTime(scene, getLang())), x);
+    return chip;
   }
 
   /** Local files to go with the next message (the pane's "⋯" uses it too). */
@@ -609,12 +667,16 @@ export class ChatView {
         return;
       }
     }
+    const scene = own ? null : this.scene;
+    // The chip alone says nothing yet.
+    if (scene && !text) return this.input.focus();
     this.input.value = "";
     this.pasted = [];
     this.files = [];
+    if (scene) this.scene = null;
     this.grow();
     this.drawChrome();
-    const said = withAttachments(text, files);
+    const said = withAttachments(scene ? sceneRequest(scene, text, getLang()) : text, files);
     const sent = this.context && !own ? this.context.wrap(said).replace(/\s*\n\s*/g, " ") : said;
     this.context?.sent?.();
     this.sendError.hidden = true;
@@ -632,6 +694,7 @@ export class ChatView {
       this.sendError.textContent = `Pesan belum terkonfirmasi terkirim: ${String(error)}`;
       this.sendError.hidden = false;
       this.files = [...new Set([...files, ...this.files])];
+      this.scene ??= scene;
       if (!this.input.value) {
         this.input.value = original;
       }

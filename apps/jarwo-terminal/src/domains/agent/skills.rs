@@ -133,6 +133,16 @@ fn agents() -> Vec<Agent> {
     all_agents(&home).into_iter().filter(|a| scan::cached(a.id).is_some_and(|p| p.found)).collect()
 }
 
+/// The CLIs with skills that are on this PC, for other settings per agent.
+pub fn installed() -> Vec<AgentInfo> {
+    agents().iter().map(|a| AgentInfo { id: a.id, name: a.name }).collect()
+}
+
+/// Every CLI with skills Jarwo knows, on this PC or not.
+pub fn known() -> Vec<&'static str> {
+    all_agents(Path::new("")).iter().map(|a| a.id).collect()
+}
+
 /// A skill folder's name the owner can see; never a path.
 fn valid(name: &str) -> bool {
     !name.is_empty() && name.len() <= 100 && !name.starts_with('.') && name.chars().all(|c| c.is_alphanumeric() || "-_.:@ ".contains(c))

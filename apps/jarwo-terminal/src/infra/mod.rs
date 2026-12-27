@@ -5,6 +5,7 @@
 pub mod events;
 pub mod folder_picker;
 pub mod hook_pipe;
+pub mod media;
 pub mod platform;
 pub mod shell;
 pub mod ws_server;
