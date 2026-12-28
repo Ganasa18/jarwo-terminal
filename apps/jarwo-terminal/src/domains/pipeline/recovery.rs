@@ -76,3 +76,28 @@ pub(super) fn brief(c: &Card, english: bool) -> String {
     });
     format!("{instruction} kanban_baca (kode {}) → {data}", c.id)
 }
+
+/// The session has not run since Jarwo started: its conversation is as the
+/// restart left it. One that already ran again and ended is not tried twice.
+pub(super) fn untouched(prior: &sessions::SessionInfo, boot: Option<u64>) -> bool {
+    boot.is_some_and(|boot| prior.last_ms < boot)
+}
+
+/// The cut-off worker's own conversation goes on, in the same session (same
+/// id, same row in the lists), told what a restart asks of it. An error when
+/// the CLI cannot name that conversation, or the card now runs on another agent.
+#[allow(clippy::too_many_arguments)]
+pub(super) fn same_conversation(root: &Path, here: &Path, s: &Orchestration, p: &Pipeline, card: &Card, agent: &str, prior: &sessions::SessionInfo, brief: &str) -> Result<sessions::SessionInfo, String> {
+    let run = levels::concrete(&orchestration(root), card, agent, levels::Role::Work, quota_used)?;
+    if run.agent != prior.agent || run.model != prior.model {
+        return Err("agen kartu berganti".into());
+    }
+    let report = if ui_language::agent_language().english() {
+        format!("Carry on with issue {} where you stopped. The rules you were given still hold. Finish with kanban_lapor (blueprint \"{}\", kode \"{}\", worker \"{}\").", card.id, p.name, card.id, prior.id)
+    } else {
+        format!("Lanjutkan issue {} dari tempat terakhir. Aturan yang sudah diberikan tetap berlaku. Akhiri dengan kanban_lapor (blueprint \"{}\", kode \"{}\", worker \"{}\").", card.id, p.name, card.id, prior.id)
+    };
+    let extra = if s.tests_required { convergence::stay(ui_language::agent_language().english()) } else { "" };
+    let file = task_file(here, card, "Lanjut", &prior.id, &format!("{report}{extra}\n\n{brief}"))?;
+    launch::resume_managed(prior, &task_prompt(&file), &run.args)
+}

@@ -249,6 +249,7 @@ pub(super) fn task_file(root: &Path, card: &Card, title: &str, session: &str, te
         "Review" => "review",
         "QA" => "qa",
         "Revisi" => "revisi",
+        "Lanjut" => "lanjut",
         _ => "kerja",
     };
     let clean = |s: &str| s.chars().filter(|c| c.is_ascii_alphanumeric() || *c == '-').collect::<String>();
@@ -585,11 +586,22 @@ pub(super) fn worker_resumed(root: &Path, p: &mut Pipeline, s: &Orchestration, i
     }
     let card = p.cards.iter().find(|c| c.id == id)?.clone();
     let agent = agent_for(s, p, &card, "");
+    let mut same = false;
     let mut restart = || -> Result<sessions::SessionInfo, String> {
         let prior = sessions::get(&card.session).ok_or("Sesi sebelumnya hilang")?;
         let here = recovery::directory(root, s, &card, Path::new(&prior.cwd), &prior.branch)?;
         recovery::checkpoint(root, p, id)?;
         let extra = recovery::brief(&card, ui_language::agent_language().english());
+        // Its own conversation still knows the code and what was tried; a new one reads all of it again.
+        if recovery::untouched(&prior, STARTED.get().copied()) {
+            match recovery::same_conversation(root, &here, s, p, &card, &agent, &prior, &extra) {
+                Ok(info) => {
+                    same = true;
+                    return Ok(info);
+                }
+                Err(e) => p.log(format!("{id}: percakapan lama tidak bisa dilanjutkan ({e}); sesi baru")),
+            }
+        }
         start(root, &here, &agent, &card, "", |worker| card_prompt(root, &here, p, &card, worker, &extra))
     };
     match restart() {
@@ -599,7 +611,11 @@ pub(super) fn worker_resumed(root: &Path, p: &mut Pipeline, s: &Orchestration, i
             c.session = info.id.clone();
             c.work_attempts = c.work_attempts.saturating_add(1);
             c.updated = crate::helpers::time::now_ms();
-            c.notes.push(format!("Jarwo ditutup saat dikerjakan; dilanjutkan di sesi {}{line}.", info.id));
+            c.notes.push(if same {
+                format!("Jarwo ditutup saat dikerjakan; dilanjutkan di percakapan yang sama ({}).", info.id)
+            } else {
+                format!("Jarwo ditutup saat dikerjakan; dilanjutkan di sesi {}{line}.", info.id)
+            });
             p.log(format!("{id} dilanjutkan setelah Jarwo dibuka lagi"));
             None
         }
@@ -666,9 +682,10 @@ fn start_waiting(root: &Path, p: &mut Pipeline, s: &Orchestration, tell: &mut Ve
 }
 
 /// The ticker should serve this blueprint even with the orchestrator stopped:
-/// a session works on a card (it may end without a report), or a card waits after review.
+/// a session works on a card (it may end without a report), a card waits
+/// after review, or a session is done with its card and has to be closed.
 pub fn watched(p: &Pipeline) -> bool {
-    qa_active(p) || p.cards.iter().any(|c| c.status == "dikerjakan" || (c.status == "review" && !c.reviewer.is_empty()) || (c.status == "selesai" && !c.folder.is_empty()))
+    qa_active(p) || p.cards.iter().any(|c| !spent(c, sessions::get).is_empty()) || p.cards.iter().any(|c| c.status == "dikerjakan" || (c.status == "review" && !c.reviewer.is_empty()) || (c.status == "selesai" && !c.folder.is_empty()))
 }
 
 /// One step of a running orchestrator: notices sessions that ended without
@@ -677,6 +694,7 @@ pub(super) fn tick(root: &Path, name: &str) -> Result<(), String> {
     let s = orchestration(root);
     let _guard = LOCK.lock().unwrap();
     let mut p = load(root, name)?;
+    close_spent(&p);
     let finish = |p: &mut Pipeline, tell: Vec<String>| -> Result<(), String> {
         save(root, p)?;
         changed(root, name, p.revision);

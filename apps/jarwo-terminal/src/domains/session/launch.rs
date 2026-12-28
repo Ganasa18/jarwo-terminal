@@ -318,6 +318,26 @@ fn reopening_a_tab_requires_one_consistent_thread() {
     assert_eq!(adapters::start_args(adapters::find("codex"), Some(&target), None), ["resume", "ses_123-45"]);
 }
 
+/// An orchestrator session that ended with Jarwo: the same conversation goes on
+/// under the same id, with a new message. Its card keeps the recovery policy.
+pub(crate) fn resume_managed(info: &SessionInfo, prompt: &str, extra: &[String]) -> Result<SessionInfo, String> {
+    let target = match resume_target(info)? {
+        Resume::Last => return Err("Agen ini tidak bisa membuka percakapan tertentu.".into()),
+        id => id,
+    };
+    start_managed(Start {
+        agent: info.agent.clone(),
+        cwd: info.cwd.clone(),
+        title: None,
+        cols: 120,
+        rows: 32,
+        resume: Some(target),
+        prompt: Some(prompt.into()),
+        chain: info.chain.clone(),
+        id: Some(info.id.clone()),
+    }, extra)
+}
+
 pub fn resume(id: &str, cols: u16, rows: u16) -> Result<SessionInfo, String> {
     let info = sessions::get(id).ok_or("Sesi tidak ditemukan")?;
     if info.alive {

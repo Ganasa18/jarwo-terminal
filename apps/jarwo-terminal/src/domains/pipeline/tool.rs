@@ -166,6 +166,20 @@ fn report_as(root: &Path, name: &str, session: &str, id: &str, status: &str, not
                 return Ok(("Tercatat dikerjakan.".into(), true));
             }
             if status == "selesai" && !tested {
+                // Told now, while the worker is here and knows its change: found after
+                // the review, the same conflict costs a new session and a second review.
+                if let Some((at, files)) = branches::conflicts(root, &s, pl, c) {
+                    let line = format!("Bentrok dengan {} ({at}) di {}; digabung pekerja sebelum review.", branches::dev_branch(pl), files.join(", "));
+                    // Said once for each state of the dev branch, so a report is never refused for good.
+                    if !c.notes.contains(&line) {
+                        let reply = branches::early_conflict(pl, c, &files);
+                        let c = pl.cards.iter_mut().find(|c| c.id == id).unwrap();
+                        c.updated = crate::helpers::time::now_ms();
+                        c.notes.push(line);
+                        pl.log(format!("{id} bentrok dengan dev sebelum review → digabung pekerja"));
+                        return Ok((reply, true));
+                    }
+                }
                 if test_gate::busy(root, name, id) {
                     return Ok(("Jarwo masih menjalankan tes untuk laporan sebelumnya.".into(), false));
                 }
