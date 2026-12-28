@@ -20,6 +20,15 @@ export function clock(ms: number): string {
   return `${Math.floor(s / 60)}.${String(s % 60).padStart(2, "0")}`;
 }
 
+/** How many tests the page lists before "all". */
+const RECENT = 6;
+
+/** The newest try of each of the latest tests, and always what runs and what is looked at. `runs` is newest first. */
+export function recentRuns(runs: FeatureTest[], chosen: string): FeatureTest[] {
+  const newest = runs.filter((r, i) => runs.findIndex((o) => o.title === r.title) === i).slice(0, RECENT);
+  return runs.filter((r) => newest.includes(r) || r.state === "berjalan" || r.id === chosen);
+}
+
 export interface StepRow {
   name: string;
   kind: "ok" | "bad" | "now" | "wait";

@@ -13,6 +13,8 @@ export interface FeatureTestsState {
   runs: FeatureTest[] | null;
   /** The run shown; "" the newest. */
   chosen: string;
+  /** Every run listed, not only the latest. */
+  all: boolean;
   /** The picture looked at; "" the last one, or the video. */
   picture: string;
   /** The worker whose screen is big while several run; null: all of them. */
@@ -28,7 +30,7 @@ const KEEP = 60;
 
 export function useFeatureTests(store: Store) {
   const backend = store.backend;
-  const state = createState<FeatureTestsState>({ workspace: "", runs: null, chosen: "", picture: "", screen: null, busy: false, error: "" });
+  const state = createState<FeatureTestsState>({ workspace: "", runs: null, chosen: "", all: false, picture: "", screen: null, busy: false, error: "" });
   const s = state.value;
   const requests = latest();
   let timer = 0;
@@ -98,7 +100,7 @@ export function useFeatureTests(store: Store) {
       on = true;
       if (path !== s.workspace) {
         for (const key of [...urls.keys()]) drop(key);
-        state.set({ workspace: path, runs: null, chosen: "", picture: "", screen: null, error: "" });
+        state.set({ workspace: path, runs: null, chosen: "", all: false, picture: "", screen: null, error: "" });
       }
       void load();
     },
@@ -107,6 +109,7 @@ export function useFeatureTests(store: Store) {
       window.clearTimeout(timer);
     },
     choose: (chosen: string) => state.set({ chosen, picture: "", screen: null }),
+    list: (all: boolean) => state.set({ all }),
     enlarge: (screen: number | null) => state.set({ screen }),
     look: (picture: string) => { if (picture !== s.picture) state.set({ picture }); },
     /** A picture or video of a run; `stamp` tells a file written again apart. */

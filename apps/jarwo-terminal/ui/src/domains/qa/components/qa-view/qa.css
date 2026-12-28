@@ -160,6 +160,8 @@
 .qa-find small { font-size: 11px; }
 
 /* Uji fitur (parts/feature-tests.ts, parts/player.ts). */
+.ft-list { display: grid; gap: 8px; justify-items: start; }
+.ft-runs.all { max-height: 170px; overflow-y: auto; }
 .ft-run { max-width: 240px; }
 .ft-run b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ft-grid { display: grid; grid-template-columns: minmax(0, 1fr) 330px; gap: 14px; align-items: start; }
