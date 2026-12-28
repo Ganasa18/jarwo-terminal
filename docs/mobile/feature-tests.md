@@ -2,7 +2,7 @@
 
 Capability: `feature_tests_v1` (in the `capabilities` of the `sessions` frame). PC side: `apps/jarwo-terminal/src/domains/qa/feature_phone.rs`. How the tests work: `docs/QA-AUTO.md`.
 
-An agent starts one with the MCP tool `uji_fitur` and a plan (`rencana`). The phone follows the tests of the chat session that started them. It can hold, stop and repeat one. Tests without a plan (a script, by hand) are not listed.
+An agent starts one with the MCP tool `uji_fitur` and a plan (`rencana`). The phone follows the tests of the chat session that started them. It can hold, stop and repeat one. Tests without a plan (a script, by hand) are not listed. The list of a whole workspace has them too: [tests-list.md](tests-list.md).
 
 ## News
 

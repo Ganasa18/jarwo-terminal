@@ -1,10 +1,14 @@
-//! Automatic web tests on a paired phone (`feature_tests_v1`): what the tests
+//! Feature tests on a paired phone (`feature_tests_v1`): what the automatic tests
 //! of one chat session do, their pictures and video, and the owner's pause,
 //! stop and run again. The contract: docs/mobile/feature-tests.md.
 //!
 //! A phone names a session and one of its runs, never a path or a command.
 //! Running again takes the plan kept with the run, checked anew, and this
 //! program's own runner: a command an agent left in the files is not used.
+//!
+//! With `root` instead of a session (`tests_list_v1`, docs/mobile/tests-list.md)
+//! it is about a whole workspace: every test, by whichever session, also one
+//! that is gone.
 
 use std::io::{Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
@@ -19,6 +23,8 @@ use crate::helpers::time::now_ms;
 const PIECE: u64 = 384 * 1024;
 const MAX_FILE: u64 = 128 * 1024 * 1024;
 const MAX_RUNS: usize = 20;
+/// Of a workspace, where the ended ones come without their steps.
+const MAX_ALL: usize = 30;
 const REPORT: &str = "laporan-hp.html";
 
 pub fn handles(kind: &str) -> bool {
@@ -27,27 +33,37 @@ pub fn handles(kind: &str) -> bool {
 
 /// Called only on the paired socket.
 pub fn phone(body: &Value) -> Result<Value, String> {
-    let session = body["id"].as_str().filter(|s| !s.is_empty()).ok_or("Sesi wajib.")?;
-    let cwd = crate::domains::session::sessions::get(session).ok_or("Sesi tidak ditemukan.")?.cwd;
-    let root = crate::domains::design::tool::workspace_of(&cwd)?;
-    let mut reply = answer(&root, session, body)?;
+    let mut reply = if let Some(root) = body["root"].as_str().filter(|r| !r.is_empty()) {
+        let root = crate::domains::workspace::files::workspace_root(root)?;
+        let mut reply = answer(&root, None, body)?;
+        if body["type"] == "uji_runs" && body["run"].as_str().unwrap_or_default().is_empty() {
+            reply["chat"] = json!(super::standalone::in_workspace(&root));
+            reply["cards"] = json!(crate::domains::pipeline::tested_cards(&root));
+        }
+        reply
+    } else {
+        let session = body["id"].as_str().filter(|s| !s.is_empty()).ok_or("Sesi wajib.")?;
+        let cwd = crate::domains::session::sessions::get(session).ok_or("Sesi tidak ditemukan.")?.cwd;
+        answer(&crate::domains::design::tool::workspace_of(&cwd)?, Some(session), body)?
+    };
     reply["type"] = body["type"].clone();
     reply["request_id"] = body["request_id"].clone();
     Ok(reply)
 }
 
-fn answer(root: &Path, session: &str, body: &Value) -> Result<Value, String> {
+/// `session` None: the whole workspace.
+fn answer(root: &Path, session: Option<&str>, body: &Value) -> Result<Value, String> {
     let id = body["run"].as_str().unwrap_or_default();
     let kind = body["type"].as_str().unwrap_or_default();
     if kind == "uji_runs" && id.is_empty() {
         return Ok(json!({ "items": runs(root, session) }));
     }
     let dir = run_dir(root, id)?;
-    if read(&dir, "run.json")["session"] != session {
+    if session.is_some_and(|s| read(&dir, "run.json")["session"] != s) {
         return Err("Uji ini milik sesi lain.".into());
     }
     match kind {
-        "uji_runs" => Ok(json!({ "items": shape(&dir, now_ms()).into_iter().collect::<Vec<_>>() })),
+        "uji_runs" => Ok(json!({ "items": if session.is_none() || automatic(&dir) { vec![shape(&dir, now_ms())] } else { Vec::new() } })),
         "uji_media" => piece(&media_file(&dir, body["file"].as_str().unwrap_or_default())?, body["offset"].as_u64().unwrap_or(0)),
         "uji_pause" => pause(root, id, body["on"].as_bool().ok_or("Jeda atau lanjut?")?).map(|()| json!({})),
         "uji_stop" => stop(root, id).map(|()| json!({})),
@@ -60,35 +76,57 @@ fn answer(root: &Path, session: &str, body: &Value) -> Result<Value, String> {
     }
 }
 
-/// The session's automatic tests, oldest first.
-fn runs(root: &Path, session: &str) -> Vec<Value> {
+/// Walked by this program from a plan; not a script, nor a test by hand.
+fn automatic(dir: &Path) -> bool {
+    dir.join("plan.json").is_file()
+}
+
+/// The session's automatic tests, or every test of the workspace, oldest first.
+fn runs(root: &Path, session: Option<&str>) -> Vec<Value> {
     let mut all: Vec<(u64, PathBuf)> = std::fs::read_dir(root.join(DIR)).into_iter().flatten().flatten()
         .filter_map(|e| run_dir(root, &e.file_name().to_string_lossy()).ok())
         .filter_map(|dir| {
             let run = read(&dir, "run.json");
-            (run["session"] == session && dir.join("plan.json").is_file()).then(|| (run["created"].as_u64().unwrap_or_default(), dir))
+            session.is_none_or(|s| run["session"] == s && automatic(&dir)).then(|| (run["created"].as_u64().unwrap_or_default(), dir))
         }).collect();
     all.sort();
     let now = now_ms();
-    all[all.len().saturating_sub(MAX_RUNS)..].iter().filter_map(|(_, dir)| shape(dir, now)).collect()
+    let keep = if session.is_none() { MAX_ALL } else { MAX_RUNS };
+    all[all.len().saturating_sub(keep)..].iter().map(|(_, dir)| {
+        let mut run = shape(dir, now);
+        if session.is_none() && !matches!(run["state"].as_str(), Some("menunggu" | "berjalan")) {
+            // A list shows how many; the steps come when one is opened.
+            run["brief"] = json!(true);
+            run["steps"] = json!([]);
+            run["defects"] = json!([]);
+        }
+        run
+    }).collect()
 }
 
-/// A run as the phone draws it; None: no automatic test.
-fn shape(dir: &Path, now: u64) -> Option<Value> {
-    if !dir.join("plan.json").is_file() { return None; }
+/// A run as the phone draws it.
+fn shape(dir: &Path, now: u64) -> Value {
+    let auto = automatic(dir);
     let v = view(dir, now);
     let live = v["state"] == "berjalan";
     let (run, report) = (read(dir, "run.json"), read(dir, "laporan.json"));
     let none = Vec::new();
     let done = v["steps"].as_array().unwrap_or(&none);
     let workers = &v["auto"]["workers"];
-    let steps: Vec<Value> = run["steps"].as_array().unwrap_or(&none).iter().filter_map(Value::as_str).map(|name| {
+    let planned = run["steps"].as_array().unwrap_or(&none).iter().filter_map(Value::as_str).map(|name| {
         if let Some(s) = done.iter().rev().find(|s| s["name"] == name) {
             let (kind, detail) = told(s["ok"] == true, s["detail"].as_str().unwrap_or_default());
             return json!({ "name": name, "kind": kind, "detail": detail, "at": s["at"] });
         }
         json!({ "name": name, "kind": if live && workers[name]["status"] == "berjalan" { "now" } else { "wait" }, "detail": "", "at": null })
-    }).collect();
+    });
+    let steps: Vec<Value> = if auto {
+        planned.collect()
+    } else {
+        // A script may report more than was planned, and some names twice.
+        done.iter().map(|s| json!({ "name": s["name"], "kind": if s["ok"] == true { "pass" } else { "fail" }, "detail": s["detail"], "at": s["at"] }))
+            .chain(v["waiting"].as_array().unwrap_or(&none).iter().map(|name| json!({ "name": name, "kind": "wait", "detail": "", "at": null }))).collect()
+    };
     let mut screens: Vec<Value> = workers.as_object().filter(|_| live).into_iter().flatten()
         .filter(|(_, w)| w["status"] == "berjalan" && w["gambar"].as_str().is_some_and(|g| !g.is_empty()))
         .map(|(name, w)| json!({ "worker": w["pekerja"], "name": name, "step": w["langkah"], "act": w["apa"], "file": w["gambar"], "trail": w["jejak"] })).collect();
@@ -101,11 +139,21 @@ fn shape(dir: &Path, now: u64) -> Option<Value> {
     let poster = defects.first().map(|d| d["picture"].clone()).filter(|p| !p.is_null()).unwrap_or(last);
     // Every scenario has ended and it still runs: failures are tried again, unseen.
     let repeating = live && !steps.is_empty() && steps.iter().all(|s| !matches!(s["kind"].as_str(), Some("now" | "wait")));
-    Some(json!({
-        "id": v["id"], "title": v["title"], "state": v["state"], "started": v["started"], "ended": v["ended"], "now": now,
+    // An automatic one may tell a scenario twice (tried again); of a script,
+    // `steps` can be only the last of many.
+    let of = |kind: &str| steps.iter().filter(|s| s["kind"] == kind).count() as u64;
+    let told = |key: &str| v[key].as_u64().unwrap_or_default();
+    let (passed, failed, total) = if auto {
+        (of("pass"), of("fail"), steps.len() as u64)
+    } else {
+        (told("passed"), told("failed"), told("passed") + told("failed") + of("wait"))
+    };
+    json!({
+        "id": v["id"], "session": run["session"], "auto": auto, "title": v["title"], "state": v["state"], "started": v["started"], "ended": v["ended"], "now": now,
         "app": v["auto"]["app"], "paused": live && v["auto"]["paused"] == true, "steps": steps, "screens": screens, "defects": defects,
+        "passed": passed, "failed": failed, "total": total,
         "repeating": repeating, "poster": poster, "video": if live { Value::Null } else { v["video"].clone() }, "report": !live && report.is_object(),
-    }))
+    })
 }
 
 /// How a scenario ended, and what is said of it ("BLOCKED: …").
@@ -175,7 +223,7 @@ mod tests {
         std::fs::write(dir.join("kemajuan.json"), json!({ "url": "http://127.0.0.1:1/x", "terpakai": {}, "butuh": {}, "skenario": {
             "Buat": { "status": "berjalan", "pekerja": 2, "langkah": 3, "apa": act, "gambar": "001-w1-buat-buka.jpg", "jejak": [{ "apa": act, "at": 5 }] },
             "HP": { "status": "berjalan", "pekerja": 1, "gambar": "" } } }).to_string()).unwrap();
-        let ask = |kind: &str| answer(&root, "s1", &json!({ "type": kind, "run": "t1" }));
+        let ask = |kind: &str| answer(&root, Some("s1"), &json!({ "type": kind, "run": "t1" }));
         let v = ask("uji_runs").unwrap()["items"][0].clone();
         assert_eq!((&v["state"], v["screens"].as_array().unwrap().len(), &v["screens"][0]["act"], &v["screens"][0]["trail"][0]["at"]), (&json!("berjalan"), 1, &act, &json!(5)));
         assert_eq!(v["steps"].as_array().unwrap().iter().map(|s| s["kind"].as_str().unwrap()).collect::<Vec<_>>(), ["now", "wait", "now"]);
@@ -201,7 +249,7 @@ mod tests {
     #[test]
     fn a_phone_reaches_only_its_sessions_runs_and_their_media() {
         let (root, _) = run("scope", "s1");
-        let ask = |session: &str, body: Value| answer(&root, session, &body);
+        let ask = |session: &str, body: Value| answer(&root, Some(session), &body);
         assert_eq!(ask("s1", json!({ "type": "uji_runs" })).unwrap()["items"].as_array().unwrap().len(), 1);
         assert_eq!(ask("s2", json!({ "type": "uji_runs" })).unwrap()["items"], json!([]));
         for kind in ["uji_runs", "uji_media", "uji_pause", "uji_stop", "uji_again", "uji_report"] {
@@ -214,6 +262,34 @@ mod tests {
         std::fs::write(root.join(DIR).join("t1/exit.json"), json!({ "code": 1, "ended": now_ms() }).to_string()).unwrap();
         assert!(ask("s1", json!({ "type": "uji_again", "run": "t1" })).is_err());
         assert_eq!(std::fs::read_dir(root.join(DIR)).unwrap().flatten().filter(|e| e.path().is_dir()).count(), 1);
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn a_workspace_lists_every_sessions_tests_and_scripts_too() {
+        let (root, _) = run("whole", "gone");
+        let script = root.join(DIR).join("t2");
+        std::fs::create_dir_all(&script).unwrap();
+        let put = |n: &str, v: Value| std::fs::write(script.join(n), v.to_string()).unwrap();
+        put("run.json", json!({ "title": "npm test", "steps": ["Login", "Bayar"], "session": "s2", "created": now_ms() + 1 }));
+        put("start.json", json!({ "command": "npm test", "started": now_ms() }));
+        put("exit.json", json!({ "code": 1, "ended": now_ms(), "stopped": false }));
+        let line = |n: &str, ok: bool| json!({ "name": n, "ok": ok, "detail": "x", "at": 1 }).to_string() + "\n";
+        std::fs::write(script.join("steps.jsonl"), line("Login", true) + &line("Tambahan", false)).unwrap();
+
+        let ask = |body: Value| answer(&root, None, &body);
+        let all = ask(json!({ "type": "uji_runs" })).unwrap()["items"].clone();
+        assert_eq!((&all[0]["session"], &all[0]["auto"], all[0]["steps"].as_array().unwrap().len()), (&json!("gone"), &json!(true), 3));
+        assert_eq!((&all[1]["auto"], &all[1]["brief"], &all[1]["steps"]), (&json!(false), &json!(true), &json!([])));
+        assert_eq!((&all[1]["passed"], &all[1]["failed"], &all[1]["total"]), (&json!(1), &json!(1), &json!(3)));
+        let one = ask(json!({ "type": "uji_runs", "run": "t2" })).unwrap()["items"][0].clone();
+        assert_eq!(one["steps"].as_array().unwrap().iter().map(|s| s["kind"].as_str().unwrap()).collect::<Vec<_>>(), ["pass", "fail", "wait"]);
+        assert!(!one.to_string().contains("\"command\""));
+        // A script is run again only on the PC, where its command shows.
+        assert!(ask(json!({ "type": "uji_again", "run": "t2" })).is_err());
+        assert!(ask(json!({ "type": "uji_media", "run": "t1", "file": "001-w1-buat-buka.jpg" })).is_ok());
+        // A chat still sees the automatic ones of its own session only.
+        assert_eq!(answer(&root, Some("s2"), &json!({ "type": "uji_runs" })).unwrap()["items"], json!([]));
         std::fs::remove_dir_all(root).unwrap();
     }
 }

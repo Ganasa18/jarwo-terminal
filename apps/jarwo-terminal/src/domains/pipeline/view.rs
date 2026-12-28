@@ -127,6 +127,33 @@ pub fn summary(root: &Path, name: &str) -> Value {
     })
 }
 
+/// The cards of every blueprint that QA tests or tested in a VM, for the
+/// phone's list of tests; their pictures come from `qa_media`.
+pub fn tested_cards(root: &Path) -> Vec<Value> {
+    spec::list(root).iter().filter_map(|b| b["name"].as_str()).flat_map(|name| {
+        let p = {
+            let _guard = LOCK.lock().unwrap();
+            load(root, name)
+        };
+        p.map(|p| tested(name, &p.cards)).unwrap_or_default()
+    }).collect()
+}
+
+fn tested(blueprint: &str, cards: &[Card]) -> Vec<Value> {
+    cards.iter().filter(|c| c.status == "qa" || c.qa_fails > 0 || !c.recordings.is_empty()).map(|c| json!({
+        "blueprint": blueprint, "id": c.id, "title": c.title, "status": c.status, "tester": c.tester,
+        "qa_fails": c.qa_fails, "recordings": c.recordings, "updated": c.updated,
+    })).collect()
+}
+
+#[test]
+fn only_cards_qa_worked_on_are_tests() {
+    let card = |id: &str, status: &str, fails: u32| Card { id: id.into(), status: status.into(), qa_fails: fails, ..Card::default() };
+    let rows = tested("Toko", &[card("ISS-001", "selesai", 0), card("ISS-002", "qa", 0), card("ISS-003", "dikerjakan", 1)]);
+    assert_eq!(rows.iter().map(|r| r["id"].as_str().unwrap()).collect::<Vec<_>>(), ["ISS-002", "ISS-003"]);
+    assert_eq!(rows[0]["blueprint"], "Toko");
+}
+
 /// The design Review UI looks at: its name, a hash of its content (the
 /// version a picture of it belongs to; not the file's time, which drawing a
 /// screen touches) and its screens (name, size, the USER_FLOW
