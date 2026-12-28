@@ -50,6 +50,14 @@ The app with the sample backend (the browser preview); the QA ones are from a re
 | ![Design canvas](docs/screenshots/design.png) | ![Pipeline](docs/screenshots/pipeline.png) |
 | **QA: four workers at once** | **QA: one screen in focus** |
 | ![Four workers, each with its own screen](docs/screenshots/qa/side-by-side.png) | ![One screen large, the others beside it](docs/screenshots/qa/focus.png) |
+| **Agent edits: accept or put back, beside the chat** | **Agent edits: 40 files, three shown and the rest a click away** |
+| ![Edits of an agent beside the chat](docs/screenshots/agent-edits/review-en.png) | ![Three changed files and a row that opens the other 37](docs/screenshots/agent-edits/chat-40-files.png) |
+
+The same edits on the phone:
+
+| One line per turn in the chat | Waiting for a decision | One file decided |
+|---|---|---|
+| ![Phone chat with one line per turn](docs/screenshots/agent-edits/phone-chat-en.png) | ![Phone list of edits with coloured code](docs/screenshots/agent-edits/phone-review-en.png) | ![Phone list with one file accepted](docs/screenshots/agent-edits/phone-partly-decided-id.png) |
 
 More of the Pipeline (Kanban, UI review, issue generator, agent roles) is in [design/poc-mockups](design/poc-mockups/), with the design variants they were chosen from and their HTML sources in `src/`.
 
