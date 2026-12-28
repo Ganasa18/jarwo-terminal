@@ -188,6 +188,41 @@ pub(super) fn checked_change(root: &Path, s: &Orchestration, p: &Pipeline, c: &C
     Ok(Some(head))
 }
 
+/// The files where the card's committed work conflicts with the dev branch as
+/// it is now, and that dev commit. Read from git's objects alone: the dev
+/// folder (QA may run the app there) is not touched.
+pub(super) fn conflicts(root: &Path, s: &Orchestration, p: &Pipeline, c: &Card) -> Option<(String, Vec<String>)> {
+    if !active(root, s) {
+        return None;
+    }
+    let (dev, issue) = (dev_branch(p), issue_branch(c));
+    let base = worktrees::git_ok(root, &["merge-base", &dev, &issue])?;
+    let tip = worktrees::git_ok(root, &["rev-parse", &dev])?;
+    if base.is_empty() || base == tip {
+        return None;
+    }
+    let merged = worktrees::git(root, &["merge-tree", &base, &dev, &issue], 30).ok()?;
+    let files = conflicting(&merged);
+    (!files.is_empty()).then(|| (tip.get(..9).unwrap_or(&tip).to_string(), files))
+}
+
+/// The files with conflict marks in `git merge-tree <base> <ours> <theirs>`:
+/// each file's block starts with its "  our <mode> <sha> <path>" lines, then
+/// its merged text as a diff.
+pub(super) fn conflicting(merged: &str) -> Vec<String> {
+    let (mut file, mut out) = (String::new(), Vec::new());
+    for line in merged.lines() {
+        if let Some(entry) = ["  base ", "  our ", "  their ", "  result "].iter().find_map(|k| line.strip_prefix(k)) {
+            if let Some(path) = entry.trim_start().splitn(3, ' ').nth(2) {
+                file = path.to_string();
+            }
+        } else if line.starts_with("+<<<<<<< .our") && !out.contains(&file) {
+            out.push(file.clone());
+        }
+    }
+    out
+}
+
 /// What the card's branch changed against the dev branch (before it is merged).
 pub(super) fn changed_files(root: &Path, s: &Orchestration, p: &Pipeline, c: &Card) -> Option<Vec<String>> {
     if !active(root, s) {
@@ -218,6 +253,15 @@ pub(super) fn conflict_note(p: &Pipeline, c: &Card, files: &[String]) -> String 
     say(
         format!("Branch {issue} lolos review tapi bentrok dengan {dev} di: {files}. Kalau git status bilang folder ini masih di tengah rebase, selesaikan (git rebase --continue) atau batalkan (git rebase --abort) dulu. Lalu gabungkan {dev} ke {issue} di folder ini dengan git merge {dev}, bukan rebase, dan selesaikan konfliknya. Lockfile (Cargo.lock, package-lock.json…): ambil versi {dev} (git checkout --theirs) lalu biarkan build menulisnya ulang. Jalankan tes, commit, lalu lapor selesai lagi."),
         format!("Branch {issue} passed review but conflicts with {dev} in: {files}. If git status says this folder is in the middle of a rebase, finish it (git rebase --continue) or abort it (git rebase --abort) first. Then merge {dev} into {issue} in this folder with git merge {dev}, not a rebase, and resolve the conflicts. Lockfiles (Cargo.lock, package-lock.json…): take the {dev} version (git checkout --theirs) and let the build rewrite it. Run the tests, commit, then report selesai again."),
+    )
+}
+
+/// The same, answered to a worker's own report, before any review.
+pub(super) fn early_conflict(p: &Pipeline, c: &Card, files: &[String]) -> String {
+    let (issue, dev, files) = (issue_branch(c), dev_branch(p), files.join(", "));
+    say(
+        format!("Belum diterima: {issue} bentrok dengan {dev} di: {files}. Kartu lain sudah masuk ke {dev} sejak kamu mulai. Commit pekerjaanmu, jalankan git merge {dev} di folder ini (bukan rebase), dan selesaikan konfliknya dengan mempertahankan kedua sisi. Lockfile: ambil versi {dev} (git checkout --theirs) lalu biarkan build menulisnya ulang. Jalankan tes, commit, lalu lapor selesai lagi."),
+        format!("Not accepted yet: {issue} conflicts with {dev} in: {files}. Other issues went into {dev} since you started. Commit your work, run git merge {dev} in this folder (not a rebase), and resolve the conflicts keeping both sides. Lockfiles: take the {dev} version (git checkout --theirs) and let the build rewrite it. Run the tests, commit, then report selesai again."),
     )
 }
 

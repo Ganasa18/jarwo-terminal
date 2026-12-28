@@ -75,6 +75,11 @@ fn stage(c: &Card) -> &'static str {
     }
 }
 
+/// Every session that ever worked on the card, reviewed or tested it.
+pub(super) fn card_sessions(c: &Card) -> Vec<String> {
+    c.diagnostics.iter().flat_map(|m| m.runs.keys().cloned()).collect()
+}
+
 impl Metrics {
     fn accrue(&mut self, now: u64) {
         if !self.stage.is_empty() && self.stage != "done" {

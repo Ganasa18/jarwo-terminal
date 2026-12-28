@@ -340,3 +340,31 @@ pub(super) fn recover_ended(root: &Path, p: &mut Pipeline, s: &Orchestration, te
     }
     moved
 }
+
+/// A session whose part on its card is over is closed after this long without
+/// output: long enough to read its report's answer and end its turn.
+pub(super) const SPENT_MS: u64 = 2 * 60 * 1000;
+
+/// Sessions the orchestrator started for a card that have no part in it any
+/// more: a reviewer that gave its verdict, a worker another one replaced.
+/// They only sat there, one CLI process and one row in the lists of the PC
+/// and the phone each. The worker of a card still going stays (a send-back
+/// goes to it), and so does a session the owner opened again themself.
+pub(super) fn spent(c: &Card, get: impl Fn(&str) -> Option<sessions::SessionInfo>) -> Vec<String> {
+    diagnostics::card_sessions(c)
+        .into_iter()
+        .filter(|id| *id != c.reviewer && *id != c.tester && (*id != c.session || c.status == "selesai"))
+        .filter(|id| get(id).is_some_and(|x| x.alive && x.managed))
+        .collect()
+}
+
+/// Closes the spent sessions that went quiet. They stay in the list as ended,
+/// to read or to continue.
+pub(super) fn close_spent(p: &Pipeline) {
+    for id in p.cards.iter().flat_map(|c| spent(c, sessions::get)) {
+        if sessions::quiet_ms(&id).is_some_and(|quiet| quiet >= SPENT_MS) {
+            tracing::info!(session = %id, blueprint = %p.name, "pipeline: session done with its card, closed");
+            sessions::stop(&id);
+        }
+    }
+}
