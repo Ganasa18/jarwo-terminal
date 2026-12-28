@@ -246,6 +246,8 @@ export const EN_QA: Record<string, string> = {
   "Menunggu layar pertama…": "Waiting for the first screen…",
   "Uji ini tidak menyimpan gambar.": "This test saved no pictures.",
   "Video ini tidak bisa diputar di sini. Buka dari folder bukti.": "This video cannot play here. Open it from the proof folder.",
+  "Semua uji ({0})": "All tests ({0})",
+  "Yang terbaru saja": "Latest only",
   "{0} lulus": "{0} passed",
   "tidak lengkap": "incomplete",
   "dihentikan": "stopped",

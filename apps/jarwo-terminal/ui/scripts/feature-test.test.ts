@@ -3,13 +3,20 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { FeatureTest } from "@shared/api/feature-test-types";
 import { dollars, hold, screens } from "@domains/qa/model/auto-test";
-import { clock, onVideo, stepRows } from "@domains/qa/model/feature-test";
+import { clock, onVideo, recentRuns, stepRows } from "@domains/qa/model/feature-test";
 
 const run = (state: FeatureTest["state"]) => ({ state, steps: [{ name: "a", ok: true, at: 1000 }, { name: "b", ok: false, at: 2000 }], waiting: ["c", "d"] }) as unknown as FeatureTest;
 
 test("the first step not reported is the one being done, only while it runs", () => {
   assert.deepEqual(stepRows(run("berjalan")).map((r) => r.kind), ["ok", "bad", "now", "wait"]);
   assert.deepEqual(stepRows(run("kurang")).map((r) => r.kind), ["ok", "bad", "wait", "wait"]);
+});
+
+test("the list keeps the newest try of the latest tests, what runs and what is looked at", () => {
+  const runs = ["a", "a", "b", "c", "d", "e", "f", "g", "a"].map((title, i) => ({ id: `${title}${i}`, title, state: i === 7 ? "berjalan" : "gagal" })) as unknown as FeatureTest[];
+  const ids = (chosen: string) => recentRuns(runs, chosen).map((r) => r.id);
+  assert.deepEqual(ids("a0"), ["a0", "b2", "c3", "d4", "e5", "f6", "g7"]);
+  assert.deepEqual(ids("a8"), ["a0", "b2", "c3", "d4", "e5", "f6", "g7", "a8"]);
 });
 
 test("a step is placed on a video that ended with its file", () => {

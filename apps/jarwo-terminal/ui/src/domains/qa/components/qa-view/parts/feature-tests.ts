@@ -9,7 +9,7 @@ import { pill } from "@shared/ui/atoms/pill/pill";
 import { tile } from "@shared/ui/molecules/tile/tile";
 import type { FeatureTestsHook } from "../../../hooks/use-feature-tests";
 import { dollars } from "../../../model/auto-test";
-import { clock, stepRows, TEST_WORD } from "../../../model/feature-test";
+import { clock, recentRuns, stepRows, TEST_WORD } from "../../../model/feature-test";
 import { caption, Player } from "./player";
 import { Screens } from "./screens";
 
@@ -100,8 +100,10 @@ export class FeatureTests {
   }
 
   private runs(runs: FeatureTest[], chosen: FeatureTest): HTMLElement {
-    const row = el("div", "qa-vms");
-    for (const run of runs) {
+    const { all } = this.hook.state.value;
+    const recent = recentRuns(runs, chosen.id);
+    const row = el("div", `qa-vms ft-runs${all ? " all" : ""}`);
+    for (const run of all ? runs : recent) {
       const b = el("button", `qa-vm ft-run${run.id === chosen.id ? " on" : ""}`);
       b.type = "button";
       b.title = run.title;
@@ -112,7 +114,12 @@ export class FeatureTests {
       b.addEventListener("click", () => this.hook.choose(run.id));
       row.append(b);
     }
-    return row;
+    if (recent.length === runs.length) return row;
+    const box = el("div", "ft-list");
+    const more = button(all ? "Yang terbaru saja" : `Semua uji (${runs.length})`, () => this.hook.list(!all));
+    more.setAttribute("aria-expanded", String(all));
+    box.append(row, more);
+    return box;
   }
 
   private pictures(run: FeatureTest, chosen: string): void {
