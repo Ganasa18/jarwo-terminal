@@ -303,8 +303,14 @@ fn step(line: &str) -> Option<(bool, String, String)> {
             return n.chars().all(|c| c.is_ascii_digit()).then(|| named(ok, name, "")).flatten();
         }
     }
+    // cargo --nocapture prints a test's name without a line break: its first check
+    // stands on the same line, "test module::name ... PASS | check".
+    let rest = line.strip_prefix("test ")?;
+    if let Some((_, said)) = rest.split_once(" ... ").filter(|(_, r)| r.starts_with("PASS") || r.starts_with("FAIL |")) {
+        return step(said);
+    }
     // cargo: "test module::name ... ok".
-    let (name, result) = line.strip_prefix("test ")?.rsplit_once(" ... ")?;
+    let (name, result) = rest.rsplit_once(" ... ")?;
     match result {
         "ok" => named(true, name, ""),
         "FAILED" => named(false, name, ""),
@@ -412,6 +418,8 @@ mod tests {
         assert_eq!(s("not ok 2 - adds up").map(|x| x.0), Some(false));
         assert_eq!(s("test a::b ... ok"), Some((true, "a::b".into(), String::new())));
         assert_eq!(s("test a::b ... FAILED").map(|x| x.0), Some(false));
+        assert_eq!(s("test a::b ... PASS | Covered | asked ... first"), Some((true, "Covered".into(), "asked ... first".into())));
+        assert_eq!(s("test a::b ... FAIL | Covered"), Some((false, "Covered".into(), String::new())));
         for other in ["✖ failing tests:", "test a::b ... ignored", "PASSED 3", "ok then", "tests 3", ""] {
             assert_eq!(s(other), None, "{other}");
         }
