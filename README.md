@@ -1,8 +1,25 @@
 # Jarwo Terminal
 
+**J**alankan · **A**wasi · **R**eview · **W**ujudkan · **O**rkestrasi  
+*Run · Watch · Review · Build · Orchestrate*
+
 A desktop workspace (Tauri 2) for the coding agent CLIs that are **already installed and logged in on your PC**: Claude Code, Codex, OpenCode, Pi, plus plain shells. Jarwo Terminal does not log in to anything itself. It starts those CLIs in a real terminal (ConPTY) as your user, so they keep their own accounts, settings and history.
 
 Windows first. It also builds on Linux (WebKitGTK).
+
+## What JARWO stands for
+
+Each letter is one step of building software with agents, in Indonesian, on the PC and on the phone alike.
+
+| Letter | Meaning | On the PC (Jarwo Terminal) | On the phone ([Jarwo Terminal Mobile](https://github.com/Ganasa18/jarwo-terminal-mobile)) |
+|:---:|---|---|---|
+| **J** | **Jalankan** (run) | Run agent CLIs and shells in a real terminal. | Start a session on the PC and message the agent. |
+| **A** | **Awasi** (watch) | Watch each session's state: working, waiting or done. | Watch sessions and permission requests from anywhere. |
+| **R** | **Review** | Review the PRD, flows, designs and code changes. | Review documents, designs and diffs on a small screen. |
+| **W** | **Wujudkan** (build) | Turn a spec into issues, code and a pull request. | Answer the interview and follow tasks until they are done. |
+| **O** | **Orkestrasi** (orchestrate) | Run many agents by dependency and priority. | Start the orchestrator and set its agents from the phone. |
+
+In the code the name marks what belongs to the app: the crates `jarwo-terminal` and `jarwo-terminal-hook`, the app ID `id.jarwo.terminal`, the MCP server `jarwo-terminal`, the `JARWO_TERMINAL_SESSION` variable, and the `.jarwo/` folder in a project.
 
 ## Features
 
