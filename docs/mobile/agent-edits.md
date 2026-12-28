@@ -4,6 +4,20 @@ Capability: `agent_edits_v1` (in the `capabilities` of the `sessions` frame). An
 
 It adds to [turn-review.md](turn-review.md), which is about one turn and keeps working as it was.
 
+## How it looks
+
+On the PC:
+
+| Beside the chat | Some files decided | 40 files in the chat |
+|---|---|---|
+| ![Edits beside the chat](../screenshots/agent-edits/review-en.png) | ![Some files accepted or reverted](../screenshots/agent-edits/partly-decided.png) | ![Three files shown, the rest a click away](../screenshots/agent-edits/chat-40-files.png) |
+
+On the phone:
+
+| Chat | Waiting | One file decided |
+|---|---|---|
+| ![One line per turn](../screenshots/agent-edits/phone-chat-en.png) | ![Edits that wait for a decision](../screenshots/agent-edits/phone-review-en.png) | ![One file accepted](../screenshots/agent-edits/phone-partly-decided-id.png) |
+
 ## What is listed
 
 Every edit in the agent's own record, over all of its turns: also when the agent committed it, when the file lies outside the session's folder, when a Kanban card's worker made it, and while the turn still runs. What cannot be put back safely is listed to read. Edits that leave a file as it was are not listed.
