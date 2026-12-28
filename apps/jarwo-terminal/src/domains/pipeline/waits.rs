@@ -361,7 +361,7 @@ pub(super) fn spent(c: &Card, get: impl Fn(&str) -> Option<sessions::SessionInfo
 /// Closes the spent sessions that went quiet. They stay in the list as ended,
 /// to read or to continue.
 pub(super) fn close_spent(p: &Pipeline) {
-    for id in p.cards.iter().flat_map(|c| spent(c, sessions::get)) {
+    for id in p.cards.iter().flat_map(|c| spent(c, sessions::get)).filter(|id| !chain::in_use(p, id)) {
         if sessions::quiet_ms(&id).is_some_and(|quiet| quiet >= SPENT_MS) {
             tracing::info!(session = %id, blueprint = %p.name, "pipeline: session done with its card, closed");
             sessions::stop(&id);

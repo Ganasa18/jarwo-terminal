@@ -244,11 +244,16 @@ pub(super) fn ai_reviews(s: &Orchestration) -> bool {
     s.after_done == "ai" && !s.reviewer.trim().is_empty()
 }
 
+/// Send-backs before the owner decides: one more for each card reviewed along (chain.rs).
+pub(super) fn revisions_allowed(card: &Card) -> u32 {
+    MAX_REVISIONS + card.chain.len() as u32
+}
+
 /// The AI reviewer reported `status` ("selesai" passes, "revisi" sends it back).
 pub fn after_reviewer(card: &Card, status: &str) -> Next {
     match status {
         "selesai" => Next::Passed,
-        "revisi" if card.revisions < MAX_REVISIONS => Next::Revise,
+        "revisi" if card.revisions < revisions_allowed(card) => Next::Revise,
         // Sent back twice already, or the reviewer could not finish: the owner decides.
         _ => Next::Status("terblokir"),
     }

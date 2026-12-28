@@ -21,8 +21,9 @@ pub fn dev_branch(p: &Pipeline) -> String {
     format!("dev/{}", worktrees::slug(&spec::slug(&p.name)))
 }
 
+/// The card's branch: in a chain, the one its first card began (chain.rs).
 pub fn issue_branch(c: &Card) -> String {
-    format!("issue/{}", c.id)
+    format!("issue/{}", c.chain.first().unwrap_or(&c.id))
 }
 
 /// The commit the card's work is at now: its branch, else the workspace's
@@ -149,9 +150,10 @@ pub(super) fn merge(root: &Path, s: &Orchestration, p: &Pipeline, c: &Card, appr
 }
 
 /// Only the owner can accept edits to evaluation policy or removal of
-/// existing tests. New test coverage is fine. This is intentionally limited
-/// to managed branches, where the baseline is known.
-pub(super) fn checked_change(root: &Path, s: &Orchestration, p: &Pipeline, c: &Card) -> Result<Option<String>, String> {
+/// existing tests. New test coverage is fine, and an edited test is once the
+/// AI reviewer's `report` gives a reason for it (test_edits.rs). This is
+/// intentionally limited to managed branches, where the baseline is known.
+pub(super) fn checked_change(root: &Path, s: &Orchestration, p: &Pipeline, c: &Card, report: &str) -> Result<Option<String>, String> {
     if !active(root, s) { return Ok(None); }
     let (head, tree) = if c.reviewer.is_empty() {
         current(root, s, p, c, false)?
@@ -164,26 +166,10 @@ pub(super) fn checked_change(root: &Path, s: &Orchestration, p: &Pipeline, c: &C
     if head.is_empty() || tree.is_empty() || tree.starts_with("dirty-") {
         return Err("Periksa perubahan yang belum di-commit sebelum menggabungkan.".into());
     }
-    let range = format!("{}...{head}", dev_branch(p));
-    let stats = worktrees::git(root, &["diff", "--no-renames", "--numstat", "-z", &range], 15)?;
-    if stats.is_empty() {
-        return Err("Tidak ada perubahan terhadap cabang integrasi. Periksa hasil pekerjaan.".into());
-    }
-    for line in stats.split_terminator('\0') {
-        let mut cols = line.splitn(3, '\t');
-        let (_, deleted, file) = (cols.next(), cols.next(), cols.next());
-        let path = file.ok_or("Statistik Git tidak terbaca")?.to_ascii_lowercase();
-        let evaluation = path.starts_with(".github/workflows/") || path == ".gitlab-ci.yml"
-            || path.starts_with("docs/spec/") || path == ".jarwo/orchestration.json"
-            || (c.security_head.is_some()
-                && matches!(path.rsplit('/').next(),
-                Some(".safe-anything-ignore" | ".safe-anything-baseline.json" | ".gitignore")));
-        let tests = path.split('/').any(|s| matches!(s, "test" | "tests" | "__tests__" | "spec")
-            || s.starts_with("test_") || s.contains(".test.") || s.contains(".spec.")
-            || s.contains("_test.") || s == "tests.rs");
-        if evaluation || (tests && deleted != Some("0")) {
-            return Err(format!("Periksa alasan perubahan validasi di {path} sebelum menyetujui."));
-        }
+    let edits = test_edits::between(root, &dev_branch(p), &head, c.security_head.is_some())?
+        .ok_or("Tidak ada perubahan terhadap cabang integrasi. Periksa hasil pekerjaan.")?;
+    if let Some(why) = test_edits::objection(&edits, (!c.reviewer.is_empty()).then_some(report)) {
+        return Err(why);
     }
     Ok(Some(head))
 }
@@ -265,6 +251,16 @@ pub(super) fn early_conflict(p: &Pipeline, c: &Card, files: &[String]) -> String
     )
 }
 
+/// The running sessions that work in this folder.
+pub(super) fn sessions_in(folder: &Path) -> Vec<String> {
+    let inside = worktrees::norm(&folder.display().to_string());
+    sessions::list()
+        .into_iter()
+        .filter(|x| x.alive && (worktrees::norm(&x.cwd) == inside || worktrees::norm(&x.cwd).starts_with(&format!("{inside}/"))))
+        .map(|x| x.id)
+        .collect()
+}
+
 /// A done card's folder goes once no session works in it (its own sessions
 /// are stopped first); its branch stays. True when the card changed.
 pub(super) fn tidy(p: &mut Pipeline) -> bool {
@@ -277,12 +273,7 @@ pub(super) fn tidy(p: &mut Pipeline) -> bool {
             dirty = true;
             continue;
         }
-        let inside = worktrees::norm(&c.folder);
-        let live: Vec<String> = sessions::list()
-            .into_iter()
-            .filter(|x| x.alive && (worktrees::norm(&x.cwd) == inside || worktrees::norm(&x.cwd).starts_with(&format!("{inside}/"))))
-            .map(|x| x.id)
-            .collect();
+        let live = sessions_in(&folder);
         if !live.is_empty() {
             // The card is done: the sessions it started there have nothing left to do.
             for id in live {
@@ -300,8 +291,9 @@ pub(super) fn tidy(p: &mut Pipeline) -> bool {
             continue;
         }
         // Tried once: a folder something else still holds is left for the owner (Worktree panel).
+        let branch = crate::domains::workspace::projects::branch(&folder);
         lines.push(match worktrees::release(&folder) {
-            Ok(()) => format!("{}: folder kerja dihapus, branch {} tetap ada", c.id, issue_branch(c)),
+            Ok(()) => format!("{}: folder kerja dihapus, branch {branch} tetap ada", c.id),
             Err(e) => format!("{}: folder {} belum bisa dihapus ({e}); hapus dari panel Worktree", c.id, c.folder),
         });
         c.folder.clear();

@@ -51,6 +51,18 @@ fn a_card_goes_on_only_after_its_tests_passed() {
 }
 
 #[test]
+fn the_reviewer_is_told_of_a_run_that_still_holds() {
+    let b = Board::new("gate-proof", "echo 38 passed", "review");
+    let told = |p: &Pipeline| tg::proof(&b.0, p, &orchestration(&b.0), &p.cards[0], true);
+    b.done();
+    let mut p = b.settled();
+    assert!(told(&p).contains("Jarwo itself ran `echo 38 passed`"));
+    // Worked on again since: that run says nothing about it.
+    p.cards[0].work_attempts += 1;
+    assert!(!told(&p).contains("Jarwo itself ran"));
+}
+
+#[test]
 fn failed_tests_never_reach_review() {
     let b = Board::new("gate-fail", "echo expected 409 got 200 && exit 3", "review");
     b.done();

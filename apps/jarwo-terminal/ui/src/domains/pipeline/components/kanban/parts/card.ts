@@ -29,6 +29,9 @@ function waits(tone: string, head: string, why: string): HTMLElement {
   return box;
 }
 
+/** Send-backs before the owner decides (orchestration.rs, revisions_allowed). */
+const sendBacks = (card: FlowCard): number => 2 + (card.chain?.length ?? 0);
+
 /** What the card waits for, in a word: its dependencies, an AI review, QA, a revision, the owner. */
 function marker(store: Store, card: FlowCard, cards: FlowCard[]): HTMLElement | null {
   if (card.status === "dikerjakan" && !card.session) {
@@ -46,10 +49,10 @@ function marker(store: Store, card: FlowCard, cards: FlowCard[]): HTMLElement | 
   }
   if (card.status === "review") return waits("owner", "menunggu kamu", waitReason(card)?.short ?? "");
   if (card.status === "qa") return card.tester ? el("span", "flow-ai busy", "dites di VM") : el("span", "flow-ai", "antre QA");
-  if (card.status === "dikerjakan" && card.qa_fails && card.revisions) return el("span", "flow-ai warn", `revisi ${card.revisions}/2 · gagal QA ${card.qa_fails}×`);
+  if (card.status === "dikerjakan" && card.qa_fails && card.revisions) return el("span", "flow-ai warn", `revisi ${card.revisions}/${sendBacks(card)} · gagal QA ${card.qa_fails}×`);
   if (card.status === "dikerjakan" && card.qa_fails) return el("span", "flow-ai warn", `gagal QA ${card.qa_fails}×`);
   if (card.status === "terblokir") return waits("err", "butuh kamu", waitReason(card)?.short ?? "");
-  if (card.status === "dikerjakan" && card.revisions) return el("span", "flow-ai warn", `revisi ${card.revisions}/2`);
+  if (card.status === "dikerjakan" && card.revisions) return el("span", "flow-ai warn", `revisi ${card.revisions}/${sendBacks(card)}`);
   if (card.status === "dikerjakan" && card.retries) return el("span", "flow-ai warn", "dicoba lagi");
   return null;
 }

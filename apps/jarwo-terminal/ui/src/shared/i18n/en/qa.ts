@@ -128,7 +128,7 @@ export const EN_QA: Record<string, string> = {
   "antre AI review": "waiting for AI review",
   "dites di VM": "testing in a VM",
   "antre QA": "waiting for QA",
-  "revisi {0}/2 · gagal QA {1}×": "revision {0}/2 · failed QA {1}×",
+  "revisi {0}/{1} · gagal QA {2}×": "revision {0}/{1} · failed QA {2}×",
   "gagal QA {0}×": "failed QA {0}×",
   "menunggu {0}": "waiting for {0}",
   "menunggu sesi kosong": "waiting for a free session",

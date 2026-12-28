@@ -187,6 +187,10 @@ pub struct Card {
     /// The worktree Jarwo made for its branch (branches.rs); removed once it is done.
     #[serde(default)]
     pub folder: String,
+    /// The cards done just before it in the same session, on this same branch
+    /// (chain.rs): reviewed and merged with it, then emptied.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub chain: Vec<String>,
     /// Agents of its level whose session failed on it ("pi · deepseek/x"):
     /// the next worker is the level's next agent (levels.rs). Cleared once done.
     #[serde(default)]

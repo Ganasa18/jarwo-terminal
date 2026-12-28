@@ -335,6 +335,27 @@ pub(super) fn holds(root: &Path, p: &Pipeline, s: &Orchestration, c: &Card) -> R
     Ok(())
 }
 
+/// What the reviewer is told about the tests: a run that is known is not
+/// repeated, the review then only runs what settles a doubt.
+pub(super) fn proof(root: &Path, p: &Pipeline, s: &Orchestration, c: &Card, english: bool) -> String {
+    let g = gate(root);
+    if g.on && holds(root, p, s, c).is_ok() {
+        return if english {
+            format!(" Jarwo itself ran `{}` on this commit and it passed: do not run it again. Run a single test only where you doubt a criterion.", g.command)
+        } else {
+            format!(" Jarwo sendiri sudah menjalankan `{}` pada commit ini dan lulus: jangan jalankan lagi. Jalankan satu tes tertentu hanya bila kamu ragu pada sebuah kriteria.", g.command)
+        };
+    }
+    if c.notes.iter().rev().take(4).any(|n| convergence::passed_check(n)) {
+        return if english {
+            " The worker already ran the whole test suite. Do not repeat it: run only the tests for the code that changed, and look at what they check.".into()
+        } else {
+            " Pekerja sudah menjalankan seluruh tes. Jangan diulang: jalankan hanya tes untuk kode yang berubah, dan lihat apa yang diperiksanya.".into()
+        };
+    }
+    if english { " Run the project's tests.".into() } else { " Jalankan tes proyek.".into() }
+}
+
 /// What the worker is told before it starts.
 pub(super) fn rule(root: &Path, english: bool) -> String {
     let g = gate(root);
