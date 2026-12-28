@@ -166,6 +166,12 @@ fn report_as(root: &Path, name: &str, session: &str, id: &str, status: &str, not
                 return Ok(("Tercatat dikerjakan.".into(), true));
             }
             if status == "selesai" && !tested {
+                if let Some((line, reply)) = test_edits::hold_worker(&test_edits::of(root, &s, pl, c), pl, c) {
+                    let c = pl.cards.iter_mut().find(|c| c.id == id).unwrap();
+                    c.updated = crate::helpers::time::now_ms();
+                    c.notes.push(line);
+                    return Ok((reply, true));
+                }
                 // Told now, while the worker is here and knows its change: found after
                 // the review, the same conflict costs a new session and a second review.
                 if let Some((at, files)) = branches::conflicts(root, &s, pl, c) {
@@ -201,6 +207,12 @@ fn report_as(root: &Path, name: &str, session: &str, id: &str, status: &str, not
                     return Ok((format!("{why} Sesi ini boleh berhenti."), true));
                 }
             }
+            if reviewer && status == "selesai" {
+                if let Some((line, reply)) = test_edits::hold_reviewer(&test_edits::of(root, &s, pl, c), c, note) {
+                    pl.cards.iter_mut().find(|c| c.id == id).unwrap().notes.push(line);
+                    return Ok((reply, true));
+                }
+            }
         }
         let build = tester.then(|| diagnostics::current_build(c)).flatten();
         let conflict = tester && status == "selesai" && diagnostics::contradicts_pass(build.as_ref());
@@ -230,6 +242,15 @@ fn report_as(root: &Path, name: &str, session: &str, id: &str, status: &str, not
                     c.qa_why = qa.1.into();
                 }
                 c.last_failure.clear();
+            }
+            if !tester && !reviewer && next == Next::AiReview {
+                // One card waited for this one: the same worker goes on with it (chain.rs).
+                // Its turn is over once Jarwo ran the tests, so then the task is typed in.
+                let typed: chain::Deliver = |id, task| launch::send_prompt(id, task, "orchestration");
+                let worker = sessions::get(session).filter(|w| w.alive && w.state != "ask");
+                if let Some(reply) = chain::carry_on(root, pl, &s, id, &evidence, worker, tested.then_some(typed)) {
+                    return Ok((reply, true));
+                }
             }
             let independent = (tester || reviewer) && status == "selesai" && matches!(next, Next::Passed | Next::Status("selesai"));
             tell = advance(root, pl, &s, id, next, &evidence);

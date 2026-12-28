@@ -100,7 +100,7 @@ pub(super) fn correction(c: &Card, s: &Orchestration, note: &str) -> Result<Stri
 }
 
 pub(super) fn rework_spent(c: &Card, s: &Orchestration) -> bool {
-    c.revisions.saturating_add(c.qa_fails).saturating_add(c.merge_conflicts) >= MAX_REVISIONS.max(s.qa.max_fails)
+    c.revisions.saturating_add(c.qa_fails).saturating_add(c.merge_conflicts) >= revisions_allowed(c).max(s.qa.max_fails)
 }
 
 /// Bind the active verifier to the issue and approved inputs. Other cards,
@@ -110,6 +110,9 @@ pub(super) fn context(root: &Path, p: &Pipeline, c: &Card) -> Result<String, Str
     let mut hash = Sha256::new();
     hash.update(json!([c.id, c.title, c.body, c.criteria, c.deps, c.labels,
         p.prd.round, p.prd.status, p.alur.round, p.alur.status, p.ui.round, p.ui.status, p.ui.target]).to_string());
+    for x in chain::earlier(p, c) {
+        hash.update(json!([x.id, x.title, x.body, x.criteria]).to_string());
+    }
     let dir = spec::folder(root, &p.name)?;
     for doc in [brief_doc(p), "USER_FLOW.md", "DECISIONS.md"] {
         if (doc == "USER_FLOW.md" && p.alur.status == "dilewati") || (doc == "DECISIONS.md" && p.existing) {

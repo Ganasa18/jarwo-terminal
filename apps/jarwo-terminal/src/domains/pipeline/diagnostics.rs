@@ -22,6 +22,12 @@ pub(super) struct Metrics {
     /// Every session that worked on the card, and as what: whose tokens are its.
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     runs: BTreeMap<String, String>,
+    /// What a session shared with other cards (chain.rs) had used when it came
+    /// to this card, and when it went on to the next.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    joined: BTreeMap<String, Used>,
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    left: BTreeMap<String, Used>,
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     tool_samples: BTreeMap<String, sessions::ToolSample>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -179,6 +185,20 @@ pub(super) fn stale_report(c: &mut Card, session: &str, status: &str, note: &str
     }
 }
 
+/// The card's worker goes on with another card: what it used so far is this card's.
+pub(super) fn left(c: &mut Card, session: &str, used: &Used) {
+    c.diagnostics.get_or_insert_with(Metrics::default).left.insert(session.into(), used.clone());
+}
+
+/// The card gets a worker that did another card before: counted from here on.
+pub(super) fn joined(c: &mut Card, session: &str, used: &Used) {
+    let m = c.diagnostics.get_or_insert_with(Metrics::default);
+    m.joined.insert(session.into(), used.clone());
+    if let Some(sample) = sessions::observed_tools(session) {
+        m.tool_samples.insert("worker".into(), sample);
+    }
+}
+
 /// The sessions whose logs the summary wants read.
 pub(super) fn runs(p: &Pipeline) -> impl Iterator<Item = String> + '_ {
     p.cards.iter().filter_map(|c| c.diagnostics.as_ref()).flat_map(|m| m.runs.keys().cloned())
@@ -191,7 +211,11 @@ fn usage(m: &Metrics, kept: impl Fn(&str) -> Option<Used>) -> Value {
     let mut roles: BTreeMap<&str, u64> = BTreeMap::new();
     let mut read = 0;
     for (session, role) in &m.runs {
-        let Some(used) = kept(session).filter(|u| u.calls > 0) else { continue };
+        let mut whole = m.left.get(session).cloned().or_else(|| kept(session));
+        if let (Some(used), Some(before)) = (&mut whole, m.joined.get(session)) {
+            used.take(before);
+        }
+        let Some(used) = whole.filter(|u| u.calls > 0) else { continue };
         read += 1;
         *roles.entry(role).or_default() += used.input + used.output + used.cache_read + used.cache_write;
         total.add(&used);
@@ -276,6 +300,21 @@ fn a_card_counts_every_session_that_worked_on_it() {
     assert_eq!((&u["calls"], &u["input"], &u["cost"], &u["sessions"], &u["unread"]), (&json!(4), &json!(20), &json!(0.5), &json!(3), &json!(1)));
     assert_eq!(u["roles"], json!({ "worker": 15, "review": 15 }));
     assert!(usage(&m, |_| None).is_null());
+}
+
+#[test]
+fn a_session_shared_by_two_cards_is_counted_once() {
+    let used = |n: u64| Used { calls: n, input: n * 10, ..Default::default() };
+    let mut cards = [Card::default(), Card::default()];
+    for c in &mut cards {
+        (c.status, c.session) = ("dikerjakan".into(), "w".into());
+        observe(c, 1);
+    }
+    let [one, two] = &mut cards;
+    left(one, "w", &used(3));
+    joined(two, "w", &used(3));
+    let calls = |c: &Card| usage(c.diagnostics.as_ref().unwrap(), |_| Some(used(8)))["calls"].as_u64();
+    assert_eq!((calls(one), calls(two)), (Some(3), Some(5)));
 }
 
 #[test]

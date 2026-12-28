@@ -510,14 +510,14 @@ fn removing_a_test_requires_owner_review_but_adding_coverage_is_allowed() {
     let c = Card { review_revision: head.clone(), verification_tree: tree, ..reviewing() };
     let settings = Orchestration::default();
     let dirty = Card { verification_tree: "dirty-local".into(), ..c.clone() };
-    assert!(branches::checked_change(&f.0, &settings, &p, &dirty).unwrap_err().contains("commit"));
-    assert_eq!(branches::checked_change(&f.0, &settings, &p, &c).unwrap(), Some(head));
+    assert!(branches::checked_change(&f.0, &settings, &p, &dirty, "").unwrap_err().contains("commit"));
+    assert_eq!(branches::checked_change(&f.0, &settings, &p, &c, "").unwrap(), Some(head));
     git(&f.0, &["branch", "-f", &dev], 10).unwrap();
     std::fs::write(&test, "// skipped\n").unwrap();
     git(&f.0, &["commit", "-am", "weaken"], 10).unwrap();
     let (head, tree) = branches::snapshot(&f.0).unwrap();
     let c = Card { review_revision: head, verification_tree: tree, ..reviewing() };
-    let reason = branches::checked_change(&f.0, &settings, &p, &c).unwrap_err();
+    let reason = branches::checked_change(&f.0, &settings, &p, &c, "").unwrap_err();
     assert!(reason.contains("price.test.ts"));
 }
 
@@ -595,7 +595,7 @@ fn managed_merge_uses_the_verified_commit_even_if_the_branch_moves() {
     let c = Card { review_revision: head, verification_tree: fingerprint, ..c.clone() };
     let s = Orchestration::default();
     assert!(policy::stale(&f.0, &p, &s, &c, false).is_none());
-    let approved = branches::checked_change(&f.0, &s, &p, &c).unwrap().unwrap();
+    let approved = branches::checked_change(&f.0, &s, &p, &c, "").unwrap().unwrap();
     update("unreviewed");
     assert!(policy::stale(&f.0, &p, &s, &c, false).is_some());
     branches::merge(&f.0, &s, &p, &c, Some(&approved)).unwrap();

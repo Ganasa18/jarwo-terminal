@@ -328,7 +328,15 @@ pub fn checkout(cwd: &Path, branch: &str, base: &str) -> Result<PathBuf, String>
             return Ok(PathBuf::from(path));
         }
     }
-    let path = folder_of(&root).join(slug(branch));
+    let mut path = folder_of(&root).join(slug(branch));
+    // The folder went on with another branch (`rebranch`): this one gets its own beside it.
+    for n in 2..10 {
+        let moved = git_ok(&path, &["config", &format!("branch.{}.jarwobase", crate::domains::workspace::projects::branch(&path))]).is_some_and(|base| !base.is_empty());
+        if !path.exists() || !moved {
+            break;
+        }
+        path = folder_of(&root).join(format!("{}-{n}", slug(branch)));
+    }
     if path.exists() {
         return Err(format!("Folder {} sudah ada tapi bukan worktree branch {branch}", path.display()));
     }
@@ -342,6 +350,18 @@ pub fn checkout(cwd: &Path, branch: &str, base: &str) -> Result<PathBuf, String>
     }
     prepare(&root, &path);
     Ok(path)
+}
+
+/// A worktree of ours goes on with a new `branch`, made from `base`: what git
+/// does not track (builds, packages, .env files) stays. Refused with changes in it.
+pub fn rebranch(path: &Path, branch: &str, base: &str) -> Result<(), String> {
+    let path = ours(&path.display().to_string())?;
+    if !git(&path, &["status", "--porcelain"], 30)?.is_empty() || rebasing(&path).is_some() {
+        return Err(format!("{} masih berisi pekerjaan", path.display()));
+    }
+    git(&path, &["switch", "--no-track", "-c", branch, base], 120)?;
+    let _ = git(&path, &["config", &format!("branch.{branch}.jarwobase"), base], 15);
+    Ok(())
 }
 
 /// Whether `branch` exists in the repo of `cwd`.

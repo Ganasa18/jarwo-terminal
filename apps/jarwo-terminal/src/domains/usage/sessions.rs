@@ -47,6 +47,14 @@ impl Used {
         }
     }
 
+    /// Without what was used before `o`.
+    pub fn take(&mut self, o: &Used) {
+        for (n, before) in [(&mut self.calls, o.calls), (&mut self.input, o.input), (&mut self.output, o.output), (&mut self.cache_read, o.cache_read), (&mut self.cache_write, o.cache_write)] {
+            *n = n.saturating_sub(before);
+        }
+        self.cost = self.cost.map(|c| (c - o.cost.unwrap_or_default()).max(0.0));
+    }
+
     pub fn add(&mut self, o: &Used) {
         self.calls += o.calls;
         self.input += o.input;

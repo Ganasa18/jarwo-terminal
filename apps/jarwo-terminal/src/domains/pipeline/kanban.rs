@@ -16,6 +16,7 @@ pub fn card_move(root: &Path, name: &str, id: &str, status: &str, agent: &str) -
     let moved = edit_if_changed(root, name, |p| {
         let card = p.cards.iter().find(|c| c.id == id).ok_or("kartu tidak ditemukan")?;
         if card.status == status { return Ok((false, false)); }
+        chain::refuse(p, card)?;
         let (scan_note, pinned, revision) = if matches!(status, "qa" | "selesai") {
             security::owner(root, p, &s, card, check)?
         } else { Default::default() };
@@ -42,11 +43,14 @@ pub fn card_move(root: &Path, name: &str, id: &str, status: &str, agent: &str) -
         // Approved or done by hand: its branch goes into the blueprint's dev branch (branches.rs).
         let mut merged = String::new();
         let mut folder = String::new();
+        let mut along = Vec::new();
         if matches!(status, "qa" | "selesai") && !matches!(card.status.as_str(), "qa" | "selesai") {
             let card = card.clone();
             let dev = branches::dev_branch(p);
+            let routes = chain::routes(root, &s, p, &card);
             match branches::merge(root, &s, p, &card, pinned.as_deref()) {
                 Ok(line) => {
+                    along = routes;
                     if !line.is_empty() {
                         folder = branches::folder(root, &card);
                     }
@@ -172,6 +176,10 @@ pub fn card_move(root: &Path, name: &str, id: &str, status: &str, agent: &str) -
         if !merged.is_empty() {
             p.log(format!("{id}: {merged}"));
         }
+        if !along.is_empty() {
+            to_qa |= along.iter().any(|r| r.1 == "qa");
+            chain::land(p, id, along, None);
+        }
         Ok((true, true))
     })?;
     if !moved { return open(root, name); }
@@ -205,8 +213,9 @@ pub fn card_revise(root: &Path, name: &str, id: &str, note: &str) -> Result<Valu
         if !matches!(card.status.as_str(), "review" | "terblokir") {
             return Err("Hanya tugas di Review atau Terblokir yang bisa diminta revisi.".into());
         }
+        chain::refuse(p, &card)?;
         let ask = say(format!("Pemilik meminta revisi untuk {id}: {note}. Setelah selesai lapor lagi dengan kanban_lapor status selesai."), format!("The owner asks for changes to {id}: {note}. When done, report again with kanban_lapor status selesai."));
-        let alive = sessions::get(&card.session).is_some_and(|x| x.alive && x.state != "ask");
+        let alive = sessions::get(&card.session).is_some_and(|x| x.alive && x.state != "ask") && chain::with_card(root, &s, p, &card);
         let session = if alive && launch::send_prompt(&card.session, &ask, "orchestration").is_ok() {
             card.session.clone()
         } else {

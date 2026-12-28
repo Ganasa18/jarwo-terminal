@@ -121,6 +121,11 @@ fn fallback_index(m: &Models, cfg: &ModelConfig) -> usize {
     level_index(cfg, &m.fallback).unwrap_or(cfg.levels.len() / 2)
 }
 
+/// A session on level `has` of the agent's config is at least as capable as the card asks for.
+pub(super) fn covers(s: &Orchestration, card: &Card, agent: &str, has: &str) -> bool {
+    config_of(s, agent).is_some_and(|cfg| level_index(cfg, has).is_some_and(|i| i <= level_for(&s.models, cfg, card, Role::Work)))
+}
+
 /// The level a session of `role` runs on: a label, the card's level, else the fallback.
 pub fn level_for(m: &Models, cfg: &ModelConfig, card: &Card, role: Role) -> usize {
     match role {

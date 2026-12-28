@@ -184,7 +184,8 @@ pub(super) fn parse_issues(list: &[Value]) -> Result<Vec<Card>, String> {
 
 /// The dependencies of `card` that are not done yet.
 pub fn waiting_on(p: &Pipeline, card: &Card) -> Vec<String> {
-    card.deps.iter().filter(|dep| !p.cards.iter().any(|c| &c.id == *dep && c.status == "selesai")).cloned().collect()
+    // What it carries on from is on its own branch already (chain.rs).
+    card.deps.iter().filter(|dep| !card.chain.contains(dep) && !p.cards.iter().any(|c| &c.id == *dep && c.status == "selesai")).cloned().collect()
 }
 
 /// Cards waiting in progress (moved there before their dependencies were
@@ -223,7 +224,7 @@ pub fn ready(cards: &[Card]) -> Vec<String> {
     let mut out: Vec<(usize, usize, &str)> = cards
         .iter()
         .enumerate()
-        .filter(|(_, c)| c.status == "backlog" && c.hold_until <= now && c.deps.iter().all(|d| done.contains(d.as_str())))
+        .filter(|(_, c)| c.status == "backlog" && c.hold_until <= now && c.deps.iter().all(|d| done.contains(d.as_str()) || c.chain.contains(d)))
         .map(|(i, c)| (PRIORITIES.iter().position(|p| *p == c.priority).unwrap_or(2), i, c.id.as_str()))
         .collect();
     out.sort();
