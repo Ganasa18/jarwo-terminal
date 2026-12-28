@@ -30,6 +30,8 @@ pub(crate) struct Journal {
     pub(crate) last_at: u64,
     /// Pi's edit calls waiting for their result: call id → input.
     pub(super) calls: std::collections::HashMap<String, Value>,
+    /// The last turn was begun by Claude Code itself, which has not answered it (journal.rs).
+    pub(super) unasked: bool,
 }
 pub(crate) struct Entry {
     pub(crate) key: String,
