@@ -82,8 +82,8 @@ fn names(text: &str) -> Vec<String> {
     let mut attribute = false;
     let lines: Vec<&str> = text.lines().map(str::trim).collect();
     for (i, line) in lines.iter().enumerate() {
-        if line.starts_with("#[") {
-            let name = line[2..].split(['(', ']', '=']).next().unwrap_or_default().trim();
+        if let Some(inner) = line.strip_prefix("#[") {
+            let name = inner.split(['(', ']', '=']).next().unwrap_or_default().trim();
             attribute |= name == "test" || name.ends_with("::test") || name == "rstest" || name == "test_case";
             // `#[test] fn a() {}` on one line goes on below.
             if !line.contains(" fn ") { continue; }

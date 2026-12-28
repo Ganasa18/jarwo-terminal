@@ -80,11 +80,14 @@ fn rename(worker: &str, card: &Card, branch: Option<String>) {
     });
 }
 
+/// Types a task (second) into a session (first).
+pub(super) type Deliver = fn(&str, &str) -> Result<(), String>;
+
 /// `id` was reported done and would go to an AI review: its worker goes on
 /// with the one card that waited for it. Returns what the worker is told, or
 /// None when the card goes to its review now. `deliver`: the worker's turn is
 /// over (Jarwo ran the tests), so the task is typed into its session.
-pub(super) fn carry_on(root: &Path, p: &mut Pipeline, s: &Orchestration, id: &str, note: &str, worker: Option<sessions::SessionInfo>, deliver: Option<fn(&str, &str) -> Result<(), String>>) -> Option<String> {
+pub(super) fn carry_on(root: &Path, p: &mut Pipeline, s: &Orchestration, id: &str, note: &str, worker: Option<sessions::SessionInfo>, deliver: Option<Deliver>) -> Option<String> {
     let worker = worker?;
     let card = p.cards.iter().find(|c| c.id == id)?.clone();
     if !p.orch.running || !ai_reviews(s) || !branches::active(root, s) || !clean_run(&card) || gate(root, p, "issues").is_err() {

@@ -246,9 +246,9 @@ fn report_as(root: &Path, name: &str, session: &str, id: &str, status: &str, not
             if !tester && !reviewer && next == Next::AiReview {
                 // One card waited for this one: the same worker goes on with it (chain.rs).
                 // Its turn is over once Jarwo ran the tests, so then the task is typed in.
-                let typed = |id: &str, task: &str| launch::send_prompt(id, task, "orchestration");
+                let typed: chain::Deliver = |id, task| launch::send_prompt(id, task, "orchestration");
                 let worker = sessions::get(session).filter(|w| w.alive && w.state != "ask");
-                if let Some(reply) = chain::carry_on(root, pl, &s, id, &evidence, worker, tested.then_some(typed as fn(&str, &str) -> Result<(), String>)) {
+                if let Some(reply) = chain::carry_on(root, pl, &s, id, &evidence, worker, tested.then_some(typed)) {
                     return Ok((reply, true));
                 }
             }
