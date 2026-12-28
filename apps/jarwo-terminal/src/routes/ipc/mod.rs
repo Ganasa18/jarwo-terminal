@@ -4,7 +4,7 @@
 //! rest.
 //!
 //!   window        window (drag/minimize/maximize/close), window_theme, pick_folder, plugin_folder_pick, pick_files, design_export_pick
-//!   sessions      state, spawn, resume, write, attach_keep, submit, resize, snapshot, stop, forget, rename, transcript
+//!   sessions      state, spawn, resume, write, attach_keep, submit, resize, snapshot, stop, forget, rename, transcript, edits, edit_diff, edit_decide
 //!   agents        agents, agent_enabled, agent_add, local_models
 //!   handoff       handoff_preview, handoff_start
 //!   workspace     workspace_add, workspace_remove, tree, git, import_graph, worktree_*

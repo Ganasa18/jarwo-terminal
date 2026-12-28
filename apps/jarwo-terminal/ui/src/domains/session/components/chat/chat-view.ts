@@ -43,6 +43,9 @@ import { useCliCommand } from "../../hooks/use-cli-command";
 import { menuCard, menuHint } from "./parts/menu-card";
 import { useCliMenu } from "../../hooks/use-cli-menu";
 import { ShotLoader } from "./parts/shots";
+import { EditsReview } from "./parts/edits-review";
+import { useAgentEdits, type AgentEdits } from "../../hooks/use-agent-edits";
+import { editOf } from "../../model/edits";
 
 /** Beside the canvas: what a message is about (the picked screen or element), shown as a chip and sent with it. */
 export interface ChatContext {
@@ -105,6 +108,10 @@ export class ChatView {
   private fileCache: { root: string; at: number; list: Promise<string[]> } | null = null;
   private open = new Set<number>();
   private openGroups = new Map<number, boolean>();
+  private openFiles = new Set<number>();
+  /** The agent's edits to accept or put back (a session pane only). */
+  private edits?: AgentEdits;
+  private review?: EditsReview;
   private showActivity = false;
   /** Following the newest message: true until the owner scrolls up. */
   private stuck = true;
@@ -122,6 +129,7 @@ export class ChatView {
       changed: () => {
         this.draw();
         this.reportEdits();
+        this.edits?.refresh();
       },
       gone: () => this.dispose(),
     });
@@ -201,7 +209,7 @@ export class ChatView {
     this.threadSize = new ResizeObserver(follow);
     this.threadSize.observe(this.thread);
     this.thread.addEventListener("load", follow, true);
-    compose.append(this.latest, panel.box, this.queue, this.ask, this.menuCard.box, this.extras, this.input, bar);
+    compose.append(this.latest, ...this.reviewBar(), panel.box, this.queue, this.ask, this.menuCard.box, this.extras, this.input, bar);
     if (options.header && !context) {
       this.draftKey = "jarwo.chat.draft." + id;
       try {
@@ -255,6 +263,7 @@ export class ChatView {
       this.unsubscribe = this.requests.subscribe(() => this.drawAsk());
       this.transcript.start();
       void this.menu.start();
+      this.edits?.start();
       window.addEventListener("resize", this.resized);
       this.pictures.watch();
     }
@@ -277,6 +286,7 @@ export class ChatView {
   /** The session changed (state, title, alive). */
   refresh(): void {
     this.drawChrome();
+    this.review?.draw();
     this.drawAsk();
     if (this.busy !== this.transcript.working) {
       this.transcript.refresh();
@@ -291,6 +301,7 @@ export class ChatView {
     if (!this.transcript.running && !this.unsubscribe && !this.transcript.scheduled) return;
     this.transcript.stop();
     this.command.leave();
+    this.edits?.stop();
     this.menu.stop();
     window.removeEventListener("resize", this.resized);
     clearTimeout(this.resizeTimer);
@@ -310,6 +321,7 @@ export class ChatView {
     this.rows.clear();
     this.open.clear();
     this.openGroups.clear();
+    this.openFiles.clear();
     this.thread.replaceChildren();
     this.aside.replaceChildren();
     this.ask.replaceChildren();
@@ -341,11 +353,40 @@ export class ChatView {
     return false;
   }
 
+  private reviewBar(): HTMLElement[] {
+    if (!this.options.header) return [];
+    const edits = this.edits = useAgentEdits(this.store, this.id, {
+      isConnected: () => this.host.isConnected,
+      reading: () => !!this.review?.shown,
+      changed: () => this.review?.draw(),
+      say: toast,
+    });
+    const review = this.review = new EditsReview({
+      edits,
+      busy: () => !!this.session()?.alive && ["busy", "ask"].includes(this.session()!.state),
+      openFile: (path) => this.openPath(path),
+      openGit: () => this.store.openGit(this.session()?.cwd ?? ""),
+      toggled: (open) => {
+        this.host.classList.toggle("with-review", open);
+        if (open) this.host.append(review.panel);
+        else review.panel.remove();
+      },
+    });
+    return [review.bar];
+  }
+
   private readonly openFile = (path: string, changes = false): void => {
+    // Still in the list of the agent's edits: there it can be accepted or put back too.
+    const edit = changes && this.edits ? editOf(this.edits.list, path, this.session()?.cwd ?? "") : undefined;
+    if (edit) this.review?.open(edit);
+    else this.openPath(path, changes);
+  };
+
+  private openPath(path: string, changes = false): void {
     const cwd = this.session()?.cwd;
     const full = cwd && !/^(?:[a-z]:[\\/]|[\\/])/i.test(path) ? `${cwd}/${path}` : path;
     window.dispatchEvent(new CustomEvent("jarwo-open-file", { detail: { path: full, changes, beside: this.options.header && changes ? this.id : undefined, diff: changes ? editDiff(this.transcript.items, path) : "" } }));
-  };
+  }
 
   private refreshWorking(): void {
     const session = this.session();
@@ -387,6 +428,7 @@ export class ChatView {
       version: t.version,
       open: this.open,
       openGroups: this.openGroups,
+      openFiles: this.openFiles,
       fileCards: !!this.options.header,
       openFile: this.openFile,
       busy: this.busy,

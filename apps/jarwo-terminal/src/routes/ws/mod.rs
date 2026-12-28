@@ -4,7 +4,7 @@
 //!
 //!   sessions     sessions, agents, attach, detach, input, submit, keys, resize, stop, forget, spawn, resume, upload
 //!   permissions  permissions, permission_ack, permission_answer
-//!   review       files, file_diff, summary
+//!   review       files, file_diff, summary, turn_*, edits, edit_diff, edit_decide
 //!   transcript   transcript, image (with picture cards: cards.rs)
 //!   folders      folders
 //!   files        file_put, file_get, file_list (documents both ways; `files` itself is review's)
@@ -117,7 +117,7 @@ pub fn welcome(device: &str) -> Value {
         "capabilities": ["keys", "upload", "transcript", "tool_output", "image", "forget", "folders", "usage", "tokens", "handoff", "permissions", "files", "file_diff", "summary", "designs",
             "pipeline_read_v1", "spec_v1", "pipeline_review_v1", "pipeline_control_v1", "pipeline_diagram_v1", "pipeline_manage_v1", "pipeline_qa_media_v1", "qa_chat_v1", "turn_review_v1",
             // Diagram and spec picture cards in the transcript, and open_card (routes/ws/cards.rs).
-            "picture_cards_v1", "submit_v1", "knowledge_v1", "files_v1", "feature_tests_v1", "tests_list_v1", "github_v1"],
+            "picture_cards_v1", "submit_v1", "knowledge_v1", "files_v1", "feature_tests_v1", "tests_list_v1", "github_v1", "agent_edits_v1"],
         "permissions": remote::permissions::snapshot(),
     })
 }
@@ -186,7 +186,7 @@ pub async fn handle(body: &Value, device: &str, attached: &mut HashSet<String>, 
             Some(vec![snapshot])
         }
         "permissions" | "permission_ack" | "permission_answer" => permissions::route(kind, &req),
-        "files" | "file_diff" | "summary" | "review_begin" | "turn_diff" | "turn_restore" | "turn_compare" | "turn_review" => return review::dispatch(req, late),
+        "files" | "file_diff" | "summary" | "review_begin" | "turn_diff" | "turn_restore" | "turn_compare" | "turn_review" | "edits" | "edit_diff" | "edit_decide" => return review::dispatch(req, late),
         "transcript" | "tool_output" | "image" => transcript::route(kind, &req).await,
         "folders" => folders::route(&req).await,
         "file_put" | "file_get" | "file_list" => files::route(kind, &req).await,

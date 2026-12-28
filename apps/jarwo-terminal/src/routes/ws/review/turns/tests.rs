@@ -21,6 +21,7 @@ fn review(root: &Path, files: Vec<Edit>) -> Review {
         files,
         key: "turn".into(),
         partial: false,
+        others: 0,
         at: 1,
     }
 }
@@ -158,10 +159,16 @@ fn claude_edits_get_a_card_and_can_be_undone_without_a_snapshot() {
     let mut running = vec![json!({"at":at + 1000,"k":"agent"})];
     read.journal.attach_to(&id, root.clone(), true, &mut running);
     assert_eq!(running.len(), 1, "no card while the turn is open");
+    // The list of edits has it already, to read.
+    let info = super::super::edits::sample_session(&id, "busy");
+    let listed = |info| super::super::edits::handle(info, &root, &json!({"type":"edits"})).unwrap()["files"].clone();
+    assert_eq!((listed(&info)[0]["running"].clone(), listed(&info)[0]["add"].clone()), (json!(true), json!(1)));
     let mut rows = vec![json!({"at":at + 1000,"k":"agent"})];
     read.journal.attach_to(&id, root.clone(), false, &mut rows);
     let file = &rows[1]["review"]["files"][0];
     assert_eq!((&file["path"], &file["add"], &file["del"], &file["can_restore"]), (&json!("a.rs"), &json!(1), &json!(1), &json!(true)));
+    let files = listed(&info);
+    assert_eq!((files.as_array().unwrap().len(), &files[0]["path"], &files[0]["can_revert"], &files[0]["changed"]), (1, &json!("a.rs"), &json!(true), &json!(false)));
     let mut store = STORE.lock().unwrap();
     let r = store.history.iter_mut().find(|r| r.id == id).unwrap();
     restore(r, &[0]).unwrap();

@@ -10,7 +10,7 @@ Cards come from the agent's own record of its edits, because a working-tree snap
 | Claude Code | `toolUseResult` patches | When the file still is as the turn left it. |
 | Pi, OpenCode | Edit results | No, patches only. |
 
-A card appears when its turn ends, not while the agent works. Edits made through shell commands and edits outside the session's folder are not listed. Sessions started by the pipeline (managed sessions) and refused folders get no cards. The phone needs no change for the agents other than Codex.
+A card appears when its turn ends, not while the agent works. Edits made through shell commands are not listed; edits outside the session's folder are only counted (`others`) and listed by [agent-edits.md](agent-edits.md). Sessions started by the pipeline (managed sessions) get cards without `can_restore`: the board decides. Refused folders get no cards. The phone needs no change for the agents other than Codex.
 
 ## The card in the transcript
 
@@ -22,9 +22,10 @@ The card comes right after the agent row that ended the turn:
   "files": [ { "index": 0, "path": "src/app.rs", "add": 12, "del": 3, "can_restore": true, "restored": false } ] } }
 ```
 
-- `partial`: `true` when the turn touched more files than the card holds. The card holds at most 100 files.
+- `partial`: `true` when the turn touched more files than the card holds. The card holds at most 1000 files.
+- `others`: files the turn changed outside the session's folder.
 - `can_restore`: the PC knows the file's content before and after the turn, and the file hasn't been put back yet. Files without it can still show their patch.
-- Cards cover the last 12 edited turns. The PC keeps about 60 cards in memory. After a PC restart, older cards answer `expired`.
+- Cards cover the last 30 edited turns. The PC keeps about 60 cards in memory. After a PC restart, older cards answer `expired`.
 
 ## Requests
 
@@ -42,7 +43,7 @@ Replies keep the request's `type`, `request_id` and `id`. Errors arrive as `{ "t
 
 | Code | Meaning |
 |---|---|
-| `unavailable` | Managed session or refused folder. |
+| `unavailable` | Refused folder, or a restore in a managed session. |
 | `expired` | The card is no longer held. |
 | `selection` | Bad index, a repeated index, or a file that can't be restored. |
 | `confirm` | `confirm: true` was missing. |

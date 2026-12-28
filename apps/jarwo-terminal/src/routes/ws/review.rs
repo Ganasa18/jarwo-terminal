@@ -8,6 +8,7 @@ use std::process::Stdio;
 use std::time::{Duration, Instant};
 use tokio::sync::{mpsc::UnboundedSender, Semaphore};
 
+pub(crate) mod edits;
 pub(crate) mod turns;
 
 const LIMIT: usize = 256 * 1024;
@@ -121,13 +122,16 @@ fn inside_target(cwd: &Path, root: &Path, path: &str) -> Result<PathBuf, String>
     Ok(target)
 }
 
-fn review(r: &Value) -> Result<Value, String> {
+pub(crate) fn review(r: &Value) -> Result<Value, String> {
     let id = r["id"].as_str().unwrap_or_default();
     let info = sessions::get(id).ok_or("Sesi tidak ditemukan")?;
     let cwd = std::fs::canonicalize(&info.cwd).map_err(|e| e.to_string())?;
     let kind = r["type"].as_str().unwrap_or_default();
     if matches!(kind,"review_begin"|"turn_diff"|"turn_compare"|"turn_restore"|"turn_review") {
         return turns::handle(&info,&cwd,r);
+    }
+    if matches!(kind, "edits" | "edit_diff" | "edit_decide") {
+        return edits::handle(&info, &cwd, r);
     }
     if kind == "summary" {
         let t = handoff::load(&info);
