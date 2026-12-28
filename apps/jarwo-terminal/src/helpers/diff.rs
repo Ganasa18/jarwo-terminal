@@ -96,6 +96,46 @@ fn preview_ops(path: &str, old: Option<&str>, new: &str) -> (Preview, Vec<(char,
     (preview, lines.into_iter().map(|(k, l)| (k, l.to_owned())).collect())
 }
 
+/// A run of changes with the lines around it, as a unified diff shows it.
+/// The ranges count from 0; the context is the same on both sides.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Part {
+    pub old: std::ops::Range<usize>,
+    pub new: std::ops::Range<usize>,
+    /// Each line with its ' ', '-' or '+'.
+    pub lines: Vec<String>,
+}
+
+const PART_CONTEXT: usize = 3;
+
+pub fn parts(old: &str, new: &str) -> Vec<Part> {
+    let (_, lines) = preview_ops("", Some(old), new);
+    let changed: Vec<usize> = lines.iter().enumerate().filter(|(_, (k, _))| *k != ' ').map(|(i, _)| i).collect();
+    let mut spans: Vec<(usize, usize)> = Vec::new();
+    for i in changed {
+        let (from, to) = (i.saturating_sub(PART_CONTEXT), (i + PART_CONTEXT + 1).min(lines.len()));
+        match spans.last_mut() {
+            Some(last) if from <= last.1 => last.1 = to,
+            _ => spans.push((from, to)),
+        }
+    }
+    let (mut o, mut n, mut at) = (0, 0, 0);
+    let mut out = Vec::new();
+    for (from, to) in spans {
+        // Between two parts nothing changed.
+        o += from - at;
+        n += from - at;
+        let (o0, n0) = (o, n);
+        for (kind, _) in &lines[from..to] {
+            o += usize::from(*kind != '+');
+            n += usize::from(*kind != '-');
+        }
+        out.push(Part { old: o0..o, new: n0..n, lines: lines[from..to].iter().map(|(k, l)| format!("{k}{l}")).collect() });
+        at = to;
+    }
+    out
+}
+
 fn hunks(lines: &[(char, &str)]) -> Vec<Hunk> {
     let mut out: Vec<Hunk> = Vec::new();
     for (i, (kind, _)) in lines.iter().enumerate() {
@@ -184,6 +224,19 @@ mod tests {
         assert_eq!(view.added, 1);
         assert!(view.diff.contains("-old"));
         assert!(view.diff.contains("+new"));
+    }
+
+    #[test]
+    fn parts_keep_their_place_in_both_files() {
+        let old: String = (1..=30).map(|i| format!("l{i}\n")).collect();
+        let new = old.replace("l3\n", "L3\nmore\n").replace("l25\n", "");
+        let parts = parts(&old, &new);
+        assert_eq!(parts.len(), 2);
+        assert_eq!((parts[0].old.clone(), parts[0].new.clone()), (0..6, 0..7));
+        assert_eq!((parts[1].old.clone(), parts[1].new.clone()), (21..28, 22..28));
+        assert_eq!(parts[1].lines[3], "-l25");
+        assert_eq!(super::parts("", "a\n")[0].new, 0..1);
+        assert!(super::parts("a\r\n", "a\n").is_empty());
     }
 
     #[test]

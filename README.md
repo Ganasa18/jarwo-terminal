@@ -25,6 +25,7 @@ In the code the name marks what belongs to the app: the crates `jarwo-terminal` 
 
 - **Sessions**: tabs for agent CLIs and shells, per workspace folder. Drag a tab to an edge to split, like Windows Snap (Snap Layouts included); "⋯" holds the rest of a pane's actions. Sessions keep running in the tray when the window is closed. Each tab shows the agent's state (working, waiting, done) from its hooks.
 - **Chat view**: a Terminal | Chat switch per session. Answer an agent's permission request (Izinkan / Tolak) from the Chat view. Paste a screenshot, attach local files (their paths go to the agent, nothing is uploaded), drop files in, or type `@` to point at a workspace file.
+- **Agent edits**: what an agent changed is in your files at once and waits in a list beside the chat, in colour. Accept it or put it back per part, per file or all at once, and undo that. Also on the phone, and also for work an agent committed on its own.
 - **Handoff**: carry a session's context to another CLI as a summary file (`.jarwo/handoff/*.md`).
 - **Code**: an IDE view (Monaco) with file tree, diff and project docs.
 - **Canvas (Desain)**: a design canvas that the agent edits through MCP tools (`kanvas_baca`, `kanvas_tulis`, `kanvas_lihat`, `kanvas_ekspor`, …), with a reference library, export to HTML or React, and page captures in headless Edge.

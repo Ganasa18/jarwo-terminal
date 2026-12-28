@@ -9,6 +9,7 @@ import { openWorktreeReview } from "@domains/workspace/components/worktrees";
 import "@shared/styles/base.css";
 import "@shared/styles/dialogs.css";
 import "@domains/session/components/chat/chat.css";
+import "@domains/session/components/chat/edits.css";
 import "@domains/production/components/video-card/video-card.css";
 import "./styles/views";
 import "@domains/spec/components/spec-page/spec.css";

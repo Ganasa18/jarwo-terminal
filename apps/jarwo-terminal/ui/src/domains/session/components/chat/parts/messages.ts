@@ -12,8 +12,12 @@ import { icon } from "@shared/ui/atoms/icon/icon";
 import { copyButton, markdown } from "@shared/ui/organisms/markdown/markdown";
 import { baseName, delta, fileDeltas, isPlan, ownerMessage, sentName, shotOf, step, summarize, type Step, type ToolItem } from "../../../model/chat-model";
 import { videoOf } from "@domains/production";
+import { editCounts } from "./edits-review";
 import { shotView } from "./shots";
 import { outputControls } from "./output";
+
+/** Changed files listed under an answer; the others behind a button. */
+const FEW_FILES = 3;
 
 export interface ThreadCtx {
   store: Store;
@@ -25,6 +29,8 @@ export interface ThreadCtx {
   /** Steps and step groups the owner opened, kept across redraws. */
   open: Set<number>;
   openGroups: Map<number, boolean>;
+  /** Answers whose files are all listed. */
+  openFiles: Set<number>;
   busy: boolean;
   toTerminal(): void;
   openFile(path: string, changes?: boolean): void;
@@ -81,20 +87,27 @@ function threadRows(ctx: ThreadCtx, keep: KeepRow): HTMLElement[] {
   // The turn's cost: from the owner's message (asked) to its last step, and the tokens in between.
   let asked = 0, last = 0, tok = 0;
   const finish = (active = false) => {
-    const files = fileDeltas(edits);
+    const files = fileDeltas(edits), turn = turnIndex;
     if (body && ctx.fileCards && files.length) {
       bodyRows.push(keep(`files:${turnIndex}`, files, () => {
         const section = el("div", "turn-changes");
         const grid = el("div", "turn-files");
-        for (const { path, add, del } of files) {
+        const rows = files.map(({ path, add, del }) => {
           const b = el("button", "turn-file");
           b.type = "button";
           b.title = path;
-          const label = el("span", "no-i18n", baseName(path));
-          const lines = add || del ? " +" + add + " −" + del : "";
-          b.append(icon(CHAT_ICONS.read), label, el("small", "", lines), el("span", "open", "Buka"));
+          b.append(icon(CHAT_ICONS.read), el("span", "name no-i18n", baseName(path)), editCounts(add, del));
           b.onclick = () => ctx.openFile(path, true);
-          grid.append(b);
+          return b;
+        });
+        const rest = rows.length - FEW_FILES;
+        if (rest <= 1 || ctx.openFiles.has(turn)) grid.append(...rows);
+        else {
+          const more = el("button", "turn-file more");
+          more.type = "button";
+          more.append(el("span", "", `${rest} file lainnya`), icon("M6 9l6 6 6-6"));
+          more.onclick = () => { ctx.openFiles.add(turn); more.replaceWith(...rows.slice(FEW_FILES)); };
+          grid.append(...rows.slice(0, FEW_FILES), more);
         }
         section.append(el("small", "turn-caption", "File diubah"), grid);
         return section;

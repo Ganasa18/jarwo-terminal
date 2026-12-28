@@ -1,7 +1,7 @@
 //! Completed edits come from the agent's own record: Codex FileChange events,
 //! or the edit results of Claude Code, Pi and OpenCode (domains/session/journal.rs).
 //! A working tree snapshot alone cannot identify the agent that made a change.
-use super::{git, relative_path, LIMIT};
+use super::{edits, git, relative_path, LIMIT};
 use crate::domains::session::{sessions, transcript::Journal};
 use crate::helpers::{diff, time::now_ms};
 use crate::infra::platform;
@@ -14,9 +14,11 @@ use std::{
     sync::{LazyLock, Mutex},
 };
 
-type Text = Option<String>;
+pub(super) type Text = Option<String>;
 const MAX_BYTES: usize = 32 * 1024 * 1024;
 const MAX_FILES: usize = 8000;
+/// Ended turns with edits that are read back from a conversation.
+const MAX_TURNS: usize = 30;
 #[derive(Default)]
 struct Baseline {
     root: PathBuf,
@@ -26,15 +28,18 @@ struct Baseline {
     complete: bool,
     bytes: usize,
 }
-struct Edit {
-    path: PathBuf,
-    patch: String,
+pub(super) struct Edit {
+    pub(super) path: PathBuf,
+    pub(super) patch: String,
+    /// The file before and after this turn, as far as the record tells, whatever is on disk now.
+    pub(super) was: Option<Text>,
+    pub(super) made: Option<Text>,
     before: Text,
     after: Text,
     verified: bool,
     restored: bool,
-    added: usize,
-    removed: usize,
+    pub(super) added: usize,
+    pub(super) removed: usize,
 }
 struct Review {
     id: String,
@@ -42,6 +47,8 @@ struct Review {
     root: PathBuf,
     at: u64,
     files: Vec<Edit>,
+    /// Files outside the folder, which only `edits` lists.
+    others: usize,
     partial: bool,
 }
 #[derive(Default)]
@@ -88,7 +95,7 @@ fn safe(root: &Path, relative: &Path) -> bool {
     }
     !platform::refused(&p)
 }
-fn read(root: &Path, path: &Path) -> Result<Text, String> {
+pub(super) fn read(root: &Path, path: &Path) -> Result<Text, String> {
     if !safe(root, path) {
         return Err("unsafe".into());
     }
@@ -193,7 +200,7 @@ fn apply(old: &str, patch: &str) -> Option<String> {
     }
     Some(text)
 }
-fn equivalent(a: &Text, b: &Text) -> bool {
+pub(super) fn equivalent(a: &Text, b: &Text) -> bool {
     match (a, b) {
         (Some(a), Some(b)) => a.lines().eq(b.lines()),
         (None, None) => true,
@@ -213,24 +220,9 @@ fn listed(root: &Path, path: &Path) -> bool {
     .is_ok_and(|(data, cut)| !cut && !data.is_empty())
 }
 
-fn change(root: &Path, path: PathBuf, steps: &[&Value], base: Option<&Baseline>) -> Option<Edit> {
-    if !safe(root, &path) {
-        return None;
-    }
-    let after = read(root, &path).ok();
-    let first = steps.first()?;
-    let original = base.and_then(|b| match b.files.get(&path) {
-        Some(Some(v)) => Some(Some(v.clone())),
-        None if b.complete && first["type"] == "add" && listed(root, &path) => Some(None),
-        _ => None,
-    });
-    // Claude Code records the file as it was before the edit.
-    let original = original.or_else(|| match first.get("original") {
-        Some(Value::String(text)) => Some(Some(text.clone())),
-        Some(Value::Null) => Some(None),
-        _ => None,
-    });
-    let mut expected = original.clone();
+/// The steps as one patch, and the file they leave when `text` was there before.
+fn replay(steps: &[&Value], text: Option<Text>) -> Option<(String, Option<Text>)> {
+    let mut expected = text;
     let mut patch = String::new();
     for s in steps {
         if !s["move_path"].is_null() {
@@ -270,7 +262,56 @@ fn change(root: &Path, path: PathBuf, steps: &[&Value], base: Option<&Baseline>)
             _ => return None,
         }
     }
+    Some((patch, expected))
+}
+
+fn counts(patch: &str) -> (usize, usize) {
+    let count = |mark| patch.lines().filter(|s: &&str| s.starts_with(mark)).count();
+    (count('+'), count('-'))
+}
+
+/// A patch too large to send is still shown, up to its last whole line.
+fn cut(mut patch: String) -> String {
+    if patch.len() > LIMIT {
+        let mut end = LIMIT;
+        while !patch.is_char_boundary(end) {
+            end -= 1
+        }
+        patch.truncate(patch[..end].rfind('\n').map_or(end, |at| at + 1));
+    }
+    patch
+}
+
+/// A file outside the session's folder or in a folder of tool settings: its patch
+/// can be read, nothing is put back there. Of a file with secrets only the name shows.
+fn elsewhere(path: &Path, steps: &[&Value]) -> Option<Edit> {
+    let (patch, _) = replay(steps, None)?;
+    let (added, removed) = counts(&patch);
+    let patch = if platform::refused(path) { String::new() } else { cut(patch) };
+    Some(Edit { path: path.into(), patch, was: None, made: None, before: None, after: None, verified: false, restored: false, added, removed })
+}
+
+fn change(root: &Path, path: PathBuf, steps: &[&Value], base: Option<&Baseline>) -> Option<Edit> {
+    if !safe(root, &path) {
+        return None;
+    }
+    let after = read(root, &path).ok();
+    let first = steps.first()?;
+    let original = base.and_then(|b| match b.files.get(&path) {
+        Some(Some(v)) => Some(Some(v.clone())),
+        None if b.complete && first["type"] == "add" && listed(root, &path) => Some(None),
+        _ => None,
+    });
+    // Claude Code records the file as it was before the edit.
+    let original = original.or_else(|| match first.get("original") {
+        Some(Value::String(text)) => Some(Some(text.clone())),
+        Some(Value::Null) => Some(None),
+        _ => None,
+    });
+    let (patch, made) = replay(steps, original.clone())?;
+    let expected = made;
     let verified = expected.as_ref().zip(after.as_ref()).is_some_and(|(a, b)| equivalent(a, b));
+    let was = original.clone();
     let (before, after) = if verified {
         (original.flatten(), after.flatten())
     } else {
@@ -279,14 +320,13 @@ fn change(root: &Path, path: PathBuf, steps: &[&Value], base: Option<&Baseline>)
     if verified && before == after {
         return None;
     }
-    if patch.len() > LIMIT {
-        return None;
-    }
-    let added = patch.lines().filter(|s| s.starts_with('+')).count();
-    let removed = patch.lines().filter(|s| s.starts_with('-')).count();
+    let made = if verified { Some(after.clone()) } else { expected };
+    let (added, removed) = counts(&patch);
     Some(Edit {
         path,
-        patch,
+        patch: cut(patch),
+        was,
+        made,
         before,
         after,
         verified,
@@ -294,6 +334,23 @@ fn change(root: &Path, path: PathBuf, steps: &[&Value], base: Option<&Baseline>)
         added,
         removed,
     })
+}
+
+type Steps<'a> = BTreeMap<PathBuf, Vec<&'a Value>>;
+
+/// The steps per file: those in the session's folder (relative paths), and the others.
+fn grouped<'a>(changes: &'a [Value], root: &Path) -> (Steps<'a>, Steps<'a>) {
+    let (mut inside, mut outside) = (Steps::new(), Steps::new());
+    let folder = crate::domains::workspace::files::plain_path(&root.to_string_lossy());
+    for (name, step) in changes.iter().filter_map(Value::as_object).flatten() {
+        let path = Path::new(name);
+        let relative = if path.is_absolute() { path.strip_prefix(&folder).ok() } else { Some(path) };
+        match relative.and_then(Path::to_str).and_then(relative_path) {
+            Some(relative) => inside.entry(relative).or_default().push(step),
+            None => outside.entry(path.into()).or_default().push(step),
+        }
+    }
+    (inside, outside)
 }
 
 impl Review {
@@ -309,7 +366,7 @@ impl Review {
                 })
             })
             .collect::<Vec<_>>();
-        json!({"turn":self.key,"at":self.at,"partial":self.partial,"files":files})
+        json!({"turn":self.key,"at":self.at,"partial":self.partial,"others":self.others,"files":files})
     }
     fn size(&self) -> usize {
         self.files
@@ -321,7 +378,7 @@ impl Review {
 
 impl Journal {
     pub(crate) fn attach(&self, id: &str, rows: &mut Vec<Value>) {
-        let Some(info) = sessions::get(id).filter(|s| !s.managed) else {
+        let Some(info) = sessions::get(id) else {
             return;
         };
         if self.entries.is_empty() {
@@ -330,13 +387,20 @@ impl Journal {
         let Ok(root) = Path::new(&info.cwd).canonicalize() else {
             return;
         };
-        self.attach_to(id, root, info.alive, rows)
+        self.attach_to(id, root, info.alive, rows);
+        // An orchestrator's worker: its files are looked at here, and decided on the board.
+        if info.managed {
+            for file in rows.iter_mut().filter_map(|r| r["review"]["files"].as_array_mut()).flatten() {
+                file["can_restore"] = json!(false);
+            }
+        }
     }
     fn attach_to(&self, id: &str, root: PathBuf, alive: bool, rows: &mut Vec<Value>) {
         if platform::refused(&root) {
             return;
         }
         let mut store = STORE.lock().unwrap();
+        let mut fed = Vec::new();
 
         // A session that is gone never closes its last turn: it ended with its last line.
         let end = |t: &crate::domains::session::transcript::Entry| if t.ended == 0 && !alive { self.last_at } else { t.ended };
@@ -345,7 +409,7 @@ impl Journal {
             .iter()
             .rev()
             .filter(|t| end(t) != 0 && !t.changes.is_empty())
-            .take(12)
+            .take(MAX_TURNS)
         {
             let Some(index) = rows
                 .iter()
@@ -362,34 +426,22 @@ impl Journal {
                     b.root == root
                         && (b.key == task.key || b.key.is_empty() && b.at <= task.started && task.started - b.at < 60000)
                 });
-                let mut grouped = BTreeMap::<PathBuf, Vec<&Value>>::new();
-                for obj in task.changes.iter().filter_map(Value::as_object) {
-                    for (name, s) in obj {
-                        let p = Path::new(name);
-                        let relative = if p.is_absolute() {
-                            let Ok(rel) = p.strip_prefix(crate::domains::workspace::files::plain_path(&root.to_string_lossy()))
-                            else {
-                                continue;
-                            };
-                            rel
-                        } else {
-                            p
-                        };
-                        if let Some(rel) = relative.to_str().and_then(relative_path) {
-                            grouped.entry(rel).or_default().push(s)
-                        }
+                let (grouped, mut others) = grouped(&task.changes, &root);
+                let total = grouped.len();
+                let mut files = Vec::new();
+                for (path, steps) in grouped.into_iter().take(1000) {
+                    if safe(&root, &path) {
+                        files.extend(change(&root, path, &steps, base));
+                    } else {
+                        others.insert(path, steps);
                     }
                 }
-                let total = grouped.len();
-                let files = grouped
-                    .into_iter()
-                    .take(100)
-                    .filter_map(|(p, steps)| change(&root, p, &steps, base))
-                    .collect::<Vec<_>>();
+                let others: Vec<Edit> = others.iter().filter_map(|(p, steps)| elsewhere(p, steps)).collect();
+                fed.push((task.key.clone(), task.started, files.iter().chain(&others).map(edits::Step::from).collect::<Vec<_>>()));
                 if base.is_some() {
                     store.active.remove(id);
                 }
-                if files.is_empty() {
+                if files.is_empty() && others.is_empty() {
                     continue;
                 }
                 let review = Review {
@@ -398,6 +450,7 @@ impl Journal {
                     root: root.clone(),
                     at: task.started,
                     partial: files.len() != total,
+                    others: others.len(),
                     files,
                 };
                 if review.size() > MAX_BYTES {
@@ -419,6 +472,17 @@ impl Journal {
                 );
             }
         }
+
+        // Newest first above; the owner's list grows in the order things were done.
+        for (key, at, steps) in fed.into_iter().rev() {
+            edits::feed(id, &root, key, at, steps);
+        }
+        // A turn that runs for hours is not to be waited for: what it did so far can be read.
+        let running = self.entries.last().filter(|t| end(t) == 0).map(|t| {
+            let (inside, outside) = grouped(&t.changes, &root);
+            inside.iter().chain(&outside).filter_map(|(p, steps)| elsewhere(p, steps)).map(|e| edits::Step::from(&e)).collect()
+        });
+        edits::running(id, &root, running.unwrap_or_default());
 
         if let Some(task) = self
             .entries
@@ -453,7 +517,7 @@ fn prepare(id: &str, root: &Path, key: String) -> Result<(), String> {
     Ok(())
 }
 
-fn current_diff(from: &Text, to: &Text) -> String {
+pub(super) fn current_diff(from: &Text, to: &Text) -> String {
     let p = diff::preview("", from.as_deref(), to.as_deref().unwrap_or(""));
     let mut body = format!("@@ -1 +1 @@\n{}", p.diff);
     let mut end = body.len().min(LIMIT);
@@ -514,7 +578,7 @@ fn restore(r: &mut Review, idx: &[usize]) -> Result<Value, String> {
 
 // Move the expected bytes aside before publishing. A concurrently created
 // file must never be overwritten, even between the comparison and installation.
-fn replace(root: &Path, rel: &Path, expected: &Text, next: &Text) -> Result<(), String> {
+pub(super) fn replace(root: &Path, rel: &Path, expected: &Text, next: &Text) -> Result<(), String> {
     if read(root, rel)? != *expected {
         return Err("conflict".into());
     }
@@ -564,11 +628,11 @@ fn replace(root: &Path, rel: &Path, expected: &Text, next: &Text) -> Result<(), 
 }
 
 pub(super) fn handle(info: &sessions::SessionInfo, root: &Path, body: &Value) -> Result<Value, String> {
-    if info.managed || platform::refused(root) {
+    let kind = body["type"].as_str().unwrap_or_default();
+    if platform::refused(root) || info.managed && matches!(kind, "review_begin" | "turn_restore") {
         return Err("unavailable".into());
     }
     let id = &info.id;
-    let kind = body["type"].as_str().unwrap_or_default();
     if kind == "review_begin" {
         if info.alive && info.state != "busy" {
             prepare(id, root, String::new())?

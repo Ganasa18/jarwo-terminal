@@ -247,13 +247,6 @@
 .show-log .thread, .show-log .chat-latest { display: none; }
 .turn-caption { color: var(--text-muted); font-size: 12px; }
 .turn-changes { display: flex; flex-direction: column; gap: 6px; }
-.turn-files { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)); gap: 8px; }
-.turn-file { display: flex; align-items: center; min-width: 0; gap: 8px; background: var(--chat-layer); border-radius: 6px; height: 44px; padding: 0 12px; color: var(--text); font-size: 12px; }
-.turn-file .icon { width: 16px; flex: none; color: var(--text-muted); }
-.turn-file .no-i18n { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.turn-file small { color: var(--text-muted); white-space: nowrap; }
-.turn-file .open { margin-left: auto; flex: none; padding: 3px 10px; border-radius: 6px; box-shadow: inset 0 0 0 1px var(--border); color: var(--text); }
-.turn-file:hover { background: var(--surface-2); }
 .turn-actions { display: flex; gap: 4px; margin-top: -4px; }
 .turn-actions button { display: grid; place-items: center; width: 26px; height: 26px; border-radius: 6px; color: var(--text-muted); }
 .turn-actions button:hover { background: var(--chat-layer); color: var(--text); }

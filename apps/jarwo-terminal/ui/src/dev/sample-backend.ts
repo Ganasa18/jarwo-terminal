@@ -17,6 +17,7 @@ import { SamplePlugins } from "./fixtures/plugins";
 import { SampleGit } from "./fixtures/git";
 import { SAMPLE_VIDEO_CHAT, SAMPLE_VIDEO_SESSION, SampleProductions } from "./fixtures/production";
 import { SampleFeatureTests } from "./fixtures/feature-tests";
+import { SampleEdits } from "./fixtures/edits";
 import { SampleQa } from "./fixtures/qa";
 import { SampleWorktrees } from "./fixtures/worktrees";
 import { SampleSpec } from "./fixtures/spec";
@@ -296,8 +297,12 @@ export class SampleBackend implements Backend {
     const known = s?.agent !== "pwsh";
     if (id === SAMPLE_VIDEO_SESSION) return after === "video" ? { source: "jsonl", version: "video", unchanged: true } : { source: "jsonl", version: "video", items: SAMPLE_VIDEO_CHAT };
     if (after === "1") return { source: "jsonl", version: "1", unchanged: true };
-    return known ? { source: "jsonl", version: "1", items: SAMPLE_CHAT } : { source: "screen", version: "", items: [] };
+    return known ? { source: "jsonl", version: "1", items: id === "s1" ? SAMPLE_CHAT : this.edits.chat(SAMPLE_CHAT) } : { source: "screen", version: "", items: [] };
   };
+  private edits = new SampleEdits();
+  agentEdits = (id: string) => (id === SAMPLE_VIDEO_SESSION || id === "s1" ? Promise.resolve({ files: [], locked: false }) : this.edits.list());
+  agentEditDiff = (_id: string, path: string) => this.edits.diff(path);
+  agentEditDecide = (_id: string, ...a: Parameters<SampleEdits["decide"]>) => this.edits.decide(...a);
   tailnet = async (): Promise<Tailnet> => SAMPLE_TAILNET;
   sshOpen = async (target: string) => {
     const s = await this.make("pwsh", "C:\\Users\\owner", null, []);

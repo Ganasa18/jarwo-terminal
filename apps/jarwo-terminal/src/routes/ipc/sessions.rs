@@ -33,6 +33,12 @@ pub fn route(method: &str, p: &Value) -> Routed {
         "tool_output" => arg::<&str>(p, "id").and_then(|id| crate::domains::session::output::read(id, p)),
         "session_file" => arg::<&str>(p, "id").and_then(|id| to_value(transcript::written_file(id, arg::<&str>(p, "path")?)?)),
         "transcript" => arg::<&str>(p, "id").map(|id| transcript::reply(id, "", arg::<&str>(p, "after").unwrap_or_default())),
+        // Accepting or putting back what the agent changed (routes/ws/review/edits.rs), as on the phone.
+        "edits" | "edit_diff" | "edit_decide" => {
+            let mut body = p.clone();
+            body["type"] = json!(method);
+            crate::routes::ws::review::review(&body)
+        }
         _ => return None,
     })
 }

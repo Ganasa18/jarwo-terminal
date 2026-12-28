@@ -2,6 +2,7 @@
 // and the events the backend sends about them.
 import { on, type ApiClient } from "@shared/api";
 import type { ChatCard, HandoffChoice, HandoffPreview, HookRequest, OutputHandle, OutputPage, OutputSelection, Session, Transcript, Workspace } from "@shared/api/types";
+import type { EditAct, EditDiff, EditList } from "./model/edits";
 import { InputQueue } from "./model/input-queue";
 
 export interface Output { id: string; seq: number; data: string }
@@ -41,6 +42,11 @@ export interface SessionApi {
   /** The conversation for the Chat view; `after` = the version already shown. */
   transcript(id: string, after: string): Promise<Transcript>;
   toolOutput(id: string, artifact: OutputHandle, selection: OutputSelection): Promise<OutputPage>;
+  /** What the agent changed and the owner has not decided on (backend: routes/ws/review/edits.rs). `others`: also count what Git sees besides. */
+  agentEdits(id: string, others?: boolean): Promise<EditList>;
+  agentEditDiff(id: string, path: string, running: boolean): Promise<EditDiff>;
+  /** Accept, put back or undo; without a path: everything still open. The reply is the new list. */
+  agentEditDecide(id: string, action: EditAct, on?: { path?: string; part?: number; stamp?: string; force?: boolean }): Promise<EditList>;
   chatImage(id: string, path: string): Promise<string>;
   /** A file outside the workspace that this session's agent wrote. */
   sessionFile(id: string, path: string): Promise<{ text: string }>;
@@ -83,6 +89,9 @@ export function createSessionApi(client: ApiClient): SessionApi {
     // Polled while the Chat view is open: identical polls share one reply.
     transcript: (id, after) => call("transcript", { id, after }, { dedupe: true }),
     toolOutput: (id, artifact, selection) => call("tool_output", { id, artifact, ...selection }),
+    agentEdits: (id, others = false) => call("edits", { id, others }),
+    agentEditDiff: (id, path, running) => call("edit_diff", { id, path, running }),
+    agentEditDecide: (id, action, on = {}) => call("edit_decide", { id, action, ...on }),
     pickFiles: (dir) => call("pick_files", { dir }),
     attachKeep: (name, data) => call("attach_keep", { name, data }),
     chatImage: (id, path) => call<{ mime: string; data: string }>("chat_image", { id, path }).then((r) => `data:${r.mime};base64,${r.data}`),
