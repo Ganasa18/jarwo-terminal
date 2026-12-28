@@ -38,7 +38,7 @@ fn proposals(dir: &Path) -> Value {
 
 fn waiting(p: &Product) -> Option<Value> {
     let mut notes: Vec<_> = p.notes.iter().filter(|n| n.status == PROPOSED).collect();
-    notes.sort_by(|a, b| b.created_ms.cmp(&a.created_ms));
+    notes.sort_by_key(|x| std::cmp::Reverse(x.created_ms));
     let rows: Vec<Value> = notes
         .into_iter()
         .map(|n| {
