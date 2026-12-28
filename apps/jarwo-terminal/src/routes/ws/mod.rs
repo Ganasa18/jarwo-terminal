@@ -13,6 +13,7 @@
 //!   cards        open_card (picture cards ride on transcript items)
 //!   handoff      handoff_preview, handoff_start
 //!   pipeline     pipeline_*, spec_create, spec_answer (the design's pictures: gallery.rs)
+//!   github       github_* (domains/workspace/github)
 //!   knowledge    knowledge_proposals, knowledge_decide (domains/knowledge/phone.rs)
 //!
 //! Every error answers its request (`request_id`): without it the phone
@@ -116,7 +117,7 @@ pub fn welcome(device: &str) -> Value {
         "capabilities": ["keys", "upload", "transcript", "tool_output", "image", "forget", "folders", "usage", "tokens", "handoff", "permissions", "files", "file_diff", "summary", "designs",
             "pipeline_read_v1", "spec_v1", "pipeline_review_v1", "pipeline_control_v1", "pipeline_diagram_v1", "pipeline_manage_v1", "pipeline_qa_media_v1", "qa_chat_v1", "turn_review_v1",
             // Diagram and spec picture cards in the transcript, and open_card (routes/ws/cards.rs).
-            "picture_cards_v1", "submit_v1", "knowledge_v1", "files_v1", "feature_tests_v1"],
+            "picture_cards_v1", "submit_v1", "knowledge_v1", "files_v1", "feature_tests_v1", "tests_list_v1", "github_v1"],
         "permissions": remote::permissions::snapshot(),
     })
 }
@@ -155,12 +156,14 @@ pub async fn handle(body: &Value, device: &str, attached: &mut HashSet<String>, 
         });
         return Vec::new();
     }
-    if knowledge::phone_handles(&kind) {
+    let github = workspace::github::handles(&kind);
+    if github || knowledge::phone_handles(&kind) {
         let body = body.clone();
         let request = body["request_id"].as_str().unwrap_or_default().to_owned();
         let late = late.clone();
         tauri::async_runtime::spawn(async move {
-            let _ = late.send(blocking(&request, move || knowledge::phone_reply(&body)).await);
+            let answer = if github { workspace::github::phone } else { knowledge::phone_reply };
+            let _ = late.send(blocking(&request, move || answer(&body)).await);
         });
         return Vec::new();
     }

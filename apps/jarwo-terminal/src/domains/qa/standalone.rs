@@ -154,6 +154,11 @@ fn publish(runs: &mut [Entry], i: usize) {
     events::emit_with(|| json!({"type":"qa_changed","run":runs[i].run}));
 }
 
+/// The tests chats of this workspace started, oldest first.
+pub(super) fn in_workspace(root: &Path) -> Vec<Value> {
+    RUNS.lock().unwrap().iter().filter(|e| e.root == root).map(|e| json!(e.run)).collect()
+}
+
 pub(super) fn tester(session: &str) -> bool {
     RUNS.lock().unwrap().iter().any(|e| e.run.id == session)
 }

@@ -10,7 +10,7 @@
 //! request (`gh`), or thrown away.
 
 use std::collections::HashMap;
-use std::io::Read;
+use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use std::sync::{Mutex, OnceLock};
@@ -79,8 +79,13 @@ const CONFIG: &str = ".jarwo/worktree.json";
 
 /// Runs a program with fixed arguments in `cwd`; its output, or its error text.
 pub(crate) fn exec(program: &Path, args: &[String], cwd: &Path, secs: u64) -> Result<String, String> {
+    exec_input(program, args, None, cwd, secs)
+}
+
+/// The same with something to read on its stdin.
+pub(crate) fn exec_input(program: &Path, args: &[String], input: Option<Vec<u8>>, cwd: &Path, secs: u64) -> Result<String, String> {
     let mut cmd = host::command(program, args);
-    cmd.current_dir(cwd).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
+    cmd.current_dir(cwd).stdin(if input.is_some() { Stdio::piped() } else { Stdio::null() }).stdout(Stdio::piped()).stderr(Stdio::piped());
     let mut child = cmd.spawn().map_err(|e| e.to_string())?;
     let (mut out, mut err) = (child.stdout.take().unwrap(), child.stderr.take().unwrap());
     let reader = std::thread::spawn(move || {
@@ -93,6 +98,10 @@ pub(crate) fn exec(program: &Path, args: &[String], cwd: &Path, secs: u64) -> Re
         let _ = err.read_to_end(&mut s);
         s
     });
+    if let (Some(input), Some(mut pipe)) = (input, child.stdin.take()) {
+        // Its own thread: a program may answer before it read everything.
+        std::thread::spawn(move || pipe.write_all(&input));
+    }
     let started = Instant::now();
     let status = loop {
         if let Some(status) = child.try_wait().map_err(|e| e.to_string())? {
