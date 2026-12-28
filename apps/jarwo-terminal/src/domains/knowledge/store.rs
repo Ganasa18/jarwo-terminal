@@ -136,7 +136,7 @@ fn product_view(dir: &Path, p: &Product) -> ProductView {
         })
         .collect();
     let mut notes: Vec<&Note> = p.notes.iter().collect();
-    notes.sort_by(|a, b| b.created_ms.cmp(&a.created_ms));
+    notes.sort_by_key(|x| std::cmp::Reverse(x.created_ms));
     ProductView {
         id: p.id.clone(),
         name: p.name.clone(),
