@@ -58,7 +58,7 @@ pub fn list(root: &Path, kind: &Kind) -> Vec<Entry> {
             Some(Entry { name: e.path().file_stem()?.to_string_lossy().to_string(), modified_ms })
         })
         .collect();
-    out.sort_by(|a, b| b.modified_ms.cmp(&a.modified_ms));
+    out.sort_by_key(|x| std::cmp::Reverse(x.modified_ms));
     out
 }
 
@@ -132,7 +132,7 @@ pub fn archived(root: &Path, kind: &Kind) -> Vec<Archived> {
             Some(Archived { name: name.to_string(), archived_ms: stamp.parse().ok()?, id })
         })
         .collect();
-    out.sort_by(|a, b| b.archived_ms.cmp(&a.archived_ms));
+    out.sort_by_key(|x| std::cmp::Reverse(x.archived_ms));
     out
 }
 

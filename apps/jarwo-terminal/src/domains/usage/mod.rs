@@ -117,7 +117,7 @@ fn recent_rollouts(sessions: &Path) -> Vec<PathBuf> {
         .filter(|p| p.extension().is_some_and(|e| e == "jsonl"))
         .filter_map(|p| Some((p.metadata().ok()?.modified().ok()?, p)))
         .collect();
-    files.sort_by(|a, b| b.0.cmp(&a.0));
+    files.sort_by_key(|x| std::cmp::Reverse(x.0));
     files.into_iter().map(|(_, p)| p).collect()
 }
 

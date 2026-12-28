@@ -220,7 +220,7 @@ fn seen_models(dir: &Path) -> Vec<String> {
             }
         }
     }
-    files.sort_by(|a, b| b.0.cmp(&a.0));
+    files.sort_by_key(|x| std::cmp::Reverse(x.0));
     let mut seen: HashMap<String, ()> = HashMap::new();
     let mut order = Vec::new();
     for (_, path) in files.into_iter().take(30) {

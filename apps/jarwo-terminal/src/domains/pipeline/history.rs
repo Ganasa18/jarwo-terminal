@@ -235,7 +235,7 @@ pub fn memory_list(root: &Path, query: &str) -> Result<Value, String> {
         }
     }
     if query.trim().is_empty() {
-        found.sort_by(|a, b| b.1.cmp(&a.1));
+        found.sort_by_key(|x| std::cmp::Reverse(x.1));
     } else {
         found.sort_by(|a, b| a.0.cmp(&b.0).then(b.1.cmp(&a.1)));
     }
