@@ -280,7 +280,7 @@ fn every_change_raises_the_revision_and_stale_decisions_are_refused() {
     let other_round = guarded(Guard { revision: Some(2), round: Some(("prd".into(), 0)), ..Guard::default() }, || review_decide(&root, "Rev", "prd", "setuju", ""));
     assert_eq!(other_round.unwrap_err(), STALE);
     assert_eq!(open(&root, "Rev").unwrap()["revision"], 2);
-    let guard = Guard { revision: Some(2), round: Some(("prd".into(), 1)), note: "dari HP: setujui PRD".into() };
+    let guard = Guard { revision: Some(2), round: Some(("prd".into(), 1)), note: "dari HP: setujui PRD".into(), ..Guard::default() };
     let done = guarded(guard, || review_decide(&root, "Rev", "prd", "setuju", "")).unwrap();
     assert_eq!(done["revision"], 3);
     assert_eq!(done["pipeline"]["prd"]["status"], "disetujui");

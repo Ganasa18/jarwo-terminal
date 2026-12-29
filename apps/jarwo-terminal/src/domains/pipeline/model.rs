@@ -94,6 +94,9 @@ pub struct Card {
     pub session: String,
     #[serde(default)]
     pub notes: Vec<String>,
+    /// Who did what and when, for the owner (steps.rs).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub steps: Vec<super::steps::Step>,
     #[serde(default)]
     pub updated: u64,
     /// The AI reviewer session checking it (orchestration after_done "ai").

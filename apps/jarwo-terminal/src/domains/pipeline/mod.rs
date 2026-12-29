@@ -49,6 +49,7 @@ mod kanban;
 mod orchestrator;
 mod prompts;
 mod chain;
+mod steps;
 mod test_edits;
 mod orchestration;
 mod convergence;

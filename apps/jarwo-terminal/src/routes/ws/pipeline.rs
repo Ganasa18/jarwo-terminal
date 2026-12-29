@@ -41,7 +41,7 @@ const READS: [&str; 9] = [
     "pipeline_action_status",
 ];
 
-const ACTIONS: [&str; 15] = [
+const ACTIONS: [&str; 16] = [
     "spec_create",
     "spec_answer",
     "pipeline_review_start",
@@ -53,6 +53,7 @@ const ACTIONS: [&str; 15] = [
     "pipeline_issues_start",
     "pipeline_card_add",
     "pipeline_card_move",
+    "pipeline_card_revise",
     "pipeline_orchestrate",
     "pipeline_settings_save",
     "pipeline_cards_clear",
@@ -229,6 +230,11 @@ fn note(what: String) -> Guard {
     Guard { note: format!("dari HP: {what}"), ..Guard::default() }
 }
 
+/// The card as the phone showed it when the owner decided.
+fn seen_card(r: &Value) -> Option<(String, u64)> {
+    r["expected_updated"].as_u64().map(|at| (text(r, "id").to_string(), at))
+}
+
 /// A session running in the workspace, or a new one of an agent profile.
 fn receiver(r: &Value) -> Result<Receiver<'_>, String> {
     match (text(r, "session").trim(), text(r, "agent").trim()) {
@@ -290,8 +296,13 @@ fn act(root: &Path, name: &str, kind: &str, r: &Value) -> Result<Value, String> 
         "pipeline_cards_clear" => pipeline::guarded(note("kosongkan Kanban".into()), || pipeline::cards_clear(root, name)),
         "pipeline_card_move" => {
             let (id, to) = (text(r, "id"), text(r, "status"));
-            let guard = Guard { revision: expected, ..note(format!("pindahkan {id} ke {to}")) };
+            let guard = Guard { revision: expected.filter(|_| seen_card(r).is_none()), card: seen_card(r), ..note(format!("pindahkan {id} ke {to}")) };
             pipeline::guarded(guard, || pipeline::card_move(root, name, id, to, text(r, "agent")))
+        }
+        "pipeline_card_revise" => {
+            let id = text(r, "id");
+            let guard = Guard { card: seen_card(r), ..note(format!("minta revisi {id}")) };
+            pipeline::guarded(guard, || pipeline::card_revise(root, name, id, text(r, "notes")))
         }
         "pipeline_orchestrate" => {
             let run = r["run"].as_bool().ok_or("run harus true atau false.")?;
@@ -439,6 +450,13 @@ mod tests {
             assert!(handles(kind));
         }
         assert!(!handles("attach"));
+    }
+
+    #[test]
+    fn a_card_decision_names_the_card_it_was_made_on() {
+        assert_eq!(seen_card(&json!({ "id": "ISS-001", "expected_updated": 7 })), Some(("ISS-001".into(), 7)));
+        assert_eq!(seen_card(&json!({ "id": "ISS-001" })), None);
+        assert!(handles("pipeline_card_revise"));
     }
 
     #[test]

@@ -308,6 +308,13 @@ pub(super) fn advance(root: &Path, p: &mut Pipeline, s: &Orchestration, id: &str
     }
     if conflict {
         c.notes.push(format!("Bentrok dengan {dev} saat digabung; dikembalikan ke pekerja."));
+        steps::add(c, "jarwo", "conflict", "");
+    }
+    if tests_failed {
+        steps::add(c, "jarwo", "tests_failed", "");
+    }
+    if status == "terblokir" {
+        steps::stopped(c, tell.as_deref().unwrap_or(note));
     }
     if !climbed.is_empty() {
         c.notes.push(climbed);
