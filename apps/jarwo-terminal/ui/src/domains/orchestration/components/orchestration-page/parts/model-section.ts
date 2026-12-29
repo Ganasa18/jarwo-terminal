@@ -11,12 +11,15 @@ import { allLevelNames, levelNames, usedBy } from "../../../model/levels";
 import { optionRow, type OrchCtx } from "../context";
 import { configEditor } from "./model-config";
 
+/** The reviewer and the QA tester follow the level of the card (levels.rs). */
+const AS_WORKER = "@worker";
+
 /** A select of the level names; "" is `none`. */
-function levelSelect(names: string[], value: string, none: string, label: string, change: (name: string) => void): HTMLSelectElement {
+function levelSelect(names: string[], value: string, none: string, label: string, change: (name: string) => void, more: [string, string][] = []): HTMLSelectElement {
   const select = el("select", "vsel orch-m-lvsel");
   select.setAttribute("aria-label", label);
-  const values = value && !names.includes(value) ? [value, ...names] : names;
-  select.append(Object.assign(el("option", "", none), { value: "" }));
+  const values = value && !names.includes(value) && !more.some(([v]) => v === value) ? [value, ...names] : names;
+  select.append(Object.assign(el("option", "", none), { value: "" }), ...more.map(([v, text]) => Object.assign(el("option", "", text), { value: v })));
   for (const n of values) {
     const o = el("option", "", n);
     o.value = n;
@@ -92,7 +95,7 @@ function rulesTile(ctx: OrchCtx): HTMLElement {
   label.append(text);
   return tile("Aturan", [
     optionRow("Naik level otomatis", "Gagal review, gagal QA atau terblokir: percobaan berikutnya memakai level di atasnya.", toggle(m.escalate, "Naik level otomatis", (escalate) => hook.changeModels({ escalate }))),
-    optionRow("Level reviewer dan penguji QA", "Saat AI reviewer atau penguji QA memakai config", levelSelect(allLevelNames(m), m.review_level, "sama dengan level bawaan", "Level reviewer", (review_level) => hook.changeModels({ review_level }))),
+    optionRow("Level reviewer dan penguji QA", "Saat AI reviewer atau penguji QA memakai config", levelSelect(allLevelNames(m), m.review_level, "sama dengan level bawaan", "Level reviewer", (review_level) => hook.changeModels({ review_level }), [[AS_WORKER, "sama dengan pekerja (level kartu)"]])),
     label,
   ]);
 }

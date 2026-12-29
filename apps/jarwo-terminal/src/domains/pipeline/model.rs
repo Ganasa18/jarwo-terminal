@@ -198,6 +198,9 @@ pub struct Card {
     /// the next worker is the level's next agent (levels.rs). Cleared once done.
     #[serde(default)]
     pub tried: Vec<String>,
+    /// The same for the AI reviewers of the review it is in.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub review_tried: Vec<String>,
     /// Back in the backlog after every agent failed: not started again by
     /// the orchestrator before this time (ms).
     #[serde(default)]

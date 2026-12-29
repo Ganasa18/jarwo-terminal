@@ -2,6 +2,8 @@
 //! the middle of one (a long command, a model that thinks), so silence alone
 //! does not say it waits for the owner; its own log does. Asked every second
 //! while such a session is quiet: only what the log gained is read.
+//! The other way round too: some CLIs keep drawing their screen at rest, so
+//! output alone does not say an agent works.
 
 use std::collections::HashMap;
 use std::io::{Read, Seek, SeekFrom};
@@ -11,7 +13,7 @@ use std::sync::Mutex;
 use serde_json::Value;
 
 use super::sessions::SessionInfo;
-use super::transcript::Journal;
+use super::transcript::{Journal, Stopped};
 use super::{adapters, handoff, opencode};
 use crate::helpers::time::now_ms;
 
@@ -37,22 +39,48 @@ struct Log {
 
 static LOGS: Mutex<Option<HashMap<String, Log>>> = Mutex::new(None);
 
+/// How a conversation stands, from the CLI's own log.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct Rest {
+    pub open: bool,
+    /// When its last turn ended (epoch ms).
+    pub ended: u64,
+    /// The error that ended it.
+    pub stopped: Option<Stopped>,
+}
+
 /// The conversation of `info` has a turn that has not ended. False when it cannot be read.
 pub(super) fn is_open(info: &SessionInfo) -> bool {
+    look(info, |log| if adapters::find(&info.agent).is_some_and(|a| a.id == "opencode") { log.database(info) } else { log.file(info) })
+}
+
+/// None when there is no log to read, or no turn in it since the session started.
+pub(super) fn rest(info: &SessionInfo) -> Option<Rest> {
+    if adapters::find(&info.agent).is_none_or(|a| a.id == "opencode") {
+        return None;
+    }
+    look(info, |log| {
+        let open = log.file(info);
+        let last = log.path.as_ref().and(log.journal.entries.last())?;
+        (open || (last.ended > 0 && last.ended + 1000 >= info.started_ms)).then(|| Rest { open, ended: last.ended, stopped: log.journal.stopped.clone() })
+    })
+}
+
+fn look<T>(info: &SessionInfo, read: impl FnOnce(&mut Log) -> T) -> T {
     let kept = LOGS.lock().unwrap().get_or_insert_default().remove(&info.id);
     let mut log = kept.filter(|l| l.thread == info.cli_session && l.explicit == info.transcript).unwrap_or_else(|| Log {
         thread: info.cli_session.clone(),
         explicit: info.transcript.clone(),
         ..Default::default()
     });
-    let open = if adapters::find(&info.agent).is_some_and(|a| a.id == "opencode") { log.database(info) } else { log.file(info) };
+    let answer = read(&mut log);
     let mut logs = LOGS.lock().unwrap();
     let logs = logs.get_or_insert_default();
     if logs.len() >= 256 {
         logs.clear();
     }
     logs.insert(info.id.clone(), log);
-    open
+    answer
 }
 
 impl Log {
@@ -143,6 +171,15 @@ mod tests {
         assert!(open());
         add(&line("turn_aborted"));
         assert!(!open());
+        // Cut off by the usage limit: the log says so, until the next turn.
+        add(&line("task_started"));
+        add("{\"timestamp\":\"2026-12-29T05:17:29.978Z\",\"type\":\"event_msg\",\"payload\":{\"type\":\"task_complete\",\"error\":{\"message\":\"You’ve hit your usage limit. Try again at 4:40 PM.\",\"codex_error_info\":\"usage_limit_exceeded\"}}}\n");
+        assert!(!open());
+        let stopped = log.journal.stopped.clone().unwrap();
+        assert!(stopped.limit && stopped.text.contains("4:40 PM"), "{stopped:?}");
+        add(&line("task_started"));
+        log.read(&path).unwrap();
+        assert_eq!(log.journal.stopped, None);
         std::fs::write(&path, "").unwrap();
         assert!(log.read(&path).is_none(), "replaced by a shorter log");
         std::fs::remove_file(path).unwrap();

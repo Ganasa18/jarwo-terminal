@@ -40,6 +40,7 @@ test("a repeated AI review says which try it is", () => {
   const card = (note: string) => ({ ai_waiting: true, notes: [note] });
   assert.equal(reviewRetry(card("AI reviewer tidak merespons → AI review diulang di sesi baru (1/2).")), "Diulang 1 dari 2, reviewer sebelumnya berhenti");
   assert.equal(reviewRetry(card("batas pemakaian agen tercapai → AI review diulang di sesi baru (3/12).")), "Diulang 3 dari 12, menunggu batas pemakaian pulih");
+  assert.equal(reviewRetry(card("batas pemakaian agen tercapai → AI review diulang di sesi baru setelah 40 menit (3/12).")), "Diulang 3 dari 12, menunggu batas pemakaian pulih");
   assert.equal(reviewRetry(card("PASS | a | b")), "");
 });
 

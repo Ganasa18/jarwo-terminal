@@ -198,6 +198,9 @@ pub(super) fn qa_tick(root: &Path, p: &mut Pipeline, s: &Orchestration, tell: &m
         if !review_slot(p, s) {
             break;
         }
+        if p.cards.iter().find(|c| c.id == id).is_some_and(|c| reviewer_out(s, c)) {
+            continue;
+        }
         tell.extend(advance(root, p, s, &id, Next::AiReview, ""));
         dirty = true;
     }

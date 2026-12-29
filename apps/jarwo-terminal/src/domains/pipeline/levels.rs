@@ -129,6 +129,7 @@ pub(super) fn covers(s: &Orchestration, card: &Card, agent: &str, has: &str) -> 
 /// The level a session of `role` runs on: a label, the card's level, else the fallback.
 pub fn level_for(m: &Models, cfg: &ModelConfig, card: &Card, role: Role) -> usize {
     match role {
+        Role::Review if m.review_level == AS_WORKER => level_for(m, cfg, card, Role::Work),
         Role::Review => level_index(cfg, &m.review_level).unwrap_or_else(|| fallback_index(m, cfg)),
         Role::Work => label_level(cfg, card).or_else(|| level_index(cfg, &card.level)).unwrap_or_else(|| fallback_index(m, cfg)),
     }
@@ -165,10 +166,42 @@ fn agent_name(agent: &str) -> String {
     crate::domains::session::adapters::find(agent).map(|a| a.name.to_string()).unwrap_or_else(|| agent.to_string())
 }
 
+/// The reviewer and the QA tester work on the level of the card, as its worker does.
+pub const AS_WORKER: &str = "@worker";
+
+/// No session starts on an agent that used this much.
+pub fn spent(s: &Orchestration, used: Option<f64>) -> bool {
+    used.is_some_and(|u| u >= OUT || (s.quota_pause > 0 && u >= f64::from(s.quota_pause)))
+}
+
+/// The agents of the level `card` runs on; none for a plain agent.
+fn agents_of<'a>(s: &'a Orchestration, card: &Card, agent: &str, role: Role) -> Vec<&'a LevelAgent> {
+    let Some(cfg) = config_of(s, agent).filter(|c| !c.levels.is_empty()) else { return Vec::new() };
+    let i = level_for(&s.models, cfg, card, role).min(cfg.levels.len() - 1);
+    cfg.levels[i].agents.iter().filter(|a| !a.agent.trim().is_empty()).collect()
+}
+
+/// The agent already failed on this card, as its worker or its reviewer.
+fn failed(card: &Card, role: Role, a: &LevelAgent) -> bool {
+    if role == Role::Work { &card.tried } else { &card.review_tried }.contains(&key(&a.agent, &a.model))
+}
+
+/// The level has an agent that did not fail on the card and has quota left.
+pub fn free(s: &Orchestration, card: &Card, agent: &str, role: Role, used: impl Fn(&str, &str) -> Option<f64>) -> bool {
+    agents_of(s, card, agent, role).into_iter().any(|a| !failed(card, role, a) && !spent(s, used(&a.agent, &a.model)))
+}
+
+/// How long until the level's first agent can be tried again; None for a plain agent.
+pub(super) fn wait(s: &Orchestration, card: &Card, agent: &str, role: Role) -> Option<u64> {
+    agents_of(s, card, agent, role).into_iter().map(|a| out_ms(&a.agent, &a.model).unwrap_or(HOLD_MS)).min()
+}
+
 /// What a session for `card` runs on. An agent that is no config runs as it
-/// is; a config gives its level's first agent whose 5-hour quota is under the
-/// pause (`used` says how much an agent used, when known).
-pub fn concrete(s: &Orchestration, card: &Card, agent: &str, role: Role, used: impl Fn(&str) -> Option<f64>) -> Result<Run, String> {
+/// is; a config gives the first agent of its level that did not fail on the
+/// card and whose quota is under the pause (`used` says how much an agent
+/// used, when known). None left: one that failed but can run, before one that
+/// has to wait, and of those the one that used the least.
+pub fn concrete(s: &Orchestration, card: &Card, agent: &str, role: Role, used: impl Fn(&str, &str) -> Option<f64>) -> Result<Run, String> {
     if !is_config(agent) {
         return Ok(Run { agent: agent.to_string(), args: Vec::new(), line: String::new(), model: String::new(), level: String::new() });
     }
@@ -179,15 +212,15 @@ pub fn concrete(s: &Orchestration, card: &Card, agent: &str, role: Role, used: i
     }
     let i = level_for(&s.models, cfg, card, role).min(cfg.levels.len() - 1);
     let level = &cfg.levels[i];
-    let agents: Vec<&LevelAgent> = level.agents.iter().filter(|a| !a.agent.trim().is_empty()).collect();
-    let spent = |a: &LevelAgent| s.quota_pause > 0 && used(&a.agent).is_some_and(|u| u >= f64::from(s.quota_pause));
-    // A worker skips the agents that already failed on this card (orchestrator.rs).
-    let failed = |a: &LevelAgent| role == Role::Work && card.tried.contains(&key(&a.agent, &a.model));
+    let agents = agents_of(s, card, agent, role);
+    let gone = |a: &LevelAgent| spent(s, used(&a.agent, &a.model));
+    let failed = |a: &LevelAgent| failed(card, role, a);
+    let much = |a: &LevelAgent| used(&a.agent, &a.model).unwrap_or(0.0);
     let pick = agents
         .iter()
-        .find(|a| !spent(a) && !failed(a))
-        .or_else(|| agents.iter().find(|a| !failed(a)))
-        .or(agents.first())
+        .find(|a| !gone(a) && !failed(a))
+        .or_else(|| agents.iter().find(|a| !gone(a)))
+        .or_else(|| agents.iter().min_by(|a, b| much(a).total_cmp(&much(b))))
         .ok_or_else(|| format!("Level {} di config {} belum punya agen.", level.name, cfg.name))?;
     let model = if pick.model.trim().is_empty() { "model bawaan".to_string() } else { pick.model.trim().to_string() };
     let effort = if pick.effort.trim().is_empty() { String::new() } else { format!(" ({})", pick.effort.trim()) };
@@ -214,9 +247,7 @@ pub fn key(agent: &str, model: &str) -> String {
 /// A worker failed on `card`: the level still has an agent it has not tried
 /// (`card.tried` already holds the one that failed). Never for a plain agent.
 pub fn untried(s: &Orchestration, card: &Card, agent: &str) -> bool {
-    let Some(cfg) = config_of(s, agent).filter(|c| !c.levels.is_empty()) else { return false };
-    let i = level_for(&s.models, cfg, card, Role::Work).min(cfg.levels.len() - 1);
-    cfg.levels[i].agents.iter().any(|a| !a.agent.trim().is_empty() && !card.tried.contains(&key(&a.agent, &a.model)))
+    agents_of(s, card, agent, Role::Work).into_iter().any(|a| !failed(card, Role::Work, a))
 }
 
 /// One level up from the card's, for a card sent back or blocked (none at the top, or when escalation is off).
@@ -388,7 +419,7 @@ mod tests {
     #[test]
     fn a_worker_that_failed_hands_the_card_to_the_levels_next_agent() {
         let s = settings();
-        let none = |_: &str| None;
+        let none = |_: &str, _: &str| None;
         let mut c = card(&[], "High");
         assert!(untried(&s, &c, "config:myconfig2"));
         c.tried.push(key("claude", "opus"));
@@ -407,6 +438,37 @@ mod tests {
         assert!(!untried(&s, &card(&[], ""), "claude"));
     }
 
+    /// What happened to ISS-016 and ISS-019: one account out, the level has another.
+    #[test]
+    fn a_limit_moves_the_card_to_another_account_and_waits_only_when_all_are_out() {
+        let s = settings();
+        let codex_out = |a: &str, _: &str| (a == "codex").then_some(OUT);
+        for role in [Role::Work, Role::Review] {
+            let c = card(&["model:high"], "");
+            let s = Orchestration { models: Models { review_level: AS_WORKER.into(), ..s.models.clone() }, ..s.clone() };
+            assert_eq!(concrete(&s, &c, "config:myconfig2", role, codex_out).unwrap().agent, "claude");
+            assert_eq!(concrete(&s, &c, "config:myconfig2", role, |a: &str, _: &str| (a == "claude").then_some(OUT)).unwrap().agent, "codex");
+            assert!(!free(&s, &c, "config:myconfig2", role, |_: &str, _: &str| Some(OUT)));
+            // Said by the agent itself: it counts also with the quota pause off.
+            let off = Orchestration { quota_pause: 0, ..s.clone() };
+            assert!(!spent(&off, Some(99.0)) && spent(&off, Some(OUT)) && spent(&s, Some(99.0)));
+        }
+        // All spent: the one that used the least, not simply the first.
+        let used = |a: &str, _: &str| Some(if a == "claude" { 100.0 } else { 90.0 });
+        assert_eq!(concrete(&s, &card(&[], "High"), "config:myconfig2", Role::Work, used).unwrap().agent, "codex");
+        // One that failed but can run goes before one that is out.
+        let mut c = card(&[], "High");
+        c.tried.push(key("claude", "opus"));
+        assert!(!free(&s, &c, "config:myconfig2", Role::Work, codex_out));
+        assert_eq!(concrete(&s, &c, "config:myconfig2", Role::Work, codex_out).unwrap().agent, "claude");
+        // A reviewer that failed hands over as well, without touching the worker's list.
+        let s = Orchestration { models: Models { review_level: AS_WORKER.into(), ..s.models.clone() }, ..s };
+        let c = Card { review_tried: vec![key("claude", "opus")], ..card(&[], "High") };
+        let none = |_: &str, _: &str| None;
+        assert_eq!(concrete(&s, &c, "config:myconfig2", Role::Review, none).unwrap().agent, "codex");
+        assert_eq!(concrete(&s, &c, "config:myconfig2", Role::Work, none).unwrap().agent, "claude");
+    }
+
     #[test]
     fn each_cli_gets_its_own_model_flags() {
         assert_eq!(model_args("claude", "opus", "high"), ["--model", "opus", "--effort", "high"]);
@@ -422,7 +484,7 @@ mod tests {
     #[test]
     fn a_config_runs_its_levels_agent_and_a_plain_agent_runs_as_it_is() {
         let s = settings();
-        let none = |_: &str| None;
+        let none = |_: &str, _: &str| None;
         assert_eq!(concrete(&s, &card(&[], ""), "claude", Role::Work, none).unwrap(), Run { agent: "claude".into(), args: vec![], line: String::new(), model: String::new(), level: String::new() });
         // No level yet: the fallback.
         let run = concrete(&s, &card(&[], ""), "config:myconfig2", Role::Work, none).unwrap();
@@ -431,8 +493,9 @@ mod tests {
         assert_eq!(concrete(&s, &card(&[], "High"), "config:myconfig2", Role::Work, none).unwrap().agent, "claude");
         assert_eq!(concrete(&s, &card(&["model:low"], "High"), "config:MyConfig2", Role::Work, none).unwrap().agent, "opencode");
         // The first agent's quota is spent: the next one of the level.
-        let spent = |a: &str| (a == "claude").then_some(90.0);
+        let spent = |a: &str, _: &str| (a == "claude").then_some(90.0);
         let run = concrete(&s, &card(&[], "High"), "config:myconfig2", Role::Work, spent).unwrap();
+        assert!(free(&s, &card(&[], "High"), "config:myconfig2", Role::Work, spent));
         assert_eq!(run.agent, "codex");
         assert!(run.line.starts_with("High → Codex · gpt-6.1-sol (high)"), "{}", run.line);
         assert_eq!((run.model.as_str(), run.level.as_str()), ("gpt-6.1-sol", "High"));

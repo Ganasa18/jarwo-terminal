@@ -212,8 +212,9 @@ pub(super) fn advance(root: &Path, p: &mut Pipeline, s: &Orchestration, id: &str
                 }
             }
         }
-        // The review queue is full: the card waits in Review for a free reviewer.
-        Next::AiReview if !review_slot(p, s) => {
+        // The review queue is full, or every agent that may review is out of
+        // quota: the card waits in Review for a free reviewer.
+        Next::AiReview if !review_slot(p, s) || reviewer_out(s, &card) => {
             waiting = true;
             ("review", card.session.clone(), String::new(), false, false)
         }
@@ -250,7 +251,7 @@ pub(super) fn advance(root: &Path, p: &mut Pipeline, s: &Orchestration, id: &str
             // session, one level higher on a model config, after that, after a
             // block, or once that session has ended.
             let first = card.revisions == 0 && card.qa_fails == 0;
-            let alive = sessions::get(&card.session).is_some_and(|x| x.alive && x.state != "ask") && chain::with_card(root, s, p, &card);
+            let alive = sessions::get(&card.session).is_some_and(|x| x.alive && x.state != "ask" && out_ms(&x.agent, &x.model).is_none()) && chain::with_card(root, s, p, &card);
             kept = (revise || qa_failed || tests_failed) && (first || up.is_none()) && alive && tell_worker(p, &card, &extra).is_ok();
             if kept {
                 ("dikerjakan", card.session.clone(), String::new(), revise, !revise && !tests_failed)
@@ -295,6 +296,9 @@ pub(super) fn advance(root: &Path, p: &mut Pipeline, s: &Orchestration, id: &str
     c.retries += u32::from(retried && !qa_failed);
     c.qa_fails += u32::from(qa_failed);
     c.ai_waiting = waiting;
+    if card.status != "review" || status != "review" {
+        c.review_tried.clear();
+    }
     c.review_tries = if card.status == "review" { c.review_tries } else { 0 };
     c.level = card.level.clone();
     c.level_why = card.level_why.clone();
@@ -410,12 +414,16 @@ pub(super) fn worker_failed(root: &Path, p: &mut Pipeline, s: &Orchestration, id
     }
     let mut card = p.cards.iter().find(|c| c.id == id)?.clone();
     let failed = sessions::get(&card.session).map(|x| levels::key(&x.agent, &x.model)).unwrap_or_default();
-    if !failed.is_empty() && !card.tried.contains(&failed) {
+    let limit = why == LIMIT_WHY;
+    // A limit is not the agent's failure: its account waits, and it may have the card again after.
+    if limit {
+        note_limit(&card.session);
+    } else if !failed.is_empty() && !card.tried.contains(&failed) {
         card.tried.push(failed.clone());
     }
     let who = if failed.is_empty() { "Agen".to_string() } else { failed };
     let agent = agent_for(s, p, &card, "");
-    if levels::untried(s, &card, &agent) {
+    if levels::free(s, &card, &agent, levels::Role::Work, quota_used) {
         let line = run_line(s, &card, &agent);
         let extra = say(
             format!("Agen sebelumnya ({who}) gagal di issue ini: {why}. Lanjutkan dari kondisi folder ini; periksa git status dan git log dulu."),
@@ -437,16 +445,25 @@ pub(super) fn worker_failed(root: &Path, p: &mut Pipeline, s: &Orchestration, id
         }
     }
     if let Some(c) = p.cards.iter_mut().find(|c| c.id == id) {
-        c.tried = card.tried;
+        c.tried = card.tried.clone();
     }
-    if why != LIMIT_WHY && card.last_failure == why {
+    let untried = levels::untried(s, p.cards.iter().find(|c| c.id == id)?, &agent);
+    if !limit && card.last_failure == why && !untried {
         return advance(root, p, s, id, Next::Status("terblokir"), &format!("Tidak ada agen lain setelah kegagalan berulang: {why}"));
     }
     p.cards.iter_mut().find(|c| c.id == id)?.last_failure = why.into();
-    // A usage limit passes by itself, later than a plain failure would be worth trying again.
-    let hold = if why == LIMIT_WHY { limit_hold(&card.session) } else { HOLD_MS };
-    to_backlog(p, id, hold, &format!("{who} gagal ({why}) dan tidak ada agen lain di level ini"));
+    // A usage limit passes by itself: until the first agent of the level can work again.
+    let hold = if limit { levels::wait(s, &card, &agent, levels::Role::Work).unwrap_or_else(|| limit_hold(&card.session)) } else { HOLD_MS };
+    let left = if limit || untried { "agen lain di level ini juga belum bisa dipakai" } else { "tidak ada agen lain di level ini" };
+    to_backlog(p, id, hold, &format!("{who} gagal ({why}) dan {left}"));
     Some(format!("{id} kembali ke Backlog: {who} gagal ({why}). Dicoba lagi otomatis dalam {} menit.", hold.div_ceil(60_000)))
+}
+
+/// Every agent that may review the card is out of quota: a session would only end.
+pub(super) fn reviewer_out(s: &Orchestration, card: &Card) -> bool {
+    levels::concrete(s, card, &s.reviewer, levels::Role::Review, quota_used).ok()
+        .and_then(|r| quota_used(&r.agent, &r.model))
+        .is_some_and(|used| used >= OUT || (s.quota_pause > 0 && used >= 100.0))
 }
 
 /// A worker cut off when Jarwo closed: the same agent carries on in a new session.
@@ -527,6 +544,10 @@ fn start_waiting(root: &Path, p: &mut Pipeline, s: &Orchestration, tell: &mut Ve
         if agent.is_empty() {
             tell.extend(advance(root, p, s, &id, Next::Status("terblokir"), NO_AGENT));
             started = true;
+            continue;
+        }
+        // Out of quota on every agent of its level: it keeps its place and waits.
+        if levels::concrete(s, &card, &agent, levels::Role::Work, quota_used).is_ok_and(|r| out_ms(&r.agent, &r.model).is_some()) {
             continue;
         }
         let line = run_line(s, &card, &agent);
@@ -614,6 +635,7 @@ pub(super) fn tick(root: &Path, name: &str) -> Result<(), String> {
         runnable.retain(|id| prerequisite(&p, id));
         free = 1;
     }
+    let mut waits = None;
     for id in runnable {
         if free == 0 || branches::shared_busy(root, &s, &p) {
             break;
@@ -622,19 +644,13 @@ pub(super) fn tick(root: &Path, name: &str) -> Result<(), String> {
         let card = p.cards.iter().find(|c| c.id == id).cloned().unwrap();
         let agent = agent_for(&s, &p, &card, "");
         // On a model config, the agent its level would start (every one of them spent: the first).
-        let real = levels::concrete(&s, &card, &agent, levels::Role::Work, quota_used).map(|r| r.agent).unwrap_or_else(|_| agent.clone());
-        // Spent: the orchestrator keeps running and starts it once the quota is back (said once).
-        if let Some(used) = quota_used(&real).filter(|u| s.quota_pause > 0 && *u >= f64::from(s.quota_pause)) {
-            let line = quota_line(&real, used, s.quota_pause);
-            if !p.orch.quota_wait.starts_with(&format!("Menunggu kuota {real} ")) {
-                p.event("", "quota", &[&real, &format!("{used:.0}"), &s.quota_pause.to_string()], line.clone());
-                tell.push(line.clone());
-                dirty = true;
-            }
-            p.orch.quota_wait = line;
-            break;
+        let (real, model) = levels::concrete(&s, &card, &agent, levels::Role::Work, quota_used).map(|r| (r.agent, r.model)).unwrap_or_else(|_| (agent.clone(), String::new()));
+        // Spent: started once the quota is back. A card of another level may still have an agent now.
+        if let Some(used) = quota_used(&real, &model).filter(|u| levels::spent(&s, Some(*u))) {
+            waits.get_or_insert((real, used));
+            continue;
         }
-        if !p.orch.quota_wait.is_empty() {
+        if waits.is_none() && !p.orch.quota_wait.is_empty() {
             p.orch.quota_wait.clear();
             p.event("", "quota_back", &[], "Kuota pulih; orchestrator lanjut.");
         }
@@ -659,6 +675,16 @@ pub(super) fn tick(root: &Path, name: &str) -> Result<(), String> {
             }
         }
         dirty = true;
+    }
+    // Said once: the orchestrator keeps running.
+    if let Some((real, used)) = waits {
+        let line = quota_line(&real, used, s.quota_pause);
+        if !p.orch.quota_wait.starts_with(&format!("Menunggu kuota {real} ")) {
+            p.event("", "quota", &[&real, &format!("{:.0}", used.min(100.0)), &s.quota_pause.to_string()], line.clone());
+            tell.push(line.clone());
+            dirty = true;
+        }
+        p.orch.quota_wait = line;
     }
     // After the starts: a card that starts now may take over a done card's folder and worker (chain.rs).
     dirty |= branches::tidy(&mut p);

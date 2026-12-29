@@ -587,6 +587,14 @@ fn an_agent_screen_that_says_its_limit_is_reached() {
     assert!(limit_hit("\x1b[31mCodex error: The usage limit has been reached\x1b[0m"));
     assert!(limit_hit("You've hit your limit · resets 3pm"));
     assert!(!limit_hit("test result: ok. 12 passed"));
+    // Claude Code places its lines with cursor moves and carriage returns (a session of ISS-019).
+    let claude = "\r\x1b[2C\x1b[31mYou've\x1b[1Chit\x1b[1Cyour\x1b[1C5-hour\x1b[1Climit\x1b[39m · resets 1:10pm (Asia/Jakarta)\r\x1b[3B\x1b[2C⚠ Usage\x1b[1Climit\x1b[1Creached\r\x1b[2C← for agents\r";
+    assert!(limit_hit(claude));
+    assert!(limit_hit("You’ve hit your weekly limit"));
+    assert!(!limit_hit("the test hit your code, then the size limit of the list"));
+    // 11:40 in Jakarta: an hour and a half to go.
+    let now = 1_798_519_200_000;
+    assert_eq!(limit_reset_ms(claude, now, 7 * 60).map(|at| (at - now) / 60_000), Some(90));
     // An old error scrolled far away is not the reason now.
     assert!(!limit_hit(&format!("rate limit\n{}", "x".repeat(4000))));
 }

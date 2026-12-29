@@ -67,7 +67,7 @@ export function waitReason(card: Pick<FlowCard, "status" | "reviewer" | "ai_wait
 
 /** An AI review waiting to be repeated: which try it is, and why. */
 export function reviewRetry(card: Pick<FlowCard, "ai_waiting" | "notes">): string {
-  const last = card.ai_waiting ? /^(.+) → AI review diulang di sesi baru \((\d+)\/(\d+)\)\.$/.exec(card.notes.at(-1) ?? "") : null;
+  const last = card.ai_waiting ? /^(.+) → AI review diulang di sesi baru(?: setelah \d+ menit)? \((\d+)\/(\d+)\)\.$/.exec(card.notes.at(-1) ?? "") : null;
   if (!last) return "";
   return last[1].startsWith("batas pemakaian") ? `Diulang ${last[2]} dari ${last[3]}, menunggu batas pemakaian pulih` : `Diulang ${last[2]} dari ${last[3]}, reviewer sebelumnya berhenti`;
 }

@@ -6,7 +6,6 @@
 //! goes back to the worker (qa_fails).
 
 use super::*;
-use crate::domains::session::transcript::strip_ansi;
 use crate::domains::qa;
 use crate::helpers::time::now_ms;
 
@@ -25,134 +24,17 @@ pub(super) fn reserve_recovery(p: &mut Pipeline, id: &str) -> bool {
     true
 }
 
-/// How long a card waits for an agent's usage limit to pass.
-pub const LIMIT_HOLD_MS: u64 = 30 * 60 * 1000;
-/// A session quiet this long that says its limit is reached waits no longer.
-pub const LIMIT_QUIET_MS: u64 = 60 * 1000;
-/// Why, in the card's activity.
-pub const LIMIT_WHY: &str = "batas pemakaian agen tercapai";
-
-/// The last part of a screen, plain lower-case text: an old error scrolled
-/// away is not the reason now.
-fn tail(screen: &str) -> String {
-    let text = strip_ansi(screen).to_lowercase();
-    text.chars().rev().take(1500).collect::<Vec<_>>().into_iter().rev().collect()
-}
-
-/// The end of an agent's screen says its usage limit is reached
-/// (Codex, Claude, pi and the providers behind them).
-pub fn limit_hit(screen: &str) -> bool {
-    const SAYS: [&str; 8] = ["usage limit", "rate limit", "limit has been reached", "limit reached", "hit your limit", "quota exceeded", "insufficient_quota", "too many requests"];
-    let tail = tail(screen);
-    SAYS.iter().any(|s| tail.contains(s))
-}
-
-/// When the limit the screen talks about passes (ms since the epoch), as the
-/// agent says it: "try again in 4h 12m", "in 3 hours 5 minutes", "resets 3pm",
-/// "resets at 15:30", "try again at 3:05 PM". `offset_min`: the local time
-/// zone, for a clock time. None when it says no time.
-pub fn limit_reset_ms(screen: &str, now: u64, offset_min: i64) -> Option<u64> {
-    let tail = tail(screen);
-    let at = ["try again", "resets", "reset at", "available again", "retry after"].iter().filter_map(|k| tail.rfind(k).map(|i| i + k.len())).max()?;
-    let words: Vec<&str> = tail[at..].split(|c: char| c.is_whitespace() || c == ',').filter(|w| !w.is_empty()).take(8).collect();
-    let wait = match words.first() {
-        Some(&"in") => after_in(&words[1..]),
-        Some(&"at") => clock(&words[1..], now, offset_min),
-        _ => clock(&words, now, offset_min),
-    }?;
-    // Past a week it is not a window we know: wait the usual time instead.
-    (wait > 0 && wait <= 8 * 24 * 3600).then(|| now + wait * 1000)
-}
-
-/// "4h 12m", "3 hours 5 minutes", "37 min." → seconds.
-fn after_in(words: &[&str]) -> Option<u64> {
-    let mut total = 0;
-    let mut pending: Option<u64> = None;
-    for w in words {
-        let w = w.trim_end_matches(['.', ';', ')']);
-        let digits: String = w.chars().take_while(char::is_ascii_digit).collect();
-        let rest = &w[digits.len()..];
-        if !digits.is_empty() {
-            pending = digits.parse().ok();
-            if rest.is_empty() {
-                continue;
-            }
-        }
-        let (Some(n), Some(unit)) = (pending, unit_secs(rest)) else { break };
-        total += n * unit;
-        pending = None;
-    }
-    (total > 0).then_some(total)
-}
-
-fn unit_secs(unit: &str) -> Option<u64> {
-    match unit {
-        "d" | "day" | "days" => Some(86_400),
-        "h" | "hr" | "hrs" | "hour" | "hours" => Some(3_600),
-        "m" | "min" | "mins" | "minute" | "minutes" => Some(60),
-        "s" | "sec" | "secs" | "second" | "seconds" => Some(1),
-        _ => None,
-    }
-}
-
-/// "3pm", "3:05 pm", "15:30" → seconds from now to the next such local time.
-fn clock(words: &[&str], now: u64, offset_min: i64) -> Option<u64> {
-    let first = words.first()?.trim_end_matches(['.', ';', ')']);
-    let next = words.get(1).map(|w| w.trim_end_matches(['.', ';', ')'])).unwrap_or("");
-    let (time, half) = if let Some(t) = first.strip_suffix("am").or_else(|| first.strip_suffix("a.m")) { (t, Some(false)) }
-        else if let Some(t) = first.strip_suffix("pm").or_else(|| first.strip_suffix("p.m")) { (t, Some(true)) }
-        else if next == "am" { (first, Some(false)) }
-        else if next == "pm" { (first, Some(true)) }
-        else { (first, None) };
-    let (h, m) = match time.split_once(':') {
-        Some((h, m)) => (h.parse::<u64>().ok()?, m.parse::<u64>().ok()?),
-        // A bare number is a clock time only with am/pm ("resets 3pm").
-        None if half.is_some() => (time.parse::<u64>().ok()?, 0),
-        None => return None,
-    };
-    let h = match half {
-        Some(pm) if (1..=12).contains(&h) => h % 12 + if pm { 12 } else { 0 },
-        Some(_) => return None,
-        None => h,
-    };
-    if h > 23 || m > 59 {
-        return None;
-    }
-    let local = (now / 1000) as i64 + offset_min * 60;
-    let wait = (h * 3600 + m * 60) as i64 - local.rem_euclid(86_400);
-    Some(if wait > 0 { wait } else { wait + 86_400 } as u64)
-}
-
-/// The session's screen, live or kept after it ended.
-fn screen(session: &str) -> Option<String> {
-    if session.is_empty() {
-        return None;
-    }
-    match sessions::snapshot(session) {
-        Some((_, screen)) => Some(screen),
-        None => std::fs::read(sessions::screen_log(session)).ok().map(|b| String::from_utf8_lossy(&b).into_owned()),
-    }
-}
-
-/// The session's screen, live or kept after it ended, says its limit is reached.
-pub(super) fn limited(session: &str) -> bool {
-    screen(session).is_some_and(|s| limit_hit(&s))
-}
-
-/// How long to wait for the session's usage limit: until the time it says,
-/// a minute after, or the usual wait when it says none.
-pub(super) fn limit_hold(session: &str) -> u64 {
-    let now = now_ms();
-    screen(session)
-        .and_then(|s| limit_reset_ms(&s, now, crate::domains::usage::live::local_offset_minutes()))
-        .map_or(LIMIT_HOLD_MS, |at| at - now + 60_000)
-}
-
 /// A running session is stuck: quiet for `stall` ms while not asking the
 /// owner, or quiet a minute with its limit reached. `Some(limited)` when stuck.
 pub(super) fn stuck(session: &str, stall: u64) -> Option<bool> {
-    let alive = sessions::get(session).is_some_and(|x| x.alive && x.state != "ask");
-    let quiet = sessions::quiet_ms(session).filter(|_| alive)?;
+    if !sessions::get(session).is_some_and(|x| x.alive && x.state != "ask") {
+        return None;
+    }
+    // A limit its log speaks of counts from the end of that turn: the screen may go on (a countdown, a cursor).
+    if sessions::rest(session).is_some_and(|(r, quiet)| r.stopped.is_some() && quiet >= LIMIT_QUIET_MS) && limited(session) {
+        return Some(true);
+    }
+    let quiet = sessions::quiet_ms(session)?;
     if quiet < LIMIT_QUIET_MS {
         return None;
     }
@@ -179,7 +61,7 @@ pub(super) fn qa_again(root: &Path, p: &mut Pipeline, s: &Orchestration, id: &st
     if !reserve_recovery(p, id) {
         return advance(root, p, s, id, Next::Status("terblokir"), &format!("{why}. Batas pemulihan kartu tercapai."));
     }
-    let hold = if limit { limit_hold(&card.tester) } else { HOLD_MS };
+    let hold = if limit { limit_wait(s, &card, &tester_for(s, p, &card), &card.tester) } else { HOLD_MS };
     let c = p.cards.iter_mut().find(|c| c.id == id)?;
     c.qa_tries = tries;
     c.hold_until = now_ms() + hold;
@@ -197,24 +79,41 @@ pub(super) fn review_again(root: &Path, p: &mut Pipeline, s: &Orchestration, id:
     if !ai_reviews(s) {
         return advance(root, p, s, id, Next::Status("review"), &format!("{why}."));
     }
+    let hold = if limit { limit_wait(s, &card, &s.reviewer, &card.reviewer) } else { 0 };
+    // Like a worker's: the level's next agent takes over from one that failed.
+    let failed = sessions::get(&card.reviewer).filter(|_| !limit).map(|x| levels::key(&x.agent, &x.model));
+    let mut tried = card.review_tried.clone();
+    tried.extend(failed.filter(|k| !tried.contains(k)));
+    let next = levels::is_config(&s.reviewer) && levels::free(s, &Card { review_tried: tried.clone(), ..card.clone() }, &s.reviewer, levels::Role::Review, quota_used);
     let tries = card.review_tries.saturating_add(1);
     let max = if limit { MAX_LIMIT_TRIES } else { MAX_REVIEW_TRIES };
-    if tries > max {
+    if tries > max && !next {
         return advance(root, p, s, id, Next::Status("terblokir"), &format!("{why}; AI review sudah diulang {max} kali."));
     }
     if !reserve_recovery(p, id) {
         return advance(root, p, s, id, Next::Status("terblokir"), &format!("{why}. Batas pemulihan kartu tercapai."));
     }
-    let hold = if limit { limit_hold(&card.reviewer) } else { 0 };
     let c = p.cards.iter_mut().find(|c| c.id == id)?;
+    c.review_tried = tried;
     c.reviewer.clear();
     c.ai_waiting = true;
     c.review_tries = tries;
     c.hold_until = if hold == 0 { 0 } else { now_ms() + hold };
     c.updated = now_ms();
-    c.notes.push(format!("{why} → AI review diulang di sesi baru ({tries}/{max})."));
+    let max = max.max(tries);
+    let later = if hold == 0 { String::new() } else { format!(" setelah {} menit", hold.div_ceil(60_000)) };
+    c.notes.push(format!("{why} → AI review diulang di sesi baru{later} ({tries}/{max})."));
     p.event(id, "review_again", &[why, &tries.to_string(), &max.to_string()], format!("{id}: {why} → AI review diulang ({tries}/{max})"));
     None
+}
+
+/// A session met its limit: 0 when another agent of the level can take over
+/// now, else how long until the first of them can.
+fn limit_wait(s: &Orchestration, card: &Card, agent: &str, session: &str) -> u64 {
+    if !note_limit(session) || !levels::is_config(agent) {
+        return limit_hold(session);
+    }
+    if levels::free(s, card, agent, levels::Role::Review, quota_used) { 0 } else { levels::wait(s, card, agent, levels::Role::Review).unwrap_or(LIMIT_HOLD_MS) }
 }
 
 /// Testers that went quiet or ended without a verdict: QA again, later.
@@ -248,23 +147,33 @@ pub(super) fn qa_held(c: &Card) -> bool {
 /// Why a new card cannot start for the agent's quota: the line for the log,
 /// with when its window resets when the status bar knows it.
 pub(super) fn quota_line(agent: &str, used: f64, limit: u32) -> String {
-    let usage = crate::domains::usage::read(now_ms());
-    let provider = if agent.starts_with("claude") { usage.claude } else if agent.starts_with("codex") { usage.codex } else { None };
-    let at = provider.and_then(|p| p.session).and_then(|w| w.resets_at_ms).filter(|ms| *ms > now_ms())
+    let at = provider(agent).and_then(|p| p.session).and_then(|w| w.resets_at_ms).filter(|ms| *ms > now_ms())
         .map(|ms| format!(", pulih dalam ±{} menit", (ms - now_ms()).div_ceil(60_000)))
         .unwrap_or_default();
-    format!("Menunggu kuota {agent} pulih ({used:.0}%, batas {limit}%{at}). Lanjut otomatis.")
+    format!("Menunggu kuota {agent} pulih ({:.0}%, batas {limit}%{at}). Lanjut otomatis.", used.min(100.0))
 }
 
-/// A provider timeout must not immediately launch the same CLI. Respect the
-/// owner's stop: a held backlog card runs only while orchestration runs.
+/// The worker itself reported trouble with its service. The level's next agent
+/// goes on at once; a provider timeout must not immediately launch the same
+/// CLI. Respect the owner's stop: a held backlog card runs only while
+/// orchestration runs.
 pub(super) fn retry_later(root: &Path, p: &mut Pipeline, s: &Orchestration, id: &str, why: &str) -> Option<String> {
+    let limit = limit_hit(why.lines().next().unwrap_or_default());
+    let card = p.cards.iter().find(|c| c.id == id)?.clone();
+    let agent = agent_for(s, p, &card, "");
+    let mut left = card.clone();
+    left.tried.extend(sessions::get(&card.session).filter(|_| !limit).map(|x| levels::key(&x.agent, &x.model)));
+    if levels::is_config(&agent) && ((limit && note_limit(&card.session)) || levels::free(s, &left, &agent, levels::Role::Work, quota_used)) {
+        // Its report is what the next agent starts from.
+        p.cards.iter_mut().find(|c| c.id == id)?.notes.push(why.into());
+        return worker_failed(root, p, s, id, if limit { LIMIT_WHY } else { "layanan agen terganggu" });
+    }
     if !reserve_recovery(p, id) {
         return advance(root, p, s, id, Next::Status("terblokir"), &format!("Batas pemulihan kartu tercapai. {why}"));
     }
     let c = p.cards.iter_mut().find(|c| c.id == id)?;
     c.retries += 1;
-    let hold = if limit_hit(why) { limit_hold(&c.session) } else { HOLD_MS };
+    let hold = if limit { limit_hold(&c.session) } else { HOLD_MS };
     to_backlog(p, id, hold, why);
     Some(format!("{id} menunggu pemulihan layanan. {why}"))
 }

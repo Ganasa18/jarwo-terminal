@@ -32,6 +32,8 @@ pub(crate) struct Journal {
     pub(super) calls: std::collections::HashMap<String, Value>,
     /// The last turn was begun by Claude Code itself, which has not answered it (journal.rs).
     pub(super) unasked: bool,
+    /// Set while the last turn is one that an error ended.
+    pub(crate) stopped: Option<Stopped>,
 }
 pub(crate) struct Entry {
     pub(crate) key: String,
@@ -41,6 +43,17 @@ pub(crate) struct Entry {
     /// Its changes can only be undone from a snapshot of the folder (Codex).
     pub(crate) snapshot: bool,
 }
+
+/// The error that ended the last turn, in the CLI's words.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub(crate) struct Stopped {
+    pub text: String,
+    /// The CLI itself says it is the account's usage limit.
+    pub limit: bool,
+    /// When that limit passes (epoch ms), when the CLI says; else 0.
+    pub resets_ms: u64,
+}
+
 impl Journal {
     pub(crate) fn record(&mut self, v: &Value, at: u64) {
         if v["type"] != "event_msg" {
@@ -49,6 +62,7 @@ impl Journal {
         let p = &v["payload"];
         match p["type"].as_str() {
             Some("task_started") => {
+                self.stopped = None;
                 let key = p["turn_attribution"]["turn_id"]
                     .as_str()
                     .or_else(|| p["turn_id"].as_str())
@@ -66,6 +80,12 @@ impl Journal {
                 if let Some(last) = self.entries.last_mut() {
                     last.ended = at
                 }
+                let error = &p["error"];
+                self.stopped = error.is_object().then(|| Stopped {
+                    text: error["message"].as_str().unwrap_or_default().into(),
+                    limit: error["codex_error_info"] == "usage_limit_exceeded",
+                    resets_ms: 0,
+                });
             }
             Some("item_completed") if p["item"]["type"] == "FileChange" && p["item"]["status"] == "completed" => {
                 if let Some(last) = self.entries.last_mut() {
