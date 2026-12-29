@@ -20,11 +20,13 @@ pub fn orchestrate(root: &Path, name: &str, run: bool, agent: &str, parallel: u3
             p.orch.agent = agent;
             p.orch.parallel = if parallel == 0 { s.parallel } else { parallel }.clamp(1, MAX_PARALLEL);
             p.orch.running = true;
+            p.orch.paused = false;
             p.orch.blocked_run = 0;
             let line = format!("Orchestrator mulai: {} paralel, agen {}", p.orch.parallel, p.orch.agent);
             p.event("", "started", &[&s.parallel.to_string()], line);
         } else {
             p.orch.running = false;
+            p.orch.paused = true;
             p.event("", "stopped", &[], "Orchestrator dihentikan pemilik (sesi yang berjalan dibiarkan selesai)");
         }
         Ok(())
@@ -409,6 +411,9 @@ pub(super) const HOLD_MS: u64 = 15 * 60 * 1000;
 /// next agent takes it over in the same folder; with none left the card goes
 /// back to the backlog, held for a while. What the owner should hear, if anything.
 pub(super) fn worker_failed(root: &Path, p: &mut Pipeline, s: &Orchestration, id: &str, why: &str) -> Option<String> {
+    if p.orch.paused {
+        return Some(left_for_owner(p, id, why));
+    }
     if !reserve_recovery(p, id) {
         return advance(root, p, s, id, Next::Status("terblokir"), &format!("Batas pemulihan agen tercapai. {why}"));
     }
@@ -459,6 +464,13 @@ pub(super) fn worker_failed(root: &Path, p: &mut Pipeline, s: &Orchestration, id
     Some(format!("{id} kembali ke Backlog: {who} gagal ({why}). Dicoba lagi otomatis dalam {} menit.", hold.div_ceil(60_000)))
 }
 
+/// The owner stopped the orchestrator and a card's worker ended: no other agent
+/// starts. The card waits in the backlog, its work stays in its folder.
+fn left_for_owner(p: &mut Pipeline, id: &str, why: &str) -> String {
+    to_backlog(p, id, 0, &format!("Eksekusi dijeda pemilik dan agennya berhenti ({why})"));
+    format!("{id} kembali ke Backlog: eksekusi dijeda dan agennya berhenti ({why}).")
+}
+
 /// Every agent that may review the card is out of quota: a session would only end.
 pub(super) fn reviewer_out(s: &Orchestration, card: &Card) -> bool {
     levels::concrete(s, card, &s.reviewer, levels::Role::Review, quota_used).ok()
@@ -468,6 +480,9 @@ pub(super) fn reviewer_out(s: &Orchestration, card: &Card) -> bool {
 
 /// A worker cut off when Jarwo closed: the same agent carries on in a new session.
 pub(super) fn worker_resumed(root: &Path, p: &mut Pipeline, s: &Orchestration, id: &str) -> Option<String> {
+    if p.orch.paused {
+        return Some(left_for_owner(p, id, "Jarwo ditutup"));
+    }
     if !reserve_recovery(p, id) {
         return advance(root, p, s, id, Next::Status("terblokir"), "Batas pemulihan setelah mulai ulang tercapai.");
     }

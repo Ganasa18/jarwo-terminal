@@ -140,6 +140,24 @@ fn a_card_every_agent_failed_on_waits_in_the_backlog() {
     assert!(!held(&p));
 }
 
+/// The owner stopped everything: a worker that ends is not replaced, now or
+/// after a restart of Jarwo; the card waits until they start it again.
+#[test]
+fn no_agent_takes_over_while_the_owner_paused_it() {
+    let root = std::env::temp_dir().join(format!("jt-paused-{}-{}", std::process::id(), crate::helpers::time::now_ms()));
+    let s = Orchestration { executor: "claude".into(), ..Default::default() };
+    for resumed in [false, true] {
+        let mut p = Pipeline { name: "Toko".into(), ..Default::default() };
+        p.orch.paused = true;
+        p.cards = vec![Card { session: "s-gone".into(), ..card("ISS-001", "P0", &[], "dikerjakan") }];
+        let tell = if resumed { worker_resumed(&root, &mut p, &s, "ISS-001") } else { worker_failed(&root, &mut p, &s, "ISS-001", "10 menit tanpa output") };
+        assert!(tell.unwrap().contains("eksekusi dijeda"));
+        let c = &p.cards[0];
+        assert_eq!((c.status.as_str(), c.session.as_str(), c.hold_until, c.recoveries, c.work_attempts), ("backlog", "", 0, 0, 0));
+        assert!(!watched(&p));
+    }
+}
+
 #[test]
 fn issues_from_the_generator() {
     let list = serde_json::json!([

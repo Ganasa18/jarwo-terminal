@@ -228,6 +228,9 @@ pub struct Rejection {
 pub struct Orchestrator {
     #[serde(default)]
     pub running: bool,
+    /// The owner stopped it: a worker that ends is not replaced until they start it again.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub paused: bool,
     /// The agent profile each card's session runs (claude, codex, …).
     #[serde(default)]
     pub agent: String,
