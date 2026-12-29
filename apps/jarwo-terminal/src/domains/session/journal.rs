@@ -6,7 +6,7 @@
 
 use serde_json::{json, Value};
 
-use super::transcript::{Entry, Journal};
+use super::transcript::{Entry, Journal, Stopped};
 
 /// The hunks of a patch, without the `---`/`+++` header some CLIs put first.
 fn hunks(patch: &str) -> Option<&str> {
@@ -62,6 +62,7 @@ impl Journal {
     fn begin(&mut self, key: &str, at: u64) {
         self.finish(self.last_at);
         self.unasked = false;
+        self.stopped = None;
         self.entries.push(Entry { key: key.to_owned(), started: at, ended: 0, changes: vec![], snapshot: false });
     }
 
@@ -102,6 +103,12 @@ impl Journal {
             }
             Some("assistant") => {
                 self.unasked = false;
+                // Claude Code writes a failed request as an answer of its own.
+                self.stopped = (v["isApiErrorMessage"] == true).then(|| Stopped {
+                    text: message["content"][0]["text"].as_str().unwrap_or_default().into(),
+                    limit: v["apiError"] == "usage_limit_reached",
+                    resets_ms: v["apiErrorParams"]["rate_limit_info"]["resetsAt"].as_u64().unwrap_or(0) * 1000,
+                });
                 if message["stop_reason"].as_str().is_some_and(|r| !matches!(r, "tool_use" | "pause_turn")) {
                     self.finish(at);
                 }
@@ -121,6 +128,10 @@ impl Journal {
                         self.calls.insert(id.to_owned(), call["arguments"].clone());
                     }
                 }
+                self.stopped = (message["stopReason"] == "error").then(|| Stopped {
+                    text: message["errorMessage"].as_str().unwrap_or_default().into(),
+                    ..Default::default()
+                });
                 if message["stopReason"].as_str().is_some_and(|r| r != "toolUse") {
                     self.finish(at);
                 }

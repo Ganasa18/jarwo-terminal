@@ -52,6 +52,29 @@ fn a_review_without_a_verdict_is_tried_again_then_the_owner_decides() {
     assert_eq!((p.cards[0].status.as_str(), p.cards[0].ai_waiting), ("review", false));
 }
 
+/// ISS-019: every try went to the same agent while the level had others.
+#[test]
+fn a_reviewer_out_of_quota_waits_in_the_queue_instead_of_failing_three_times() {
+    let f = Fixture::new("review-out", working());
+    dark(&f);
+    let mut s = orchestration(&f.0);
+    let agents = ["fake-a", "fake-b"].map(|a| levels::LevelAgent { agent: a.into(), ..Default::default() });
+    s.models.configs = vec![levels::ModelConfig { name: "one".into(), levels: vec![levels::Level { name: "High".into(), agents: agents.into(), ..Default::default() }] }];
+    s.reviewer = "config:one".into();
+    let c = working();
+    assert!(!reviewer_out(&s, &c));
+    out_for("fake-a", "", 40 * 60_000);
+    assert!(!reviewer_out(&s, &c), "the level's second agent can review");
+    out_for("fake-b", "", 20 * 60_000);
+    assert!(reviewer_out(&s, &c));
+    let wait = levels::wait(&s, &c, "config:one", levels::Role::Review).unwrap();
+    assert!(wait > 19 * 60_000 && wait <= 20 * 60_000, "until the first of them is back");
+    let mut p = f.state();
+    advance(&f.0, &mut p, &s, ID, Next::AiReview, "PASS | cargo test | ok");
+    let c = &p.cards[0];
+    assert_eq!((c.status.as_str(), c.reviewer.as_str(), c.ai_waiting, c.review_tries), ("review", "", true, 0));
+}
+
 #[test]
 fn unblocking_into_review_queues_an_ai_review_only_in_dark_factory() {
     let blocked = || Card { review_tries: MAX_REVIEW_TRIES, ..Card { status: "terblokir".into(), ..working() } };

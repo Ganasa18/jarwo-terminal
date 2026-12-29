@@ -10,7 +10,7 @@
 
 use std::collections::VecDeque;
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -18,6 +18,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use tauri::{AppHandle, Emitter};
 
+use super::open_turn::Rest;
 use super::pty::Pty;
 use crate::helpers::time::now_ms;
 use crate::infra::events;
@@ -73,6 +74,8 @@ pub struct SessionInfo {
 pub struct Live {
     pub pty: Pty,
     ring: Mutex<Ring>,
+    /// When Jarwo or the owner's phone last sent it a prompt (epoch ms).
+    asked: AtomicU64,
 }
 
 #[derive(Default)]
@@ -193,7 +196,7 @@ pub fn live(id: &str) -> Option<Arc<Live>> {
 
 /// A new (or resumed) session is running: it goes to the top of the list.
 pub fn insert(mut info: SessionInfo, pty: Pty) -> Arc<Live> {
-    let live = Arc::new(Live { pty, ring: Mutex::new(Ring::default()) });
+    let live = Arc::new(Live { pty, ring: Mutex::new(Ring::default()), asked: AtomicU64::new(0) });
     info.alive = true;
     {
         let mut list = SESSIONS.lock().unwrap();
@@ -325,9 +328,33 @@ pub fn stop(id: &str) {
 /// How long a running session has shown nothing (ms): no output, no hook.
 pub fn quiet_ms(id: &str) -> Option<u64> {
     let live = live(id)?;
+    // At rest by its own log: what it still draws is not work (Codex draws on).
+    if get(id).is_some_and(|s| !s.hooks_seen) {
+        if let Some(quiet) = rest(id).and_then(|(rest, quiet)| (!rest.open).then_some(quiet)) {
+            return Some(quiet);
+        }
+    }
     let output = live.ring.lock().unwrap().last_output_ms;
     let seen = get(id).map(|s| s.last_ms).unwrap_or(0);
     Some(now_ms().saturating_sub(output.max(seen)))
+}
+
+/// How the session's conversation stands by its CLI's own log, and how long it
+/// has rested (0 while a turn is open). None when there is no log to read.
+pub(crate) fn rest(id: &str) -> Option<(Rest, u64)> {
+    let info = get(id)?;
+    let rest = super::open_turn::rest(&info)?;
+    // A prompt just sent opens a turn a moment later.
+    let asked = live(id).map_or(0, |l| l.asked.load(Ordering::Relaxed));
+    let quiet = if rest.open { 0 } else { now_ms().saturating_sub(rest.ended.max(info.started_ms).max(asked)) };
+    Some((rest, quiet))
+}
+
+/// A prompt was sent to the session.
+pub(super) fn asked(id: &str) {
+    if let Some(live) = live(id) {
+        live.asked.store(now_ms(), Ordering::Relaxed);
+    }
 }
 
 /// The process ended: the screen is kept on disk for a later handoff.
@@ -359,7 +386,8 @@ pub fn exited(id: &str, code: Option<u32>) {
 }
 
 /// Agents without hooks: busy while output flows or their conversation has an
-/// open turn, idle after. A terminal silent too long is not believed to work.
+/// open turn, idle after. A terminal silent too long is not believed to work,
+/// and one that only redraws after its turn ended does not work either.
 fn tick() {
     let now = now_ms();
     let flips: Vec<(SessionInfo, u64)> = {
@@ -369,16 +397,22 @@ fn tick() {
             .filter_map(|e| {
                 let last = e.live.as_ref()?.ring.lock().unwrap().last_output_ms;
                 let flows = now.saturating_sub(last) < BUSY_MS;
-                (flows != (e.info.state == "busy")).then(|| (e.info.clone(), last))
+                (flows || e.info.state == "busy").then(|| (e.info.clone(), last))
             })
             .collect()
     };
     for (info, last) in flips {
         let silent = now.saturating_sub(last);
-        let busy = silent < BUSY_MS;
-        if !busy && silent <= STALLED_MS && super::open_turn::is_open(&info) {
+        let flows = silent < BUSY_MS;
+        if !flows && silent <= STALLED_MS && super::open_turn::is_open(&info) {
             continue;
         }
+        let rested = if flows { rest(&info.id).filter(|(r, quiet)| !r.open && *quiet > BUSY_MS) } else { None };
+        let busy = flows && rested.is_none();
+        if busy == (info.state == "busy") {
+            continue;
+        }
+        let last = rested.map_or(last, |(r, _)| r.ended);
         update(&info.id, |s| {
             s.state = if busy { "busy" } else { "idle" }.into();
             s.detail = if busy { "ada output".into() } else { "menunggu input".into() };

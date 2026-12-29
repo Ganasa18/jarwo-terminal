@@ -122,6 +122,7 @@ pub fn card_move(root: &Path, name: &str, id: &str, status: &str, agent: &str) -
         card.ai_waiting = ai_review;
         if ai_review {
             card.review_tries = 0;
+            card.review_tried.clear();
             card.hold_until = 0;
             watch_after = true;
         }

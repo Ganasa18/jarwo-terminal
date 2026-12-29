@@ -60,7 +60,7 @@ fn suits(s: &Orchestration, p: &Pipeline, card: &Card, worker: &sessions::Sessio
     let agent = agent_for(s, p, card, "");
     let Ok(run) = levels::concrete(s, card, &agent, levels::Role::Work, quota_used) else { return false };
     let same = run.agent == worker.agent && run.model == worker.model;
-    let spent = s.quota_pause > 0 && quota_used(&worker.agent).is_some_and(|u| u >= f64::from(s.quota_pause));
+    let spent = levels::spent(s, quota_used(&worker.agent, &worker.model));
     worker.managed && !spent && (same || levels::covers(s, card, &agent, &worker.level))
         && p.cards.iter().filter(|c| c.session == worker.id).count() < MAX_IN_A_ROW
 }

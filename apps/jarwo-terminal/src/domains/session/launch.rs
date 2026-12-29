@@ -235,6 +235,7 @@ pub fn send_prompt(id: &str, text: &str, kind: &str) -> Result<(), String> {
 pub fn submit_prompt(id: &str, text: &str) -> Result<(), String> {
     let live = sessions::live(id).ok_or("Sesi agen itu tidak berjalan.")?;
     let before = sessions::get(id).map(|s| s.turns).unwrap_or(0);
+    sessions::asked(id);
     live.pty.submit(text)?;
     if is_command(text) {
         return Ok(());
@@ -251,6 +252,7 @@ pub fn submit_prompt(id: &str, text: &str) -> Result<(), String> {
 pub fn submit_typed(id: &str, text: &str, paste: bool) -> Result<(), String> {
     let live = sessions::live(id).ok_or("Sesi agen itu tidak berjalan.")?;
     let before = sessions::get(id).map(|s| s.turns).unwrap_or(0);
+    sessions::asked(id);
     live.pty.submit_typed(text, paste)?;
     if is_command(text) {
         return Ok(());

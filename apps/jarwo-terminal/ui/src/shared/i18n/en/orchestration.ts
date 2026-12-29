@@ -401,6 +401,7 @@ export const EN_ORCHESTRATION: Record<string, string> = {
   "Level reviewer dan penguji QA": "Reviewer and QA tester level",
   "Saat AI reviewer atau penguji QA memakai config": "When the AI reviewer or QA tester is a config",
   "sama dengan level bawaan": "same as the default level",
+  "sama dengan pekerja (level kartu)": "same as the worker (the card's level)",
   "Level reviewer": "Reviewer level",
   "Belum ada config model": "No model configs yet",
   "Buat config berisi level dari yang paling kuat ke yang paling irit, isi tiap level dengan agen dan modelnya, lalu pilih config itu sebagai agen di Eksekusi issue.": "Make a config of levels from the strongest to the cheapest, give each level its agents and models, then pick the config as the agent in Issue execution.",

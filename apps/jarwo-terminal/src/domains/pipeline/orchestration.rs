@@ -274,11 +274,17 @@ pub fn tester_for(s: &Orchestration, p: &Pipeline, card: &Card) -> String {
     [s.qa.agent.as_str(), s.reviewer.as_str()].into_iter().map(str::trim).find(|a| !a.is_empty()).map(String::from).unwrap_or_else(|| agent_for(s, p, card, ""))
 }
 
-/// The agent's 5-hour usage in percent, when the status bar knows it.
-pub fn quota_used(agent: &str) -> Option<f64> {
-    let usage = crate::domains::usage::read(crate::helpers::time::now_ms());
-    let provider = if agent.starts_with("claude") { usage.claude } else if agent.starts_with("codex") { usage.codex } else { None };
-    provider?.session.map(|w| w.used_percent)
+/// The agent's 5-hour usage in percent, when the status bar knows it; a week
+/// that is used up counts as well, and `OUT` when a session met the limit.
+pub fn quota_used(agent: &str, model: &str) -> Option<f64> {
+    if out_ms(agent, model).is_some() {
+        return Some(OUT);
+    }
+    let p = provider(agent)?;
+    if p.week.is_some_and(|w| w.used_percent >= 100.0) {
+        return Some(100.0);
+    }
+    p.session.map(|w| w.used_percent)
 }
 
 /// The owner is needed (blocked, stopped, all done): the window shows it, a
