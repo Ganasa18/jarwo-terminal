@@ -164,7 +164,7 @@ fn report_as(root: &Path, name: &str, session: &str, id: &str, status: &str, not
                 let c = pl.cards.iter_mut().find(|c| c.id == id).unwrap();
                 c.updated = crate::helpers::time::now_ms();
                 c.notes.push(note.into());
-                pl.log(format!("{id} → dikerjakan"));
+                pl.event(id, "working", &[note], format!("{id} → dikerjakan"));
                 return Ok(("Tercatat dikerjakan.".into(), true));
             }
             if status == "selesai" && !tested {
@@ -184,7 +184,8 @@ fn report_as(root: &Path, name: &str, session: &str, id: &str, status: &str, not
                         let c = pl.cards.iter_mut().find(|c| c.id == id).unwrap();
                         c.updated = crate::helpers::time::now_ms();
                         c.notes.push(line);
-                        pl.log(format!("{id} bentrok dengan dev sebelum review → digabung pekerja"));
+                        let dev = branches::dev_branch(pl);
+                        pl.event(id, "early_conflict", &[&dev, &files.join(", ")], format!("{id} bentrok dengan dev sebelum review → digabung pekerja"));
                         return Ok((reply, true));
                     }
                 }
@@ -192,7 +193,7 @@ fn report_as(root: &Path, name: &str, session: &str, id: &str, status: &str, not
                     return Ok(("Jarwo masih menjalankan tes untuk laporan sebelumnya.".into(), false));
                 }
                 if let Some(reply) = test_gate::begin(root, pl, &s, id, session, note, qa)? {
-                    pl.log(format!("{id} dilaporkan selesai → tes dijalankan Jarwo"));
+                    pl.event(id, "tests_run", &[], format!("{id} dilaporkan selesai → tes dijalankan Jarwo"));
                     return Ok((reply, true));
                 }
             }

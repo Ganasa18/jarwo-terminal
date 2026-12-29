@@ -33,7 +33,7 @@ In the code the name marks what belongs to the app: the crates `jarwo-terminal` 
 - **Pipeline**: review the PRD, system flows and canvas design by hand or with votes from two independent agent sessions. Generate technical issues, then manage them in Kanban. The Orchestrator starts tasks in dependency and priority order using the selected agent and parallelism.
 - **Git**: a Git pane that splits beside a terminal like a session: commit the files you pick, push and pull, the history as a graph (which commits an agent wrote), pull requests with the GitHub CLI, and line blame and file history in the Code view. Isolated worktrees per session.
 - **MCP, Agents, Usage**: MCP and hook installation into each CLI, the agent list (PATH, npm, nvm versions), and Claude Code / Codex plan usage and tokens per day.
-- **Remote**: open sessions from a phone over Tailscale (`tailscale serve` to a loopback server, with pairing). Send documents to an agent from the phone and download what it made, right in the chat ([contract](docs/mobile/files.md)). Watch an automatic web test from the phone, every screen or one in full screen, and pause, stop or repeat it ([contract](docs/mobile/feature-tests.md)). Follow every task of every project in an inbox, with what happened to it, and approve it or send it back ([contract](docs/mobile/work-inbox.md)). `tailscale ssh` sessions to other machines on your tailnet.
+- **Remote**: open sessions from a phone over Tailscale (`tailscale serve` to a loopback server, with pairing). Send documents to an agent from the phone and download what it made, right in the chat ([contract](docs/mobile/files.md)). Watch an automatic web test from the phone, every screen or one in full screen, and pause, stop or repeat it ([contract](docs/mobile/feature-tests.md)). Follow every task of every project in an inbox, with what happened to it, and approve it or send it back ([contract](docs/mobile/work-inbox.md)). Start or pause the agents with one tap, with the settings made on the PC, and read what they do as a terminal log ([contract](docs/mobile/work-log.md)). `tailscale ssh` sessions to other machines on your tailnet.
 
 In the **Remote** view, enable the server and Tailscale Serve, then scan the pairing QR from Jarwo Terminal Mobile. On the standalone desktop app, the QR uses `wss://<pc>.<tailnet>.ts.net:8443/` and Serve forwards to `127.0.0.1:47822` by default. Phones that used the desktop app's former address need to scan a new pairing QR. Buddy uses its own pairing QR at the existing address.
 
@@ -63,7 +63,13 @@ The tasks of the board on the phone:
 
 | Inbox: what needs you first | The lanes of the board | A task, its history and the slider that decides |
 |---|---|---|
-| ![Phone inbox](docs/screenshots/work-inbox/inbox-en.png) | ![Phone list of the board's lanes](docs/screenshots/work-inbox/tasks-en.png) | ![Phone page of one task](docs/screenshots/work-inbox/task-en.png) |
+| ![Phone inbox](docs/screenshots/work-inbox/inbox-en.png) | ![Phone list of the board's lanes](docs/screenshots/work-log/tasks-en.png) | ![Phone page of one task](docs/screenshots/work-inbox/task-en.png) |
+
+Running the agents from the phone, and the log behind them:
+
+| The log of all blueprints | One task, with what its agents ran | A blueprint |
+|---|---|---|
+| ![Phone log drawn as a terminal](docs/screenshots/work-log/log-en.png) | ![Phone log of one task with commands and tests](docs/screenshots/work-log/log-task-en.png) | ![Phone page of a blueprint with its last log lines](docs/screenshots/work-log/blueprint-en.png) |
 
 More of the Pipeline (Kanban, UI review, issue generator, agent roles) is in [design/poc-mockups](design/poc-mockups/), with the design variants they were chosen from and their HTML sources in `src/`.
 

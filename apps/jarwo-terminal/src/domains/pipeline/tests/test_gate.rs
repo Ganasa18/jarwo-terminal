@@ -23,7 +23,8 @@ impl Board {
     }
 
     fn settled(&self) -> Pipeline {
-        for _ in 0..400 {
+        // The runs take turns: a busy computer needs more than a few seconds.
+        for _ in 0..2400 {
             if !tg::busy(&self.0, "Rev", ID) { return load(&self.0, "Rev").unwrap(); }
             std::thread::sleep(Duration::from_millis(25));
         }

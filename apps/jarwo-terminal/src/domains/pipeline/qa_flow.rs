@@ -224,7 +224,7 @@ pub(super) fn qa_tick(root: &Path, p: &mut Pipeline, s: &Orchestration, tell: &m
                 return true;
             }
             if p.orch.qa_wait != why {
-                p.log(format!("QA menunggu: {why}"));
+                p.event(&id, "qa_waits", &[&why], format!("QA menunggu: {why}"));
                 tell.push(format!("QA menunggu: {why}"));
                 p.orch.qa_wait = why;
                 dirty = true;
@@ -279,7 +279,7 @@ pub(super) fn qa_tick(root: &Path, p: &mut Pipeline, s: &Orchestration, tell: &m
                 c.vm = vm;
                 c.updated = crate::helpers::time::now_ms();
                 c.notes.push(format!("QA di VM, sesi {}.", info.id));
-                p.log(format!("{id} dites ({agent}, VM {}·{} GB)", s.qa.cpus, s.qa.ram_gb));
+                p.ran(&id, "qa_run", &info, &format!("{} CPU, {} GB", s.qa.cpus, s.qa.ram_gb), format!("{id} dites ({agent}, VM {}·{} GB)", s.qa.cpus, s.qa.ram_gb));
                 free -= 1;
             }
             Err(e) => {

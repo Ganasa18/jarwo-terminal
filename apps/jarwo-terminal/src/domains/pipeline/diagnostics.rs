@@ -81,6 +81,11 @@ fn stage(c: &Card) -> &'static str {
     }
 }
 
+/// The same with what each session was: worker, review or qa.
+pub(super) fn card_runs(c: &Card) -> Vec<(String, String)> {
+    c.diagnostics.iter().flat_map(|m| m.runs.clone()).collect()
+}
+
 /// Every session that ever worked on the card, reviewed or tested it.
 pub(super) fn card_sessions(c: &Card) -> Vec<String> {
     c.diagnostics.iter().flat_map(|m| m.runs.keys().cloned()).collect()

@@ -74,7 +74,7 @@ pub fn card_move(root: &Path, name: &str, id: &str, status: &str, agent: &str) -
                     c.notes.push(format!("Bentrok dengan {dev} di {}; dikembalikan ke pekerja (sesi {}).", files.join(", "), info.id));
                     steps::add(c, "owner", "approved", "");
                     steps::add(c, "jarwo", "conflict", "");
-                    p.log(format!("{id} bentrok dengan {dev} → dikembalikan ke pekerja"));
+                    p.event(id, "conflict", &[&dev, &files.join(", ")], format!("{id} bentrok dengan {dev} → dikembalikan ke pekerja"));
                     watch_after = true;
                     return Ok((true, true));
                 }
@@ -175,9 +175,9 @@ pub fn card_move(root: &Path, name: &str, id: &str, status: &str, agent: &str) -
         if status == "selesai" {
             p.orch.blocked_run = 0;
         }
-        p.log(line);
+        if approved { p.event(id, "approved", &[status], line) } else { p.event(id, "moved", &[status, if waits { &wait_for } else { "" }], line) }
         if !merged.is_empty() {
-            p.log(format!("{id}: {merged}"));
+            p.merged(id, &merged);
         }
         if !along.is_empty() {
             to_qa |= along.iter().any(|r| r.1 == "qa");
@@ -237,7 +237,7 @@ pub fn card_revise(root: &Path, name: &str, id: &str, note: &str) -> Result<Valu
         c.updated = crate::helpers::time::now_ms();
         c.notes.push(format!("{}{note}", diagnostics::OWNER_RETURN));
         steps::add(c, "owner", "changes", note);
-        p.log(format!("{id} dikembalikan pemilik: {}", sessions::short(note, 80)));
+        p.event(id, "owner_returned", &[note], format!("{id} dikembalikan pemilik: {}", sessions::short(note, 80)));
         Ok(())
     })?;
     test_gate::forgive(root, name, id);
@@ -269,7 +269,7 @@ pub fn card_add(root: &Path, name: &str, issue: &Value) -> Result<Value, String>
         cards.push(card);
         check_deps(&cards)?;
         p.cards = cards;
-        p.log(format!("{id} dibuat oleh pemilik"));
+        p.event(&id, "created", &[], format!("{id} dibuat oleh pemilik"));
         Ok(())
     })?;
     open(root, name)
@@ -290,7 +290,7 @@ pub fn cards_clear(root: &Path, name: &str) -> Result<Value, String> {
         p.issue_session.clear();
         p.issue_asked = false;
         p.cards.clear();
-        p.log("Kanban dikosongkan pemilik");
+        p.event("", "cleared", &[], "Kanban dikosongkan pemilik");
         Ok(())
     })?;
     test_gate::forget(root, name);

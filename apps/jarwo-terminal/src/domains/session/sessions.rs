@@ -1,5 +1,5 @@
 //! The sessions Buddy runs: their state for the sidebar, the live pseudo
-//! console and the last output (a ring) for whoever attaches â€” the window
+//! console and the last output (a ring) for whoever attaches — the window
 //! when it opens, later the phone. Sessions belong to Buddy, not to the
 //! window: closing the window leaves them running.
 //!
@@ -35,7 +35,7 @@ pub const STALLED_MS: u64 = 120_000;
 pub struct SessionInfo {
     pub id: String,
     pub title: String,
-    /// Profile id from domains/agent/scan.rs ("claude", "opencode@20.18.1", "pwsh", â€¦).
+    /// Profile id from domains/agent/scan.rs ("claude", "opencode@20.18.1", "pwsh", …).
     pub agent: String,
     pub workspace: String,
     pub cwd: String,
@@ -168,7 +168,7 @@ pub fn start(app: AppHandle) {
             info.alive = false;
             if info.state != "done" {
                 info.state = "done".into();
-                info.detail = "terputus â€” Jarwo Terminal ditutup".into();
+                info.detail = "terputus — Jarwo Terminal ditutup".into();
             }
             list.push(Entry { info, live: None, tool_events: ToolEvents::default() });
         }
@@ -269,7 +269,7 @@ pub fn snapshot(id: &str) -> Option<(u64, String)> {
     Some((ring.seq, String::from_utf8_lossy(&all).to_string()))
 }
 
-/// Sessions the owner stopped (â–  in the sidebar, Hapus), not ended by
+/// Sessions the owner stopped (■ in the sidebar, Hapus), not ended by
 /// themselves or by Jarwo. The ticker must not relaunch cancelled cards.
 static BY_OWNER: Mutex<Vec<String>> = Mutex::new(Vec::new());
 
@@ -389,7 +389,7 @@ fn tick() {
 }
 
 /// A hook event from an agent running in one of our sessions (agent_hooks
-/// pipe â†’ here when the payload carries `jarwo_terminal`).
+/// pipe → here when the payload carries `jarwo_terminal`).
 pub fn on_hook(event: &str, payload: &Value) {
     let Some(id) = payload.get("jarwo_terminal").and_then(Value::as_str).filter(|s| !s.is_empty()) else { return };
     let text = |k: &str| payload.get(k).and_then(Value::as_str).unwrap_or_default().to_string();
@@ -416,7 +416,7 @@ pub fn on_hook(event: &str, payload: &Value) {
             }
             "UserPromptSubmit" => {
                 s.state = "busy".into();
-                s.detail = "berpikirâ€¦".into();
+                s.detail = "berpikir…".into();
                 s.turns += 1;
                 let prompt = text("prompt");
                 if !s.named && !prompt.trim().is_empty() {
@@ -453,7 +453,7 @@ pub fn on_hook(event: &str, payload: &Value) {
         activity(id, "error", &format!("{tool} gagal. Buka sesi untuk melihat detail."));
     }
 }
-/// "backup.rs", "cargo test -p x", "https://â€¦": what a tool works on.
+/// "backup.rs", "cargo test -p x", "https://…": what a tool works on.
 fn tool_target(input: Option<&Value>) -> String {
     let Some(input) = input else { return String::new() };
     for key in ["file_path", "path", "command", "url", "pattern", "query"] {
@@ -470,7 +470,7 @@ pub fn short(text: &str, max: usize) -> String {
     if line.chars().count() <= max {
         line.to_string()
     } else {
-        format!("{}â€¦", line.chars().take(max - 1).collect::<String>())
+        format!("{}…", line.chars().take(max - 1).collect::<String>())
     }
 }
 
@@ -539,6 +539,6 @@ mod tests {
         assert_eq!(tool_target(Some(&json!({ "file_path": "D:\\x\\src\\backup.rs" }))), "backup.rs");
         assert_eq!(tool_target(Some(&json!({ "command": "cargo test -p jarwo-buddy\nmore" }))), "cargo test -p jarwo-buddy");
         assert_eq!(tool_target(None), "");
-        assert_eq!(short("abcdef", 4), "abcâ€¦");
+        assert_eq!(short("abcdef", 4), "abc…");
     }
 }

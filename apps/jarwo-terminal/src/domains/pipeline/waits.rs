@@ -185,7 +185,7 @@ pub(super) fn qa_again(root: &Path, p: &mut Pipeline, s: &Orchestration, id: &st
     c.hold_until = now_ms() + hold;
     c.updated = now_ms();
     c.notes.push(format!("{why} → QA dicoba lagi di sesi baru setelah {} menit ({tries}/{max}).", hold.div_ceil(60_000)));
-    p.log(format!("{id}: {why} → QA dicoba lagi dalam {} menit ({tries}/{max})", hold.div_ceil(60_000)));
+    p.event(id, "qa_again", &[why, &hold.div_ceil(60_000).to_string(), &tries.to_string(), &max.to_string()], format!("{id}: {why} → QA dicoba lagi dalam {} menit ({tries}/{max})", hold.div_ceil(60_000)));
     None
 }
 
@@ -213,7 +213,7 @@ pub(super) fn review_again(root: &Path, p: &mut Pipeline, s: &Orchestration, id:
     c.hold_until = if hold == 0 { 0 } else { now_ms() + hold };
     c.updated = now_ms();
     c.notes.push(format!("{why} → AI review diulang di sesi baru ({tries}/{max})."));
-    p.log(format!("{id}: {why} → AI review diulang ({tries}/{max})"));
+    p.event(id, "review_again", &[why, &tries.to_string(), &max.to_string()], format!("{id}: {why} → AI review diulang ({tries}/{max})"));
     None
 }
 

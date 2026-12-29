@@ -232,6 +232,12 @@ pub struct Orchestrator {
     pub parallel: u32,
     #[serde(default)]
     pub log: Vec<String>,
+    /// The same with date and values, for the phone (log.rs).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub events: Vec<super::log::Event>,
+    /// The change under way was asked for on the phone.
+    #[serde(skip)]
+    pub by_phone: bool,
     /// Cards blocked in a row since the last one finished.
     #[serde(default)]
     pub blocked_run: u32,

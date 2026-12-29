@@ -120,9 +120,15 @@ pub(super) fn edit_if_changed<T>(root: &Path, name: &str, change: impl FnOnce(&m
         if let Some(guard) = &remote {
             check_guard(&mut p, guard)?;
         }
+        let note = remote.map(|g| g.note).unwrap_or_default();
+        p.orch.by_phone = !note.is_empty();
+        let told = p.orch.events.last().cloned();
         let (out, dirty) = change(&mut p)?;
         if !dirty { return Ok(out); }
-        if let Some(note) = remote.map(|g| g.note).filter(|n| !n.is_empty()) {
+        if !note.is_empty() {
+            if p.orch.events.last() == told.as_ref() {
+                p.event("", "phone", &[note.trim_start_matches("dari HP: ")], "");
+            }
             p.log(note);
         }
         save(root, &mut p)?;

@@ -119,7 +119,9 @@ pub fn welcome(device: &str) -> Value {
             // Diagram and spec picture cards in the transcript, and open_card (routes/ws/cards.rs).
             "picture_cards_v1", "submit_v1", "knowledge_v1", "files_v1", "feature_tests_v1", "tests_list_v1", "github_v1", "agent_edits_v1",
             // Every card with its steps in pipeline_list, and pipeline_card_revise.
-            "work_inbox_v1"],
+            "work_inbox_v1",
+            // pipeline_log, and `setup` (the PC's agent settings) in pipeline_list.
+            "work_log_v1"],
         "permissions": remote::permissions::snapshot(),
     })
 }

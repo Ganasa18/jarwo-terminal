@@ -29,9 +29,10 @@ use crate::domains::session::launch::Start;
 use crate::domains::workspace::files;
 use crate::infra::events;
 
-const READS: [&str; 9] = [
+const READS: [&str; 10] = [
     "pipeline_qa_media",
     "pipeline_list",
+    "pipeline_log",
     "pipeline_diagram",
     "pipeline_open",
     "pipeline_document",
@@ -106,6 +107,8 @@ fn reply(r: &Value) -> Result<Value, String> {
     let name = text(r, "name").trim();
     match kind {
         "pipeline_list" => Ok(list(&root)),
+        "pipeline_log" if name.is_empty() => Ok(pipeline::logs(&root)),
+        "pipeline_log" => pipeline::card_log(&root, name, text(r, "id")),
         "pipeline_open" => opened(&root, name),
         "pipeline_qa_media" => pipeline::qa_media(&root, name, r),
         "pipeline_document" => Ok(json!({ "text": spec::doc(&root, name, text(r, "file"))? })),
@@ -140,7 +143,7 @@ fn list(root: &Path) -> Value {
             b
         })
         .collect();
-    json!({ "blueprints": blueprints, "questions": questions })
+    json!({ "blueprints": blueprints, "questions": questions, "setup": pipeline::setup(root) })
 }
 
 /// `flow_open` as the desktop gets it, with the blueprint's Spec beside it.
@@ -306,8 +309,8 @@ fn act(root: &Path, name: &str, kind: &str, r: &Value) -> Result<Value, String> 
         }
         "pipeline_orchestrate" => {
             let run = r["run"].as_bool().ok_or("run harus true atau false.")?;
-            let parallel = r["parallel"].as_u64().unwrap_or(1).min(u32::MAX as u64) as u32;
-            let what = if run { format!("jalankan orchestrator ({parallel} paralel)") } else { "hentikan orchestrator".into() };
+            let parallel = r["parallel"].as_u64().unwrap_or(0).min(u32::MAX as u64) as u32;
+            let what = if run { "jalankan orchestrator".to_string() } else { "hentikan orchestrator".into() };
             pipeline::guarded(note(what), || pipeline::orchestrate(root, name, run, text(r, "agent"), parallel))
         }
         "pipeline_settings_save" => {

@@ -134,7 +134,8 @@ pub(super) fn carry_on(root: &Path, p: &mut Pipeline, s: &Orchestration, id: &st
     }
     share(p, id, &next, &worker.id);
     rename(&worker.id, &then, None);
-    p.log(format!("{id} selesai dikerjakan → {next} dilanjutkan di sesi yang sama"));
+    p.event(id, "done", &["chain"], format!("{id} selesai dikerjakan → {next} dilanjutkan di sesi yang sama"));
+    p.event(&next, "takes_over", &[id], "");
     Some(say(
         format!("Tercatat. {id} diperiksa bersama issue berikutnya. Jangan berhenti: lanjutkan dengan {next} di sesi dan folder ini. {task}"),
         format!("Recorded. {id} is reviewed together with the next issue. Do not stop: go on with {next} in this session and folder. {task}"),
@@ -195,7 +196,7 @@ pub(super) fn land(p: &mut Pipeline, last: &str, routes: Vec<Route>, review: Opt
         if !why.is_empty() {
             c.notes.push(why);
         }
-        p.log(format!("{id} lulus bersama {last} → {status}"));
+        p.event(&id, "passed_with", &[last, status], format!("{id} lulus bersama {last} → {status}"));
     }
 }
 
@@ -259,12 +260,12 @@ pub(super) fn begin(root: &Path, p: &mut Pipeline, s: &Orchestration, card: &Car
         if told.is_ok() {
             share(p, &from.id, &card.id, &worker.id);
             rename(&worker.id, card, Some(branch));
-            p.log(format!("{} memakai folder dan sesi {}", card.id, from.id));
+            p.event(&card.id, "takes_over", &[&from.id], format!("{} memakai folder dan sesi {}", card.id, from.id));
             return Ok(worker);
         }
         sessions::stop(&worker.id);
     }
-    p.log(format!("{} memakai folder {}", card.id, from.id));
+    p.event(&card.id, "takes_folder", &[&from.id], format!("{} memakai folder {}", card.id, from.id));
     start_card(root, p, card, agent, "")
 }
 

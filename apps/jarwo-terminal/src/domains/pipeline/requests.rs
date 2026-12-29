@@ -33,7 +33,7 @@ pub fn issues_request(root: &Path, name: &str, agent: &str, text: &str) -> Resul
         p.issue_started_at = crate::helpers::time::now_ms();
         p.issue_asked = true;
         p.settings.generator = agent.to_string();
-        p.log("Pemilik meminta issue baru");
+        p.event("", "issues_asked", &[], "Pemilik meminta issue baru");
         Ok(p.clone())
     })?;
     let dir = format!("docs/spec/{}", spec::slug(&p.name));
@@ -136,7 +136,7 @@ pub fn stages_set(root: &Path, name: &str, flows: bool, design: bool, agent: &st
                 r.status.clear();
             }
         }
-        p.log(format!("Tahap sebelum issue: alur {}, desain {}", if flows { "nyala" } else { "mati" }, if design { "nyala" } else { "mati" }));
+        p.event("", "stages", &[if flows { "on" } else { "off" }, if design { "on" } else { "off" }], format!("Tahap sebelum issue: alur {}, desain {}", if flows { "nyala" } else { "mati" }, if design { "nyala" } else { "mati" }));
         Ok(p.clone())
     })?;
     let dir = format!("docs/spec/{}", spec::slug(&p.name));

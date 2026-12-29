@@ -64,6 +64,8 @@ pub fn open(root: &Path, name: &str) -> Result<Value, String> {
         running
     };
     p.orch.running = p.orch.running && running;
+    // The window's log is the sentences; the phone asks for the events (log.rs).
+    p.orch.events.clear();
     // The logs are read in the background: new numbers show the next time.
     crate::domains::usage::sessions::kick(diagnostics::runs(&p));
     Ok(json!({
