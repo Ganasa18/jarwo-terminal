@@ -174,6 +174,11 @@ fn report_as(root: &Path, name: &str, session: &str, id: &str, status: &str, not
                     c.notes.push(line);
                     return Ok((reply, true));
                 }
+            }
+            // In a package with a card to go on with, the whole suite and the dev branch wait for its end.
+            let on = sessions::get(session).filter(|w| w.alive && w.state != "ask");
+            if status == "selesai" && !tested && !chain::goes_on(root, pl, &s, id, note, on.as_ref()) {
+                let c = pl.cards.iter().find(|c| c.id == id).unwrap();
                 // Told now, while the worker is here and knows its change: found after
                 // the review, the same conflict costs a new session and a second review.
                 if let Some((at, files)) = branches::conflicts(root, &s, pl, c) {
@@ -194,6 +199,11 @@ fn report_as(root: &Path, name: &str, session: &str, id: &str, status: &str, not
                 }
                 if let Some(reply) = test_gate::begin(root, pl, &s, id, session, note, qa)? {
                     pl.event(id, "tests_run", &[], format!("{id} dilaporkan selesai → tes dijalankan Jarwo"));
+                    return Ok((reply, true));
+                }
+                if let Some((line, reply)) = package::ask_all_tests(pl, &s, c, note) {
+                    pl.cards.iter_mut().find(|c| c.id == id).unwrap().notes.push(line);
+                    pl.log(format!("{id}: akhir paket, pekerja menjalankan seluruh tes"));
                     return Ok((reply, true));
                 }
             }
@@ -217,6 +227,10 @@ fn report_as(root: &Path, name: &str, session: &str, id: &str, status: &str, not
                 }
             }
         }
+        // A package tested in one run: only the card with the problem goes back.
+        let at = if tester && status == "revisi" { package::faulty(pl, id, note) } else { id.to_string() };
+        let id = at.as_str();
+        let c = pl.cards.iter().find(|c| c.id == id).unwrap();
         let build = tester.then(|| diagnostics::current_build(c)).flatten();
         let conflict = tester && status == "selesai" && diagnostics::contradicts_pass(build.as_ref());
         let c = pl.cards.iter_mut().find(|c| c.id == id).unwrap();
@@ -236,7 +250,12 @@ fn report_as(root: &Path, name: &str, session: &str, id: &str, status: &str, not
                 else if reviewer { after_reviewer(c, status) }
                 else { after_worker(&s, c, status) };
             let (next, evidence) = convergence::decide(root, pl, &s, id, next, status, note);
-            let next = security::apply(root, pl, &s, id, check, next);
+            let mut next = security::apply(root, pl, &s, id, check, next);
+            // The final check found nothing to fix: no change, so nothing to review.
+            if !tester && !reviewer && status == "selesai" && matches!(next, Next::AiReview | Next::Status("review")) && (tested || convergence::passed_check(note))
+                && package::nothing_changed(root, &s, pl, pl.cards.iter().find(|c| c.id == id).unwrap()) {
+                next = Next::Passed;
+            }
             if sessions::stopped_by_owner(session) { return Err("Sesi dihentikan pemilik.".into()); }
             if tester { end_run(root, pl, id); }
             if !tester && status == "selesai" && !matches!(next, Next::Status("terblokir")) {
@@ -247,8 +266,9 @@ fn report_as(root: &Path, name: &str, session: &str, id: &str, status: &str, not
                 }
                 c.last_failure.clear();
             }
-            if !tester && !reviewer && next == Next::AiReview {
-                // One card waited for this one: the same worker goes on with it (chain.rs).
+            let plain = !tester && !reviewer && status == "selesai" && after_worker(&s, pl.cards.iter().find(|c| c.id == id).unwrap(), status) == next;
+            if plain {
+                // The next card of its package, or the one that waited for it: the same worker goes on (chain.rs).
                 // Its turn is over once Jarwo ran the tests, so then the task is typed in.
                 let typed: chain::Deliver = |id, task| launch::send_prompt(id, task, "orchestration");
                 let worker = sessions::get(session).filter(|w| w.alive && w.state != "ask");
@@ -261,6 +281,7 @@ fn report_as(root: &Path, name: &str, session: &str, id: &str, status: &str, not
             if independent {
                 let c = pl.cards.iter_mut().find(|c| c.id == id).unwrap();
                 history::record(c, tester, &evidence, first_new);
+                if tester { package::settle_qa(pl, id, Some(&evidence)); }
             }
         }
         let now = pl.cards.iter().find(|c| c.id == id).unwrap();

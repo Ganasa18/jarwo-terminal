@@ -126,6 +126,13 @@ pub(super) fn covers(s: &Orchestration, card: &Card, agent: &str, has: &str) -> 
     config_of(s, agent).is_some_and(|cfg| level_index(cfg, has).is_some_and(|i| i <= level_for(&s.models, cfg, card, Role::Work)))
 }
 
+/// The most capable level these cards ask for, on the agent's config.
+pub(super) fn highest(s: &Orchestration, cards: &[&Card], agent: &str) -> Option<String> {
+    let cfg = config_of(s, agent)?;
+    let at = cards.iter().map(|c| level_for(&s.models, cfg, c, Role::Work)).min()?;
+    cfg.levels.get(at).map(|l| l.name.clone())
+}
+
 /// The level a session of `role` runs on: a label, the card's level, else the fallback.
 pub fn level_for(m: &Models, cfg: &ModelConfig, card: &Card, role: Role) -> usize {
     match role {

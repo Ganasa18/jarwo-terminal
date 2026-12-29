@@ -3,11 +3,12 @@
 //!
 //! Two ways, both only with a branch per issue (branches.rs):
 //!
-//! - **Chain.** The worker reports a card done, and exactly one card waited
-//!   for it: the same session goes on with that card, on the same branch. The
-//!   finished card stays in Review, waiting; one AI review at the end reads
-//!   the whole chain, and its cards are merged together. More than one card
-//!   waiting ends the chain: those run side by side after the review.
+//! - **Chain.** The worker reports a card done: the same session goes on with
+//!   the next card of its package (package.rs), on the same branch. A card of
+//!   no package goes on with the one card that waited for it; more than one
+//!   waiting ends the chain, and those run side by side after the review. The
+//!   finished card stays in Review, waiting; one review at the end reads the
+//!   whole chain, and its cards are merged together.
 //! - **Warm folder.** A card starts right after another one was merged: it
 //!   takes over that folder on a branch of its own, so what was built there
 //!   stays built. When it waited for that card, its worker goes on as well.
@@ -19,11 +20,15 @@ use super::*;
 use crate::domains::workspace::worktrees;
 
 /// Cards one session works on in a row: its conversation grows with each, and
-/// a review of more than this is no longer a careful one.
+/// a review of more than this is no longer a careful one. The owner's package
+/// size counts when it is larger.
 pub(super) const MAX_IN_A_ROW: usize = 4;
 
 /// The last card of the chain `c` waits in, while it waits for that card's review.
 pub(super) fn waits_with<'a>(p: &'a Pipeline, c: &Card) -> Option<&'a Card> {
+    if c.status == "qa" {
+        return package::tested_with(p, c);
+    }
     if c.status != "review" {
         return None;
     }
@@ -43,26 +48,35 @@ pub(super) fn earlier<'a>(p: &'a Pipeline, c: &'a Card) -> impl Iterator<Item = 
     c.chain.iter().filter_map(|id| p.cards.iter().find(|x| x.id == *id))
 }
 
-/// The one card that can start now that `c` is worked out. None when several
-/// can (they run side by side), or none.
-pub(super) fn follower<'a>(p: &'a Pipeline, c: &Card) -> Option<&'a Card> {
+/// The card the worker of `c` goes on with: the next one of its package that
+/// can start; for a card of no package the one that waited for it, and none
+/// when several did (they run side by side).
+pub(super) fn follower<'a>(p: &'a Pipeline, s: &Orchestration, c: &Card) -> Option<&'a Card> {
+    if c.decision || c.last_check {
+        return None;
+    }
+    let now = crate::helpers::time::now_ms();
     let settled = |dep: &String| *dep == c.id || c.chain.contains(dep) || p.cards.iter().any(|x| x.id == *dep && x.status == "selesai");
-    let mut next = p.cards.iter().filter(|x| {
-        (x.status == "backlog" || (x.status == "dikerjakan" && x.session.is_empty())) && x.deps.contains(&c.id) && x.deps.iter().all(settled)
-    });
+    let open = |x: &&Card| (x.status == "backlog" || (x.status == "dikerjakan" && x.session.is_empty())) && !x.decision && x.deps.iter().all(settled);
+    let free = |x: &&Card| x.chain.is_empty() && x.hold_until <= now;
+    if let Some(all) = package::package_of(p, s, &c.id) {
+        return p.cards.iter().filter(|x| x.id != c.id && all.cards.contains(&x.id)).filter(open).find(free);
+    }
+    let mut next = p.cards.iter().filter(open).filter(|x| x.deps.contains(&c.id));
     let one = next.next()?;
-    (next.next().is_none() && one.chain.is_empty() && one.hold_until <= crate::helpers::time::now_ms()).then_some(one)
+    (next.next().is_none() && one.module.is_empty() && free(&one)).then_some(one)
 }
 
 /// The session may work on `card` too: the same agent, on a model at least as
-/// capable as the card asks for, with quota left and not too much behind it.
-fn suits(s: &Orchestration, p: &Pipeline, card: &Card, worker: &sessions::SessionInfo) -> bool {
+/// capable as the card asks for, with quota left and not too much behind it
+/// for the `more` cards it would do.
+fn suits(s: &Orchestration, p: &Pipeline, card: &Card, worker: &sessions::SessionInfo, more: usize) -> bool {
     let agent = agent_for(s, p, card, "");
     let Ok(run) = levels::concrete(s, card, &agent, levels::Role::Work, quota_used) else { return false };
     let same = run.agent == worker.agent && run.model == worker.model;
     let spent = levels::spent(s, quota_used(&worker.agent, &worker.model));
     worker.managed && !spent && (same || levels::covers(s, card, &agent, &worker.level))
-        && p.cards.iter().filter(|c| c.session == worker.id).count() < MAX_IN_A_ROW
+        && p.cards.iter().filter(|c| c.session == worker.id).count() + more <= MAX_IN_A_ROW.max(s.package_max as usize)
 }
 
 /// Nothing happened to the card but the work itself: no findings to check again first.
@@ -83,28 +97,43 @@ fn rename(worker: &str, card: &Card, branch: Option<String>) {
 /// Types a task (second) into a session (first).
 pub(super) type Deliver = fn(&str, &str) -> Result<(), String>;
 
-/// `id` was reported done and would go to an AI review: its worker goes on
-/// with the one card that waited for it. Returns what the worker is told, or
-/// None when the card goes to its review now. `deliver`: the worker's turn is
-/// over (Jarwo ran the tests), so the task is typed into its session.
-pub(super) fn carry_on(root: &Path, p: &mut Pipeline, s: &Orchestration, id: &str, note: &str, worker: Option<sessions::SessionInfo>, deliver: Option<Deliver>) -> Option<String> {
-    let worker = worker?;
+/// The card the worker goes on with when it reports `id` done with `note`,
+/// and the folder; None when `id` goes to its tests and review now.
+fn ahead(root: &Path, p: &mut Pipeline, s: &Orchestration, id: &str, note: &str, worker: &sessions::SessionInfo) -> Option<(Card, PathBuf)> {
     let card = p.cards.iter().find(|c| c.id == id)?.clone();
-    if !p.orch.running || !ai_reviews(s) || !branches::active(root, s) || !clean_run(&card) || gate(root, p, "issues").is_err() {
+    if !p.orch.running || !branches::active(root, s) || !clean_run(&card) || gate(root, p, "issues").is_err() {
         return None;
     }
-    let next = follower(p, &card)?.id.clone();
+    if convergence::failed_check(note) || (s.tests_required && !convergence::passed_check(note)) {
+        return None;
+    }
+    let next = follower(p, s, &card)?.id.clone();
     ensure_level(s, p, &next);
-    let mut then = p.cards.iter().find(|c| c.id == next)?.clone();
-    if !suits(s, p, &then, &worker) || worktrees::has_branch(root, &branches::issue_branch(&then)) {
+    let then = p.cards.iter().find(|c| c.id == next)?.clone();
+    if !suits(s, p, &then, worker, 1) || worktrees::has_branch(root, &branches::issue_branch(&then)) {
         return None;
     }
     let here = branches::work_dir(root, s, &card).ok()?;
     // The next card's commits would take what this one left uncommitted with them.
     let (_, tree) = branches::snapshot(&here).ok()?;
-    if tree.starts_with("dirty-") {
-        return None;
-    }
+    (!tree.starts_with("dirty-")).then_some((then, here))
+}
+
+/// Its worker goes on after `id`: the whole test suite and the conflicts with
+/// the dev branch wait for the end of the chain.
+pub(super) fn goes_on(root: &Path, p: &mut Pipeline, s: &Orchestration, id: &str, note: &str, worker: Option<&sessions::SessionInfo>) -> bool {
+    worker.is_some_and(|w| ahead(root, p, s, id, note, w).is_some())
+}
+
+/// `id` was reported done and would go to its review: its worker goes on
+/// with the next card. Returns what the worker is told, or
+/// None when the card goes to its review now. `deliver`: the worker's turn is
+/// over (Jarwo ran the tests), so the task is typed into its session.
+pub(super) fn carry_on(root: &Path, p: &mut Pipeline, s: &Orchestration, id: &str, note: &str, worker: Option<sessions::SessionInfo>, deliver: Option<Deliver>) -> Option<String> {
+    let worker = worker?;
+    let (mut then, here) = ahead(root, p, s, id, note, &worker)?;
+    let card = p.cards.iter().find(|c| c.id == id)?.clone();
+    let next = then.id.clone();
     then.chain = card.chain.iter().cloned().chain([card.id.clone()]).collect();
     then.session = worker.id.clone();
     let file = task_file(&here, &then, "", &worker.id, &card_prompt(root, &here, p, &then, &worker.id, "")).ok()?;
@@ -171,13 +200,17 @@ pub(super) fn routes(root: &Path, s: &Orchestration, p: &Pipeline, last: &Card) 
 /// `review`: the AI reviewer's report; None when the owner decided.
 pub(super) fn land(p: &mut Pipeline, last: &str, routes: Vec<Route>, review: Option<&str>) {
     let now = crate::helpers::time::now_ms();
+    let ids: Vec<String> = routes.iter().map(|r| r.0.clone()).chain([last.to_string()]).collect();
     let Some(end) = p.cards.iter_mut().find(|c| c.id == last) else { return };
+    let branch = end.chain.first().cloned().unwrap_or_default();
     end.chain.clear();
+    end.on_branch.clone_from(&branch);
     let (revision, tree) = (end.review_revision.clone(), end.verification_tree.clone());
     for (id, status, why, disposition) in routes {
         let Some(c) = p.cards.iter_mut().find(|c| c.id == id) else { continue };
         let first = c.notes.len();
         c.status = status.into();
+        c.on_branch.clone_from(&branch);
         c.ai_waiting = false;
         c.reviewer.clear();
         c.tester.clear();
@@ -198,12 +231,13 @@ pub(super) fn land(p: &mut Pipeline, last: &str, routes: Vec<Route>, review: Opt
         }
         p.event(&id, "passed_with", &[last, status], format!("{id} lulus bersama {last} → {status}"));
     }
+    package::bundle_qa(p, &ids);
 }
 
 /// The worker's session is still with this card: no other card has it, and
 /// its folder is on the card's branch.
 pub(super) fn with_card(root: &Path, s: &Orchestration, p: &Pipeline, c: &Card) -> bool {
-    let taken = p.cards.iter().any(|x| x.id != c.id && x.session == c.session && x.status != "selesai" && !c.chain.contains(&x.id));
+    let taken = p.cards.iter().any(|x| x.id != c.id && x.session == c.session && x.status != "selesai" && !c.chain.contains(&x.id) && !c.qa_with.contains(&x.id));
     let Some(worker) = sessions::get(&c.session).filter(|_| !taken) else { return false };
     !branches::active(root, s) || branches::work_dir(root, s, c).is_ok_and(|dir| inside(&worker.cwd, &dir))
 }
@@ -236,12 +270,17 @@ fn warm(root: &Path, s: &Orchestration, p: &Pipeline, card: &Card) -> Option<usi
 /// there is one, with its worker when the card waited for it; else in a new
 /// folder (`start_card`).
 pub(super) fn begin(root: &Path, p: &mut Pipeline, s: &Orchestration, card: &Card, agent: &str) -> Result<sessions::SessionInfo, String> {
-    let Some(at) = warm(root, s, p, card) else { return start_card(root, p, card, agent, "") };
+    let Some(at) = warm(root, s, p, card) else {
+        // Stopped before its report: what was done is still in its folder.
+        let again = card.work_attempts > 0 && branches::active(root, s) && worktrees::has_branch(root, &branches::issue_branch(card));
+        let extra = if again { recovery::brief(card, ui_language::agent_language().english()) } else { String::new() };
+        return start_card(root, p, card, agent, &extra);
+    };
     let (from, folder) = (p.cards[at].clone(), PathBuf::from(&p.cards[at].folder));
     let branch = branches::issue_branch(card);
     let worker = sessions::get(&from.session).filter(|w| {
         w.alive && matches!(w.state.as_str(), "idle" | "done") && !sessions::stopped_by_owner(&w.id) && card.deps.contains(&from.id)
-            && inside(&w.cwd, &folder) && !in_use(p, &w.id) && suits(s, p, card, w)
+            && inside(&w.cwd, &folder) && !in_use(p, &w.id) && suits(s, p, card, w, package::left_in(p, s, &card.id))
     });
     // As when the folder goes (branches::tidy): who else is in it has nothing left to do there.
     for other in branches::sessions_in(&folder) {

@@ -101,6 +101,9 @@ pub(super) fn passed(root: &Path, s: &Orchestration, p: &Pipeline, card: &Card) 
     if !s.qa.enabled {
         return ("selesai", String::new(), "skipped");
     }
+    if card.last_check {
+        return ("qa", "QA di VM: pemeriksaan akhir atas semua kartu.".into(), "queued");
+    }
     let files = branches::changed_files(root, s, p, card);
     let policy = rule(&s.qa, &card.labels, files.as_deref());
     let (vm, why) = match policy {
@@ -180,7 +183,7 @@ Lapor dengan alat jarwo-terminal kanban_lapor (blueprint \"{}\", kode \"{}\", wo
 /// Cards in the QA queue, in the order they start: priority, then the board's order.
 fn queued(p: &Pipeline) -> Vec<String> {
     let mut out: Vec<(usize, usize, String)> = p.cards.iter().enumerate()
-        .filter(|(_, c)| c.status == "qa" && c.tester.is_empty() && !qa_held(c))
+        .filter(|(_, c)| c.status == "qa" && c.tester.is_empty() && !qa_held(c) && package::tested_with(p, c).is_none())
         .map(|(i, c)| (PRIORITIES.iter().position(|x| *x == c.priority).unwrap_or(2), i, c.id.clone()))
         .collect();
     out.sort();
@@ -269,7 +272,7 @@ pub(super) fn qa_tick(root: &Path, p: &mut Pipeline, s: &Orchestration, tell: &m
             }
         };
         match start(root, &here, &agent, &card, "QA ", |tester| {
-            qa_prompt(root, &here, p, &card, s, tester, &vm) + &convergence::instructions(ui_language::agent_language().english())
+            qa_prompt(root, &here, p, &card, s, tester, &vm) + &package::qa_rule_for(p, &card, ui_language::agent_language().english()) + &convergence::instructions(ui_language::agent_language().english())
             + &security::objective(root, &card, &here, true)
         }) {
             Ok(info) => {

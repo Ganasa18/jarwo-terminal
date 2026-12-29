@@ -16,6 +16,10 @@ pub(super) const MAX_REVIEWERS: usize = 5;
 pub(super) const KEEP_LOG: usize = 80;
 pub(super) const TICK: Duration = Duration::from_secs(3);
 
+fn is_zero(n: &u32) -> bool {
+    *n == 0
+}
+
 #[derive(Serialize, Deserialize, Clone, Default, Debug)]
 pub struct Vote {
     /// A session id, or "pemilik".
@@ -86,6 +90,21 @@ pub struct Card {
     pub labels: Vec<String>,
     #[serde(default)]
     pub estimate: String,
+    /// The part of the product it changes: cards of one module are a package (package.rs).
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub module: String,
+    /// The files it creates or changes, as the generator saw them ("src/pay/" for a folder).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub files: Vec<String>,
+    /// Needs a choice of the owner: worked alone, never in a package.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub decision: bool,
+    /// Which time the owner asked for issues: later ones make packages of their own.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub batch: u32,
+    /// The check of all cards together, added by Jarwo when they are done.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub last_check: bool,
     /// backlog · dikerjakan · review · qa · selesai · terblokir
     #[serde(default)]
     pub status: String,
@@ -194,6 +213,12 @@ pub struct Card {
     /// (chain.rs): reviewed and merged with it, then emptied.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub chain: Vec<String>,
+    /// The first card of the chain it was merged with: its work is on that branch.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub on_branch: String,
+    /// The cards of its package tested in its QA run, done or sent back with it.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub qa_with: Vec<String>,
     /// Agents of its level whose session failed on it ("pi · deepseek/x"):
     /// the next worker is the level's next agent (levels.rs). Cleared once done.
     #[serde(default)]
@@ -231,6 +256,9 @@ pub struct Orchestrator {
     /// The owner stopped it: a worker that ends is not replaced until they start it again.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub paused: bool,
+    /// "Hentikan semua": nothing starts, the AI reviews and QA that wait included.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub halted: bool,
     /// The agent profile each card's session runs (claude, codex, …).
     #[serde(default)]
     pub agent: String,

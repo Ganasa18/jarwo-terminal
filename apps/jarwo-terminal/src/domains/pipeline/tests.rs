@@ -3,6 +3,7 @@ use super::*;
 mod chain;
 mod convergence;
 mod factory_speed;
+mod package;
 mod review_stuck;
 mod test_gate;
 
@@ -265,8 +266,8 @@ fn accepted_blueprint_issues_enter_kanban_in_dependency_order() {
     review_decide(&root, name, "ui", "setuju", "").unwrap();
     edit(&root, name, |p| { p.issue_session = "generator".into(); Ok(()) }).unwrap();
     let list = json!([
-        {"kode":"ISS-001","judul":"Fondasi","prioritas":"P2"},
-        {"kode":"ISS-002","judul":"API","prioritas":"P0","tergantung":["ISS-001"]},
+        {"kode":"ISS-001","judul":"Fondasi","prioritas":"P2","modul":"Dasar","berkas":["src/db.rs"]},
+        {"kode":"ISS-002","judul":"API","prioritas":"P0","tergantung":["ISS-001"],"modul":"API","berkas":["src/api.rs"]},
     ]);
     let list = list.as_array().unwrap();
     assert!(submit_issues(&root, name, "other", list).is_err());
@@ -697,8 +698,8 @@ fn issues_asked_for_later_are_added_after_the_cards_there() {
         Ok(())
     }).unwrap();
     let list = json!([
-        {"kode":"ISS-001","judul":"Stop menghentikan rekaman","prioritas":"P1"},
-        {"kode":"ISS-002","judul":"Ekspor CSV","prioritas":"P2","tergantung":["ISS-001"]},
+        {"kode":"ISS-001","judul":"Stop menghentikan rekaman","prioritas":"P1","modul":"Rekam","berkas":["src/rec.rs"]},
+        {"kode":"ISS-002","judul":"Ekspor CSV","prioritas":"P2","tergantung":["ISS-001"],"modul":"Ekspor","berkas":["src/csv.rs"]},
     ]);
     let list = list.as_array().unwrap();
     assert!(submit_issues(&root, name, "gen", list).is_err(), "not asked: the cards stay as they are");

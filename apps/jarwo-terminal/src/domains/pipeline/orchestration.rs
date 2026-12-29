@@ -49,6 +49,10 @@ pub struct Orchestration {
     pub on_blocked: String,
     /// Each card on its own git branch, issue/ISS-007.
     pub branch_per_issue: bool,
+    /// The most cards one agent does in a row as one package (package.rs).
+    pub package_max: u32,
+    /// Every card done: one more checks them together before the main branch.
+    pub final_check: bool,
     /// The worker runs the tests before reporting done.
     pub tests_required: bool,
     /// Pause when the agent's 5-hour usage reaches this percent; 0 = never.
@@ -114,7 +118,7 @@ impl Default for Orchestration {
         preset("semi", Orchestration {
             mode: String::new(), executor: String::new(), reviewer: String::new(), parallel: QUEUE_DEFAULT,
             review_parallel: QUEUE_DEFAULT, max_sessions: 8, qa: Qa::default(), labels: Vec::new(),
-            auto_start: false, after_done: String::new(), on_blocked: String::new(), branch_per_issue: true, tests_required: true,
+            auto_start: false, after_done: String::new(), on_blocked: String::new(), branch_per_issue: true, package_max: 4, final_check: true, tests_required: true,
             quota_pause: 85, stop_after_blocked: 3, notify: true, reviewers: HashMap::new(), generator: String::new(),
             models: levels::Models::default(), memory: true,
         })
@@ -180,6 +184,7 @@ pub fn orchestration_save(root: &Path, mut s: Orchestration) -> Result<Value, St
         return Err("Alamat app untuk QA harus diawali http:// atau https://".into());
     }
     s.quota_pause = s.quota_pause.min(100);
+    if !package::PACKAGE_SIZES.contains(&s.package_max) { return Err("Kartu per paket: 2, 3, 4 atau 6.".into()); }
     levels::clean(&mut s.models)?;
     s.labels.retain(|r| !r.label.trim().is_empty() && !r.agent.trim().is_empty());
     for r in &mut s.labels {
@@ -227,6 +232,8 @@ pub enum Next {
 /// The worker reported `status` ("selesai" or "terblokir").
 pub fn after_worker(s: &Orchestration, card: &Card, status: &str) -> Next {
     match status {
+        // An AI reviewer cannot decide for the owner.
+        "selesai" if card.decision => Next::Status("review"),
         "selesai" => match s.after_done.as_str() {
             "selesai" => Next::Passed,
             "ai" if !s.reviewer.trim().is_empty() => Next::AiReview,

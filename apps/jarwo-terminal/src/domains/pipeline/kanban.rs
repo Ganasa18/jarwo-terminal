@@ -184,6 +184,9 @@ pub fn card_move(root: &Path, name: &str, id: &str, status: &str, agent: &str) -
             to_qa |= along.iter().any(|r| r.1 == "qa");
             chain::land(p, id, along, None);
         }
+        package::settle_qa(p, id, None);
+        // The owner sets this card going again after "Hentikan semua".
+        p.orch.halted &= !matches!(status, "dikerjakan" | "qa") && !ai_review;
         Ok((true, true))
     })?;
     if !moved { return open(root, name); }
@@ -238,6 +241,7 @@ pub fn card_revise(root: &Path, name: &str, id: &str, note: &str) -> Result<Valu
         c.updated = crate::helpers::time::now_ms();
         c.notes.push(format!("{}{note}", diagnostics::OWNER_RETURN));
         steps::add(c, "owner", "changes", note);
+        p.orch.halted = false;
         p.event(id, "owner_returned", &[note], format!("{id} dikembalikan pemilik: {}", sessions::short(note, 80)));
         Ok(())
     })?;
@@ -266,6 +270,7 @@ pub fn card_add(root: &Path, name: &str, issue: &Value) -> Result<Value, String>
         let dependencies = strings(&raw["tergantung"]);
         raw["tergantung"] = json!([]);
         let mut card = parse_issues(&[raw])?.remove(0);
+        card.batch = p.cards.iter().map(|c| c.batch).max().unwrap_or(0);
         card.deps = dependencies;
         cards.push(card);
         check_deps(&cards)?;
