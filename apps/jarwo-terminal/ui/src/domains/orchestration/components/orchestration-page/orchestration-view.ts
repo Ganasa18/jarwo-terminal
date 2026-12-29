@@ -21,6 +21,7 @@ import { knowledgeSection } from "./parts/knowledge-section";
 import { knowledgeDialog } from "./parts/knowledge-dialogs";
 import { modelSection } from "./parts/model-section";
 import { qaSection } from "./parts/qa-section";
+import { packagePanel } from "./parts/package-panel";
 import { queuesPanel } from "./parts/queues-panel";
 import { generatorSection, reviewersSection } from "./parts/other-sections";
 import { drawSide } from "./parts/side-list";
@@ -83,7 +84,7 @@ export function orchestrationView(store: Store, openPipeline: (name: string) => 
         left.append(agentsPanel(ctx));
         right.append(flowPanel(ctx), advancedPanel(ctx));
         cols.append(left, right);
-        out.push(modeCards(ctx), queuesPanel(ctx), cols);
+        out.push(modeCards(ctx), queuesPanel(ctx), packagePanel(ctx), cols);
       } else if (s.section === "model") out.push(...modelSection(ctx));
       else if (s.section === "qa") out.push(qaSection(ctx));
       else if (s.section === "memori") out.push(...memorySection(ctx));

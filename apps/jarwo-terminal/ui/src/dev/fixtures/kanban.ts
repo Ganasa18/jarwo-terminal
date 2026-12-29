@@ -182,13 +182,25 @@ export class SampleKanban {
       const who = this.agentFor(root, name, null, agent);
       if (!who) throw new Error("Pilih agen yang mengerjakan issue.");
       const s = this.settings.get(root) ?? DEFAULT_ORCHESTRATION;
-      t.orch = { ...t.orch, running: true, agent: who, parallel: parallel || s.parallel, blocked_run: 0 };
+      t.orch = { ...t.orch, running: true, halted: false, agent: who, parallel: parallel || s.parallel, blocked_run: 0 };
       this.log(name, `Orchestrator mulai: ${t.orch.parallel} paralel, agen ${who}`);
       this.tick(root, name);
     } else {
       t.orch.running = false;
       this.log(name, "Orchestrator dihentikan pemilik (sesi yang berjalan dibiarkan selesai)");
     }
+    return this.host.open(root, name);
+  };
+
+  flowStopAll = async (root: string, name: string) => {
+    const t = this.host.tasks(name);
+    Object.assign(t.orch, { running: false, halted: true });
+    for (const card of t.cards) {
+      if (card.status === "dikerjakan") Object.assign(card, { status: "backlog", session: "" });
+      if (card.reviewer) Object.assign(card, { reviewer: "", ai_waiting: true });
+      if (card.tester) card.tester = "";
+    }
+    this.log(name, "Semua proses dihentikan pemilik (1 sesi)");
     return this.host.open(root, name);
   };
 

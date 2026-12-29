@@ -6,6 +6,7 @@ import { sessionText } from "@domains/session/components/session-picker";
 import type { CardStatus, FlowCard, Session } from "@shared/api/types";
 import type { Store } from "@app/state/store";
 import { reviewRetry, waitReason } from "../../../model/wait-reason";
+import { goesWith } from "../../../model/packages";
 import { agentFor, locked, type KanbanCtx } from "../context";
 
 /** Who works in a session: the model first (what the owner looks for), then the agent and the level. */
@@ -33,7 +34,18 @@ function waits(tone: string, head: string, why: string): HTMLElement {
 const sendBacks = (card: FlowCard): number => 2 + (card.chain?.length ?? 0);
 
 /** What the card waits for, in a word: its dependencies, an AI review, QA, a revision, the owner. */
-function marker(store: Store, card: FlowCard, cards: FlowCard[]): HTMLElement | null {
+function marker(ctx: KanbanCtx, card: FlowCard): HTMLElement | null {
+  const { store, flow } = ctx;
+  const { cards } = flow.pipeline;
+  if (card.status === "backlog") {
+    if (card.decision) return el("span", "flow-ai owner", "Butuh keputusanmu");
+    const hold = flow.holds?.[card.id];
+    return hold?.file ? waits("busy", `menunggu paket ${hold.package}`, `mengubah file yang sama: ${hold.file.split(/[\\/]/).filter(Boolean).pop() ?? hold.file}`) : null;
+  }
+  const last = goesWith(card, cards);
+  if (last && card.status === "qa") return el("span", "flow-ai", `dites bersama ${last.id}`);
+  // Inside a package's box a line under it says so (parts/board.ts).
+  if (last) return flow.packages?.some((p) => p.cards.includes(card.id)) ? null : el("span", "flow-ai", `direview bersama ${last.id}`);
   if (card.status === "dikerjakan" && !card.session) {
     // Put in progress before it could start: it starts by itself once these are done (or a session is free).
     const open = card.deps.filter((d) => !cards.some((c) => c.id === d && c.status === "selesai"));
@@ -72,7 +84,7 @@ export function cardRow(ctx: KanbanCtx, card: FlowCard, open: () => void): HTMLE
   // The worker on it now: its model, agent and level.
   const worker = card.status === "dikerjakan" ? who(store, owner) : null;
   if (worker) row.append(worker);
-  const mark = marker(store, card, ctx.flow.pipeline.cards);
+  const mark = marker(ctx, card);
   if (mark) row.append(mark);
   const meta = el("div", "flow-card-meta");
   for (const label of card.labels) meta.append(el("span", "flow-label", label));

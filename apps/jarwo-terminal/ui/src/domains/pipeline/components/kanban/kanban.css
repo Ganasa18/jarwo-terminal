@@ -53,6 +53,14 @@
 .flow-ai.err { background: color-mix(in srgb, var(--err) 16%, transparent); color: var(--err-text); }
 .flow-ai.warn { background: color-mix(in srgb, var(--warn) 14%, transparent); color: var(--warn); }
 
+/* The cards of one package on a lane (parts/board.ts). */
+.flow-pack { display: grid; gap: 8px; min-width: 0; padding: 8px; border: 1px solid var(--border); border-radius: 10px; }
+.flow-pack-h { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; padding: 0 2px; }
+.flow-pack-h b { min-width: 0; font-size: 12px; overflow-wrap: anywhere; }
+.flow-pack small { color: var(--text-muted); font-size: 11px; line-height: 1.4; }
+.flow-pack-h small { flex: none; font-variant-numeric: tabular-nums; }
+.flow-pack-note { padding: 0 2px; }
+
 .flow-ask { display: grid; gap: 10px; padding: 12px; border-radius: 8px; background: var(--card); border: 1px solid var(--border); box-shadow: 0 10px 30px rgb(0 0 0 / .35); }
 .flow-ask-h { font-size: 12.5px; }
 .flow-ask p { margin: 0; color: var(--text-muted); font-size: 11.5px; line-height: 1.4; }

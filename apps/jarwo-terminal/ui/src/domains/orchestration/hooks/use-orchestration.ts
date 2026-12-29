@@ -6,6 +6,7 @@ import type { Store } from "@app/state/store";
 import type { JevStatus } from "@domains/agent/api";
 import type { FlowOpened, LevelAgent, MemoryCard, MemoryList, ModelLevel, ModelList, Orchestration, OrchestrationMode, OrchestrationModels, OrchestrationQa, QaStatus, ReviewStage } from "@shared/api/types";
 import type { TestGate } from "@shared/api/metric-types";
+import { goesWith } from "@domains/pipeline/model/packages";
 import { errorMessage } from "@shared/helpers/error";
 import { createState, latest } from "@shared/state";
 import { CONFIG, configName, edit, isConfig, MAX_LEVEL_AGENTS, moved } from "../model/levels";
@@ -32,6 +33,8 @@ export function queueCounts(flows: (FlowOpened | null)[]): Queues {
     // Waiting to be worked: the cards whose dependencies are done, while the orchestrator runs.
     if (flow.pipeline.orch.running) q.work.wait += flow.ready.length;
     for (const c of flow.pipeline.cards) {
+      // Reviewed or tested with a later card of its package: that one is in the queue.
+      if (goesWith(c, flow.pipeline.cards)) continue;
       if (c.status === "dikerjakan") q.work.run++;
       else if (c.status === "review" && c.reviewer) q.review.run++;
       else if (c.status === "review" && c.ai_waiting) q.review.wait++;
@@ -88,7 +91,7 @@ export function blueprintUse(name: string, flow: FlowOpened | null): BlueprintUs
   const cards = flow?.pipeline.cards ?? [];
   if (!cards.length) return { name, text: "belum ada issue", tone: "off" };
   const count = (status: string) => cards.filter((c) => c.status === status).length;
-  const waiting = cards.filter((c) => c.status === "review" && !c.reviewer).length;
+  const waiting = cards.filter((c) => c.status === "review" && !c.reviewer && !c.ai_waiting).length;
   if (count("terblokir")) return { name, text: `${count("terblokir")} terblokir`, tone: "warn" };
   if (count("qa")) return { name, text: `${count("qa")} di QA`, tone: "info" };
   if (waiting) return { name, text: `${waiting} menunggu kamu`, tone: "warn" };
