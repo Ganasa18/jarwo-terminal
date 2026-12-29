@@ -82,7 +82,9 @@ pub(super) fn run(p: &Value) -> Result<String, String> {
             }
             if let Some(id) = a["kode"].as_str().filter(|s| !s.trim().is_empty()) {
                 let c = pl.cards.iter().find(|c| c.id.eq_ignore_ascii_case(id.trim())).ok_or("kartu tidak ditemukan")?;
-                return Ok(serde_json::to_string_pretty(c).unwrap_or_default());
+                // The steps are the owner's; the notes say the same to an agent.
+                let c = Card { steps: Vec::new(), ..c.clone() };
+                return Ok(serde_json::to_string_pretty(&c).unwrap_or_default());
             }
             if let Some(q) = query {
                 let q = q.as_str().filter(|s| !s.trim().is_empty() && s.len() <= 512)
@@ -218,6 +220,7 @@ fn report_as(root: &Path, name: &str, session: &str, id: &str, status: &str, not
         let conflict = tester && status == "selesai" && diagnostics::contradicts_pass(build.as_ref());
         let c = pl.cards.iter_mut().find(|c| c.id == id).unwrap();
         diagnostics::report(c, session, status, note, build);
+        steps::reported(c, if conflict { "terblokir" } else { status }, note);
         if conflict {
             end_run(root, pl, id);
             tell = advance(root, pl, &s, id, Next::Status("terblokir"), "QA: build desktop belum berhasil. Periksa hasil qa_app.");

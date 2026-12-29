@@ -176,6 +176,13 @@ pub(super) fn report(c: &mut Card, session: &str, status: &str, note: &str, buil
     }
 }
 
+/// Stage, reported status and time of the card's last report.
+pub(super) fn last_report(c: &Card) -> Option<(String, String, u64)> {
+    let last = c.diagnostics.as_ref()?.last_report.as_ref()?;
+    let text = |key: &str| last[key].as_str().map(str::to_string);
+    Some((text("stage")?, text("reported_status")?, last["recorded_ms"].as_u64()?))
+}
+
 pub(super) fn stale_report(c: &mut Card, session: &str, status: &str, note: &str) {
     report(c, session, status, note, None);
     let m = c.diagnostics.as_mut().unwrap();

@@ -185,6 +185,8 @@ pub(super) fn land(p: &mut Pipeline, last: &str, routes: Vec<Route>, review: Opt
         c.last_failure.clear();
         c.diagnostics.get_or_insert_with(Default::default).last_vm_route = Some(disposition.into());
         c.notes.push(if review.is_some() { format!("Lulus review bersama {last}.") } else { format!("Pemilik menyetujui bersama {last}.") });
+        let (who, what) = if review.is_some() { ("reviewer", "agreed") } else { ("owner", "approved") };
+        steps::add(c, who, what, "");
         if let Some(report) = review {
             (c.review_revision, c.verification_tree) = (revision.clone(), tree.clone());
             c.notes.push(report.into());

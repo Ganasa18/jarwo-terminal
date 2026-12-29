@@ -39,6 +39,9 @@ pub struct Guard {
     pub revision: Option<u64>,
     /// (stage, round) the caller decided on; another round → STALE.
     pub round: Option<(String, u32)>,
+    /// (card, its `updated`) the caller decided on; changed since → STALE. Other
+    /// cards may move meanwhile: a busy board must not refuse every decision.
+    pub card: Option<(String, u64)>,
     /// Logged with the change, e.g. "dari HP: setujui PRD".
     pub note: String,
 }
@@ -66,6 +69,11 @@ pub(super) fn check_guard(p: &mut Pipeline, guard: &Guard) -> Result<(), String>
     }
     if let Some((stage, round)) = &guard.round {
         if p.review(stage)?.round != *round {
+            return Err(STALE.into());
+        }
+    }
+    if let Some((id, seen)) = &guard.card {
+        if p.cards.iter().find(|c| c.id == *id).is_none_or(|c| c.updated != *seen) {
             return Err(STALE.into());
         }
     }

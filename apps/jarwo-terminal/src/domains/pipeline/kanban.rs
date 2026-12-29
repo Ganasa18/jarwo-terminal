@@ -72,6 +72,8 @@ pub fn card_move(root: &Path, name: &str, id: &str, status: &str, agent: &str) -
                     c.ai_waiting = false;
                     c.updated = crate::helpers::time::now_ms();
                     c.notes.push(format!("Bentrok dengan {dev} di {}; dikembalikan ke pekerja (sesi {}).", files.join(", "), info.id));
+                    steps::add(c, "owner", "approved", "");
+                    steps::add(c, "jarwo", "conflict", "");
                     p.log(format!("{id} bentrok dengan {dev} → dikembalikan ke pekerja"));
                     watch_after = true;
                     return Ok((true, true));
@@ -140,6 +142,7 @@ pub fn card_move(root: &Path, name: &str, id: &str, status: &str, agent: &str) -
             card.hold_until = 0;
         }
         card.reviewer.clear();
+        if approved { steps::add(card, "owner", "approved", "") } else { steps::add(card, "owner", "moved", status) }
         card.notes.push(if approved { format!("Pemilik menyetujui review → {status}.") } else { format!("Pemilik memindahkan ke {status}.") });
         if untested {
             card.notes.push("Disetujui pemilik tanpa tes Jarwo yang lulus.".into());
@@ -233,6 +236,7 @@ pub fn card_revise(root: &Path, name: &str, id: &str, note: &str) -> Result<Valu
         c.ai_waiting = false;
         c.updated = crate::helpers::time::now_ms();
         c.notes.push(format!("{}{note}", diagnostics::OWNER_RETURN));
+        steps::add(c, "owner", "changes", note);
         p.log(format!("{id} dikembalikan pemilik: {}", sessions::short(note, 80)));
         Ok(())
     })?;
