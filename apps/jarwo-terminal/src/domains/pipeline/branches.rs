@@ -285,7 +285,7 @@ pub(super) fn tidy(p: &mut Pipeline) -> bool {
         }
         // A later edit is outside the approved commit. Never force-remove it.
         if !worktrees::git_ok(&folder, &["status", "--porcelain"]).is_some_and(|s| s.is_empty()) {
-            lines.push(format!("{}: periksa perubahan lokal di {} sebelum menghapus worktree.", c.id, c.folder));
+            lines.push((c.id.clone(), "folder_changed", c.folder.clone(), format!("{}: periksa perubahan lokal di {} sebelum menghapus worktree.", c.id, c.folder)));
             c.folder.clear();
             dirty = true;
             continue;
@@ -293,14 +293,14 @@ pub(super) fn tidy(p: &mut Pipeline) -> bool {
         // Tried once: a folder something else still holds is left for the owner (Worktree panel).
         let branch = crate::domains::workspace::projects::branch(&folder);
         lines.push(match worktrees::release(&folder) {
-            Ok(()) => format!("{}: folder kerja dihapus, branch {branch} tetap ada", c.id),
-            Err(e) => format!("{}: folder {} belum bisa dihapus ({e}); hapus dari panel Worktree", c.id, c.folder),
+            Ok(()) => (c.id.clone(), "folder_gone", branch.clone(), format!("{}: folder kerja dihapus, branch {branch} tetap ada", c.id)),
+            Err(e) => (c.id.clone(), "folder_kept", c.folder.clone(), format!("{}: folder {} belum bisa dihapus ({e}); hapus dari panel Worktree", c.id, c.folder)),
         });
         c.folder.clear();
         dirty = true;
     }
-    for line in lines {
-        p.log(line);
+    for (id, what, arg, line) in lines {
+        p.event(&id, what, &[&arg], line);
     }
     dirty
 }

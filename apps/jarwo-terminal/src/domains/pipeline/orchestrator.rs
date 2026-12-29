@@ -22,10 +22,10 @@ pub fn orchestrate(root: &Path, name: &str, run: bool, agent: &str, parallel: u3
             p.orch.running = true;
             p.orch.blocked_run = 0;
             let line = format!("Orchestrator mulai: {} paralel, agen {}", p.orch.parallel, p.orch.agent);
-            p.log(line);
+            p.event("", "started", &[&s.parallel.to_string()], line);
         } else {
             p.orch.running = false;
-            p.log("Orchestrator dihentikan pemilik (sesi yang berjalan dibiarkan selesai)");
+            p.event("", "stopped", &[], "Orchestrator dihentikan pemilik (sesi yang berjalan dibiarkan selesai)");
         }
         Ok(())
     })?;
@@ -105,7 +105,7 @@ pub(super) fn ensure_level(s: &Orchestration, p: &mut Pipeline, id: &str) {
     let mut one = [p.cards[i].clone()];
     if levels::assign(s, p, &mut one, true, levels::ask_jev) > 0 {
         let [card] = one;
-        p.log(format!("{id}: level {} ({})", card.level, card.level_why));
+        p.event(id, "level", &[&card.level, &card.level_why], format!("{id}: level {} ({})", card.level, card.level_why));
         p.cards[i] = card;
     }
 }
@@ -345,6 +345,27 @@ pub(super) fn advance(root: &Path, p: &mut Pipeline, s: &Orchestration, id: &str
     if kept {
         line.push_str(" · sesi pekerja yang sama");
     }
+    let (n, of) = if qa_failed { (c.qa_fails, s.qa.max_fails) } else { (c.revisions, revisions_allowed(c)) };
+    let (n, of) = (n.to_string(), of.to_string());
+    let why = tell.clone().unwrap_or_else(|| note.to_string());
+    let reviewing = sessions::get(&c.reviewer);
+    let worked = matches!(card.status.as_str(), "dikerjakan" | "terblokir");
+    let (what, args): (&str, Vec<&str>) = match (status, revised, retried) {
+        ("terblokir", ..) => ("blocked", vec![&why]),
+        _ if tests_failed => ("tests_failed", vec![]),
+        _ if qa_failed => ("qa_returned", vec![&n, &of]),
+        _ if conflict => ("conflict", vec![&dev]),
+        _ if via_review => ("passed", vec![status]),
+        (_, true, _) => ("returned", vec![&n, &of]),
+        (_, _, true) => ("retry", vec![]),
+        ("selesai", ..) if card.status == "qa" => ("qa_passed", vec![]),
+        ("review", ..) if worked && waiting => ("done", vec!["queue"]),
+        ("review", ..) if worked && c.reviewer.is_empty() => ("done", vec!["owner"]),
+        ("review", ..) if worked => ("done", vec![]),
+        // Out of the queue: the reviewer's own line says it.
+        ("review", ..) if !c.reviewer.is_empty() => ("", vec![]),
+        _ => ("to", vec![status]),
+    };
     match status {
         "review" if c.reviewer.is_empty() && !waiting => {
             c.notes.extend(tell.clone());
@@ -357,9 +378,12 @@ pub(super) fn advance(root: &Path, p: &mut Pipeline, s: &Orchestration, id: &str
         }
         _ => {}
     }
-    p.log(line);
+    if what.is_empty() { p.log(line) } else { p.event(id, what, &args, line) }
+    if let Some(info) = reviewing {
+        p.ran(id, "review_run", &info, "", "");
+    }
     if !merged.is_empty() {
-        p.log(format!("{id}: {merged}"));
+        p.merged(id, &merged);
     }
     if !along.is_empty() {
         chain::land(p, id, along, Some(note));
@@ -405,10 +429,11 @@ pub(super) fn worker_failed(root: &Path, p: &mut Pipeline, s: &Orchestration, id
                 c.session = info.id.clone();
                 c.updated = crate::helpers::time::now_ms();
                 c.notes.push(format!("{who} gagal ({why}); diteruskan ke agen berikutnya di sesi {}{line}.", info.id));
-                p.log(format!("{id}: {who} gagal ({why}) → agen berikutnya"));
+                p.event(id, "agent_failed", &[&who, why], format!("{id}: {who} gagal ({why}) → agen berikutnya"));
+                p.ran(id, "run", &info, "", "");
                 return None;
             }
-            Err(e) => p.log(format!("{id}: agen berikutnya tidak bisa dijalankan: {e}")),
+            Err(e) => p.event(id, "cannot_run", &[&e], format!("{id}: agen berikutnya tidak bisa dijalankan: {e}")),
         }
     }
     if let Some(c) = p.cards.iter_mut().find(|c| c.id == id) {
@@ -444,7 +469,7 @@ pub(super) fn worker_resumed(root: &Path, p: &mut Pipeline, s: &Orchestration, i
                     same = true;
                     return Ok(info);
                 }
-                Err(e) => p.log(format!("{id}: percakapan lama tidak bisa dilanjutkan ({e}); sesi baru")),
+                Err(e) => p.event(id, "new_talk", &[&e], format!("{id}: percakapan lama tidak bisa dilanjutkan ({e}); sesi baru")),
             }
         }
         start(root, &here, &agent, &card, "", |worker| card_prompt(root, &here, p, &card, worker, &extra))
@@ -461,7 +486,7 @@ pub(super) fn worker_resumed(root: &Path, p: &mut Pipeline, s: &Orchestration, i
             } else {
                 format!("Jarwo ditutup saat dikerjakan; dilanjutkan di sesi {}{line}.", info.id)
             });
-            p.log(format!("{id} dilanjutkan setelah Jarwo dibuka lagi"));
+            p.event(id, "resumed", &[], format!("{id} dilanjutkan setelah Jarwo dibuka lagi"));
             None
         }
         Err(e) => advance(root, p, s, id, Next::Status("terblokir"), &format!("Tidak bisa dilanjutkan setelah Jarwo dibuka lagi: {e}")),
@@ -485,7 +510,7 @@ pub(super) fn to_backlog(p: &mut Pipeline, id: &str, hold: u64, why: &str) {
     c.hold_until = if hold == 0 { 0 } else { now + hold };
     c.updated = now;
     c.notes.push(if hold == 0 { format!("{why} → kembali ke Backlog.") } else { format!("{why} → kembali ke Backlog, dicoba lagi setelah {} menit.", hold.div_ceil(60_000)) });
-    p.log(format!("{id} → backlog ({why})"));
+    p.event(id, "requeued", &[why], format!("{id} → backlog ({why})"));
 }
 
 /// Cards the owner put in progress before they could start: an agent for each
@@ -512,7 +537,7 @@ fn start_waiting(root: &Path, p: &mut Pipeline, s: &Orchestration, tell: &mut Ve
                 c.work_attempts = c.work_attempts.saturating_add(1);
                 c.updated = crate::helpers::time::now_ms();
                 c.notes.push(format!("Dependensi selesai; dijalankan di sesi {}{line}.", info.id));
-                p.log(format!("{id} dijalankan setelah menunggu ({agent})"));
+                p.ran(&id, "run_after", &info, "", format!("{id} dijalankan setelah menunggu ({agent})"));
                 started = true;
             }
             Err(e) => {
@@ -563,7 +588,7 @@ pub(super) fn tick(root: &Path, name: &str) -> Result<(), String> {
     }
     if let Err(error) = gate(root, &p, "issues") {
         p.orch.running = false;
-        p.log(format!("Orchestrator dijeda: {error}"));
+        p.event("", "paused", &[&error], format!("Orchestrator dijeda: {error}"));
         return finish(&mut p, Vec::new());
     }
     let mut tell = Vec::new();
@@ -571,7 +596,7 @@ pub(super) fn tick(root: &Path, name: &str) -> Result<(), String> {
     if s.stop_after_blocked > 0 && p.orch.blocked_run >= s.stop_after_blocked {
         p.orch.running = false;
         let line = format!("Berhenti: {} kartu terblokir berturut-turut. Periksa blueprint atau repo, lalu mulai lagi.", p.orch.blocked_run);
-        p.log(line.clone());
+        p.event("", "halted_blocked", &[&p.orch.blocked_run.to_string()], line.clone());
         tell.push(line);
         return finish(&mut p, tell);
     }
@@ -602,7 +627,7 @@ pub(super) fn tick(root: &Path, name: &str) -> Result<(), String> {
         if let Some(used) = quota_used(&real).filter(|u| s.quota_pause > 0 && *u >= f64::from(s.quota_pause)) {
             let line = quota_line(&real, used, s.quota_pause);
             if !p.orch.quota_wait.starts_with(&format!("Menunggu kuota {real} ")) {
-                p.log(line.clone());
+                p.event("", "quota", &[&real, &format!("{used:.0}"), &s.quota_pause.to_string()], line.clone());
                 tell.push(line.clone());
                 dirty = true;
             }
@@ -611,7 +636,7 @@ pub(super) fn tick(root: &Path, name: &str) -> Result<(), String> {
         }
         if !p.orch.quota_wait.is_empty() {
             p.orch.quota_wait.clear();
-            p.log("Kuota pulih; orchestrator lanjut.");
+            p.event("", "quota_back", &[], "Kuota pulih; orchestrator lanjut.");
         }
         let run = run_line(&s, &card, &agent);
         match chain::begin(root, &mut p, &s, &card, &agent) {
@@ -622,13 +647,13 @@ pub(super) fn tick(root: &Path, name: &str) -> Result<(), String> {
                 c.session = info.id.clone();
                 c.updated = crate::helpers::time::now_ms();
                 c.notes.push(format!("Dijalankan orchestrator di sesi {}{run}.", info.id));
-                p.log(format!("{id} dijalankan ({}, {agent})", card.priority));
+                p.ran(&id, "run", &info, &card.priority, format!("{id} dijalankan ({}, {agent})", card.priority));
                 free -= 1;
             }
             Err(e) => {
                 p.orch.running = false;
                 let line = format!("Berhenti: agen tidak bisa dijalankan — {e}");
-                p.log(line.clone());
+                p.event(&id, "halted", &[&e], line.clone());
                 tell.push(line);
                 return finish(&mut p, tell);
             }
@@ -641,10 +666,11 @@ pub(super) fn tick(root: &Path, name: &str) -> Result<(), String> {
     let left = |s: &str| p.cards.iter().filter(|c| c.status == s).count();
     if p.cards.iter().all(|c| c.status == "selesai") {
         p.orch.running = false;
-        p.log("Semua issue selesai. Orchestrator berhenti.");
+        p.event("", "all_done", &[], "Semua issue selesai. Orchestrator berhenti.");
         match branches::done_line(root, &s, &p) {
             Some(line) => {
-                p.log(line.clone());
+                let dev = branches::dev_branch(&p);
+                p.event("", "all_in", &[&dev], line.clone());
                 tell.push(format!("Semua issue selesai. {line}"));
             }
             None => tell.push("Semua issue selesai.".into()),
@@ -654,7 +680,7 @@ pub(super) fn tick(root: &Path, name: &str) -> Result<(), String> {
         p.orch.running = false;
         let stuck: Vec<String> = p.cards.iter().filter(|c| c.status == "terblokir").map(|c| c.id.clone()).collect();
         let line = format!("Berhenti: tidak ada issue yang bisa dijalankan (terblokir: {}). Pindahkan ke backlog untuk mencoba lagi.", if stuck.is_empty() { "-".into() } else { stuck.join(", ") });
-        p.log(line.clone());
+        p.event("", "nothing_left", &[&stuck.join(", ")], line.clone());
         tell.push(line);
         dirty = true;
     }

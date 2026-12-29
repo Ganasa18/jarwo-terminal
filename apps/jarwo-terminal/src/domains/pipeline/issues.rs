@@ -79,9 +79,9 @@ pub(super) fn submit_issues(root: &Path, name: &str, session: &str, list: &[Valu
             p.cards = all;
         }
         p.issue_asked = false;
-        p.log(format!("{count} issue ditulis oleh sesi {session}"));
+        p.event("", "issues", &[&count.to_string()], format!("{count} issue ditulis oleh sesi {session}"));
         if graded > 0 {
-            p.log(format!("{graded} issue diberi level model"));
+            p.event("", "levels", &[&graded.to_string()], format!("{graded} issue diberi level model"));
         }
         Ok(ready(&p.cards))
     })?;
