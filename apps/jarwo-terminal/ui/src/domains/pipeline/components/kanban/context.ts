@@ -2,14 +2,22 @@
 // orchestration, the agents that can run cards, the board's own UI state, and
 // links out (sessions, MCP, the Orkestrasi agen page).
 import type { Store } from "@app/state/store";
+import type { StuckLog } from "@shared/api/package-types";
 import type { CardStatus, FlowCard, FlowOpened, Orchestration } from "@shared/api/types";
+import type { Unit } from "../../model/packages";
 
 export type WorkView = "kanban" | "table" | "timeline" | "metrics";
-export const LANES: [CardStatus, string][] = [["backlog", "Backlog"], ["dikerjakan", "Dikerjakan"], ["review", "Review"], ["qa", "QA"], ["selesai", "Selesai"], ["terblokir", "Terblokir"]];
+export const LANES: [CardStatus, string][] = [["backlog", "Antre"], ["dikerjakan", "Dikerjakan"], ["review", "Tinjau"], ["qa", "QA"], ["selesai", "Selesai"], ["terblokir", "Terblokir"]];
 
 /** The board's own state, kept across redraws of the page. */
 export interface BoardUi {
   selected: string;
+  /** The issue read in the drawer of a card that holds several. */
+  issue: string;
+  /** The owner picks a card to merge the selected one with. */
+  merging: boolean;
+  /** The filters are on the page. */
+  filtering: boolean;
   adding: boolean;
   /** A bug or a feature the owner is writing for the Issue Generator. */
   request: string;
@@ -18,6 +26,10 @@ export interface BoardUi {
   assignee: string;
   status: CardStatus | "";
   view: WorkView;
+  workflowView: "flow" | "stuck";
+  /** What got stuck, as last read, and the event opened in it. */
+  stuck: StuckLog | null;
+  stuckOpen: string;
   /** The Workflow log shows this issue only. */
   workflowIssue: string;
   /** The card picked in the Workflow diagram. */
@@ -63,18 +75,27 @@ export interface KanbanCtx {
 /** Locked while its agent works: it moves only by the agent's report. */
 export const locked = (card: FlowCard) => card.status === "dikerjakan" && Boolean(card.session);
 
+const wanted = (ui: BoardUi, card: FlowCard) => (!ui.priority || card.priority === ui.priority) &&
+  (!ui.assignee || (ui.assignee === "unassigned" ? !card.session : card.session === ui.assignee));
+
+/** The board's cards with an issue that matches; a card is found by its own name too. */
+export function matchingUnits(ctx: KanbanCtx, units: Unit[]): Unit[] {
+  const needle = ctx.ui.query.trim().toLowerCase();
+  return units.filter((u) => (!ctx.ui.status || u.status === ctx.ui.status) &&
+    u.cards.some((card) => wanted(ctx.ui, card) && `${u.name} ${card.id} ${card.title}`.toLowerCase().includes(needle)));
+}
+
 export function matchingCards(ctx: KanbanCtx): FlowCard[] {
-  const { query, priority, assignee, status } = ctx.ui;
+  const { query, status } = ctx.ui;
   const needle = query.trim().toLowerCase();
   return ctx.flow.pipeline.cards.filter((card) =>
-    (!status || card.status === status) && (!priority || card.priority === priority) &&
-    (!assignee || (assignee === "unassigned" ? !card.session : card.session === assignee)) &&
+    (!status || card.status === status) && wanted(ctx.ui, card) &&
     `${card.id} ${card.title}`.toLowerCase().includes(needle),
   );
 }
 
 export function selectCard(ctx: KanbanCtx, card: FlowCard): void {
-  Object.assign(ctx.ui, { selected: card.id, revising: false, revision: "" });
+  Object.assign(ctx.ui, { selected: card.id, issue: "", merging: false, revising: false, revision: "" });
   ctx.redraw();
 }
 

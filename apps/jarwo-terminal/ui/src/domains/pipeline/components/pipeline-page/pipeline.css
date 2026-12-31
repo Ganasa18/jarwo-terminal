@@ -38,38 +38,9 @@
 .flow-review-generator { display: grid; gap: 6px; justify-items: start; border-top: 1px solid var(--border); padding-top: 12px; }
 .flow-error { color: var(--err-text); margin: 0 0 12px; }
 @container (max-width: 790px) { .flow-columns { grid-template-columns: minmax(0, 1fr); } }
-.board-toolbar .vin, .board-toolbar .vsel { width: auto; margin: 0; }
 .flow-work-tasks { flex: 1; min-height: 0; display: flex; flex-direction: column; }
-.flow-board-workspace { display: grid; grid-template-columns: minmax(0, 1fr) 270px; gap: 12px; flex: 1; min-height: 0; }
-.flow-board { display: grid; grid-auto-columns: minmax(160px, 1fr); grid-auto-flow: column; gap: 12px; overflow: auto; min-height: 420px; }
-.flow-lane { min-width: 0; display: flex; flex-direction: column; gap: 10px; padding: 10px 8px; border: 1px solid var(--border); border-radius: 10px; background: color-mix(in srgb, var(--side) 60%, transparent); transition: border-color 120ms, background 120ms; }
-.flow-lane-empty { padding: 24px 0; text-align: center; color: var(--text-muted); font-size: 11px; opacity: .55; }
-.flow-lane-head { margin-bottom: 4px; }
-.flow-lane-head { justify-content: flex-start; gap: 7px; padding: 2px 4px 8px; font-size: 11.5px; }
-.flow-lane-head .pill2 { margin-left: auto; padding: 1px 5px; }
-.flow-status-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--text-muted); }
-.flow-lane[data-status="dikerjakan"] .flow-status-dot { background: var(--busy); box-shadow: 0 0 0 3px color-mix(in srgb, var(--busy) 15%, transparent); }
-.flow-lane[data-status="selesai"] .flow-status-dot { background: var(--ok); }
-.flow-lane[data-status="review"] .flow-status-dot { background: #b4a1e4; }
-.flow-lane[data-status="terblokir"] .flow-status-dot { background: var(--err-text); }
-.flow-card.btn { display: grid; justify-items: stretch; gap: 10px; width: 100%; min-width: 0; height: auto; padding: 11px 10px; text-align: left; white-space: normal; overflow-wrap: anywhere; background: var(--card); border: 1px solid var(--border); border-radius: 8px; font-weight: 400; line-height: 1.45; }
-.flow-card[draggable="true"] { cursor: grab; }
-.flow-card[draggable="true"]:active { cursor: grabbing; }
-.flow-card[draggable="false"] { cursor: pointer; }
-.flow-lock-note { color: var(--busy) !important; }
 .flow-reviewer-name { margin-right: auto; }
 .flow-vote .flow-line { justify-content: flex-start; }
-.flow-card .flow-line { justify-content: flex-start; gap: 6px; }
-.flow-card .pill2 { border-radius: 3px; padding: 0 4px; font: 10px var(--mono); }
-.flow-card.chosen, .flow-card[data-status="dikerjakan"] { border-color: color-mix(in srgb, var(--busy) 55%, var(--border)); box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--busy) 6%, transparent); }
-.flow-card[data-status="terblokir"] { border-color: color-mix(in srgb, var(--err-text) 40%, var(--border)); }
-.flow-card.btn:hover { background: color-mix(in srgb, var(--card) 85%, var(--text-muted)); }
-.flow-card.flow-dragging { opacity: .35; }
-.flow-lane.flow-drop-target { border-color: var(--busy); background: color-mix(in srgb, var(--busy) 10%, var(--side)); }
-.flow-card-meta { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; }
-.flow-label { background: var(--surface); color: var(--text-muted); font-size: 10px; padding: 1px 5px; border-radius: 3px; }
-.flow-card-session { background: var(--side); padding: 5px 6px; border-radius: 4px; font-size: 10.5px; color: var(--busy); }
-.flow-board-aside { align-content: start; overflow: auto; }
 .flow-progress { width: 100%; height: 4px; border: 0; appearance: none; }
 .flow-progress::-webkit-progress-bar { background: var(--border); border-radius: 4px; }
 .flow-progress::-webkit-progress-value { background: var(--ok); border-radius: 4px; }
@@ -82,7 +53,6 @@
 .flow-review-intro p { margin: 0; }
 .flow-page .btn.pri { background: var(--ok); color: var(--surface); }
 .flow-page .vsel, .flow-page .vin { border-radius: 6px; }
-@media (max-width: 1100px) { .flow-board-workspace { grid-template-columns: minmax(0, 1fr) 240px; } }
 .flow-code { font: 11px var(--mono); color: var(--text-muted); }
 .flow-notes { margin: 0; padding-left: 19px; font-size: 12.5px; color: var(--text-muted); }
 /* The agent waits on the owner (parts/spec-review.ts): first in the card, answered in Spec. */

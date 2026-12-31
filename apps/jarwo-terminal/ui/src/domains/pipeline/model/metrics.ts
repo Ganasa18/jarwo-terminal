@@ -101,6 +101,14 @@ export function summarize(rows: CardMetric[]): Summary {
   };
 }
 
+/** A time said in full, for a title or a card: "18 menit", "5 jam 10 menit". */
+export function spoken(ms: number): string {
+  const min = Math.round(ms / 60_000);
+  if (min < 1) return "<1 menit";
+  if (min < 60) return `${min} menit`;
+  return min % 60 ? `${Math.floor(min / 60)} jam ${min % 60} menit` : `${min / 60} jam`;
+}
+
 /** "12 mnt", "1 j 5 mnt", "2 hari 3 j", as the i18n patterns know them. */
 export function duration(ms: number): string {
   const min = Math.round(ms / 60_000);

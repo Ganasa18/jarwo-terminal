@@ -152,6 +152,10 @@ export class SampleBackend implements Backend {
   flowIssuesRequest = (root: string, name: string, agent: string) => this.spec.flowIssuesStart(root, name, agent);
   flowStagesSet = async (root: string, name: string) => this.flowAssets(root, name, await this.spec.flowOpen(root, name));
   flowCardMove = (...a: Parameters<SampleKanban["flowCardMove"]>) => this.kanban.flowCardMove(...a);
+  flowCardGroup = (...a: Parameters<SampleKanban["flowCardGroup"]>) => this.kanban.flowCardGroup(...a);
+  flowPlanAccept = (root: string, name: string) => this.kanban.flowPlanAccept(root, name);
+  flowPlanAgain = (root: string, name: string) => this.kanban.flowPlanAgain(root, name);
+  flowStuck = () => this.kanban.flowStuck();
   flowCardRevise = (...a: Parameters<SampleKanban["flowCardRevise"]>) => this.kanban.flowCardRevise(...a);
   flowOrchestrate = (...a: Parameters<SampleKanban["flowOrchestrate"]>) => this.kanban.flowOrchestrate(...a);
   flowStopAll = (...a: Parameters<SampleKanban["flowStopAll"]>) => this.kanban.flowStopAll(...a);

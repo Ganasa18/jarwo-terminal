@@ -28,22 +28,22 @@ const REVIEW: Rule[] = [
   [/^Tidak ada perubahan terhadap cabang integrasi/m, () => say("Tidak ada perubahan kode", "Branch kartu ini tidak berisi perubahan apa pun.", "Baca laporannya. Setujui bila memang tidak perlu perubahan, atau minta revisi.")],
   [/owner review required before completion\./, () => say("Temuan pemeriksaan keamanan", "Safe Anything menemukan hal yang perlu kamu periksa.", "Baca temuannya di laporan sebelum menyetujui.")],
   [/^AI reviewer tidak bisa dijalankan \(/m, () => say("AI reviewer gagal dijalankan", "AI reviewer tidak bisa dijalankan, jadi pekerjaan ini belum diperiksa AI.", "Periksa sendiri pekerjaannya, atau cek agen reviewer di halaman Orkestrasi.")],
-  [/^Pemilik memindahkan ke review\.$/m, () => say("Kamu memindahkannya ke Review", "Kartu ini dipindahkan ke Review dengan tangan, tanpa AI reviewer.", "Periksa pekerjaannya, lalu setujui atau minta revisi.")],
+  [/^Pemilik memindahkan ke review\.$/m, () => say("Kamu memindahkannya ke Tinjau", "Kartu ini dipindahkan ke Tinjau dengan tangan, tanpa AI reviewer.", "Periksa pekerjaannya, lalu setujui atau minta revisi.")],
 ];
 
-const REVIEW_AGAIN = "Pindahkan ke Review untuk mencoba AI reviewer lagi, atau periksa sendiri lalu selesaikan.";
+const REVIEW_AGAIN = "Pindahkan ke Tinjau untuk mencoba AI reviewer lagi, atau periksa sendiri lalu selesaikan.";
 const BLOCKED: Rule[] = [
   [/; AI review sudah diulang (\d+) kali\.$/m, ([, n]) => say(`AI reviewer ${Number(n) + 1}× berhenti tanpa hasil`, "Setiap AI reviewer berhenti sebelum memberi keputusan.", REVIEW_AGAIN)],
   [/^AI reviewer (tidak merespons|berakhir tanpa laporan)\.$/m, () => say("AI reviewer berhenti tanpa hasil", "AI reviewer berhenti sebelum memberi keputusan.", REVIEW_AGAIN)],
   [/; QA sudah dicoba \d+ kali\.$/m, () => say("QA berhenti tanpa hasil", "Penguji QA berhenti berulang kali sebelum memberi keputusan.", "Pindahkan ke QA untuk mencoba lagi, atau coba sendiri hasilnya.")],
-  [/^Sesi dihentikan pemilik\./m, () => say("Kamu menghentikan sesinya", "Sesi agen untuk kartu ini dihentikan dengan tangan.", "Pindahkan ke backlog untuk melanjutkan.")],
+  [/^Sesi dihentikan pemilik\./m, () => say("Kamu menghentikan sesinya", "Sesi agen untuk kartu ini dihentikan dengan tangan.", "Pindahkan ke Antre untuk melanjutkan.")],
   [/^Tes Jarwo (gagal|tidak selesai|tidak bisa dijalankan)/m, () => say("Tes Jarwo gagal", "Tes proyek yang dijalankan Jarwo tidak lulus.", "Lihat keluaran tesnya, lalu jalankan lagi dengan catatan.")],
   [/^(Laporan selesai masih memuat BLOCKING|Pemeriksaan gagal)\./m, () => say("Ada pemeriksaan yang gagal", "Laporan terakhir menyebut pemeriksaan yang gagal.", "Baca laporannya, lalu jalankan lagi dengan catatan.")],
-  [/^Hasil verifikasi belum lengkap\./m, () => say("Hasil pemeriksaan belum lengkap", "Pemeriksa melapor selesai tanpa bukti hasilnya.", "Pindahkan ke Review untuk diperiksa ulang, atau periksa sendiri.")],
+  [/^Hasil verifikasi belum lengkap\./m, () => say("Hasil pemeriksaan belum lengkap", "Pemeriksa melapor selesai tanpa bukti hasilnya.", "Pindahkan ke Tinjau untuk diperiksa ulang, atau periksa sendiri.")],
   [/^Konflik integrasi berulang\./m, () => say("Bentrok kode berulang", "Branch kartu ini terus bentrok dengan pekerjaan lain.", "Selesaikan bentroknya di sesinya, atau jalankan lagi dengan catatan.")],
   [/^(Batas revisi atau QA tercapai|Batas perbaikan otomatis kartu tercapai|Tidak ada bukti BLOCKING baru|Isi pekerjaan sama dengan versi yang ditolak)/m, () => say("Perbaikan otomatis sudah habis", "Agen sudah memperbaiki, tapi hasilnya masih ditolak.", "Baca temuan terakhir, lalu jalankan lagi dengan catatan.")],
   [/Batas pemulihan (kartu|agen|setelah mulai ulang) tercapai/, () => say("Sesi agen terlalu sering gagal", "Sesi agen untuk kartu ini sudah terlalu sering diulang.", "Periksa agen dan kuotanya, lalu jalankan lagi dengan catatan.")],
-  [/^(Kriteria atau dokumen blueprint berubah|Revisi berubah selama verifikasi)/m, () => say("Berubah saat diperiksa", "Pekerjaan atau kriterianya berubah ketika sedang diperiksa.", "Pindahkan ke Review untuk diperiksa ulang.")],
+  [/^(Kriteria atau dokumen blueprint berubah|Revisi berubah selama verifikasi)/m, () => say("Berubah saat diperiksa", "Pekerjaan atau kriterianya berubah ketika sedang diperiksa.", "Pindahkan ke Tinjau untuk diperiksa ulang.")],
   [/^\W*REQUIREMENT\b/m, () => say("Agen butuh keputusanmu", "Agen berhenti karena ada yang harus kamu putuskan.", "Jawab pertanyaannya lewat catatan, lalu jalankan lagi.")],
   [/^(\W*ENVIRONMENT\b|Infrastruktur QA belum siap)/m, () => say("Lingkungan belum siap", "Ada alat atau layanan di PC yang belum siap.", "Siapkan yang disebut di laporan, lalu jalankan lagi.")],
 ];

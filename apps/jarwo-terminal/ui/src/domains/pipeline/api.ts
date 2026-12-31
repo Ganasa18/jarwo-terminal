@@ -1,6 +1,7 @@
 // Pipeline: review gates, issues, the Kanban and its orchestrator
 // (backend: routes/ipc/domains/pipeline).
 import { on, type ApiClient } from "@shared/api";
+import type { GroupAction, StuckLog } from "@shared/api/package-types";
 import type { CardStatus, FlowOpened, FlowSettings, NewFlowCard, ReviewStage, ReviewVerdict } from "@shared/api/types";
 
 export interface PipelineApi {
@@ -24,6 +25,14 @@ export interface PipelineApi {
   flowOrchestrate(root: string, name: string, run: boolean, agent: string, parallel: number): Promise<FlowOpened>;
   /** Pause, and end every agent on a card too; their work stays in its folder. */
   flowStopAll(root: string, name: string): Promise<FlowOpened>;
+  /** What one card holds: an issue out of it, its issues apart, two cards as one, or back as before. */
+  flowCardGroup(root: string, name: string, action: GroupAction, id: string, other?: string): Promise<FlowOpened>;
+  /** The owner has seen how the new issues are merged. */
+  flowPlanAccept(root: string, name: string): Promise<FlowOpened>;
+  /** The generator divides the new issues again. */
+  flowPlanAgain(root: string, name: string): Promise<FlowOpened>;
+  /** What held cards up in the last 24 hours. */
+  flowStuck(root: string, name: string): Promise<StuckLog>;
   flowSettingsSave(root: string, name: string, settings: FlowSettings): Promise<FlowOpened>;
   onFlow(changed: (e: { root: string; name: string }) => void): void;
 }
@@ -46,6 +55,10 @@ export function createPipelineApi(client: ApiClient): PipelineApi {
     flowCardRevise: (root, name, id, notes) => call("flow_card_revise", { root, name, id, notes }),
     flowOrchestrate: (root, name, run, agent, parallel) => call("flow_orchestrate", { root, name, run, agent, parallel }),
     flowStopAll: (root, name) => call("flow_stop_all", { root, name }),
+    flowCardGroup: (root, name, action, id, other = "") => call("flow_card_group", { root, name, action, id, with: other }),
+    flowPlanAccept: (root, name) => call("flow_plan_accept", { root, name }),
+    flowPlanAgain: (root, name) => call("flow_plan_again", { root, name }),
+    flowStuck: (root, name) => call("flow_stuck", { root, name }),
     flowSettingsSave: (root, name, settings) => call("flow_settings_save", { root, name, settings }),
     onFlow: (changed) => on<{ root: string; name: string }>("flow-changed", changed),
   };

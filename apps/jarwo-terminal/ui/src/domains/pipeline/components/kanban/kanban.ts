@@ -12,6 +12,7 @@ import { board } from "./parts/board";
 import { cardDrawer } from "./parts/card-drawer";
 import { issuesPage } from "./parts/issues-page";
 import { metricsView } from "./parts/metrics";
+import { planPage } from "./parts/plan-page";
 import { emptyDraft, newCard } from "./parts/new-card";
 import { workflowPage } from "./parts/workflow-page";
 import { toolbar } from "./parts/toolbar";
@@ -39,7 +40,7 @@ export interface WorkDraw {
 }
 
 export function pipelineWork(store: Store, button: Button, field: (label: string, input: HTMLElement) => HTMLElement, links: WorkLinks) {
-  const fresh = (): BoardUi => ({ selected: "", adding: false, request: "", query: "", priority: "", assignee: "", status: "", view: "kanban", workflowIssue: "", workflowNode: "", workflowTone: "", workflowFollow: true, generator: "", asking: "", askAgent: "", askSave: true, revising: false, revision: "" });
+  const fresh = (): BoardUi => ({ selected: "", issue: "", merging: false, filtering: false, workflowView: "flow", stuck: null, stuckOpen: "", adding: false, request: "", query: "", priority: "", assignee: "", status: "", view: "kanban", workflowIssue: "", workflowNode: "", workflowTone: "", workflowFollow: true, generator: "", asking: "", askAgent: "", askSave: true, revising: false, revision: "" });
   const ui = fresh();
   let draft = emptyDraft();
   const reset = () => {
@@ -56,11 +57,15 @@ export function pipelineWork(store: Store, button: Button, field: (label: string
     };
     if (d.page === "issues") return issuesPage(ctx, links.openPage);
     if (d.page === "workflow") return workflowPage(ctx, links.openPage, (card) => {
-      Object.assign(ui, { selected: card.id, revising: false, revision: "" });
+      Object.assign(ui, { selected: card.id, issue: card.id, merging: false, revising: false, revision: "" });
       links.openPage("tasks");
     });
 
     const main = el("div", "flow-stack flow-work flow-work-tasks");
+    if (d.flow.plan?.length && !ui.adding) {
+      main.append(planPage(ctx));
+      return main;
+    }
     const current = ui.view === "kanban" ? board(ctx, () => tools.add.disabled) : ui.view === "metrics" ? metricsView(ctx) : workList(ctx);
     const tools = toolbar(ctx, current.draw);
     current.draw();
@@ -71,10 +76,9 @@ export function pipelineWork(store: Store, button: Button, field: (label: string
     if (asking) main.append(agentAsk(ctx, asking));
     const workspace = el("div", "flow-board-workspace");
     workspace.append(current.root);
-    const picked = d.flow.pipeline.cards.find((card) => card.id === ui.selected);
-    if (picked) workspace.append(cardDrawer(ctx, picked));
-    workspace.classList.toggle("wide", !picked);
     main.append(workspace);
+    const picked = d.flow.pipeline.cards.find((card) => card.id === ui.selected);
+    if (picked) main.append(cardDrawer(ctx, picked));
     return main;
   }
 

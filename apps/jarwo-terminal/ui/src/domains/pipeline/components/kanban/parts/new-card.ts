@@ -1,4 +1,4 @@
-// A card the owner adds by hand to the Backlog.
+// A card the owner adds by hand to the queue (Antre).
 import { el } from "@shared/helpers/dom";
 import { tile } from "@shared/ui/molecules/tile/tile";
 import type { CardPriority } from "@shared/api/types";
@@ -20,7 +20,7 @@ export function newCard(ctx: KanbanCtx, draft: Draft, done: () => void): HTMLEle
     input.value = draft[key];
     input.addEventListener("input", () => { draft[key] = input.value; });
   }
-  const save = ctx.button("Tambah ke Backlog", () => void ctx.run(() => ctx.store.backend.flowCardAdd(ctx.root, ctx.name, {
+  const save = ctx.button("Tambah ke Antre", () => void ctx.run(() => ctx.store.backend.flowCardAdd(ctx.root, ctx.name, {
     judul: draft.title.trim(),
     deskripsi: draft.body.trim(),
     kriteria: draft.criteria.split("\n").map((s) => s.trim()).filter(Boolean),

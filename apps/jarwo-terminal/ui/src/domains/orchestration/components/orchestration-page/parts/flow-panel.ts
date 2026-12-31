@@ -11,5 +11,8 @@ export function flowPanel(ctx: OrchCtx): HTMLElement {
     if (i) strip.append(el("span", "orch-arrow", "→"));
     strip.append(el("span", `orch-step${step.who ? ` who-${step.who}` : ""}`, step.text));
   });
-  return tile("Alur kartu", [strip, el("p", "orch-note", flowNote(s))]);
+  // A sentence each: that is how the dictionary has them.
+  const note = el("p", "orch-note");
+  for (const line of flowNote(s)) note.append(el("span", "", line), " ");
+  return tile("Alur kartu", [strip, note]);
 }

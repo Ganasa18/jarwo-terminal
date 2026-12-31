@@ -147,7 +147,7 @@ export function metricsView(ctx: KanbanCtx): { root: HTMLElement; draw(): void }
     scroll.append(table);
     const list = el("div", "flow-list");
     list.append(legend, scroll);
-    root.replaceChildren(tiles, list, el("p", "fm-note", "Waktu di Backlog tidak dihitung. Token dibaca dari catatan tiap CLI, termasuk yang dibaca dari cache. Biaya hanya ada bila CLI mencatatnya (Pi, OpenCode)."));
+    root.replaceChildren(tiles, list, el("p", "fm-note", "Waktu di Antre tidak dihitung. Token dibaca dari catatan tiap CLI, termasuk yang dibaca dari cache. Biaya hanya ada bila CLI mencatatnya (Pi, OpenCode)."));
   }
   return { root, draw };
 }

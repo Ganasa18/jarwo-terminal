@@ -16,6 +16,7 @@ import "@domains/spec/components/spec-page/spec.css";
 import "@domains/pipeline/components/pipeline-page/pipeline.css";
 import "@domains/pipeline/components/review/review.css";
 import "@domains/pipeline/components/kanban/kanban.css";
+import "@domains/pipeline/components/kanban/cards.css";
 import "@domains/pipeline/components/kanban/metrics.css";
 import "@domains/pipeline/components/kanban/workflow.css";
 import "@domains/orchestration/components/orchestration-page/orchestration.css";
