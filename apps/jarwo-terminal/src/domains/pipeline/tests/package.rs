@@ -154,7 +154,7 @@ fn a_card_for_the_owner_goes_to_them_and_does_not_stop_the_rest() {
 
 #[test]
 fn the_generator_names_modules_and_files_and_is_asked_once_to_split_better() {
-    let good = |id: &str, module: &str, file: &str| part(id, module, &[], &[file]);
+    let good = |id: &str, module: &str, file: &str| Card { size: "sedang".into(), ..part(id, module, &[], &[file]) };
     assert!(pack::check_split(&[part("A1", "", &[], &["a"])], "g1").unwrap_err().contains("modul"));
     assert!(pack::check_split(&[part("A1", "Pay", &[], &[])], "g1").unwrap_err().contains("berkas"));
     assert!(pack::check_split(&[Card { decision: true, ..part("A1", "", &[], &[]) }], "g1").is_ok());
@@ -162,6 +162,10 @@ fn the_generator_names_modules_and_files_and_is_asked_once_to_split_better() {
     let list = [good("A1", "Pay", "src/tool.rs"), good("B1", "Promo", "src/tool.rs"), good("C1", "Theme", "src/tool.rs")];
     assert!(pack::check_split(&list, "g1").unwrap_err().contains("src/tool.rs"));
     assert!(pack::check_split(&list, "g1").is_ok(), "the project may force it");
+    // Small issues are the slow ones: each starts an agent.
+    let small: Vec<Card> = ["A1", "A2", "A3", "A4"].iter().map(|id| Card { size: if *id < "A3" { "kecil" } else { "sedang" }.into(), ..good(id, "Pay", "a") }).collect();
+    assert!(pack::check_split(&small, "g2").unwrap_err().contains("2 dari 4 issue berukuran kecil (A1, A2)"));
+    assert!(pack::check_split(&[part("A1", "Pay", &[], &["a"])], "g3").unwrap_err().contains("ukuran"));
 }
 
 #[test]

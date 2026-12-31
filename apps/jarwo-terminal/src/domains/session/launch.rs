@@ -163,6 +163,7 @@ fn spawn_session(mut s: Start, extra: &[String], managed: bool) -> Result<Sessio
         named: s.title.is_some() || previous.as_ref().is_some_and(|p| p.named),
         model: previous.as_ref().map(|p| p.model.clone()).unwrap_or_default(),
         level: previous.as_ref().map(|p| p.level.clone()).unwrap_or_default(),
+        effort: previous.as_ref().map(|p| p.effort.clone()).unwrap_or_default(),
     };
     let live = sessions::insert(info.clone(), pty);
     if let Some(early) = pending.lock().unwrap().take() {

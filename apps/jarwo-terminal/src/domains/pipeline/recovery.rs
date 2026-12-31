@@ -53,7 +53,7 @@ pub(super) fn checkpoint(root: &Path, p: &mut Pipeline, id: &str) -> Result<(), 
     c.status = "terblokir".into();
     c.notes.push(format!("Pemulihan dari sesi {} belum terkonfirmasi. Periksa efek operasi sebelum mencoba lagi.", c.session));
     c.session.clear();
-    save(root, &mut pending)?;
+    write(root, &mut pending)?;
     p.revision = pending.revision;
     Ok(())
 }

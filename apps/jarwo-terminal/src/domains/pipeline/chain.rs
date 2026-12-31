@@ -76,7 +76,7 @@ fn suits(s: &Orchestration, p: &Pipeline, card: &Card, worker: &sessions::Sessio
     let same = run.agent == worker.agent && run.model == worker.model;
     let spent = levels::spent(s, quota_used(&worker.agent, &worker.model));
     worker.managed && !spent && (same || levels::covers(s, card, &agent, &worker.level))
-        && p.cards.iter().filter(|c| c.session == worker.id).count() + more <= MAX_IN_A_ROW.max(s.package_max as usize)
+        && p.cards.iter().filter(|c| c.session == worker.id).count() + more <= MAX_IN_A_ROW.max(s.package_max as usize).max(package::package_of(p, s, &card.id).map_or(0, |x| x.cards.len()))
 }
 
 /// Nothing happened to the card but the work itself: no findings to check again first.

@@ -47,6 +47,11 @@ pub(crate) struct Rest {
     pub ended: u64,
     /// The error that ended it.
     pub stopped: Option<Stopped>,
+    /// It ended with a command still running, whose result will wake it again.
+    pub waits: bool,
+    /// It ended with one that was never heard of again.
+    pub left_open: bool,
+    pub last_command: String,
 }
 
 /// The conversation of `info` has a turn that has not ended. False when it cannot be read.
@@ -62,7 +67,8 @@ pub(super) fn rest(info: &SessionInfo) -> Option<Rest> {
     look(info, |log| {
         let open = log.file(info);
         let last = log.path.as_ref().and(log.journal.entries.last())?;
-        (open || (last.ended > 0 && last.ended + 1000 >= info.started_ms)).then(|| Rest { open, ended: last.ended, stopped: log.journal.stopped.clone() })
+        (open || (last.ended > 0 && last.ended + 1000 >= info.started_ms)).then(|| Rest { open, ended: last.ended, stopped: log.journal.stopped.clone(),
+            waits: log.journal.in_background(info.started_ms, now_ms()), left_open: !log.journal.background.is_empty(), last_command: log.journal.last_command.clone() })
     })
 }
 

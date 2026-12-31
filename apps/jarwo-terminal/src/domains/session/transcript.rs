@@ -34,6 +34,11 @@ pub(crate) struct Journal {
     pub(super) unasked: bool,
     /// Set while the last turn is one that an error ended.
     pub(crate) stopped: Option<Stopped>,
+    /// Commands left running in the background, by the CLI's own id (background.rs).
+    pub(super) background: std::collections::BTreeMap<String, super::background::Background>,
+    /// Commands waiting for their result: call id → command; and the last one given.
+    pub(super) commands: std::collections::HashMap<String, String>,
+    pub(crate) last_command: String,
 }
 pub(crate) struct Entry {
     pub(crate) key: String,
@@ -56,6 +61,7 @@ pub(crate) struct Stopped {
 
 impl Journal {
     pub(crate) fn record(&mut self, v: &Value, at: u64) {
+        self.note_command(v, at);
         if v["type"] != "event_msg" {
             return;
         }

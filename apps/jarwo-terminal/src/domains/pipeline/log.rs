@@ -34,6 +34,11 @@ impl Pipeline {
     pub(super) fn event(&mut self, id: &str, what: &str, args: &[&str], line: impl Into<String>) {
         let mut event = Event::new(crate::helpers::time::now_ms(), id, what, args);
         event.phone = self.orch.by_phone;
+        // The worker merges by hand first (stuck.rs). A late conflict has a new session on it soon.
+        if matches!(what, "conflict" | "early_conflict") {
+            let session = self.cards.iter().find(|c| c.id == id).map(|c| c.session.clone()).unwrap_or_default();
+            self.stuck(id, super::stuck::CONFLICT, args.last().unwrap_or(&""), &session, event.at);
+        }
         if self.orch.events.is_empty() {
             self.orch.events = older(&self.orch.log);
         }

@@ -128,6 +128,7 @@ pub fn tools() -> Value {
                                 "perkiraan": { "type": "string", "description": "e.g. 2 jam, 1 hari" },
                                 "modul": { "type": "string", "description": "The part of the product it changes, 2-3 words, the same name for every issue of that part: one agent does them in a row. Required unless keputusan is true." },
                                 "berkas": { "type": "array", "items": { "type": "string" }, "description": "Paths of the files it creates or changes (a folder ends with /). Issues of two modules that change the same file never run side by side. Required unless keputusan is true." },
+                                "ukuran": { "type": "string", "enum": ["kecil", "sedang", "besar"], "description": "Agent work it takes: kecil = under half an hour (Jarwo merges it with a neighbour), sedang, besar = more than two hours. Prefer sedang: starting an agent alone costs about ten minutes." },
                                 "keputusan": { "type": "boolean", "description": "true when it needs a choice of the owner: it is worked alone and holds nothing else back." },
                             },
                             "required": ["judul"],

@@ -20,11 +20,24 @@ pub fn issues_start(root: &Path, name: &str, agent: &str) -> Result<Value, Strin
         p.settings.generator = agent.to_string();
         Ok(p.clone())
     })?;
+    let prompt = generator_prompt(root, &p, &session);
+    if let Err(error) = launch::start(Start {
+        agent: agent.into(), cwd: root.display().to_string(), title: Some(format!("Issue Generator · {name}")),
+        cols: 120, rows: 32, resume: None, prompt: Some(prompt), chain: Vec::new(), id: Some(session.clone()),
+    }) {
+        edit(root, name, |p| { if p.issue_session == session { p.issue_session.clear(); } Ok(()) })?;
+        return Err(error);
+    }
+    open(root, name)
+}
+
+/// What the generator of a blueprint's first issues is asked.
+pub(super) fn generator_prompt(root: &Path, p: &Pipeline, session: &str) -> String {
     let dir = format!("docs/spec/{}", spec::slug(&p.name));
-    let ui = if p.ui.status == "dilewati" { String::new() } else { format!(", desain \"{}\" di kanvas (kanvas_baca)", design_name(&p)) };
+    let ui = if p.ui.status == "dilewati" { String::new() } else { format!(", desain \"{}\" di kanvas (kanvas_baca)", design_name(p)) };
     let diagrams = if flow_diagrams(root, &p.name).is_empty() { String::new() } else { ", diagram \"spec …\" di .jarwo/diagrams/ (versi alur yang berlaku)".to_string() };
     let prompt = if ui_language::agent_language().english() {
-        let ui = if p.ui.status == "dilewati" { String::new() } else { format!(", and the canvas design \"{}\" (kanvas_baca)", design_name(&p)) };
+        let ui = if p.ui.status == "dilewati" { String::new() } else { format!(", and the canvas design \"{}\" (kanvas_baca)", design_name(p)) };
         format!(
             "Break approved blueprint \"{}\" into technical issues. Read {dir}/PRD.md, {dir}/USER_FLOW.md, {dir}/DECISIONS.md, any matching flow diagrams in .jarwo/diagrams/, and the existing code{ui}. Each issue should be one agent session of work (half a day to a day). Include an ID starting with ISS-001, title, technical description with files or modules, testable acceptance criteria, priority P0 (blocking foundation) through P3, prerequisite issue IDs without cycles, labels (such as backend, frontend, db, infra, or test), and an estimate. Order issues from foundations to features. Submit all issues in English in one jarwo-terminal issue_tulis call (blueprint \"{}\", generator \"{session}\"), then stop. Do not start implementing the issues.",
             p.name, p.name
@@ -37,15 +50,7 @@ Urutkan dari fondasi (skema data, setup proyek) ke fitur. Kirim semuanya sekalig
     ) };
     let prompt = prompt + &package::split_rule(orchestration(root).package_max, ui_language::agent_language().english());
     // Contracts and decisions of the product's other repos, when it is in one.
-    let prompt = prompt + &crate::domains::knowledge::prompt_rule(root, crate::domains::knowledge::Role::Plan, "", ui_language::agent_language().english());
-    if let Err(error) = launch::start(Start {
-        agent: agent.into(), cwd: root.display().to_string(), title: Some(format!("Issue Generator · {name}")),
-        cols: 120, rows: 32, resume: None, prompt: Some(prompt), chain: Vec::new(), id: Some(session.clone()),
-    }) {
-        edit(root, name, |p| { if p.issue_session == session { p.issue_session.clear(); } Ok(()) })?;
-        return Err(error);
-    }
-    open(root, name)
+    prompt + &crate::domains::knowledge::prompt_rule(root, crate::domains::knowledge::Role::Plan, "", ui_language::agent_language().english())
 }
 
 pub(super) fn issue_running(p: &Pipeline) -> bool {
@@ -65,12 +70,23 @@ pub(super) fn submit_issues(root: &Path, name: &str, session: &str, list: &[Valu
     if session.is_empty() || snapshot.issue_session != session { return Err("Sesi ini bukan Issue Generator aktif.".into()); }
     if !snapshot.cards.is_empty() && !snapshot.issue_asked { return Err("Issue sudah tercatat di Kanban.".into()); }
     package::check_split(&cards, session)?;
+    let again = snapshot.issue_again;
     let graded = levels::assign(&s, &snapshot, &mut cards, false, levels::ask_jev);
     let first = edit(root, name, |p| {
         gate(root, p, "issues")?;
         if p.issue_session != session { return Err("Sesi ini bukan Issue Generator aktif.".into()); }
-        if p.cards.is_empty() {
+        // Asked to divide the work again (grouping.rs): this takes the place of the plan.
+        if p.issue_again {
+            let old: Vec<String> = grouping::plan(p).iter().map(|c| c.id.clone()).collect();
+            if old.is_empty() {
+                (p.issue_asked, p.issue_again) = (false, false);
+                return Ok(Vec::new());
+            }
+            p.cards.retain(|c| !old.contains(&c.id));
+        }
+        let batch = if p.cards.is_empty() {
             p.cards = cards;
+            0
         } else {
             // Asked for more ("Ada bug atau mau fitur?", requests.rs): added after the cards there.
             if !p.issue_asked { return Err("Issue sudah tercatat di Kanban.".into()); }
@@ -80,14 +96,19 @@ pub(super) fn submit_issues(root: &Path, name: &str, session: &str, list: &[Valu
             all.extend(renumber(&p.cards, cards).into_iter().map(|c| Card { batch, ..c }));
             check_deps(&all)?;
             p.cards = all;
-        }
-        p.issue_asked = false;
+            batch
+        };
+        p.plan = Some(batch);
+        (p.issue_asked, p.issue_again) = (false, false);
         p.event("", "issues", &[&count.to_string()], format!("{count} issue ditulis oleh sesi {session}"));
         if graded > 0 {
             p.event("", "levels", &[&graded.to_string()], format!("{graded} issue diberi level model"));
         }
         Ok(ready(&p.cards))
     })?;
+    if again && first.is_empty() {
+        return Ok("Tidak dicatat: sebagian issue lama sudah mulai dikerjakan, jadi pembagian lama tetap dipakai. Berhenti di sini.".into());
+    }
     // Semi-automatic and dark factory: the orchestrator starts by itself.
     let started = s.auto_start && s.mode != "manual" && orchestrate(root, name, true, "", 0).is_ok();
     if started {
@@ -176,6 +197,7 @@ pub(super) fn parse_issues(list: &[Value]) -> Result<Vec<Card>, String> {
             estimate: v["perkiraan"].as_str().unwrap_or_default().trim().into(),
             module: v["modul"].as_str().unwrap_or_default().split_whitespace().collect::<Vec<_>>().join(" ").chars().take(40).collect(),
             files: strings(&v["berkas"]).into_iter().take(40).collect(),
+            size: v["ukuran"].as_str().map(|s| s.trim().to_lowercase()).filter(|s| grouping::SIZES.contains(&s.as_str())).unwrap_or_default(),
             decision: v["keputusan"].as_bool().unwrap_or_default(),
             status: "backlog".into(),
             session: String::new(),

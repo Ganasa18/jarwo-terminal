@@ -85,6 +85,7 @@ pub struct Run {
     pub line: String,
     /// The model and the level on their own, for the Kanban card (empty without a config).
     pub model: String,
+    pub effort: String,
     pub level: String,
 }
 
@@ -210,7 +211,7 @@ pub(super) fn wait(s: &Orchestration, card: &Card, agent: &str, role: Role) -> O
 /// has to wait, and of those the one that used the least.
 pub fn concrete(s: &Orchestration, card: &Card, agent: &str, role: Role, used: impl Fn(&str, &str) -> Option<f64>) -> Result<Run, String> {
     if !is_config(agent) {
-        return Ok(Run { agent: agent.to_string(), args: Vec::new(), line: String::new(), model: String::new(), level: String::new() });
+        return Ok(Run { agent: agent.to_string(), args: Vec::new(), line: String::new(), model: String::new(), effort: String::new(), level: String::new() });
     }
     let name = agent.trim().trim_start_matches(CONFIG);
     let cfg = config_of(s, agent).ok_or_else(|| format!("Config model {name} tidak ada lagi; pilih agen atau config lain di Orkestrasi."))?;
@@ -242,6 +243,7 @@ pub fn concrete(s: &Orchestration, card: &Card, agent: &str, role: Role, used: i
         args: model_args(pick.agent.trim(), &pick.model, &pick.effort),
         line: format!("{} → {} · {model}{effort}{skipped}", level.name, agent_name(pick.agent.trim())),
         model: pick.model.trim().to_string(),
+        effort: pick.effort.trim().to_string(),
         level: level.name.clone(),
     })
 }
@@ -492,7 +494,7 @@ mod tests {
     fn a_config_runs_its_levels_agent_and_a_plain_agent_runs_as_it_is() {
         let s = settings();
         let none = |_: &str, _: &str| None;
-        assert_eq!(concrete(&s, &card(&[], ""), "claude", Role::Work, none).unwrap(), Run { agent: "claude".into(), args: vec![], line: String::new(), model: String::new(), level: String::new() });
+        assert_eq!(concrete(&s, &card(&[], ""), "claude", Role::Work, none).unwrap(), Run { agent: "claude".into(), args: vec![], line: String::new(), model: String::new(), effort: String::new(), level: String::new() });
         // No level yet: the fallback.
         let run = concrete(&s, &card(&[], ""), "config:myconfig2", Role::Work, none).unwrap();
         assert_eq!((run.agent.as_str(), run.args.join(" ")), ("codex", "-m gpt-5.6-sol -c model_reasoning_effort=medium".into()));

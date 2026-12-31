@@ -25,13 +25,15 @@ pub(super) fn reserve_recovery(p: &mut Pipeline, id: &str) -> bool {
 }
 
 /// A running session is stuck: quiet for `stall` ms while not asking the
-/// owner, or quiet a minute with its limit reached. `Some(limited)` when stuck.
+/// owner nor waiting for a command it left in the background, or quiet a
+/// minute with its limit reached. `Some(limited)` when stuck.
 pub(super) fn stuck(session: &str, stall: u64) -> Option<bool> {
     if !sessions::get(session).is_some_and(|x| x.alive && x.state != "ask") {
         return None;
     }
     // A limit its log speaks of counts from the end of that turn: the screen may go on (a countdown, a cursor).
-    if sessions::rest(session).is_some_and(|(r, quiet)| r.stopped.is_some() && quiet >= LIMIT_QUIET_MS) && limited(session) {
+    let rest = sessions::rest(session);
+    if rest.as_ref().is_some_and(|(r, quiet)| r.stopped.is_some() && *quiet >= LIMIT_QUIET_MS) && limited(session) {
         return Some(true);
     }
     let quiet = sessions::quiet_ms(session)?;
@@ -39,7 +41,17 @@ pub(super) fn stuck(session: &str, stall: u64) -> Option<bool> {
         return None;
     }
     let hit = limited(session);
-    (hit || quiet >= stall).then_some(hit)
+    (hit || (quiet >= stall && !rest.is_some_and(|(r, _)| r.waits))).then_some(hit)
+}
+
+/// Why a session is given up on, for the log of what got stuck (stuck.rs).
+fn cause(session: &str, limit: bool, silent: bool) -> &'static str {
+    match (limit, silent) {
+        (true, _) => stuck::LIMIT,
+        (_, true) if sessions::rest(session).is_some_and(|(r, _)| r.left_open) => stuck::SILENT_OPEN,
+        (_, true) => stuck::SILENT,
+        _ => stuck::ENDED,
+    }
 }
 
 /// A QA run ended without a verdict (`why`): its VM stops and keeps the
@@ -134,6 +146,8 @@ pub(super) fn recover_testers(root: &Path, p: &mut Pipeline, s: &Orchestration, 
     }
     let moved = !gone.is_empty();
     for (id, why, limit, stop) in gone {
+        let tester = p.cards.iter().find(|c| c.id == id).map(|c| c.tester.clone()).unwrap_or_default();
+        p.stuck_quiet(&id, cause(&tester, limit, stop), &why, &tester);
         tell.extend(qa_again(root, p, s, &id, &why, limit, stop));
     }
     moved
@@ -160,6 +174,7 @@ pub(super) fn quota_line(agent: &str, used: f64, limit: u32) -> String {
 pub(super) fn retry_later(root: &Path, p: &mut Pipeline, s: &Orchestration, id: &str, why: &str) -> Option<String> {
     let limit = limit_hit(why.lines().next().unwrap_or_default());
     let card = p.cards.iter().find(|c| c.id == id)?.clone();
+    p.stuck(id, if limit { stuck::LIMIT } else { stuck::SERVICE }, why, &card.session, now_ms());
     let agent = agent_for(s, p, &card, "");
     let mut left = card.clone();
     left.tried.extend(sessions::get(&card.session).filter(|_| !limit).map(|x| levels::key(&x.agent, &x.model)));
@@ -234,16 +249,24 @@ pub(super) fn recover_ended(root: &Path, p: &mut Pipeline, s: &Orchestration, te
         } else if reviewer {
             let limit = stall.unwrap_or_else(|| limited(&session));
             let why = if limit { LIMIT_WHY } else if stall.is_some() { "AI reviewer tidak merespons" } else { "AI reviewer berakhir tanpa laporan" };
+            p.stuck_quiet(&id, cause(&session, limit, stall.is_some()), why, &session);
             if stall.is_some() { sessions::stop(&session); }
             tell.extend(review_again(root, p, s, &id, why, limit));
         } else if let Some(limit) = stall {
             let why = if limit { LIMIT_WHY.to_string() } else { format!("{} menit tanpa output", STALL_MS / 60_000) };
+            p.stuck_quiet(&id, cause(&session, limit, true), &why, &session);
             sessions::stop(&session);
             tell.extend(worker_failed(root, p, s, &id, &why));
         } else if from_before_start(&session) {
+            let at = sessions::get(&session).map(|x| x.last_ms);
             tell.extend(worker_resumed(root, p, s, &id));
+            if let Some(at) = at {
+                p.stuck(&id, stuck::CLOSED, "Jarwo ditutup saat dikerjakan", &session, at);
+            }
         } else {
-            let why = if limited(&session) { LIMIT_WHY } else { "sesi agen berakhir sebelum melapor selesai" };
+            let limit = limited(&session);
+            let why = if limit { LIMIT_WHY } else { "sesi agen berakhir sebelum melapor selesai" };
+            p.stuck_quiet(&id, cause(&session, limit, false), why, &session);
             tell.extend(worker_failed(root, p, s, &id, why));
         }
     }

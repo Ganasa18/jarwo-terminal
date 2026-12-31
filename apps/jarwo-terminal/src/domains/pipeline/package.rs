@@ -1,6 +1,7 @@
 //! Packages: cards that change the same part of the product, worked as one.
 //!
-//! The issue generator writes each card's module and the files it changes.
+//! The issue generator writes each card's module and the files it changes; which
+//! cards make a package is in grouping.rs.
 //! Cards of one module make packages of at most `package_max` cards. One agent
 //! does a package's cards in a row on one branch (chain.rs), with quick tests
 //! for each card; the whole test suite, the review and QA come once, at its
@@ -14,63 +15,12 @@
 //! goes into the main branch (`final_check`).
 
 use super::*;
+use super::grouping::Package;
 
 /// The sizes the owner can pick on the Orkestrasi page.
 pub const PACKAGE_SIZES: [u32; 4] = [2, 3, 4, 6];
 /// A package's worker was asked for the whole test suite (kept in the last card's notes).
 const ASKED: &str = "Akhir paket: seluruh tes dijalankan sekali.";
-
-/// Cards of one module, in the board's order.
-#[derive(Serialize, Clone, Debug, PartialEq)]
-pub struct Package {
-    pub name: String,
-    pub cards: Vec<String>,
-}
-
-fn same(a: &str, b: &str) -> bool {
-    a.trim().to_lowercase() == b.trim().to_lowercase()
-}
-
-fn packed(c: &Card) -> bool {
-    !c.module.trim().is_empty() && !c.decision && !c.last_check
-}
-
-/// Every card `id` waits for, over the others too.
-fn before<'a>(cards: &'a [Card], id: &str) -> HashSet<&'a str> {
-    let deps = |id: &str| cards.iter().find(|c| c.id == id).map(|c| c.deps.as_slice()).unwrap_or_default();
-    let mut found = HashSet::new();
-    let mut next: Vec<&str> = deps(id).iter().map(String::as_str).collect();
-    while let Some(id) = next.pop() {
-        if found.insert(id) {
-            next.extend(deps(id).iter().map(String::as_str));
-        }
-    }
-    found
-}
-
-/// The board's packages. A module larger than `max` is split, also where a
-/// card waits for another module that waits for this package itself, and where
-/// the owner asked for more issues later.
-pub fn packages(cards: &[Card], max: u32) -> Vec<Package> {
-    struct Open<'a> { module: &'a str, batch: u32, cards: Vec<&'a str> }
-    let mut open: Vec<Open> = Vec::new();
-    for c in cards.iter().filter(|c| packed(c)) {
-        let at = open.iter().rposition(|x| x.batch == c.batch && same(x.module, &c.module)).filter(|at| {
-            let has = &open[*at].cards;
-            let through = || before(cards, &c.id).into_iter().filter(|d| !has.contains(d)).any(|d| before(cards, d).iter().any(|e| has.contains(e)));
-            has.len() < max.max(1) as usize && !through()
-        });
-        match at {
-            Some(at) => open[at].cards.push(&c.id),
-            None => open.push(Open { module: c.module.trim(), batch: c.batch, cards: vec![&c.id] }),
-        }
-    }
-    open.iter().enumerate().map(|(i, x)| {
-        let of = |upto: usize| open[..upto].iter().filter(|y| same(y.module, x.module)).count();
-        let name = if of(open.len()) > 1 { format!("{} {}", x.module, of(i) + 1) } else { x.module.to_string() };
-        Package { name, cards: x.cards.iter().map(|id| id.to_string()).collect() }
-    }).collect()
-}
 
 /// The package `id` is in.
 pub(super) fn package_of(p: &Pipeline, s: &Orchestration, id: &str) -> Option<Package> {
@@ -87,12 +37,12 @@ pub(super) fn left_in(p: &Pipeline, s: &Orchestration, id: &str) -> usize {
     package_of(p, s, id).map_or(1, |x| p.cards.iter().filter(|c| c.status == "backlog" && x.cards.contains(&c.id)).count().max(1))
 }
 
-fn path(file: &str) -> String {
+pub(super) fn path(file: &str) -> String {
     file.trim().trim_matches('`').replace('\\', "/").trim_start_matches("./").trim_end_matches('*').to_lowercase()
 }
 
 /// The file (or folder, written "src/pay/") both change.
-fn shared<'a>(a: &'a Card, b: &Card) -> Option<&'a str> {
+pub(super) fn shared<'a>(a: &'a Card, b: &Card) -> Option<&'a str> {
     let covers = |dir: &str, file: &str| dir.ends_with('/') && file.starts_with(dir);
     a.files.iter().find(|x| {
         let x = path(x);
@@ -375,6 +325,13 @@ pub(super) fn check_split(cards: &[Card], session: &str) -> Result<(), String> {
     for (file, m) in by_file.iter().filter(|(_, m)| m.len() > 2).take(8) {
         lines.push(format!("- {file}: diubah {} modul ({})", m.len(), m.join(", ")));
     }
+    if let Some(c) = cards.iter().find(|c| c.size.is_empty() && !c.decision) {
+        lines.push(format!("- {}: isi ukuran (kecil, sedang, besar)", c.id));
+    }
+    let small: Vec<&str> = cards.iter().filter(|c| c.size == grouping::SIZES[0] && !c.decision).map(|c| c.id.as_str()).collect();
+    if cards.len() >= 4 && small.len() * 3 > cards.len() {
+        lines.push(format!("- {} dari {} issue berukuran kecil ({}): gabungkan dengan issue tetangganya, karena agen butuh sekitar 10 menit hanya untuk mulai", small.len(), cards.len(), small.join(", ")));
+    }
     let alone = modules.iter().filter(|(_, n)| *n == 1).count();
     if cards.len() >= 6 && alone * 2 > modules.len() {
         lines.push(format!("- {alone} dari {} modul hanya berisi satu issue", modules.len()));
@@ -384,7 +341,7 @@ pub(super) fn check_split(cards: &[Card], session: &str) -> Result<(), String> {
     }
     told.push(session.into());
     Err(format!(
-        "Belum dicatat. Pembagian ini membuat agen saling menunggu:\n{}\nPindahkan bagian bersama ke satu issue fondasi yang dikerjakan lebih dulu, sehingga tiap fitur cukup menambah file sendiri; gabungkan modul kecil yang berdekatan. Bila struktur proyek memang memaksanya, kirim lagi daftar yang sama.",
+        "Belum dicatat. Pembagian ini memperlambat agen:\n{}\nPindahkan bagian bersama ke satu issue fondasi yang dikerjakan lebih dulu, sehingga tiap fitur cukup menambah file sendiri; gabungkan modul kecil yang berdekatan. Bila struktur proyek memang memaksanya, kirim lagi daftar yang sama.",
         lines.join("\n")
     ))
 }
@@ -392,8 +349,8 @@ pub(super) fn check_split(cards: &[Card], session: &str) -> Result<(), String> {
 /// What the generator is told about dividing the work.
 pub(super) fn split_rule(max: u32, english: bool) -> String {
     if english {
-        format!(" Give each issue modul: the part of the product it changes, two or three words, the same name for every issue of that part. One agent does the issues of a module in a row, up to {max}, with one review and one QA run, so put issues that change the same files in the same module and avoid modules of a single small issue. Give berkas: the paths of the files it creates or changes, as exact as the code lets you say (a folder ends with /). Two modules that change the same file cannot run side by side: put what features share (schema, routes, registries, shared types) in one foundation issue done first, and let each feature add its own file instead of growing a shared one. Set keputusan to true on an issue that needs a choice of the owner (a colour, a price, a wording); let other issues depend on it only when they really cannot start without the answer.")
+        format!(" Give each issue modul: the part of the product it changes, two or three words, the same name for every issue of that part. One agent does the issues of a module in a row, up to {max}, with one review and one QA run, so put issues that change the same files in the same module and avoid modules of a single small issue. Give berkas: the paths of the files it creates or changes, as exact as the code lets you say (a folder ends with /). Two modules that change the same file cannot run side by side: put what features share (schema, routes, registries, shared types) in one foundation issue done first, and let each feature add its own file instead of growing a shared one. Do not make issues too small: an agent needs about ten minutes only to start (reading the code, preparing its folder), so one issue is one part the owner can try right away, and a change of a few lines belongs to the issue next to it. Give ukuran: kecil (less than half an hour of agent work), sedang, or besar (more than two hours). Set keputusan to true on an issue that needs a choice of the owner (a colour, a price, a wording); let other issues depend on it only when they really cannot start without the answer.")
     } else {
-        format!(" Isi modul di tiap issue: bagian produk yang diubah, dua atau tiga kata, dengan nama yang sama untuk semua issue di bagian itu. Satu agen mengerjakan issue satu modul berurutan, sampai {max}, dengan satu review dan satu QA; jadi taruh issue yang mengubah file yang sama di modul yang sama, dan hindari modul yang hanya berisi satu issue kecil. Isi berkas: path file yang dibuat atau diubah, setepat yang bisa dilihat dari kode (folder diakhiri /). Dua modul yang mengubah file yang sama tidak bisa jalan berdampingan: taruh yang dipakai bersama (skema, rute, registry, tipe bersama) di satu issue fondasi yang dikerjakan lebih dulu, dan biarkan tiap fitur menambah file sendiri, bukan memperbesar file bersama. Isi keputusan true pada issue yang butuh pilihan pemilik (warna, harga, kalimat); issue lain bergantung padanya hanya bila memang tidak bisa mulai tanpa jawabannya.")
+        format!(" Isi modul di tiap issue: bagian produk yang diubah, dua atau tiga kata, dengan nama yang sama untuk semua issue di bagian itu. Satu agen mengerjakan issue satu modul berurutan, sampai {max}, dengan satu review dan satu QA; jadi taruh issue yang mengubah file yang sama di modul yang sama, dan hindari modul yang hanya berisi satu issue kecil. Isi berkas: path file yang dibuat atau diubah, setepat yang bisa dilihat dari kode (folder diakhiri /). Dua modul yang mengubah file yang sama tidak bisa jalan berdampingan: taruh yang dipakai bersama (skema, rute, registry, tipe bersama) di satu issue fondasi yang dikerjakan lebih dulu, dan biarkan tiap fitur menambah file sendiri, bukan memperbesar file bersama. Jangan membuat issue terlalu kecil: agen butuh sekitar sepuluh menit hanya untuk mulai (membaca kode, menyiapkan folder), jadi satu issue adalah satu bagian yang bisa langsung dicoba pemilik, dan perubahan beberapa baris masuk ke issue di dekatnya. Isi ukuran: kecil (di bawah setengah jam kerja agen), sedang, atau besar (lebih dari dua jam). Isi keputusan true pada issue yang butuh pilihan pemilik (warna, harga, kalimat); issue lain bergantung padanya hanya bila memang tidak bisa mulai tanpa jawabannya.")
     }
 }

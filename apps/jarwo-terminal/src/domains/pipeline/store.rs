@@ -99,7 +99,14 @@ pub(super) fn save(root: &Path, p: &mut Pipeline) -> Result<(), String> {
     let now = crate::helpers::time::now_ms();
     for card in &mut p.cards {
         diagnostics::observe(card, now);
+        cast::note(card, now);
     }
+    stuck::settle(root, p, now);
+    write(root, p)
+}
+
+/// Saved as it is: nothing is concluded from it (recovery::checkpoint).
+pub(super) fn write(root: &Path, p: &mut Pipeline) -> Result<(), String> {
     crate::domains::usage::sessions::kick(diagnostics::runs(p));
     p.revision += 1;
     let text = serde_json::to_string_pretty(p).map_err(|e| e.to_string())?;
