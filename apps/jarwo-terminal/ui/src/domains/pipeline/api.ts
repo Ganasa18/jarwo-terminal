@@ -22,6 +22,8 @@ export interface PipelineApi {
   /** A card in Review (or blocked) back to its agent with what to change. */
   flowCardRevise(root: string, name: string, id: string, notes: string): Promise<FlowOpened>;
   flowOrchestrate(root: string, name: string, run: boolean, agent: string, parallel: number): Promise<FlowOpened>;
+  /** Pause, and end every agent on a card too; their work stays in its folder. */
+  flowStopAll(root: string, name: string): Promise<FlowOpened>;
   flowSettingsSave(root: string, name: string, settings: FlowSettings): Promise<FlowOpened>;
   onFlow(changed: (e: { root: string; name: string }) => void): void;
 }
@@ -43,6 +45,7 @@ export function createPipelineApi(client: ApiClient): PipelineApi {
     flowCardMove: (root, name, id, status, agent = "") => call("flow_card_move", { root, name, id, status, agent }),
     flowCardRevise: (root, name, id, notes) => call("flow_card_revise", { root, name, id, notes }),
     flowOrchestrate: (root, name, run, agent, parallel) => call("flow_orchestrate", { root, name, run, agent, parallel }),
+    flowStopAll: (root, name) => call("flow_stop_all", { root, name }),
     flowSettingsSave: (root, name, settings) => call("flow_settings_save", { root, name, settings }),
     onFlow: (changed) => on<{ root: string; name: string }>("flow-changed", changed),
   };

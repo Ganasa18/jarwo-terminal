@@ -3,6 +3,7 @@ use super::*;
 mod chain;
 mod convergence;
 mod factory_speed;
+mod package;
 mod review_stuck;
 mod test_gate;
 
@@ -140,6 +141,24 @@ fn a_card_every_agent_failed_on_waits_in_the_backlog() {
     assert!(!held(&p));
 }
 
+/// The owner stopped everything: a worker that ends is not replaced, now or
+/// after a restart of Jarwo; the card waits until they start it again.
+#[test]
+fn no_agent_takes_over_while_the_owner_paused_it() {
+    let root = std::env::temp_dir().join(format!("jt-paused-{}-{}", std::process::id(), crate::helpers::time::now_ms()));
+    let s = Orchestration { executor: "claude".into(), ..Default::default() };
+    for resumed in [false, true] {
+        let mut p = Pipeline { name: "Toko".into(), ..Default::default() };
+        p.orch.paused = true;
+        p.cards = vec![Card { session: "s-gone".into(), ..card("ISS-001", "P0", &[], "dikerjakan") }];
+        let tell = if resumed { worker_resumed(&root, &mut p, &s, "ISS-001") } else { worker_failed(&root, &mut p, &s, "ISS-001", "10 menit tanpa output") };
+        assert!(tell.unwrap().contains("eksekusi dijeda"));
+        let c = &p.cards[0];
+        assert_eq!((c.status.as_str(), c.session.as_str(), c.hold_until, c.recoveries, c.work_attempts), ("backlog", "", 0, 0, 0));
+        assert!(!watched(&p));
+    }
+}
+
 #[test]
 fn issues_from_the_generator() {
     let list = serde_json::json!([
@@ -247,8 +266,8 @@ fn accepted_blueprint_issues_enter_kanban_in_dependency_order() {
     review_decide(&root, name, "ui", "setuju", "").unwrap();
     edit(&root, name, |p| { p.issue_session = "generator".into(); Ok(()) }).unwrap();
     let list = json!([
-        {"kode":"ISS-001","judul":"Fondasi","prioritas":"P2"},
-        {"kode":"ISS-002","judul":"API","prioritas":"P0","tergantung":["ISS-001"]},
+        {"kode":"ISS-001","judul":"Fondasi","prioritas":"P2","modul":"Dasar","berkas":["src/db.rs"]},
+        {"kode":"ISS-002","judul":"API","prioritas":"P0","tergantung":["ISS-001"],"modul":"API","berkas":["src/api.rs"]},
     ]);
     let list = list.as_array().unwrap();
     assert!(submit_issues(&root, name, "other", list).is_err());
@@ -679,8 +698,8 @@ fn issues_asked_for_later_are_added_after_the_cards_there() {
         Ok(())
     }).unwrap();
     let list = json!([
-        {"kode":"ISS-001","judul":"Stop menghentikan rekaman","prioritas":"P1"},
-        {"kode":"ISS-002","judul":"Ekspor CSV","prioritas":"P2","tergantung":["ISS-001"]},
+        {"kode":"ISS-001","judul":"Stop menghentikan rekaman","prioritas":"P1","modul":"Rekam","berkas":["src/rec.rs"]},
+        {"kode":"ISS-002","judul":"Ekspor CSV","prioritas":"P2","tergantung":["ISS-001"],"modul":"Ekspor","berkas":["src/csv.rs"]},
     ]);
     let list = list.as_array().unwrap();
     assert!(submit_issues(&root, name, "gen", list).is_err(), "not asked: the cards stay as they are");

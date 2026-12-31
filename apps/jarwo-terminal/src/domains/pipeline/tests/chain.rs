@@ -6,7 +6,7 @@ use super::super::test_gate as tg;
 use crate::domains::workspace::worktrees::{self, git};
 
 /// A repo with a board in dark factory, and the first card's folder.
-struct Shop(PathBuf);
+pub(super) struct Shop(pub(super) PathBuf);
 
 fn run(dir: &Path, args: &[&str]) -> String {
     git(dir, args, 30).unwrap()
@@ -18,7 +18,7 @@ fn write(dir: &Path, file: &str, text: &str) {
     std::fs::write(path, text).unwrap();
 }
 
-fn commit(dir: &Path, file: &str, text: &str) {
+pub(super) fn commit(dir: &Path, file: &str, text: &str) {
     write(dir, file, text);
     run(dir, &["add", "-A"]);
     run(dir, &["commit", "-qm", file]);
@@ -27,7 +27,7 @@ fn commit(dir: &Path, file: &str, text: &str) {
 const TESTS: &str = "#[test]\nfn pays() { assert_eq!(1, 1); }\n#[test]\nfn refunds() { assert_eq!(2, 2); }\n";
 
 impl Shop {
-    fn new(tag: &str, cards: Vec<Card>) -> Shop {
+    pub(super) fn new(tag: &str, cards: Vec<Card>) -> Shop {
         std::env::set_var("JARWO_WORKTREES", std::env::temp_dir().join(format!("jarwo-test-home-{}", std::process::id())));
         let root = blueprint_with_prd(tag);
         std::fs::write(spec::folder(&root, "Rev").unwrap().join("USER_FLOW.md"), "# Alur").unwrap();
@@ -49,19 +49,19 @@ impl Shop {
         Shop(root)
     }
 
-    fn state(&self) -> Pipeline { load(&self.0, "Rev").unwrap() }
+    pub(super) fn state(&self) -> Pipeline { load(&self.0, "Rev").unwrap() }
 
-    fn card(&self, id: &str) -> Card { self.state().cards.into_iter().find(|c| c.id == id).unwrap() }
+    pub(super) fn card(&self, id: &str) -> Card { self.state().cards.into_iter().find(|c| c.id == id).unwrap() }
 
-    fn folder(&self, id: &str) -> PathBuf { branches::card_dir(&self.0, &orchestration(&self.0), &self.state(), &self.card(id)).unwrap() }
+    pub(super) fn folder(&self, id: &str) -> PathBuf { branches::card_dir(&self.0, &orchestration(&self.0), &self.state(), &self.card(id)).unwrap() }
 
     /// The worker reports `id` done, as `tool.rs` hands it on.
-    fn carry_on(&self, id: &str) -> Option<String> {
+    pub(super) fn carry_on(&self, id: &str) -> Option<String> {
         let s = orchestration(&self.0);
         edit(&self.0, "Rev", |p| Ok(line::carry_on(&self.0, p, &s, id, "PASS | cargo test | 9 passed", Some(worker()), None))).unwrap()
     }
 
-    fn send(&self, session: &str, id: &str, status: &str, note: &str) -> String {
+    pub(super) fn send(&self, session: &str, id: &str, status: &str, note: &str) -> String {
         report(&self.0, "Rev", session, id, status, note, ("", "")).unwrap()
     }
 
@@ -83,7 +83,7 @@ impl Shop {
 impl Drop for Shop {
     fn drop(&mut self) {
         RUNNING.lock().unwrap().retain(|(r, _)| r != &self.0);
-        for id in ["ISS-001", "ISS-002", "ISS-003"] {
+        for id in ["ISS-001", "ISS-002", "ISS-003", "ISS-004", "ISS-005"] {
             if let Some(dir) = worktrees::checked_out(&self.0, &format!("issue/{id}")) { let _ = worktrees::release(&dir); }
         }
         if let Some(dir) = worktrees::checked_out(&self.0, "dev/rev") { let _ = worktrees::release(&dir); }
@@ -105,7 +105,8 @@ fn first() -> Card {
 #[test]
 fn the_worker_goes_on_only_when_one_card_waited() {
     let board = |cards: Vec<Card>| Pipeline { cards, ..Default::default() };
-    let next = |p: &Pipeline| line::follower(p, &p.cards[0]).map(|c| c.id.clone());
+    let s = Orchestration::default();
+    let next = |p: &Pipeline| line::follower(p, &s, &p.cards[0]).map(|c| c.id.clone());
     assert_eq!(next(&board(vec![first(), card("B", "P1", &["ISS-001"], "backlog"), card("C", "P0", &[], "backlog")])).as_deref(), Some("B"));
     // Two that waited run side by side; one that waits for more is not ready.
     assert_eq!(next(&board(vec![first(), card("B", "P1", &["ISS-001"], "backlog"), card("C", "P1", &["ISS-001"], "backlog")])), None);
@@ -227,7 +228,7 @@ fn a_session_is_not_closed_while_its_next_card_uses_it() {
     assert!(!line::in_use(&p, "worker"));
 }
 
-const PASS: &str = "PASS | cargo test | 9 passed";
+pub(super) const PASS: &str = "PASS | cargo test | 9 passed";
 
 fn reviewed(tag: &str, tests: &str) -> Shop {
     let b = Shop::new(tag, vec![first()]);

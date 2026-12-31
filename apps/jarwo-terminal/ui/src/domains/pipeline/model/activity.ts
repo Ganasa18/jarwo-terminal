@@ -28,6 +28,9 @@ function describe(text: string, issue: string | undefined): { event: string; sou
   const started = /^Orchestrator mulai: (\d+) paralel, agen .+$/.exec(text);
   if (started) return { event: `Eksekusi dimulai · maksimal ${started[1]} sesi paralel`, source: "Orchestrator" };
   if (text.startsWith("Orchestrator dihentikan pemilik")) return { event: "Eksekusi dijeda oleh pemilik", source: "Pemilik" };
+  if (text.startsWith("Semua proses dihentikan pemilik")) return { event: "Semua proses dihentikan", source: "Pemilik" };
+  if (issue && text.startsWith(`${issue}: pemeriksaan akhir `)) return { event: "Pemeriksaan akhir ditambahkan", source: "Orchestrator" };
+  if (issue && text.startsWith(`${issue}: akhir paket, `)) return { event: "Akhir paket: seluruh tes dijalankan", source: "Orchestrator" };
   if (text.startsWith("Dijeda: kuota ")) return { event: "Eksekusi dijeda karena kuota agen", source: "Orchestrator" };
   if (text.startsWith("Orchestrator dijeda:")) return { event: "Orchestrator dijeda", source: "Orchestrator" };
   if (text.startsWith("Berhenti: agen tidak bisa dijalankan")) return { event: "Agen eksekusi gagal dimulai", source: "Orchestrator" };

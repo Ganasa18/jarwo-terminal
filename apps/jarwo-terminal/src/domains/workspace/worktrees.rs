@@ -424,11 +424,34 @@ pub fn merge_branch(into: &Path, branch: &str, message: &str) -> Result<(), Merg
     Ok(())
 }
 
+/// Removes a worktree's folder. On Windows git empties the folder behind a
+/// junction too (an agent links `node_modules` to the owner's checkout to save
+/// an install), so the links go first; one that cannot be removed stops it.
+fn take_away(root: &Path, path: &Path) -> Result<(), String> {
+    unlink(path).map_err(|e| format!("Link di {} tidak bisa dilepas: {e}", path.display()))?;
+    git(root, &["worktree", "remove", "--force", &path.display().to_string()], 120).map(|_| ())
+}
+
+/// Removes every folder link (junction, symlink) under `dir`, never what it points to.
+fn unlink(dir: &Path) -> std::io::Result<()> {
+    for entry in std::fs::read_dir(dir)? {
+        let entry = entry?;
+        let kind = entry.file_type()?;
+        if kind.is_symlink() {
+            let at = entry.path();
+            std::fs::remove_dir(&at).or_else(|_| std::fs::remove_file(&at))?;
+        } else if kind.is_dir() {
+            unlink(&entry.path())?;
+        }
+    }
+    Ok(())
+}
+
 /// A worktree of ours goes; its branch stays. Folders not made by Jarwo are left alone.
 pub fn release(path: &Path) -> Result<(), String> {
     let path = ours(&path.display().to_string())?;
     let root = main_root(&path)?;
-    git(&root, &["worktree", "remove", "--force", &path.display().to_string()], 120)?;
+    take_away(&root, &path)?;
     setups().lock().unwrap().remove(&norm(&path.display().to_string()));
     Ok(())
 }
@@ -624,7 +647,7 @@ pub fn remove(path: &str) -> Result<(), String> {
 }
 
 fn remove_at(root: &Path, path: &Path, branch: &str) -> Result<(), String> {
-    git(root, &["worktree", "remove", "--force", &path.display().to_string()], 120)?;
+    take_away(root, path)?;
     let _ = git(root, &["branch", "-D", branch], 30);
     let _ = git(root, &["config", "--unset", &format!("branch.{branch}.jarwobase")], 15);
     setups().lock().unwrap().remove(&norm(&path.display().to_string()));

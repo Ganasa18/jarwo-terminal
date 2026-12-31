@@ -321,6 +321,8 @@ export const EN_B: Record<string, string> = {
   "Dependensi → prioritas": "Dependencies → priority",
   "Aktivitas eksekusi akan muncul di sini.": "Run activity appears here.",
   "Terkunci ·": "Locked ·",
+  "Terkunci · Sesi agen": "Locked · Agent session",
+  "Terkunci · {0}": "Locked · {0}",
   "{0} siap": "{0} ready",
 
   // UI review (pipeline-ui)

@@ -1,6 +1,7 @@
 // Cards that wait, each for another reason, for the browser preview:
-// localStorage "jarwo.sample.kanban" = "waiting" (model/wait-reason.ts).
-import type { FlowCard } from "@shared/api/types";
+// localStorage "jarwo.sample.kanban" = "waiting" (model/wait-reason.ts), or
+// "packages": cards worked per module (model/packages.ts).
+import type { FlowCard, FlowPackage } from "@shared/api/types";
 
 const card = (id: string, title: string, status: FlowCard["status"], notes: string[], more: Partial<FlowCard> = {}): FlowCard => ({
   id, title, status, notes: ["Dijalankan orchestrator di sesi t1.", ...notes], priority: "P1", deps: [], body: "", criteria: ["Tes proyek lulus."], labels: ["backend", "test"], estimate: "1 hari", session: "", ...more,
@@ -15,4 +16,24 @@ const WAITING: FlowCard[] = [
   card("ISS-023", "Intent words in the chat", "terblokir", ["Perlu keputusan atau perbaikan lingkungan dari pemilik.\nREQUIREMENT | Which languages must it know?"]),
 ];
 
-export const sampleWaiting = (): FlowCard[] => (globalThis.localStorage?.getItem("jarwo.sample.kanban") === "waiting" ? structuredClone(WAITING) : []);
+const part = (id: string, title: string, status: FlowCard["status"], module: string, more: Partial<FlowCard> = {}): FlowCard =>
+  ({ ...card(id, title, status, [], more), notes: [], module, labels: [], estimate: "" });
+
+const PACKED: FlowCard[] = [
+  part("ISS-010", "Order schema and status", "selesai", "Orders"),
+  part("ISS-011", "Save an order", "selesai", "Orders"),
+  part("ISS-012", "Order history", "selesai", "Orders"),
+  part("ISS-013", "Pick a payment method", "review", "Payment", { ai_waiting: true, files: ["src/pay/methods.ts"] }),
+  part("ISS-014", "Pay with QRIS", "dikerjakan", "Payment", { session: "sample-worker", chain: ["ISS-013"], files: ["src/pay/qris.ts", "src/checkout.ts"] }),
+  part("ISS-015", "Partial refund", "backlog", "Payment", { files: ["src/pay/refund.ts"] }),
+  part("ISS-016", "Receipt and email", "backlog", "Payment", { files: ["src/pay/receipt.ts"] }),
+  part("ISS-017", "Promo codes", "backlog", "Promo", { files: ["src/checkout.ts", "src/promo.ts"] }),
+  part("ISS-018", "Choose the shop's theme colour", "backlog", "", { decision: true }),
+];
+
+const sample = () => globalThis.localStorage?.getItem("jarwo.sample.kanban") ?? "";
+export const sampleWaiting = (): FlowCard[] => structuredClone(sample() === "waiting" ? WAITING : sample() === "packages" ? PACKED : []);
+export const samplePackages = (): FlowPackage[] => (sample() === "packages"
+  ? ["Orders", "Payment", "Promo"].map((name) => ({ name, cards: PACKED.filter((c) => c.module === name).map((c) => c.id) })) : []);
+export const sampleHolds = (cards: FlowCard[]): Record<string, { package: string; file: string }> => (sample() === "packages" && cards.some((c) => c.id === "ISS-014" && c.status === "dikerjakan")
+  ? { "ISS-015": { package: "Payment", file: "" }, "ISS-016": { package: "Payment", file: "" }, "ISS-017": { package: "Payment", file: "src/checkout.ts" } } : {});

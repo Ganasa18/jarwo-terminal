@@ -110,7 +110,7 @@ pub(super) fn context(root: &Path, p: &Pipeline, c: &Card) -> Result<String, Str
     let mut hash = Sha256::new();
     hash.update(json!([c.id, c.title, c.body, c.criteria, c.deps, c.labels,
         p.prd.round, p.prd.status, p.alur.round, p.alur.status, p.ui.round, p.ui.status, p.ui.target]).to_string());
-    for x in chain::earlier(p, c) {
+    for x in chain::earlier(p, c).chain(p.cards.iter().filter(|x| c.qa_with.contains(&x.id))) {
         hash.update(json!([x.id, x.title, x.body, x.criteria]).to_string());
     }
     let dir = spec::folder(root, &p.name)?;

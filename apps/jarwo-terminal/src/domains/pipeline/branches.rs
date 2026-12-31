@@ -21,9 +21,11 @@ pub fn dev_branch(p: &Pipeline) -> String {
     format!("dev/{}", worktrees::slug(&spec::slug(&p.name)))
 }
 
-/// The card's branch: in a chain, the one its first card began (chain.rs).
+/// The card's branch: in a chain, the one its first card began (chain.rs),
+/// also after the chain was merged and QA sends one of its cards back.
 pub fn issue_branch(c: &Card) -> String {
-    format!("issue/{}", c.chain.first().unwrap_or(&c.id))
+    let merged = (!c.on_branch.is_empty()).then_some(&c.on_branch);
+    format!("issue/{}", c.chain.first().or(merged).unwrap_or(&c.id))
 }
 
 /// The commit the card's work is at now: its branch, else the workspace's
@@ -166,6 +168,9 @@ pub(super) fn checked_change(root: &Path, s: &Orchestration, p: &Pipeline, c: &C
     if head.is_empty() || tree.is_empty() || tree.starts_with("dirty-") {
         return Err("Periksa perubahan yang belum di-commit sebelum menggabungkan.".into());
     }
+    if package::nothing_changed(root, s, p, c) {
+        return Ok(Some(head));
+    }
     let edits = test_edits::between(root, &dev_branch(p), &head, c.security_head.is_some())?
         .ok_or("Tidak ada perubahan terhadap cabang integrasi. Periksa hasil pekerjaan.")?;
     if let Some(why) = test_edits::objection(&edits, (!c.reviewer.is_empty()).then_some(report)) {
@@ -237,8 +242,8 @@ pub(super) fn conflict_note(p: &Pipeline, c: &Card, files: &[String]) -> String 
     let (issue, dev) = (issue_branch(c), dev_branch(p));
     let files = files.join(", ");
     say(
-        format!("Branch {issue} lolos review tapi bentrok dengan {dev} di: {files}. Kalau git status bilang folder ini masih di tengah rebase, selesaikan (git rebase --continue) atau batalkan (git rebase --abort) dulu. Lalu gabungkan {dev} ke {issue} di folder ini dengan git merge {dev}, bukan rebase, dan selesaikan konfliknya. Lockfile (Cargo.lock, package-lock.json…): ambil versi {dev} (git checkout --theirs) lalu biarkan build menulisnya ulang. Jalankan tes, commit, lalu lapor selesai lagi."),
-        format!("Branch {issue} passed review but conflicts with {dev} in: {files}. If git status says this folder is in the middle of a rebase, finish it (git rebase --continue) or abort it (git rebase --abort) first. Then merge {dev} into {issue} in this folder with git merge {dev}, not a rebase, and resolve the conflicts. Lockfiles (Cargo.lock, package-lock.json…): take the {dev} version (git checkout --theirs) and let the build rewrite it. Run the tests, commit, then report selesai again."),
+        format!("Branch {issue} lolos review tapi bentrok dengan {dev} di: {files}. Kalau git status bilang folder ini masih di tengah rebase, selesaikan (git rebase --continue) atau batalkan (git rebase --abort) dulu. Lalu gabungkan {dev} ke {issue} di folder ini dengan git merge {dev}, bukan rebase, dan selesaikan konfliknya. Lockfile (Cargo.lock, package-lock.json…): ambil versi {dev} (git checkout --theirs) lalu biarkan build menulisnya ulang. Jalankan hanya tes untuk file yang bentrok dan yang memakainya, bukan seluruh tes, commit, lalu lapor selesai lagi."),
+        format!("Branch {issue} passed review but conflicts with {dev} in: {files}. If git status says this folder is in the middle of a rebase, finish it (git rebase --continue) or abort it (git rebase --abort) first. Then merge {dev} into {issue} in this folder with git merge {dev}, not a rebase, and resolve the conflicts. Lockfiles (Cargo.lock, package-lock.json…): take the {dev} version (git checkout --theirs) and let the build rewrite it. Run only the tests for the files in conflict and what uses them, not the whole suite, commit, then report selesai again."),
     )
 }
 
@@ -246,8 +251,8 @@ pub(super) fn conflict_note(p: &Pipeline, c: &Card, files: &[String]) -> String 
 pub(super) fn early_conflict(p: &Pipeline, c: &Card, files: &[String]) -> String {
     let (issue, dev, files) = (issue_branch(c), dev_branch(p), files.join(", "));
     say(
-        format!("Belum diterima: {issue} bentrok dengan {dev} di: {files}. Kartu lain sudah masuk ke {dev} sejak kamu mulai. Commit pekerjaanmu, jalankan git merge {dev} di folder ini (bukan rebase), dan selesaikan konfliknya dengan mempertahankan kedua sisi. Lockfile: ambil versi {dev} (git checkout --theirs) lalu biarkan build menulisnya ulang. Jalankan tes, commit, lalu lapor selesai lagi."),
-        format!("Not accepted yet: {issue} conflicts with {dev} in: {files}. Other issues went into {dev} since you started. Commit your work, run git merge {dev} in this folder (not a rebase), and resolve the conflicts keeping both sides. Lockfiles: take the {dev} version (git checkout --theirs) and let the build rewrite it. Run the tests, commit, then report selesai again."),
+        format!("Belum diterima: {issue} bentrok dengan {dev} di: {files}. Kartu lain sudah masuk ke {dev} sejak kamu mulai. Commit pekerjaanmu, jalankan git merge {dev} di folder ini (bukan rebase), dan selesaikan konfliknya dengan mempertahankan kedua sisi. Lockfile: ambil versi {dev} (git checkout --theirs) lalu biarkan build menulisnya ulang. Jalankan hanya tes untuk file yang bentrok dan yang memakainya, bukan seluruh tes, commit, lalu lapor selesai lagi."),
+        format!("Not accepted yet: {issue} conflicts with {dev} in: {files}. Other issues went into {dev} since you started. Commit your work, run git merge {dev} in this folder (not a rebase), and resolve the conflicts keeping both sides. Lockfiles: take the {dev} version (git checkout --theirs) and let the build rewrite it. Run only the tests for the files in conflict and what uses them, not the whole suite, commit, then report selesai again."),
     )
 }
 

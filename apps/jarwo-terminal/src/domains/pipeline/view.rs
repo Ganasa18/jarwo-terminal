@@ -53,6 +53,7 @@ pub fn open(root: &Path, name: &str) -> Result<Value, String> {
     };
     let running = RUNNING.lock().unwrap().iter().any(|(r, n)| r == root && n == name.trim());
     let gates: Value = ["prd", "alur", "ui", "issues"].iter().map(|s| (s.to_string(), json!(gate(root, &p, s).err()))).collect::<serde_json::Map<_, _>>().into();
+    let s = orchestration(root);
     let mut p = p;
     // An orchestrator running before a restart goes on, and cards locked on
     // sessions from before it are noticed ended (resume_all does it at start too).
@@ -75,6 +76,9 @@ pub fn open(root: &Path, name: &str) -> Result<Value, String> {
         "issue_metrics": diagnostics::summary(&p, crate::helpers::time::now_ms()),
         "gates": gates,
         "ready": ready(&p.cards),
+        // Cards worked as one, and why a ready card waits for one (package.rs).
+        "packages": packages(&p.cards, s.package_max),
+        "holds": package::holds(&p, &s),
         "diagrams": flow_diagrams(root, &p.name),
         "design": design_name(&p),
           "platform": if p.ui.platform.is_empty() { spec::load_state(root, name).map(|state| state.platform).unwrap_or_default() } else { p.ui.platform.clone() },

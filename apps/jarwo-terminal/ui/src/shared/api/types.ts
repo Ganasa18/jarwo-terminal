@@ -458,6 +458,14 @@ export interface FlowCard {
   ai_waiting?: boolean;
   /** Cards done just before it in the same session, reviewed together with it. */
   chain?: string[];
+  /** The part of the product it changes: cards of one module are a package. */
+  module?: string;
+  /** The files it creates or changes, as the generator saw them. */
+  files?: string[];
+  /** It needs a choice of the owner: worked alone. */
+  decision?: boolean;
+  /** Cards of its package tested in its QA run. */
+  qa_with?: string[];
   /** The QA session testing it in a VM; empty while it waits in the QA queue. */
   tester?: string;
   /** The Docker VM of that QA run. */
@@ -469,6 +477,12 @@ export interface FlowCard {
   /** Its level in a model config (Orkestrasi › Model per tugas), and why. */
   level?: string;
   level_why?: string;
+}
+
+/** Cards one agent does in a row (domains/pipeline/package.rs). */
+export interface FlowPackage {
+  name: string;
+  cards: string[];
 }
 
 export interface NewFlowCard {
@@ -519,6 +533,10 @@ export interface Orchestration {
   after_done: "review" | "ai" | "selesai";
   on_blocked: "stop" | "retry";
   branch_per_issue: boolean;
+  /** The most cards of one module an agent does in a row: 2, 3, 4 or 6. */
+  package_max: number;
+  /** Every card done: one more checks them together. */
+  final_check: boolean;
   tests_required: boolean;
   quota_pause: number;
   stop_after_blocked: number;
@@ -545,10 +563,14 @@ export interface FlowOpened extends FlowRecords {
     /** A project that already exists: PROJECT.md for the PRD, flow and design optional. */
     existing?: boolean;
     settings: FlowSettings;
-    orch: { running: boolean; agent: string; parallel: number; log: string[]; blocked_run?: number; qa_wait?: string };
+    /** `halted` ("Hentikan semua"): nothing starts until the owner says so. */
+    orch: { running: boolean; agent: string; parallel: number; log: string[]; blocked_run?: number; qa_wait?: string; halted?: boolean };
   } & Record<ReviewStage, FlowReview>;
   gates: Record<ReviewStage | "issues", string | null>;
   ready: string[];
+  packages?: FlowPackage[];
+  /** Ready cards that wait: the package at work, and the file both change ("" for their own package). */
+  holds?: Record<string, { package: string; file: string }>;
   issue_running: boolean;
   diagrams: string[];
   design: string;

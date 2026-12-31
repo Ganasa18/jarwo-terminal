@@ -6,16 +6,17 @@ import { el } from "@shared/helpers/dom";
 import { pill } from "@shared/ui/atoms/pill/pill";
 import type { CardStatus, FlowCard } from "@shared/api/types";
 import { waitReason } from "../../../model/wait-reason";
+import { goesWith } from "../../../model/packages";
 import { dependents, LANES, locked, type KanbanCtx } from "../context";
 import { moveCard } from "./card";
 import { metricBox, tokenBox } from "./metrics";
 import { testBox } from "./test-box";
 import { dropdown } from "./toolbar";
 
-function list(title: string, items: string[]): HTMLElement {
+function list(title: string, items: string[], raw = false): HTMLElement {
   const box = el("div", "flow-stack");
   const entries = el("ul", "flow-notes");
-  entries.append(...items.map((item) => el("li", "", item)));
+  entries.append(...items.map((item) => el("li", raw ? "no-i18n" : "", item)));
   box.append(el("b", "", title), entries);
   return box;
 }
@@ -83,6 +84,13 @@ function reviewGate(ctx: KanbanCtx, card: FlowCard): HTMLElement[] {
   const actions = el("div", "flow-actions flow-gate");
   if (card.session && store.session(card.session)) actions.append(ctx.button("Buka sesi", () => ctx.openSession(card.session)));
   if (card.reviewer && store.session(card.reviewer)) actions.append(ctx.button("Buka sesi reviewer", () => ctx.openSession(card.reviewer!)));
+  const last = goesWith(card, ctx.flow.pipeline.cards);
+  if (last) {
+    // Decided on the package's last card (domains/pipeline/chain.rs).
+    out.push(el("p", "flow-lock-note", `Satu review untuk seluruh paket: putuskan di ${last.id}.`));
+    if (actions.childElementCount) out.push(actions);
+    return out;
+  }
   if (!ui.revising) actions.append(ctx.button("Minta revisi", () => { ui.revising = true; ctx.redraw(); }));
   const approve = ctx.button("Setujui", () => moveCard(ctx, card, "selesai"), true);
   approve.classList.add("ok");
@@ -95,6 +103,8 @@ function details(ctx: KanbanCtx, card: FlowCard): HTMLElement[] {
   const { ui } = ctx;
   // The description is the agent's words: never translated.
   const out: HTMLElement[] = [card.body ? el("p", "sp-dim no-i18n", card.body) : el("p", "sp-dim", "Deskripsi kosong"), el("p", "sp-dim", `Dependensi · ${card.deps.join(", ") || "Tidak ada"}`)];
+  if (card.module) out.push(el("p", "sp-dim", `Modul · ${card.module}`));
+  if (card.files?.length) out.push(list("File yang diubah", card.files, true));
   if (locked(card)) out.unshift(el("p", "flow-lock-note", "Terkunci · menunggu laporan agen. Menjeda antrean tetap membiarkan tugas ini selesai."));
   // Why it is tested in a VM, or went to Done without one (qa_flow.rs).
   const qaWhy = card.notes.filter((n) => /^(QA di VM|Tanpa VM QA): /.test(n)).at(-1);

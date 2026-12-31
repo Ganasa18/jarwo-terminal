@@ -38,7 +38,7 @@ pub fn issues_request(root: &Path, name: &str, agent: &str, text: &str) -> Resul
     })?;
     let dir = format!("docs/spec/{}", spec::slug(&p.name));
     // The request is the owner's own words: it goes in a file, never on the command line.
-    let prompt = request_prompt(&p, &dir, text, &session) + &crate::domains::knowledge::prompt_rule(root, crate::domains::knowledge::Role::Plan, "", ui_language::agent_language().english());
+    let prompt = request_prompt(&p, &dir, text, &session) + &package::split_rule(orchestration(root).package_max, ui_language::agent_language().english()) + &crate::domains::knowledge::prompt_rule(root, crate::domains::knowledge::Role::Plan, "", ui_language::agent_language().english());
     let started = request_file(root, &session, &prompt).and_then(|file| {
         launch::start(Start {
             agent: agent.into(), cwd: root.display().to_string(), title: Some(format!("Issue Generator · {name}")),
@@ -76,7 +76,7 @@ pub(super) fn request_prompt(p: &Pipeline, dir: &str, text: &str, session: &str)
     let cards = if p.cards.is_empty() {
         (if english { "none yet" } else { "belum ada" }).to_string()
     } else {
-        p.cards.iter().map(|c| format!("{} [{}] {}", c.id, c.status, c.title)).collect::<Vec<_>>().join("; ")
+        p.cards.iter().map(|c| format!("{} [{}] {}{}", c.id, c.status, c.title, if c.module.is_empty() { String::new() } else { format!(" ({})", c.module) })).collect::<Vec<_>>().join("; ")
     };
     let ui = if p.ui.status != "disetujui" { String::new() } else if english { format!(", the canvas design \"{}\" (kanvas_baca)", design_name(p)) } else { format!(", desain \"{}\" di kanvas (kanvas_baca)", design_name(p)) };
     if english {
@@ -92,7 +92,7 @@ pub(super) fn request_prompt(p: &Pipeline, dir: &str, text: &str, session: &str)
 }
 
 /// The code after the highest ISS-nnn already there.
-fn next_id(cards: &[Card]) -> String {
+pub(super) fn next_id(cards: &[Card]) -> String {
     format!("ISS-{:03}", last_number(cards) + 1)
 }
 

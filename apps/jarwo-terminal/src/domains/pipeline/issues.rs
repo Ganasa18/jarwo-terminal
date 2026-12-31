@@ -35,6 +35,7 @@ Tiap issue satu unit kerja yang bisa diselesaikan satu agen dalam satu sesi (set
 Urutkan dari fondasi (skema data, setup proyek) ke fitur. Kirim semuanya sekaligus dengan alat jarwo-terminal issue_tulis (blueprint \"{}\", generator \"{session}\"), lalu berhenti. Jangan mulai mengerjakan issue.",
         p.name, p.name
     ) };
+    let prompt = prompt + &package::split_rule(orchestration(root).package_max, ui_language::agent_language().english());
     // Contracts and decisions of the product's other repos, when it is in one.
     let prompt = prompt + &crate::domains::knowledge::prompt_rule(root, crate::domains::knowledge::Role::Plan, "", ui_language::agent_language().english());
     if let Err(error) = launch::start(Start {
@@ -63,6 +64,7 @@ pub(super) fn submit_issues(root: &Path, name: &str, session: &str, list: &[Valu
     let snapshot = load(root, name)?;
     if session.is_empty() || snapshot.issue_session != session { return Err("Sesi ini bukan Issue Generator aktif.".into()); }
     if !snapshot.cards.is_empty() && !snapshot.issue_asked { return Err("Issue sudah tercatat di Kanban.".into()); }
+    package::check_split(&cards, session)?;
     let graded = levels::assign(&s, &snapshot, &mut cards, false, levels::ask_jev);
     let first = edit(root, name, |p| {
         gate(root, p, "issues")?;
@@ -74,7 +76,8 @@ pub(super) fn submit_issues(root: &Path, name: &str, session: &str, list: &[Valu
             if !p.issue_asked { return Err("Issue sudah tercatat di Kanban.".into()); }
             if p.cards.len() + count > MAX_CARDS { return Err(format!("Maksimal {MAX_CARDS} tugas per blueprint.")); }
             let mut all = p.cards.clone();
-            all.extend(renumber(&p.cards, cards));
+            let batch = p.cards.iter().map(|c| c.batch).max().unwrap_or(0) + 1;
+            all.extend(renumber(&p.cards, cards).into_iter().map(|c| Card { batch, ..c }));
             check_deps(&all)?;
             p.cards = all;
         }
@@ -171,6 +174,9 @@ pub(super) fn parse_issues(list: &[Value]) -> Result<Vec<Card>, String> {
             deps: strings(&v["tergantung"]).into_iter().map(|d| d.to_uppercase()).collect(),
             labels: strings(&v["label"]),
             estimate: v["perkiraan"].as_str().unwrap_or_default().trim().into(),
+            module: v["modul"].as_str().unwrap_or_default().split_whitespace().collect::<Vec<_>>().join(" ").chars().take(40).collect(),
+            files: strings(&v["berkas"]).into_iter().take(40).collect(),
+            decision: v["keputusan"].as_bool().unwrap_or_default(),
             status: "backlog".into(),
             session: String::new(),
             notes: Vec::new(),

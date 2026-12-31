@@ -9,16 +9,17 @@ pub(super) fn work_rules(root: &Path, here: &Path, s: &Orchestration, p: &Pipeli
     if branches::active(root, s) {
         out += &branches::work_rule(root, s, p, c, english);
         out += &chain::work_rule(c, english);
-        if ai_reviews(s) {
+        if !c.decision && !c.last_check {
             out += if english { " If the answer to your report gives you a next issue, go on with it in this session." } else { " Bila balasan laporanmu memberi issue berikutnya, lanjutkan issue itu di sesi ini." };
         }
     } else if s.branch_per_issue {
         out += &if english { format!(" Work on git branch issue/{} (create it from the current branch if it does not exist); do not commit to any other branch.", c.id) } else { format!(" Kerjakan di branch git issue/{} (buat dari branch saat ini bila belum ada); jangan commit ke branch lain.", c.id) };
     }
     if s.tests_required {
-        out += if english { " Run the project's tests. Report selesai only if they pass, with PASS | command | result in your note." } else { " Jalankan tes proyek. Lapor selesai hanya bila lulus dengan catatan PASS | perintah | hasil." };
+        out += package::test_rule(p, s, c, test_gate::on(root), english);
     }
-    out += &(test_gate::rule(root, english) + convergence::stay(english));
+    out += package::decision_rule(c, english);
+    out += &(test_gate::rule(root, package::in_package(p, s, &c.id), english) + convergence::stay(english));
     out += if english {
         " On a block, prefix the cause REQUIREMENT (ask one question), ENVIRONMENT, TRANSIENT or IMPLEMENTATION | failure | different fix | recheck. Do not weaken tests, delegate or repeat a failed approach. Leave docs/spec and the CI files as they are, unless the issue asks for it: this work is judged by them."
     } else {

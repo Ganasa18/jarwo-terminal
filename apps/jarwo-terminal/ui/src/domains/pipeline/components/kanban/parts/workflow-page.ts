@@ -22,6 +22,7 @@ export function workflowPage(ctx: KanbanCtx, openPage: (page: Page) => void, ope
     : progress.phase === "issues" ? flow.issue_running ? "Issue Generator berjalan" : "Menunggu pembuatan issue"
     : done === cards.length ? "Workflow selesai"
     : orch.running || running ? "Eksekusi berjalan"
+    : orch.halted ? "Antrean dijeda"
     : review ? "Menunggu review kode"
     : blocked ? "Eksekusi terblokir"
     : "Antrean dijeda";

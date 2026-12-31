@@ -12,7 +12,8 @@
 //!      technical issues with `issue_tulis`; they become the Kanban's cards.
 //!   3. Execution — the orchestrator starts an agent session per card whose
 //!      dependencies are done, highest priority first, up to `parallel` at a
-//!      time; each agent reports with `kanban_lapor`.
+//!      time; each agent reports with `kanban_lapor`. Cards of one module are
+//!      one package: one agent, one branch, one review (package.rs, chain.rs).
 //!   4. QA: a card that passed review and changed what people see is
 //!      tested by an agent with computer use in a Docker VM (qa_flow.rs).
 //!
@@ -49,6 +50,7 @@ mod kanban;
 mod orchestrator;
 mod prompts;
 mod chain;
+mod package;
 mod steps;
 mod log;
 mod behind;
@@ -79,6 +81,7 @@ pub use revise::*;
 pub use issues::*;
 pub use kanban::*;
 pub use orchestrator::*;
+pub use package::packages;
 use prompts::*;
 pub use orchestration::*;
 pub use qa_flow::*;

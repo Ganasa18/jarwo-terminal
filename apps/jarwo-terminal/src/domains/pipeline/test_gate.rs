@@ -107,6 +107,11 @@ pub fn gate(root: &Path) -> Gate {
     with(|k| k.gates.get(&place(root)).cloned()).unwrap_or_default()
 }
 
+/// Jarwo runs the tests itself.
+pub(super) fn on(root: &Path) -> bool {
+    gate(root).on
+}
+
 /// The owner's setting, from the PC's window only (routes/ipc).
 pub fn gate_open(root: &Path) -> Value {
     let trial = TRIALS.lock().unwrap().get(&place(root)).map(shown);
@@ -356,15 +361,18 @@ pub(super) fn proof(root: &Path, p: &Pipeline, s: &Orchestration, c: &Card, engl
     if english { " Run the project's tests.".into() } else { " Jalankan tes proyek.".into() }
 }
 
-/// What the worker is told before it starts.
-pub(super) fn rule(root: &Path, english: bool) -> String {
+/// What the worker is told before it starts. `package`: other cards follow in
+/// the same session, and the command runs once, after the last of them.
+pub(super) fn rule(root: &Path, package: bool, english: bool) -> String {
     let g = gate(root);
     if !g.on {
         return String::new();
     }
     if english {
-        format!(" After you report selesai Jarwo itself runs `{}` in this folder; the card goes on only if it passes. Commit first, and leave no process running that it needs to start.", g.command)
+        let when = if package { "After the last issue of this package" } else { "After you report selesai" };
+        format!(" {when} Jarwo itself runs `{}` in this folder; the work goes on only if it passes. Commit first, and leave no process running that it needs to start.", g.command)
     } else {
-        format!(" Setelah kamu lapor selesai, Jarwo sendiri menjalankan `{}` di folder ini; kartu hanya lanjut bila lulus. Commit dulu, dan jangan tinggalkan proses yang akan bentrok dengannya.", g.command)
+        let when = if package { "Setelah issue terakhir paket ini" } else { "Setelah kamu lapor selesai" };
+        format!(" {when}, Jarwo sendiri menjalankan `{}` di folder ini; pekerjaan hanya lanjut bila lulus. Commit dulu, dan jangan tinggalkan proses yang akan bentrok dengannya.", g.command)
     }
 }

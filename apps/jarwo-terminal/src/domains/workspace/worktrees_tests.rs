@@ -95,7 +95,20 @@ fn a_worktree_is_made_changed_and_merged() {
 
     // Thrown away: gone with its branch; a folder Jarwo did not make is refused.
     let other = create(&repo, "jarwo/buang", "main").unwrap();
+    // An agent linked a folder of the owner's into it: the link goes, the folder keeps its files.
+    let owners = base.join("node_modules");
+    std::fs::create_dir_all(owners.join("vite")).unwrap();
+    std::fs::write(owners.join("vite").join("index.js"), "x").unwrap();
+    let link = Path::new(&other.path).join("ui").join("node_modules");
+    std::fs::create_dir_all(link.parent().unwrap()).unwrap();
+    #[cfg(windows)]
+    assert!(std::process::Command::new("cmd").args(["/c", "mklink", "/J"]).arg(&link).arg(&owners).output().unwrap().status.success());
+    #[cfg(unix)]
+    std::os::unix::fs::symlink(&owners, &link).unwrap();
+    assert!(link.join("vite").join("index.js").is_file(), "linked");
     remove(&other.path).unwrap();
+    assert!(!Path::new(&other.path).exists());
+    assert!(owners.join("vite").join("index.js").is_file(), "the owner's files stay");
     assert!(git(&repo, &["rev-parse", "--verify", "--quiet", "refs/heads/jarwo/buang"], 15).is_err());
     assert!(remove(&repo.display().to_string()).is_err());
     let _ = std::fs::remove_dir_all(&base);

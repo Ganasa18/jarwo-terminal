@@ -2,7 +2,7 @@
 // a question waiting, one finished with its documents. Answering moves the
 // interview on, as an agent would, and the last answer "writes" the rest.
 import type { IssueMetric, TestRun } from "@shared/api/metric-types";
-import { sampleWaiting } from "./waiting-cards";
+import { sampleHolds, samplePackages, sampleWaiting } from "./waiting-cards";
 import type { FlowCard, FlowOpened, FlowReview, FlowSettings, NewFlowCard, ReviewStage, ReviewVerdict, SpecOpened, SpecQuestion, SpecState } from "@shared/api/types";
 
 const FLOW = `# USER_FLOW.md — OfficeHub
@@ -117,7 +117,7 @@ export class SampleSpec {
   issuesWritten: (root: string, name: string) => void = () => {};
 
   taskState(name: string) {
-    if (!this.tasks.has(name)) this.tasks.set(name, { cards: sampleWaiting(), orch: { running: false, agent: "", parallel: 1, log: [] }, settings: { reviewers: {}, generator: "", worker: "", parallel: 1 }, issue_session: "" });
+    if (!this.tasks.has(name)) this.tasks.set(name, { cards: sampleWaiting(), orch: { running: samplePackages().length > 0, agent: "", parallel: 1, log: [] }, settings: { reviewers: {}, generator: "", worker: "", parallel: 1 }, issue_session: "" });
     return this.tasks.get(name)!;
   }
 
@@ -239,7 +239,7 @@ export class SampleSpec {
 
   flowOpen = async (root: string, name: string): Promise<FlowOpened> => {
     const spec = await this.open(root, name);
-    const read = (stage: ReviewStage): FlowReview => this.reviews.get(`${stage}:${name}`) ?? { status: "", mode: "", round: 0, reviewers: [], votes: [], history: [] };
+    const read = (stage: ReviewStage): FlowReview => this.reviews.get(`${stage}:${name}`) ?? { status: samplePackages().length ? "disetujui" : "", mode: "", round: 0, reviewers: [], votes: [], history: [] };
     const prd = read("prd");
     const alur = read("alur");
     const ui = read("ui");
@@ -260,6 +260,8 @@ export class SampleSpec {
       design_ready: this.linkedDesigns.has(name),
       issue_running: tasks.issue_session !== "" && !tasks.cards.length,
       ready: this.ready(tasks.cards),
+      packages: samplePackages(),
+      holds: sampleHolds(tasks.cards),
       issue_metrics: tasks.cards.map(sampleMetric),
       test_runs: sampleTests(tasks.cards),
     };

@@ -17,6 +17,8 @@ export function pipelineProgress(flow: FlowOpened): PipelineProgress {
 export function workflowIssueIds(text: string): string[] {
   const subject = /^([a-zA-Z0-9_-]+)\s+(?:→|dijalankan\b|selesai\b|dikembalikan\b|dipindahkan\b|terblokir\b|dibuat\b)/.exec(text);
   if (subject) return [subject[1]];
+  const about = /^([a-zA-Z0-9_]*-\d+): /.exec(text);
+  if (about) return [about[1]];
   const blocked = /^Berhenti: tidak ada issue yang bisa dijalankan \(terblokir: ([^)]+)\)/.exec(text);
   return blocked && blocked[1] !== "-" ? [...new Set(blocked[1].split(",").map((id) => id.trim()))] : [];
 }

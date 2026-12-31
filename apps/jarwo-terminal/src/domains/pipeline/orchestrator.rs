@@ -20,11 +20,14 @@ pub fn orchestrate(root: &Path, name: &str, run: bool, agent: &str, parallel: u3
             p.orch.agent = agent;
             p.orch.parallel = if parallel == 0 { s.parallel } else { parallel }.clamp(1, MAX_PARALLEL);
             p.orch.running = true;
+            p.orch.paused = false;
+            p.orch.halted = false;
             p.orch.blocked_run = 0;
             let line = format!("Orchestrator mulai: {} paralel, agen {}", p.orch.parallel, p.orch.agent);
             p.event("", "started", &[&s.parallel.to_string()], line);
         } else {
             p.orch.running = false;
+            p.orch.paused = true;
             p.event("", "stopped", &[], "Orchestrator dihentikan pemilik (sesi yang berjalan dibiarkan selesai)");
         }
         Ok(())
@@ -37,6 +40,45 @@ pub fn orchestrate(root: &Path, name: &str, run: bool, agent: &str, parallel: u3
     }
     if run {
         let _ = tick(root, name);
+    }
+    open(root, name)
+}
+
+/// "Hentikan semua": the orchestrator stops and so does every session on a
+/// card. Nothing is lost: a worker's changes stay in its folder and its card
+/// goes back to the backlog, a review or QA run starts again from its queue
+/// when the owner starts the orchestrator.
+pub fn stop_all(root: &Path, name: &str) -> Result<Value, String> {
+    let ended = edit(root, name, |p| {
+        p.orch.running = false;
+        (p.orch.paused, p.orch.halted) = (true, true);
+        let mut ended = Vec::new();
+        for id in p.cards.iter().map(|c| c.id.clone()).collect::<Vec<_>>() {
+            let c = p.cards.iter_mut().find(|c| c.id == id).unwrap();
+            match c.status.as_str() {
+                "dikerjakan" => {
+                    ended.push(c.session.clone());
+                    to_backlog(p, &id, 0, "Dihentikan pemilik; pekerjaannya tetap di foldernya");
+                }
+                "review" if !c.reviewer.is_empty() => {
+                    ended.push(std::mem::take(&mut c.reviewer));
+                    c.ai_waiting = true;
+                    c.notes.push("AI review dihentikan pemilik; diulang saat eksekusi dimulai lagi.".into());
+                }
+                "qa" if !c.tester.is_empty() => {
+                    ended.push(c.tester.clone());
+                    c.notes.push("QA dihentikan pemilik; diulang saat eksekusi dimulai lagi.".into());
+                    end_run(root, p, &id);
+                }
+                _ => {}
+            }
+        }
+        p.event("", "stopped", &[], format!("Semua proses dihentikan pemilik ({} sesi)", ended.iter().filter(|x| !x.is_empty()).count()));
+        Ok(ended)
+    })?;
+    // Their cards no longer name them: a last report is refused, and nobody takes over.
+    for session in ended.iter().filter(|x| !x.is_empty()) {
+        sessions::stop_by_owner(session);
     }
     open(root, name)
 }
@@ -273,6 +315,7 @@ pub(super) fn advance(root: &Path, p: &mut Pipeline, s: &Orchestration, id: &str
     };
     let now = crate::helpers::time::now_ms();
     let c = p.cards.iter_mut().find(|c| c.id == id)?;
+    let decision = c.decision;
     c.completion_evidence = None;
     if let Some(value) = route {
         c.diagnostics.get_or_insert_with(Default::default).last_vm_route = Some(value.into());
@@ -377,7 +420,8 @@ pub(super) fn advance(root: &Path, p: &mut Pipeline, s: &Orchestration, id: &str
         }
         "selesai" => p.orch.blocked_run = 0,
         "terblokir" => {
-            p.orch.blocked_run += 1;
+            // A card that needs the owner's choice is expected to stop.
+            p.orch.blocked_run += u32::from(!decision);
             tell.get_or_insert_with(|| format!("{id} terblokir dan menunggu kamu."));
         }
         _ => {}
@@ -391,6 +435,9 @@ pub(super) fn advance(root: &Path, p: &mut Pipeline, s: &Orchestration, id: &str
     }
     if !along.is_empty() {
         chain::land(p, id, along, Some(note));
+    }
+    if via_review {
+        package::settle_qa(p, id, None);
     }
     // A done card's folder is removed by the ticker once its sessions are gone (branches.rs).
     if status == "qa" || waiting || (status == "selesai" && !card.folder.is_empty()) {
@@ -409,6 +456,9 @@ pub(super) const HOLD_MS: u64 = 15 * 60 * 1000;
 /// next agent takes it over in the same folder; with none left the card goes
 /// back to the backlog, held for a while. What the owner should hear, if anything.
 pub(super) fn worker_failed(root: &Path, p: &mut Pipeline, s: &Orchestration, id: &str, why: &str) -> Option<String> {
+    if p.orch.paused {
+        return Some(left_for_owner(p, id, why));
+    }
     if !reserve_recovery(p, id) {
         return advance(root, p, s, id, Next::Status("terblokir"), &format!("Batas pemulihan agen tercapai. {why}"));
     }
@@ -459,6 +509,13 @@ pub(super) fn worker_failed(root: &Path, p: &mut Pipeline, s: &Orchestration, id
     Some(format!("{id} kembali ke Backlog: {who} gagal ({why}). Dicoba lagi otomatis dalam {} menit.", hold.div_ceil(60_000)))
 }
 
+/// The owner stopped the orchestrator and a card's worker ended: no other agent
+/// starts. The card waits in the backlog, its work stays in its folder.
+fn left_for_owner(p: &mut Pipeline, id: &str, why: &str) -> String {
+    to_backlog(p, id, 0, &format!("Eksekusi dijeda pemilik dan agennya berhenti ({why})"));
+    format!("{id} kembali ke Backlog: eksekusi dijeda dan agennya berhenti ({why}).")
+}
+
 /// Every agent that may review the card is out of quota: a session would only end.
 pub(super) fn reviewer_out(s: &Orchestration, card: &Card) -> bool {
     levels::concrete(s, card, &s.reviewer, levels::Role::Review, quota_used).ok()
@@ -468,6 +525,9 @@ pub(super) fn reviewer_out(s: &Orchestration, card: &Card) -> bool {
 
 /// A worker cut off when Jarwo closed: the same agent carries on in a new session.
 pub(super) fn worker_resumed(root: &Path, p: &mut Pipeline, s: &Orchestration, id: &str) -> Option<String> {
+    if p.orch.paused {
+        return Some(left_for_owner(p, id, "Jarwo ditutup"));
+    }
     if !reserve_recovery(p, id) {
         return advance(root, p, s, id, Next::Status("terblokir"), "Batas pemulihan setelah mulai ulang tercapai.");
     }
@@ -598,8 +658,10 @@ pub(super) fn tick(root: &Path, name: &str) -> Result<(), String> {
         // stays locked until then), and the queues after review go on.
         let mut tell = Vec::new();
         let mut dirty = recover_ended(root, &mut p, &s, &mut tell);
-        dirty |= start_waiting(root, &mut p, &s, &mut tell);
-        dirty |= qa_tick(root, &mut p, &s, &mut tell);
+        if !p.orch.halted {
+            dirty |= start_waiting(root, &mut p, &s, &mut tell);
+            dirty |= qa_tick(root, &mut p, &s, &mut tell);
+        }
         dirty |= branches::tidy(&mut p);
         close_spent(&p);
         if !watched(&p) {
@@ -640,7 +702,12 @@ pub(super) fn tick(root: &Path, name: &str) -> Result<(), String> {
         if free == 0 || branches::shared_busy(root, &s, &p) {
             break;
         }
+        // Its own package, or one that changes the same file, is being worked on: others may start.
+        if package::held_by(&p, &s, &id).is_some() {
+            continue;
+        }
         ensure_level(&s, &mut p, &id);
+        package::lift(&s, &mut p, &id);
         let card = p.cards.iter().find(|c| c.id == id).cloned().unwrap();
         let agent = agent_for(&s, &p, &card, "");
         // On a model config, the agent its level would start (every one of them spent: the first).
@@ -691,6 +758,10 @@ pub(super) fn tick(root: &Path, name: &str) -> Result<(), String> {
     close_spent(&p);
     let left = |s: &str| p.cards.iter().filter(|c| c.status == s).count();
     if p.cards.iter().all(|c| c.status == "selesai") {
+        if let Some(id) = package::add_final_check(root, &mut p, &s) {
+            tell.push(format!("Semua issue selesai. {id} memeriksa gabungannya sekali lagi."));
+            return finish(&mut p, tell);
+        }
         p.orch.running = false;
         p.event("", "all_done", &[], "Semua issue selesai. Orchestrator berhenti.");
         match branches::done_line(root, &s, &p) {

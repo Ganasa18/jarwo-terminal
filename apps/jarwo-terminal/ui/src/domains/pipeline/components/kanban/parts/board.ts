@@ -2,6 +2,8 @@
 // does not move), the agent question in Dikerjakan when it is open.
 import { el } from "@shared/helpers/dom";
 import { pill } from "@shared/ui/atoms/pill/pill";
+import type { FlowCard } from "@shared/api/types";
+import { goesWith, packed, places } from "../../../model/packages";
 import { LANES, locked, matchingCards, selectCard, type KanbanCtx } from "../context";
 import { agentAsk } from "./agent-ask";
 import { cardRow, moveCard } from "./card";
@@ -35,10 +37,10 @@ export function board(ctx: KanbanCtx, busy: () => boolean): { root: HTMLElement;
       const items = visible.filter((card) => card.status === status);
       const heading = el("div", "flow-line flow-lane-head");
       heading.append(el("span", "flow-status-dot"), el("b", "", title), el("span", "sp-dim", String(items.length)));
-      const ready = items.filter((card) => flow.ready.includes(card.id)).length;
+      const ready = items.filter((card) => flow.ready.includes(card.id) && !flow.holds?.[card.id]).length;
       if (ready) heading.append(pill(`${ready} siap`, "ok"));
       column.append(heading);
-      for (const card of items) {
+      const draggable = (card: FlowCard) => {
         const row = cardRow(ctx, card, () => selectCard(ctx, card));
         row.draggable = !busy() && !locked(card);
         row.title = locked(card) ? "Terkunci selama agen mengerjakan tugas" : "Seret ke kolom lain atau klik untuk membuka detail";
@@ -52,7 +54,20 @@ export function board(ctx: KanbanCtx, busy: () => boolean): { root: HTMLElement;
           row.classList.remove("flow-dragging");
           root.querySelectorAll(".flow-drop-target").forEach((lane) => lane.classList.remove("flow-drop-target"));
         });
-        column.append(row);
+        return row;
+      };
+      for (const { pack, cards: group } of packed(items, flow.packages ?? [])) {
+        const rows = group.map(draggable);
+        if (!pack) {
+          column.append(...rows);
+          continue;
+        }
+        const box = el("div", "flow-pack");
+        const name = el("div", "flow-pack-h");
+        name.append(el("b", "no-i18n", pack.name), el("small", "no-i18n", places(pack, group)));
+        box.append(name, ...rows);
+        if (status === "review" && group.every((card) => goesWith(card, cards))) box.append(el("small", "flow-pack-note", "Direview sekaligus setelah kartu terakhir"));
+        column.append(box);
       }
       const asked = status === "dikerjakan" && ui.asking ? cards.find((c) => c.id === ui.asking) : undefined;
       if (asked) {
