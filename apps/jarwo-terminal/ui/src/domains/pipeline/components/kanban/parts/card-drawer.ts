@@ -8,10 +8,12 @@ import { cardMetric, spoken } from "../../../model/metrics";
 import { mergeable, note, people, runOf, sharedFiles, unitOf, worked, type Role, type Unit } from "../../../model/packages";
 import { movedBecause } from "../../../model/stuck";
 import { modelName } from "../../../model/model-name";
-import type { KanbanCtx } from "../context";
+import { bestVersion, useVersion, versionName } from "../../../model/versions";
+import { DRAWER, type KanbanCtx } from "../context";
 import { mark, moveCard, noteLine } from "./card";
 import { issueDetail, qaBox, reviewText, revision, whyBox } from "./issue-detail";
 import { link } from "./toolbar";
+import { choosing, diffPage, useIt, versionList } from "./versions";
 import { modelLine, runName } from "./who";
 
 const FILES = 8;
@@ -28,6 +30,7 @@ function progress(ctx: KanbanCtx, u: Unit): HTMLElement[] {
   const waits = note(ctx.flow, u);
   const said = u.status === "dikerjakan" && lead.session ? ["Sedang dikerjakan", "c-busy"]
     : u.status === "review" && lead.reviewer ? ["AI sedang memeriksa", "c-rev"]
+    : choosing(u) ? ["Kamu yang memutuskan", "c-ask"]
     : u.status === "qa" && lead.tester ? ["Dites di VM", "c-rev"]
     : u.status === "selesai" ? ["Selesai", "c-ok"]
     : waits ? null : ["Siap dikerjakan", ""];
@@ -37,7 +40,7 @@ function progress(ctx: KanbanCtx, u: Unit): HTMLElement[] {
   const out: HTMLElement[] = [];
   if (said) out.push(line);
   // What it waits for in full is in whyBox.
-  if (waits) out.push(noteLine({ ...waits, why: whyBox(lead).length ? undefined : waits.why }));
+  if (waits && !choosing(u)) out.push(noteLine({ ...waits, why: whyBox(lead).length ? undefined : waits.why }));
   if (cards.length > 1) {
     const bar = el("div", "flow-parts");
     for (const card of cards) bar.append(el("i", worked(card) ? "ok" : card === lead && card.session ? "on" : ""));
@@ -127,7 +130,9 @@ function foot(ctx: KanbanCtx, u: Unit): HTMLElement {
   const row = el("div", "flow-drawer-foot");
   const session = [lead.session, lead.tester, lead.reviewer].find((id) => id && store.session(id));
   const gate = u.status === "review" || u.status === "terblokir";
-  if (u.status === "review" && !ui.revising) {
+  const best = choosing(u) ? bestVersion(lead) : -1;
+  if (best >= 0 && !ui.revising) row.append(ctx.button(useVersion(best), useIt(ctx, lead, best), true));
+  else if (u.status === "review" && !ui.revising) {
     row.append(ctx.button("Setujui", () => moveCard(ctx, lead, "selesai"), true), ctx.button("Minta revisi", () => { ui.revising = true; ctx.redraw(); }));
   }
   if (u.status === "terblokir" && !ui.revising) row.append(ctx.button("Jalankan lagi dengan catatan", () => { ui.revising = true; ctx.redraw(); }, true));
@@ -147,7 +152,7 @@ export function cardDrawer(ctx: KanbanCtx, card: FlowCard): HTMLElement {
   const box = el("aside", "flow-drawer");
   const top = el("header", "flow-drawer-h");
   const line = el("div");
-  const close = link(ctx, "×", () => { Object.assign(ui, { selected: "", issue: "", merging: false, revising: false, revision: "" }); ctx.redraw(); });
+  const close = link(ctx, "×", () => { Object.assign(ui, { selected: "", ...DRAWER }); ctx.redraw(); });
   close.classList.add("flow-close", "no-i18n");
   close.setAttribute("aria-label", "Tutup detail");
   line.append(el("h3", "no-i18n", issue?.title ?? u.name), close);
@@ -159,10 +164,19 @@ export function cardDrawer(ctx: KanbanCtx, card: FlowCard): HTMLElement {
     box.append(...issueDetail(ctx, issue));
     return box;
   }
+  if (ui.diff) {
+    const back = link(ctx, "", () => { ui.diff = null; ctx.redraw(); });
+    back.append("‹ ", el("span", "no-i18n", u.name));
+    line.replaceChildren(el("h3", "", versionName(ui.diff.version)), close);
+    top.append(back, line);
+    box.classList.add("wide");
+    box.append(...diffPage(ctx));
+    return box;
+  }
   top.append(line);
   if (!many) top.append(el("small", "no-i18n", lead.id));
   top.append(...progress(ctx, u));
-  box.append(...whyBox(lead));
+  box.append(...whyBox(lead), ...versionList(ctx, u));
   if (u.status === "review") box.append(...reviewText(ctx, lead));
   box.append(...revision(ctx, lead, u.status === "review" ? "Kirim revisi" : "Jalankan lagi"), ...qaBox(ctx, lead));
   if (many) box.append(inside(ctx, u));

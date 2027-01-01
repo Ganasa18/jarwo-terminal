@@ -22,7 +22,7 @@ pub(super) fn reconcile(root: &Path, p: &mut Pipeline, s: &Orchestration, tell: 
     }).collect();
     for id in &uncertain {
         end_run(root, p, id);
-        tell.extend(advance(root, p, s, id, Next::Status("terblokir"),
+        tell.extend(advance(root, p, s, id, Next::Halt,
             "Riwayat sesi atau penghentian tidak terbaca. Periksa hasil operasi sebelum melanjutkan."));
     }
     !uncertain.is_empty()

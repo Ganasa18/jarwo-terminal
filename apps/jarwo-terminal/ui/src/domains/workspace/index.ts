@@ -7,4 +7,5 @@ export { busyIn, defaultBranch, fileList, isWorktree, samePath, sessionIn, setup
 export { useWorktrees, worktreesChanged } from "./hooks/use-worktrees";
 export { prOf, PRS_CHANGED } from "./hooks/use-pr-marks";
 export { bestFiles } from "./model/file-score";
+export { parseDiff } from "./model/diff-rows";
 export { gitTabFolder, gitTabId, gitTabName, isGitTab } from "./model/git-tab";

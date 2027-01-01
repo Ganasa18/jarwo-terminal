@@ -5,7 +5,8 @@ import { workflowActivity } from "../src/domains/pipeline/model/activity";
 import { spoken } from "../src/domains/pipeline/model/metrics";
 import { modelName } from "../src/domains/pipeline/model/model-name";
 import { asLines, didText, eventText } from "../src/domains/pipeline/model/stuck";
-import type { CastEntry, StuckEvent } from "../src/shared/api/package-types";
+import type { CardVersion, CastEntry, StuckEvent } from "../src/shared/api/package-types";
+import { atTheEnd, bestVersion, metText, openOf, revising } from "../src/domains/pipeline/model/versions";
 import type { FlowCard, Session } from "../src/shared/api/types";
 import { setLang, t, tIn } from "../src/shared/i18n/index.ts";
 
@@ -18,6 +19,7 @@ const card = (id: string, status: FlowCard["status"], more: Partial<FlowCard> = 
   ({ id, status, title: `Judul ${id}`, body: "", criteria: [], priority: "P1", deps: [], labels: [], estimate: "", session: "", notes: [], ...more }) as FlowCard;
 const board = (cards: FlowCard[], more: Partial<Parameters<typeof units>[0]> = {}) =>
   ({ pipeline: { cards }, packages: [{ name: "Pay", cards: ["A1", "A2", "A3"] }, { name: "Promo", cards: ["B1"] }], ...more });
+const version = (met: number | null, more: Partial<CardVersion> = {}): CardVersion => ({ commit: "c", at: 1, text: "", met, of: 6, tests: "passed", open: [], ...more });
 const none = () => undefined;
 const said = (u: Unit) => `${u.name}: ${u.cards.map((c) => c.id).join(" ")} ${u.status} ${u.lead.id}`;
 
@@ -45,9 +47,39 @@ test("a card says what it waits for only when it does not go on by itself", () =
   assert.equal(say([card("B1", "backlog"), card("A1", "backlog"), card("A2", "review")], { holds: { B1: { package: "Pay", file: "src/checkout.ts" } } }), "Menunggu Pay");
   assert.equal(say([card("B1", "backlog", { decision: true })]), "Butuh keputusanmu");
   assert.equal(say([card("B1", "dikerjakan")]), "Menunggu sesi kosong");
-  assert.equal(say([card("B1", "dikerjakan", { session: "w", revisions: 1 })]), "Memperbaiki temuan review, 1 dari 2");
+  assert.equal(say([card("B1", "dikerjakan", { session: "w", revisions: 1 })]), "Revisi 1 dari 3");
+  assert.equal(say([card("B1", "backlog", { decision: true })], { alone: true }), "Agen memilih dulu, bisa kamu ganti");
+  assert.equal(say([card("B1", "dikerjakan", { session: "w", revisions: 2, base: 1, versions: [version(4), version(6)] })]), "Revisi 2 dari 3, lanjut dari revisi 1");
+  assert.equal(say([card("B1", "dikerjakan", { session: "w", revisions: 1, base: 0, versions: [version(4)] })]), "Revisi 1 dari 3, lanjut dari hasil awal");
+  assert.equal(say([card("B1", "dikerjakan", { session: "w", revisions: 2, settled: true })]), "Versi terpilih sedang digabung");
+  assert.equal(say([card("B1", "review", { reviewer: "r", versions: [version(4), version(6)] })]), "Membandingkan 2 versi");
+  assert.equal(say([card("B1", "review", { versions: [version(4), version(6)] })]), "Pilih versi yang dipakai");
+  assert.equal(say([card("B1", "dikerjakan", { session: "w", revisions: 1, approved: true })]), "Sudah kamu setujui, bentroknya sedang digabung");
   assert.equal(say([card("B1", "review", { reviewer: "r" })]), "");
   assert.equal(say([card("B1", "review")]), "Menunggu persetujuanmu");
+});
+
+test("the version to use: the reviewer's, else the most complete one that passes", () => {
+  const best = (versions: CardVersion[], more: Partial<FlowCard> = {}) => bestVersion(card("A", "review", { versions, ...more }));
+  assert.equal(best([version(4), version(6), version(5)]), 1);
+  assert.equal(best([version(4), version(6, { tests: "failed" }), version(5)]), 2);
+  assert.equal(best([version(6), version(6)]), 1, "the latest of equals");
+  assert.equal(best([version(null), version(null)]), 1);
+  assert.equal(best([version(6), version(2)], { pick: 1 }), 1);
+  assert.equal(best([version(6), version(2)], { pick: 1, used: 0 }), 0);
+  assert.equal(best([version(6, { tests: "failed" })]), -1);
+  assert.equal(metText(version(6)), "6 dari 6 kriteria");
+  assert.equal(metText(version(null)), "");
+  assert.equal(revising(card("A", "dikerjakan", { versions: [1, 2, 3, 4].map(version), base: 2 })), "Revisi 4, lanjut dari revisi 2");
+});
+
+test("what is open is asked about only when every card is done", () => {
+  const left = [{ text: "slow", state: "" as const }, { text: "seen", state: "ok" as const }, { text: "made", state: "task" as const }];
+  const end = (status: FlowCard["status"]) => units(board([card("A1", "selesai", { left }), card("B1", status)]));
+  assert.deepEqual(atTheEnd(end("qa")), []);
+  assert.deepEqual(atTheEnd(end("selesai")).map((x) => [x.id, x.at, x.text]), [["A1", 0, "slow"]]);
+  assert.deepEqual(openOf(end("qa")[0]).map((x) => [x.text, x.task]), [["slow", false], ["made", true]]);
+  assert.deepEqual(atTheEnd([]), []);
 });
 
 test("who worked on a card is remembered, and who would is planned", () => {

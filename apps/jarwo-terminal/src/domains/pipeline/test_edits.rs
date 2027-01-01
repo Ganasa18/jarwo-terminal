@@ -140,11 +140,24 @@ fn explained(report: &str, file: &str) -> bool {
 }
 
 /// Why the owner has to look before this is merged; `report` is the AI
-/// reviewer's, None when no AI reviewer checked the work.
-pub(super) fn objection(edits: &Edits, report: Option<&str>) -> Option<String> {
-    let file = edits.rules.first().or(edits.weaker.first())
-        .or_else(|| edits.edited.iter().find(|f| !report.is_some_and(|r| explained(r, f))))?;
+/// reviewer's, None when no AI reviewer checked the work. `alone`: nobody
+/// waits for the owner, so a reason of the reviewer counts for every file, and
+/// the ones that were the owner's are noted on the card (`noted`).
+pub(super) fn objection(edits: &Edits, report: Option<&str>, alone: bool) -> Option<String> {
+    let owners = (!alone).then(|| edits.rules.first().or(edits.weaker.first())).flatten().cloned();
+    let file = owners.or_else(|| unexplained(edits, report.unwrap_or_default()))?;
     Some(format!("Periksa alasan perubahan validasi di {file} sebelum menyetujui."))
+}
+
+/// The first changed rule or test `report` gives no reason for.
+pub(super) fn unexplained(edits: &Edits, report: &str) -> Option<String> {
+    edits.rules.iter().chain(&edits.weaker).chain(&edits.edited).find(|f| !explained(report, f)).cloned()
+}
+
+/// For the owner to read on the done card: rules and tests changed on the reviewer's word.
+pub(super) fn noted(edits: &Edits) -> Vec<String> {
+    let rules = edits.rules.iter().map(|f| format!("Aturan proyek diubah: {f}"));
+    rules.chain(edits.weaker.iter().map(|f| format!("Tes dihapus atau dimatikan: {f}"))).collect()
 }
 
 /// What the card changed there, as it is committed now.
@@ -171,10 +184,11 @@ pub(super) fn hold_worker(edits: &Edits, p: &Pipeline, c: &Card) -> Option<(Stri
 }
 
 /// A reviewer that passes changed tests without a reason for each is asked once.
-pub(super) fn hold_reviewer(edits: &Edits, c: &Card, note: &str) -> Option<(String, String)> {
-    let missing: Vec<&str> = edits.edited.iter().map(String::as_str).filter(|f| !explained(note, f)).collect();
+pub(super) fn hold_reviewer(edits: &Edits, c: &Card, note: &str, alone: bool) -> Option<(String, String)> {
+    let rules = edits.rules.iter().filter(|_| alone);
+    let missing: Vec<&str> = rules.chain(&edits.edited).map(String::as_str).filter(|f| !explained(note, f)).collect();
     // The owner looks anyway: nothing the reviewer writes changes that.
-    if missing.is_empty() || !edits.rules.is_empty() || !edits.weaker.is_empty() {
+    if missing.is_empty() || (!alone && (!edits.rules.is_empty() || !edits.weaker.is_empty())) {
         return None;
     }
     let files = missing.join(", ");
@@ -190,16 +204,24 @@ pub(super) fn hold_reviewer(edits: &Edits, c: &Card, note: &str) -> Option<(Stri
 }
 
 /// The reviewer's task on the existing tests this work changed.
-pub(super) fn review_rule(edits: &Edits, english: bool) -> String {
+pub(super) fn review_rule(edits: &Edits, alone: bool, english: bool) -> String {
+    let rules = if !alone || edits.rules.is_empty() {
+        String::new()
+    } else if english {
+        format!(" It also changed files the project is judged by: {}. Pass that only when the issue asks for it, with a TEST_CHANGE line for each; else it is BLOCKING.", edits.rules.join(", "))
+    } else {
+        format!(" Pekerjaan ini juga mengubah file yang dipakai untuk menilai proyek: {}. Luluskan hanya bila issue memintanya, dengan satu baris TEST_CHANGE untuk tiap file; bila tidak, itu BLOCKING.", edits.rules.join(", "))
+    };
     if edits.edited.is_empty() {
-        return String::new();
+        return rules;
     }
     let files = edits.edited.join(", ");
-    if english {
+    let tests = if english {
         format!(" This work changed existing tests in: {files}. Judge each change: the tests must still check as much as before. When you pass it, add one line per file to catatan: TEST_CHANGE | path | why the change is right. A test that was weakened to pass is BLOCKING.")
     } else {
         format!(" Pekerjaan ini mengubah tes lama di: {files}. Nilai tiap perubahannya: tesnya harus tetap memeriksa seketat sebelumnya. Bila kamu meluluskannya, tambahkan satu baris per file di catatan: TEST_CHANGE | path | alasan perubahan itu benar. Tes yang dilonggarkan supaya lulus adalah BLOCKING.")
-    }
+    };
+    rules + &tests
 }
 
 #[cfg(test)]

@@ -137,9 +137,11 @@ pub(super) fn ask_all_tests(p: &Pipeline, s: &Orchestration, c: &Card, note: &st
 }
 
 /// What a worker is told about a card that needs the owner.
-pub(super) fn decision_rule(c: &Card, english: bool) -> &'static str {
+pub(super) fn decision_rule(s: &Orchestration, c: &Card, english: bool) -> &'static str {
     match (c.decision, english) {
         (false, _) => "",
+        (true, true) if versions::alone(s) => " This issue needs a choice the owner has not made. Make it yourself: take the option that fits the blueprint best, build it so it is easy to change later, and write in kurang, in one line, what you chose and that the owner has not seen it.",
+        (true, false) if versions::alone(s) => " Issue ini butuh pilihan yang belum dibuat pemilik. Pilih sendiri: ambil yang paling cocok dengan blueprint, buat supaya mudah diganti nanti, dan tulis di kurang, satu baris, apa yang kamu pilih dan bahwa pemilik belum melihatnya.",
         (true, true) => " This issue needs a decision of the owner. Prepare it (the options, your advice, pictures when it is about looks), commit it, and report terblokir with REQUIREMENT | your question. Do not decide for them and do not wait in this session: their answer comes to you.",
         (true, false) => " Issue ini butuh keputusan pemilik. Siapkan bahannya (pilihan, saranmu, gambar bila soal tampilan), commit, lalu lapor terblokir dengan REQUIREMENT | pertanyaanmu. Jangan memutuskan sendiri dan jangan menunggu di sesi ini: jawabannya dikirim kepadamu.",
     }
@@ -239,7 +241,7 @@ pub(super) fn qa_rule_for(p: &Pipeline, c: &Card, english: bool) -> String {
     if c.qa_with.is_empty() {
         return String::new();
     }
-    let list = p.cards.iter().filter(|x| c.qa_with.contains(&x.id)).map(|x| format!("{}: {} — {}", x.id, x.title, x.criteria.join("; "))).collect::<Vec<_>>().join("\n");
+    let list = p.cards.iter().filter(|x| c.qa_with.contains(&x.id)).map(|x| format!("{}: {} — {}", x.id, x.title, x.wanted().join("; "))).collect::<Vec<_>>().join("\n");
     if english {
         format!(" These issues of the same package are tested in this run too; your one report (kode {}) counts for all of them. Start the location of each finding with the code of the issue it is about, so only that one goes back:\n{list}\n", c.id)
     } else {
@@ -264,11 +266,11 @@ pub(super) fn add_final_check(root: &Path, p: &mut Pipeline, s: &Orchestration) 
         id: id.clone(),
         title: say("Pemeriksaan akhir".into(), "Final check".into()),
         body: say(
-            format!("Semua issue sudah digabung di {dev}; folder ini dibuat darinya. Periksa hasil gabungannya sebelum masuk ke branch utama: jalankan seluruh tes proyek satu kali, termasuk yang lambat atau live, lalu coba alur yang melewati lebih dari satu bagian. Perbaiki di sini yang rusak. Bila tidak ada yang rusak, jangan ubah apa pun."),
-            format!("Every issue is merged into {dev}; this folder is made from it. Check the merged whole before it goes into the main branch: run the project's whole test suite once, the slow and live ones too, then try the flows that cross more than one part. Fix here what is broken. When nothing is broken, change nothing."),
+            format!("Semua issue sudah digabung di {dev}; folder ini dibuat darinya. Periksa hasil gabungannya sebelum masuk ke branch utama: jalankan seluruh tes proyek satu kali, termasuk yang lambat atau live, lalu coba alur yang melewati lebih dari satu bagian. Perbaiki di sini yang rusak. Yang tidak bisa dijalankan di PC ini (perangkat, akun, layanan berbayar, memori kurang) tidak menahan kartu ini: sebut di catatan sebagai tidak dijalankan, dengan alasannya. Bila tidak ada yang rusak, jangan ubah apa pun."),
+            format!("Every issue is merged into {dev}; this folder is made from it. Check the merged whole before it goes into the main branch: run the project's whole test suite once, the slow and live ones too, then try the flows that cross more than one part. Fix here what is broken. What cannot run on this PC (a device, an account, a paid service, too little memory) does not hold this card up: name it in the note as not run, with the reason. When nothing is broken, change nothing."),
         ),
         criteria: vec![
-            say("Seluruh tes proyek lulus pada gabungan semua issue.".into(), "The project's whole test suite passes on all issues together.".into()),
+            say("Seluruh tes proyek yang bisa dijalankan di PC ini lulus pada gabungan semua issue.".into(), "Every test of the project that can run on this PC passes on all issues together.".into()),
             say("Alur utama berjalan dari awal sampai akhir.".into(), "The main flows work from start to end.".into()),
         ],
         priority: "P0".into(),

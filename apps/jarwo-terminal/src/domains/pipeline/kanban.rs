@@ -13,6 +13,7 @@ pub fn card_move(root: &Path, name: &str, id: &str, status: &str, agent: &str) -
     let mut approval = None;
     let mut to_qa = false;
     let mut watch_after = false;
+    let mut unblocked = false;
     let moved = edit_if_changed(root, name, |p| {
         let card = p.cards.iter().find(|c| c.id == id).ok_or("kartu tidak ditemukan")?;
         if card.status == status { return Ok((false, false)); }
@@ -45,7 +46,7 @@ pub fn card_move(root: &Path, name: &str, id: &str, status: &str, agent: &str) -
         let mut folder = String::new();
         let mut along = Vec::new();
         if matches!(status, "qa" | "selesai") && !matches!(card.status.as_str(), "qa" | "selesai") {
-            let card = card.clone();
+            let card = Card { approved: true, ..card.clone() };
             let dev = branches::dev_branch(p);
             let routes = chain::routes(root, &s, p, &card);
             match branches::merge(root, &s, p, &card, pinned.as_deref()) {
@@ -65,6 +66,8 @@ pub fn card_move(root: &Path, name: &str, id: &str, status: &str, agent: &str) -
                         .map_err(|e| format!("{id} bentrok dengan {dev} di {}; pekerja tidak bisa dijalankan: {e}", files.join(", ")))?;
                     let c = p.cards.iter_mut().find(|c| c.id == id).unwrap();
                     c.status = "dikerjakan".into();
+                    c.approved = true;
+                    c.pick = c.pick.or(c.versions.len().checked_sub(1));
                     c.work_attempts = c.work_attempts.saturating_add(1);
                     c.merge_conflicts = c.merge_conflicts.saturating_add(1);
                     c.session = info.id.clone();
@@ -117,7 +120,9 @@ pub fn card_move(root: &Path, name: &str, id: &str, status: &str, agent: &str) -
         if !route.is_empty() {
             card.diagnostics.get_or_insert_with(Default::default).last_vm_route = Some(route.into());
         }
+        unblocked = card.status == "terblokir" && matches!(status, "selesai" | "backlog");
         card.status = status.into();
+        card.approved = false;
         card.updated = crate::helpers::time::now_ms();
         card.ai_waiting = ai_review;
         if ai_review {
@@ -134,6 +139,9 @@ pub fn card_move(root: &Path, name: &str, id: &str, status: &str, agent: &str) -
             }
             to_qa = true;
         }
+        card.settled = false;
+        // Done and begun again: what is merged is where it starts.
+        if status == "backlog" && card.used.is_some() { versions::forget(card); }
         if status == "backlog" {
             card.session.clear();
             card.reviewer.clear();
@@ -179,6 +187,7 @@ pub fn card_move(root: &Path, name: &str, id: &str, status: &str, agent: &str) -
         if approved { p.event(id, "approved", &[status], line) } else { p.event(id, "moved", &[status, if waits { &wait_for } else { "" }], line) }
         if !merged.is_empty() {
             p.merged(id, &merged);
+            versions::landed(p.cards.iter_mut().find(|c| c.id == id).unwrap(), Vec::new());
         }
         if !along.is_empty() {
             to_qa |= along.iter().any(|r| r.1 == "qa");
@@ -198,7 +207,9 @@ pub fn card_move(root: &Path, name: &str, id: &str, status: &str, agent: &str) -
     }
     // The owner keeps the board going while the orchestrator stopped (a safety
     // stop): with auto start on, it runs again and takes the backlog up to the limit.
-    if status == "dikerjakan" && s.auto_start && s.mode != "manual" && load(root, name).is_ok_and(|p| !p.orch.running) {
+    // So it does once a blocked card that held the others up is out of the way.
+    if s.auto_start && s.mode != "manual" && (status == "dikerjakan" || unblocked)
+        && load(root, name).is_ok_and(|p| !p.orch.running && (status == "dikerjakan" || !(p.orch.paused || p.orch.halted))) {
         let _ = orchestrate(root, name, true, "", 0);
     }
     open(root, name)
@@ -210,6 +221,11 @@ pub const NO_AGENT: &str = "Pilih agen eksekutor di halaman Orkestrasi agen dulu
 /// The owner sends a card in Review (or blocked) back with what to change:
 /// typed into its worker when that session still runs, else a new session.
 pub fn card_revise(root: &Path, name: &str, id: &str, note: &str) -> Result<Value, String> {
+    card_revise_from(root, name, id, note, None)
+}
+
+/// `from`: the version it goes on from, when that is not the last (versions.rs).
+pub fn card_revise_from(root: &Path, name: &str, id: &str, note: &str, from: Option<usize>) -> Result<Value, String> {
     let note = note.trim();
     if note.is_empty() {
         return Err("Tulis apa yang perlu diubah.".into());
@@ -221,7 +237,15 @@ pub fn card_revise(root: &Path, name: &str, id: &str, note: &str) -> Result<Valu
             return Err("Hanya tugas di Review atau Terblokir yang bisa diminta revisi.".into());
         }
         chain::refuse(p, &card)?;
-        let ask = say(format!("Pemilik meminta revisi untuk {id}: {note}. Setelah selesai lapor lagi dengan kanban_lapor status selesai."), format!("The owner asks for changes to {id}: {note}. When done, report again with kanban_lapor status selesai."));
+        let card = match from {
+            Some(version) => {
+                versions::start_from(root, p, &s, id, version)?;
+                p.cards.iter().find(|c| c.id == id).cloned().unwrap()
+            }
+            None => card,
+        };
+        let ask = say(format!("Pemilik meminta revisi untuk {id}: {note}. Setelah selesai lapor lagi dengan kanban_lapor status selesai."), format!("The owner asks for changes to {id}: {note}. When done, report again with kanban_lapor status selesai."))
+            + &versions::base_rule(&card, ui_language::agent_language().english());
         let alive = sessions::get(&card.session).is_some_and(|x| x.alive && x.state != "ask") && chain::with_card(root, &s, p, &card);
         let session = if alive && launch::send_prompt(&card.session, &ask, "orchestration").is_ok() {
             card.session.clone()
@@ -234,6 +258,7 @@ pub fn card_revise(root: &Path, name: &str, id: &str, note: &str) -> Result<Valu
         };
         let c = p.cards.iter_mut().find(|c| c.id == id).unwrap();
         c.status = "dikerjakan".into();
+        (c.approved, c.settled) = (false, false);
         c.session = session;
         c.work_attempts = c.work_attempts.saturating_add(1);
         c.reviewer.clear();
@@ -241,6 +266,7 @@ pub fn card_revise(root: &Path, name: &str, id: &str, note: &str) -> Result<Valu
         c.updated = crate::helpers::time::now_ms();
         c.notes.push(format!("{}{note}", diagnostics::OWNER_RETURN));
         steps::add(c, "owner", "changes", note);
+        asks::add(c, "owner", &[note.to_string()]);
         p.orch.halted = false;
         p.event(id, "owner_returned", &[note], format!("{id} dikembalikan pemilik: {}", sessions::short(note, 80)));
         Ok(())

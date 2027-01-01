@@ -14,7 +14,7 @@ pub const AFTER_DONE: [&str; 3] = ["review", "ai", "selesai"];
 /// When a card is blocked: stop and tell the owner, or try once more in a new session.
 pub const ON_BLOCKED: [&str; 2] = ["stop", "retry"];
 /// How many times the AI reviewer may send a card back before the owner decides.
-pub const MAX_REVISIONS: u32 = 2;
+pub const MAX_REVISIONS: u32 = 3;
 /// How many new sessions a blocked card gets before the owner decides.
 pub const MAX_RETRIES: u32 = 1;
 
@@ -213,8 +213,12 @@ pub fn agent_for(s: &Orchestration, p: &Pipeline, card: &Card, asked: &str) -> S
 /// What happens to a card after a report.
 #[derive(Debug, PartialEq)]
 pub enum Next {
-    /// To this status, nothing started.
+    /// To this status, nothing started. "terblokir" is a stop only when the
+    /// card has no result to use instead (versions.rs).
     Status(&'static str),
+    /// Terblokir, whatever results there are: the owner stopped it, or what
+    /// happened cannot be told.
+    Halt,
     /// Passed review: into the QA queue or done, by the QA route (qa_flow.rs).
     Passed,
     /// The project's tests failed when Jarwo ran them: back to the worker with the output.
@@ -232,8 +236,8 @@ pub enum Next {
 /// The worker reported `status` ("selesai" or "terblokir").
 pub fn after_worker(s: &Orchestration, card: &Card, status: &str) -> Next {
     match status {
-        // An AI reviewer cannot decide for the owner.
-        "selesai" if card.decision => Next::Status("review"),
+        // The owner's choice, unless no card waits for them: then the agent's, noted on the card.
+        "selesai" if card.decision && !ai_reviews(s) => Next::Status("review"),
         "selesai" => match s.after_done.as_str() {
             "selesai" => Next::Passed,
             "ai" if !s.reviewer.trim().is_empty() => Next::AiReview,
@@ -251,9 +255,9 @@ pub(super) fn ai_reviews(s: &Orchestration) -> bool {
     s.after_done == "ai" && !s.reviewer.trim().is_empty()
 }
 
-/// Send-backs before the owner decides: one more for each card reviewed along (chain.rs).
-pub(super) fn revisions_allowed(card: &Card) -> u32 {
-    MAX_REVISIONS + card.chain.len() as u32
+/// Revisions before the best version is used, or in Review with the owner before they decide.
+pub(super) fn revisions_allowed(_card: &Card) -> u32 {
+    MAX_REVISIONS
 }
 
 /// The AI reviewer reported `status` ("selesai" passes, "revisi" sends it back).
@@ -261,7 +265,7 @@ pub fn after_reviewer(card: &Card, status: &str) -> Next {
     match status {
         "selesai" => Next::Passed,
         "revisi" if card.revisions < revisions_allowed(card) => Next::Revise,
-        // Sent back twice already, or the reviewer could not finish: the owner decides.
+        // No revision left, or the reviewer could not finish: the best version so far, if any (versions.rs).
         _ => Next::Status("terblokir"),
     }
 }

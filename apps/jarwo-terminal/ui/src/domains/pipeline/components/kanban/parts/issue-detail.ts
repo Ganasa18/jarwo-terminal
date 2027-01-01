@@ -2,7 +2,9 @@
 // its time, tests and tokens, and a move by hand. And the owner's gate: why a
 // card waits, the last report, approve or send back with what to change.
 import { el } from "@shared/helpers/dom";
+import type { CardAsk } from "@shared/api/package-types";
 import type { CardStatus, FlowCard } from "@shared/api/types";
+import { versionName } from "../../../model/versions";
 import { waitReason } from "../../../model/wait-reason";
 import { dependents, LANES, locked, type KanbanCtx } from "../context";
 import { moveCard } from "./card";
@@ -16,6 +18,32 @@ function list(title: string, items: string[], raw = false): HTMLElement {
   entries.append(...items.map((item) => el("li", raw ? "no-i18n" : "", item)));
   box.append(el("h4", "", title), entries);
   return box;
+}
+
+const ASKED = { owner: "Diminta kamu", reviewer: "Dari reviewer", qa: "Dari QA" };
+
+/** What the work is judged by: the generator's criteria, and what revisions changed in them. */
+function criteria(card: FlowCard): HTMLElement[] {
+  const asked = card.asked ?? [];
+  const line = (text: string, ask?: CardAsk): HTMLElement => {
+    const item = el("li");
+    item.append(el("span", "no-i18n", text));
+    for (const i of ask?.replaces ?? []) if (card.criteria[i]) item.append(el("s", "sp-dim no-i18n", card.criteria[i]));
+    if (ask) item.append(el("span", "flow-asked", `${ASKED[ask.by]} di revisi ${ask.round}`));
+    return item;
+  };
+  const section = (title: string, lines: HTMLElement[]): HTMLElement => {
+    const box = list(title, []);
+    box.querySelector("ul")!.append(...lines);
+    return box;
+  };
+  const own = card.criteria.filter((_, i) => !asked.some((a) => a.replaces?.includes(i))).map((text) => line(text));
+  const mine = asked.filter((a) => a.by === "owner").map((a) => line(a.text, a));
+  const found = asked.filter((a) => a.by !== "owner").map((a) => line(a.text, a));
+  return [
+    ...(own.length + mine.length ? [section("Kriteria penerimaan", [...own, ...mine])] : []),
+    ...(found.length ? [section("Diperbaiki saat revisi", found)] : []),
+  ];
 }
 
 /** Why the card waits for the owner, and what to check. */
@@ -44,12 +72,12 @@ export function revision(ctx: KanbanCtx, card: FlowCard, label: string): HTMLEle
   note.setAttribute("aria-label", note.placeholder);
   note.value = ui.revision;
   note.addEventListener("input", () => { ui.revision = note.value; send.disabled = !note.value.trim(); });
-  const send = ctx.button(label, () => void ctx.run(() => ctx.store.backend.flowCardRevise(ctx.root, ctx.name, card.id, ui.revision)).then((ok) => {
-    if (ok) Object.assign(ui, { revising: false, revision: "" });
+  const send = ctx.button(label, () => void ctx.run(() => ctx.store.backend.flowCardRevise(ctx.root, ctx.name, card.id, ui.revision, ui.from)).then((ok) => {
+    if (ok) Object.assign(ui, { revising: false, revision: "", from: null });
   }), true);
   send.disabled = !ui.revision.trim();
   window.setTimeout(() => note.focus());
-  return [note, send];
+  return [...(ui.from == null ? [] : [el("p", "sp-dim", `Lanjut dari ${versionName(ui.from).toLowerCase()}`)]), note, send];
 }
 
 /** What the owner reads before they decide: the last report, and what goes on after it. */
@@ -83,7 +111,7 @@ export function issueDetail(ctx: KanbanCtx, card: FlowCard): HTMLElement[] {
   about.append(card.body ? el("p", "no-i18n", card.body) : el("p", "sp-dim", "Deskripsi kosong"));
   if (card.deps.length) about.append(el("p", "sp-dim", `Dependensi · ${card.deps.join(", ")}`));
   const out: HTMLElement[] = [about];
-  if (card.criteria.length) out.push(list("Kriteria penerimaan", card.criteria, true));
+  out.push(...criteria(card));
   if (card.files?.length) out.push(list("File yang diubah", card.files, true));
   if (card.notes.length) out.push(list("Aktivitas tugas", card.notes));
   out.push(...metricBox(ctx, card), ...testBox(ctx, card), ...tokenBox(ctx, card));

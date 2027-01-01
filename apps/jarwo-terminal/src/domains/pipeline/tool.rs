@@ -114,7 +114,7 @@ pub(super) fn run(p: &Value) -> Result<String, String> {
                 return Err("qa: vm atau tanpa_vm".into());
             }
             let qa_why = a["qa_alasan"].as_str().unwrap_or_default().trim().chars().take(300).collect::<String>();
-            report(&root, &name, session, &id, &status, &note, (qa, &qa_why))
+            report_as(&root, &name, session, &id, &status, &note, (qa, &qa_why), &versions::Told::read(a), false)
         }
         other => Err(format!("alat tidak dikenal: {other}")),
     }
@@ -124,22 +124,25 @@ pub(super) fn run(p: &Value) -> Result<String, String> {
 /// (orchestration: the owner's Review, an AI reviewer, a retry).
 /// `qa`: what the reporting worker or AI reviewer says the card needs ("vm",
 /// "tanpa_vm" or "") and why; it decides QA when Jev is off or unsure.
+#[cfg(test)]
 pub(super) fn report(root: &Path, name: &str, session: &str, id: &str, status: &str, note: &str, qa: (&str, &str)) -> Result<String, String> {
-    report_as(root, name, session, id, status, note, qa, false)
+    report_as(root, name, session, id, status, note, qa, &versions::Told::default(), false)
 }
 
 /// The worker's report again, once Jarwo ran the tests for it (test_gate.rs).
-pub(super) fn report_tested(root: &Path, name: &str, session: &str, id: &str, note: &str, qa: (&str, &str)) -> Result<String, String> {
-    report_as(root, name, session, id, "selesai", note, qa, true)
+pub(super) fn report_tested(root: &Path, name: &str, session: &str, id: &str, note: &str, qa: (&str, &str), told: &versions::Told) -> Result<String, String> {
+    report_as(root, name, session, id, "selesai", note, qa, told, true)
 }
 
+/// `told`: what the report says about the version it is on (versions.rs).
 #[allow(clippy::too_many_arguments)]
-fn report_as(root: &Path, name: &str, session: &str, id: &str, status: &str, note: &str, qa: (&str, &str), tested: bool) -> Result<String, String> {
+pub(super) fn report_as(root: &Path, name: &str, session: &str, id: &str, status: &str, note: &str, qa: (&str, &str), told: &versions::Told, tested: bool) -> Result<String, String> {
     let mut s = orchestration(root);
     // Jarwo's own run says more than the agent's line about its tests.
     s.tests_required &= !tested;
     let check = security::prepare(root, name, &s, id, status, Some(session));
     let mut tell = None;
+    let mut land = false;
     let reply = edit_if_changed(root, name, |pl| {
         if session.is_empty() || sessions::stopped_by_owner(session) {
             return Err("Sesi pelapor kosong atau dihentikan pemilik.".into());
@@ -175,9 +178,19 @@ fn report_as(root: &Path, name: &str, session: &str, id: &str, status: &str, not
                     return Ok((reply, true));
                 }
             }
+            if matches!(status, "terblokir" | "selesai") && !tested {
+                let held = if status == "terblokir" { approval::hold_worker(root, &s, pl, c) } else { None };
+                if let Some((line, reply)) = held.or_else(|| versions::hold_worker(root, &s, pl, c, status, note)) {
+                    let c = pl.cards.iter_mut().find(|c| c.id == id).unwrap();
+                    c.updated = crate::helpers::time::now_ms();
+                    c.notes.push(line);
+                    return Ok((reply, true));
+                }
+            }
+            let approved = pl.cards.iter().any(|c| c.id == id && (c.approved || c.settled));
             // In a package with a card to go on with, the whole suite and the dev branch wait for its end.
             let on = sessions::get(session).filter(|w| w.alive && w.state != "ask");
-            if status == "selesai" && !tested && !chain::goes_on(root, pl, &s, id, note, on.as_ref()) {
+            if status == "selesai" && !tested && (approved || !chain::goes_on(root, pl, &s, id, note, on.as_ref())) {
                 let c = pl.cards.iter().find(|c| c.id == id).unwrap();
                 // Told now, while the worker is here and knows its change: found after
                 // the review, the same conflict costs a new session and a second review.
@@ -197,15 +210,19 @@ fn report_as(root: &Path, name: &str, session: &str, id: &str, status: &str, not
                 if test_gate::busy(root, name, id) {
                     return Ok(("Jarwo masih menjalankan tes untuk laporan sebelumnya.".into(), false));
                 }
-                if let Some(reply) = test_gate::begin(root, pl, &s, id, session, note, qa)? {
+                if let Some(reply) = test_gate::begin(root, pl, &s, id, session, note, qa, told)? {
                     pl.event(id, "tests_run", &[], format!("{id} dilaporkan selesai → tes dijalankan Jarwo"));
                     return Ok((reply, true));
                 }
-                if let Some((line, reply)) = package::ask_all_tests(pl, &s, c, note) {
+                if let Some((line, reply)) = package::ask_all_tests(pl, &s, c, note).filter(|_| !approved) {
                     pl.cards.iter_mut().find(|c| c.id == id).unwrap().notes.push(line);
                     pl.log(format!("{id}: akhir paket, pekerja menjalankan seluruh tes"));
                     return Ok((reply, true));
                 }
+            }
+            if status == "selesai" && approval::merged(root, &s, pl, id, note) {
+                land = true;
+                return Ok(("Tercatat. Pemilik sudah menyetujui kartu ini; branch-nya digabung sekarang. Sesi ini boleh berhenti.".into(), true));
             }
         } else {
             if !matches!(status, "selesai" | "revisi" | "terblokir") || c.session == session {
@@ -216,9 +233,17 @@ fn report_as(root: &Path, name: &str, session: &str, id: &str, status: &str, not
                     let card = pl.cards.iter_mut().find(|card| card.id == id).unwrap();
                     diagnostics::stale_report(card, session, status, note);
                     if tester { end_run(root, pl, id); }
-                    tell = advance(root, pl, &s, id, Next::Status("terblokir"), &format!("{why}\n{note}"));
+                    // The verdict is about something else now: looked at again, without the owner.
+                    tell = if versions::alone(&s) && tester { qa_again(root, pl, &s, id, why.trim_end_matches('.'), false, false) }
+                        else if versions::alone(&s) { review_again(root, pl, &s, id, why.trim_end_matches('.'), false) }
+                        else { advance(root, pl, &s, id, Next::Status("terblokir"), &format!("{why}\n{note}")) };
                     return Ok((format!("{why} Sesi ini boleh berhenti."), true));
                 }
+            }
+            if reviewer { versions::refuse(c, status, told)?; }
+            if let Some((line, reply)) = versions::hold_reviewer(&s, c, status, note).filter(|_| reviewer) {
+                pl.cards.iter_mut().find(|c| c.id == id).unwrap().notes.push(line);
+                return Ok((reply, true));
             }
             if let Some((why, line, reply)) = convergence::ask_complete(c, session, status, note) {
                 pl.cards.iter_mut().find(|c| c.id == id).unwrap().notes.push(line);
@@ -226,7 +251,7 @@ fn report_as(root: &Path, name: &str, session: &str, id: &str, status: &str, not
                 return Ok((reply, true));
             }
             if reviewer && status == "selesai" {
-                if let Some((line, reply)) = test_edits::hold_reviewer(&test_edits::of(root, &s, pl, c), c, note) {
+                if let Some((line, reply)) = test_edits::hold_reviewer(&test_edits::of(root, &s, pl, c), c, note, versions::alone(&s)) {
                     pl.cards.iter_mut().find(|c| c.id == id).unwrap().notes.push(line);
                     return Ok((reply, true));
                 }
@@ -241,14 +266,18 @@ fn report_as(root: &Path, name: &str, session: &str, id: &str, status: &str, not
         let c = pl.cards.iter_mut().find(|c| c.id == id).unwrap();
         diagnostics::report(c, session, status, note, build);
         steps::reported(c, if conflict { "terblokir" } else { status }, note);
+        if reviewer && status != "terblokir" { versions::judged(pl, id, status, note, told); }
+        let c = pl.cards.iter().find(|c| c.id == id).unwrap();
         if conflict {
             end_run(root, pl, id);
-            tell = advance(root, pl, &s, id, Next::Status("terblokir"), "QA: build desktop belum berhasil. Periksa hasil qa_app.");
+            tell = advance(root, pl, &s, id, Next::Halt, "QA: build desktop belum berhasil. Periksa hasil qa_app.");
         } else if tester && status == "terblokir" && !convergence::permanent(note) {
             tell = qa_again(root, pl, &s, id, &format!("Penguji QA terblokir: {note}"), false, false);
         } else if !tester && !reviewer && status == "terblokir" && convergence::transient(note)
             && after_worker(&s, c, status) == Next::Retry {
             tell = retry_later(root, pl, &s, id, note);
+        } else if reviewer && status == "terblokir" && versions::alone(&s) && convergence::transient(note) {
+            tell = review_again(root, pl, &s, id, note.lines().next().unwrap_or_default().trim_end_matches('.'), limit_hit(note));
         } else {
             let first_new = c.notes.len();
             let next = if tester { after_tester(&s, c, status) }
@@ -261,6 +290,9 @@ fn report_as(root: &Path, name: &str, session: &str, id: &str, status: &str, not
                 && package::nothing_changed(root, &s, pl, pl.cards.iter().find(|c| c.id == id).unwrap()) {
                 next = Next::Passed;
             }
+            // Its version was chosen before the conflict: nothing is left to review.
+            let settled = pl.cards.iter().any(|c| c.id == id && c.settled);
+            if !tester && !reviewer && settled && next == Next::AiReview { next = Next::Passed; }
             if sessions::stopped_by_owner(session) { return Err("Sesi dihentikan pemilik.".into()); }
             if tester { end_run(root, pl, id); }
             if !tester && status == "selesai" && !matches!(next, Next::Status("terblokir")) {
@@ -281,8 +313,19 @@ fn report_as(root: &Path, name: &str, session: &str, id: &str, status: &str, not
                     return Ok((reply, true));
                 }
             }
+            if !tester && !reviewer && status == "selesai" && !matches!(next, Next::Status("terblokir") | Next::Retry) {
+                versions::keep(root, pl, &s, id, &evidence, tested, told);
+            }
+            if reviewer && next == Next::Passed {
+                // An older version is used when the reviewer named one.
+                let other = told.version.filter(|i| pl.cards.iter().any(|c| c.id == id && c.versions.get(*i).is_some_and(|v| v.commit != c.review_revision)));
+                if let Some(Err(e)) = other.map(|i| versions::choose(root, pl, &s, id, i)) {
+                    return Err(format!("Versi itu tidak bisa dipakai: {e}"));
+                }
+            }
             let independent = (tester || reviewer) && status == "selesai" && matches!(next, Next::Passed | Next::Status("selesai"));
             tell = advance(root, pl, &s, id, next, &evidence);
+            if (tester || reviewer) && status == "revisi" { asks::returned(pl, id, if tester { "qa" } else { "reviewer" }, note); }
             if independent {
                 let c = pl.cards.iter_mut().find(|c| c.id == id).unwrap();
                 history::record(c, tester, &evidence, first_new);
@@ -297,6 +340,7 @@ fn report_as(root: &Path, name: &str, session: &str, id: &str, status: &str, not
             "review" if now.ai_waiting => "Tercatat. Menunggu AI reviewer yang kosong. Sesi ini boleh berhenti.",
             "review" if !now.reviewer.is_empty() => "Tercatat. AI reviewer memeriksanya. Sesi ini boleh berhenti.",
             "review" => "Tercatat. Menunggu review pemilik. Sesi ini boleh berhenti.",
+            "dikerjakan" if now.settled => "Tercatat. Versi itu digabung dulu dengan pekerjaan lain. Sesi ini boleh berhenti.",
             "dikerjakan" if tester || reviewer => "Temuan dikirim ke pekerja. Sesi ini boleh berhenti.",
             "dikerjakan" | "backlog" => "Tercatat terblokir. Dicoba lagi di sesi baru. Sesi ini boleh berhenti.",
             _ => "Tercatat terblokir. Pemilik yang memutuskan. Sesi ini boleh berhenti.",
@@ -305,6 +349,9 @@ fn report_as(root: &Path, name: &str, session: &str, id: &str, status: &str, not
     })?;
     if let Some(text) = tell {
         attention(root, name, &text);
+    }
+    if land {
+        approval::land(root, name, id);
     }
     Ok(reply)
 }

@@ -82,6 +82,8 @@ pub fn open(root: &Path, name: &str) -> Result<Value, String> {
         "holds": package::holds(&p, &s),
         // Who would work on each card (cast.rs), and the new issues while the owner may still look at them.
         "cast": cast::plans(&p, &s),
+        // No card waits for the owner: an AI reviewer picks the version (versions.rs).
+        "alone": versions::alone(&s),
         "plan": grouping::plan(&p).iter().map(|c| c.id.clone()).collect::<Vec<_>>(),
         "diagrams": flow_diagrams(root, &p.name),
         "design": design_name(&p),
@@ -135,6 +137,7 @@ pub fn summary(root: &Path, name: &str) -> Value {
         "orchestrator_running": running,
         "issue_running": issue_running(&p),
         "cards": steps::board(&p),
+        "roads": road::roads(root, &p, &orchestration(root)),
     })
 }
 

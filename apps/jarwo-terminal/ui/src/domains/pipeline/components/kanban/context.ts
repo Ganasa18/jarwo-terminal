@@ -46,7 +46,20 @@ export interface BoardUi {
   /** The owner is writing what to change on the selected card. */
   revising: boolean;
   revision: string;
+  /** The change goes on from this version (null: from where the work is). */
+  from: number | null;
+  /** The version opened in the drawer, -1: none. */
+  version: number;
+  /** What a version changed, over the drawer. */
+  diff: { id: string; version: number; text: string; cut: boolean; error: string; loading: boolean } | null;
+  /** The board is looked at although everything is done. */
+  endSeen: boolean;
+  /** How far each column, and the board itself, is scrolled. */
+  scrolled: Record<string, number>;
 }
+
+/** Nothing opened in the drawer. */
+export const DRAWER = { issue: "", merging: false, revising: false, revision: "", from: null, version: -1, diff: null } satisfies Partial<BoardUi>;
 
 export type Button = (text: string, run: () => void, primary?: boolean) => HTMLButtonElement;
 
@@ -95,7 +108,7 @@ export function matchingCards(ctx: KanbanCtx): FlowCard[] {
 }
 
 export function selectCard(ctx: KanbanCtx, card: FlowCard): void {
-  Object.assign(ctx.ui, { selected: card.id, issue: "", merging: false, revising: false, revision: "" });
+  Object.assign(ctx.ui, { selected: card.id, ...DRAWER });
   ctx.redraw();
 }
 

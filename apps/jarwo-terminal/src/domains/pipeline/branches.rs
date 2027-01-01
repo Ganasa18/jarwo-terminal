@@ -152,7 +152,7 @@ pub(super) fn merge(root: &Path, s: &Orchestration, p: &Pipeline, c: &Card, appr
 }
 
 /// Only the owner can accept edits to evaluation policy or removal of
-/// existing tests. New test coverage is fine, and an edited test is once the
+/// existing tests, unless no card waits for them. New test coverage is fine, and an edited test is once the
 /// AI reviewer's `report` gives a reason for it (test_edits.rs). This is
 /// intentionally limited to managed branches, where the baseline is known.
 pub(super) fn checked_change(root: &Path, s: &Orchestration, p: &Pipeline, c: &Card, report: &str) -> Result<Option<String>, String> {
@@ -165,15 +165,23 @@ pub(super) fn checked_change(root: &Path, s: &Orchestration, p: &Pipeline, c: &C
     if c.security_head.as_ref().is_some_and(|scanned| scanned != &head) {
         return Err("Safe Anything: revision changed before merge.".into());
     }
-    if head.is_empty() || tree.is_empty() || tree.starts_with("dirty-") {
+    let alone = versions::alone(s);
+    // The commit is what is merged. Its worker was asked about the rest once (versions.rs).
+    let known = alone && c.versions.iter().any(|v| v.commit == head);
+    if head.is_empty() || tree.is_empty() || (tree.starts_with("dirty-") && !known) {
         return Err("Periksa perubahan yang belum di-commit sebelum menggabungkan.".into());
     }
     if package::nothing_changed(root, s, p, c) {
         return Ok(Some(head));
     }
-    let edits = test_edits::between(root, &dev_branch(p), &head, c.security_head.is_some())?
-        .ok_or("Tidak ada perubahan terhadap cabang integrasi. Periksa hasil pekerjaan.")?;
-    if let Some(why) = test_edits::objection(&edits, (!c.reviewer.is_empty()).then_some(report)) {
+    let Some(edits) = test_edits::between(root, &dev_branch(p), &head, c.security_head.is_some())? else {
+        // What it asks for is there already, and a reviewer found so.
+        if alone && (!c.reviewer.is_empty() || known) { return Ok(Some(head)); }
+        return Err("Tidak ada perubahan terhadap cabang integrasi. Periksa hasil pekerjaan.".into());
+    };
+    let report = if alone && c.reviewer.is_empty() { "" } else { report };
+    let all = if alone { format!("{report}\n{}", c.reasons.join("\n")) } else { report.to_string() };
+    if let Some(why) = test_edits::objection(&edits, (alone || !c.reviewer.is_empty()).then_some(all.as_str()), alone) {
         return Err(why);
     }
     Ok(Some(head))

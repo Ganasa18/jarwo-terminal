@@ -144,9 +144,12 @@ fn a_finding_without_a_code_is_about_the_whole_package() {
 
 #[test]
 fn a_card_for_the_owner_goes_to_them_and_does_not_stop_the_rest() {
-    let s = preset("dark", Orchestration { reviewer: "claude".into(), ..Default::default() });
+    let s = preset("semi", Orchestration::default());
     let c = Card { decision: true, ..card("A1", "P1", &[], "dikerjakan") };
-    assert_eq!(after_worker(&s, &c, "selesai"), Next::Status("review"));
+    assert_eq!(after_worker(&Orchestration { after_done: "selesai".into(), ..s.clone() }, &c, "selesai"), Next::Status("review"));
+    // In dark factory nothing waits for them: the agent picks, and it is noted (versions.rs).
+    let dark = preset("dark", Orchestration { reviewer: "claude".into(), ..Default::default() });
+    assert_eq!(after_worker(&dark, &c, "selesai"), Next::AiReview);
     let mut p = Pipeline { name: "Rev".into(), cards: vec![c], ..Default::default() };
     advance(&std::env::temp_dir(), &mut p, &s, "A1", Next::Status("terblokir"), "REQUIREMENT | Which colour?");
     assert_eq!((p.cards[0].status.as_str(), p.orch.blocked_run), ("terblokir", 0));

@@ -70,3 +70,52 @@ export interface StuckLog {
 }
 
 export type GroupAction = "alone" | "split" | "merge" | "restore";
+
+/** One result of a card, kept in git (domains/pipeline/versions.rs). */
+export interface CardVersion {
+  commit: string;
+  at: number;
+  /** Its worker's own line about it. */
+  text: string;
+  /** Criteria met, when somebody counted, of how many. */
+  met?: number | null;
+  of: number;
+  tests: "" | "passed" | "failed";
+  from?: number | null;
+  /** What it still misses. */
+  open: string[];
+  reviewed?: boolean;
+}
+
+/** Still open on a done card; "task": made into one, "ok": accepted. */
+export interface CardLeft {
+  text: string;
+  state: "" | "task" | "ok";
+}
+
+/** What a revision asked for, after the generator wrote the card (pipeline/asks.rs). */
+export interface CardAsk {
+  /** The revision that answers it, from 1. */
+  round: number;
+  by: "owner" | "reviewer" | "qa";
+  text: string;
+  at: number;
+  /** The criteria it takes the place of, by their position. */
+  replaces?: number[];
+}
+
+/** Every result of a card, and which one is used. */
+export interface CardResults {
+  versions?: CardVersion[];
+  /** The version the reviewer, or the owner, chose, and why. */
+  pick?: number | null;
+  pick_why?: string;
+  /** The version the work goes on from. */
+  base?: number | null;
+  /** The version that was merged. */
+  used?: number | null;
+  /** Its review is over: only a conflict with the dev branch is being resolved. */
+  settled?: boolean;
+  left?: CardLeft[];
+  asked?: CardAsk[];
+}

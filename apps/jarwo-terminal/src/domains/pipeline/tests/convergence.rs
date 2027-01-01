@@ -277,7 +277,7 @@ fn resolved_evidence_cannot_be_reopened_but_a_new_failure_can() {
 
 #[test]
 fn all_failed_proposals_stop_at_the_shared_rework_limit() {
-    let f = Fixture::new("all-fail", Card { qa_fails: 1, revisions: 1, ..reviewing() });
+    let f = Fixture::new("all-fail", Card { qa_fails: 1, revisions: 2, ..reviewing() });
     f.send("rev", "revisi", OTHER);
     let c = &f.state().cards[0];
     assert_eq!(c.status, "terblokir");
@@ -348,7 +348,6 @@ pub(super) fn dark(f: &Fixture) {
 #[test]
 fn ambiguous_requirement_waits_for_a_decision() {
     let f = Fixture::new("clarify", working());
-    dark(&f);
     f.send("worker", "terblokir", "REQUIREMENT | Which tax region applies?");
     let c = &f.state().cards[0];
     assert!(c.notes.last().unwrap().contains("Which tax region"));

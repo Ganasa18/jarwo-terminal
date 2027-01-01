@@ -35,6 +35,11 @@ pub(super) fn waits_with<'a>(p: &'a Pipeline, c: &Card) -> Option<&'a Card> {
     p.cards.iter().filter(|x| x.chain.contains(&c.id)).max_by_key(|x| x.chain.len())
 }
 
+/// In Review, and something will happen to it: not when it waits for a card that is blocked.
+pub(super) fn in_review(p: &Pipeline, c: &Card) -> bool {
+    c.status == "review" && waits_with(p, c).is_none_or(|last| last.status != "terblokir")
+}
+
 /// What the owner reads when they decide on a card that waits in a chain.
 pub(super) fn refuse(p: &Pipeline, c: &Card) -> Result<(), String> {
     match waits_with(p, c) {
@@ -326,7 +331,7 @@ pub(super) fn review_rule(p: &Pipeline, c: &Card, english: bool) -> String {
     if c.chain.is_empty() {
         return String::new();
     }
-    let list = earlier(p, c).map(|x| format!("{}: {} — {}", x.id, x.title, x.criteria.join("; "))).collect::<Vec<_>>().join("\n");
+    let list = earlier(p, c).map(|x| format!("{}: {} — {}", x.id, x.title, x.wanted().join("; "))).collect::<Vec<_>>().join("\n");
     if english {
         format!(" The branch also holds the issues done just before this one, not reviewed yet. Check their criteria too; your one verdict (kode {}) counts for all of them:\n{list}\n", c.id)
     } else {

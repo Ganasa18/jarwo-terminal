@@ -121,7 +121,9 @@ pub fn welcome(device: &str) -> Value {
             // Every card with its steps in pipeline_list, and pipeline_card_revise.
             "work_inbox_v1",
             // pipeline_log, and `setup` (the PC's agent settings) in pipeline_list.
-            "work_log_v1"],
+            "work_log_v1",
+            // `roads` in pipeline_list: how far each card is, in steps.
+            "pipeline_road_v1"],
         "permissions": remote::permissions::snapshot(),
     })
 }

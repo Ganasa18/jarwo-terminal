@@ -1,6 +1,7 @@
-// The board: a lane per status and the cards on it, with no frame around a
-// lane. A card is dragged between them (a locked one does not move); the agent
-// question is in Dikerjakan when it is open.
+// The board: a column per status, all as wide and as tall, each scrolling its
+// own cards. A card is dragged between them (a locked one does not move); the
+// agent question is in Dikerjakan when it is open. Terblokir is there only
+// while it holds a card.
 import { el } from "@shared/helpers/dom";
 import { units, type Unit } from "../../../model/packages";
 import { LANES, locked, matchingUnits, selectCard, type KanbanCtx } from "../context";
@@ -12,6 +13,21 @@ const CARD = "application/x-jarwo-card";
 export function board(ctx: KanbanCtx, busy: () => boolean): { root: HTMLElement; draw(): void } {
   const { ui, flow } = ctx;
   const root = el("div", "flow-board");
+  /** Where a dragged card will land, in the column it is over. */
+  const slot = el("div", "flow-drop-slot");
+  let dragged: Unit | null = null;
+
+  function leave(): void {
+    slot.remove();
+    root.querySelectorAll(".flow-drop-target").forEach((lane) => lane.classList.remove("flow-drop-target"));
+  }
+
+  /** Every save draws the page anew: a column stays where it was scrolled to. */
+  function keepScroll(box: HTMLElement, key: string, side: "scrollTop" | "scrollLeft"): void {
+    box.addEventListener("scroll", () => { if (box.isConnected) ui.scrolled[key] = box[side]; });
+    if (ui.scrolled[key]) requestAnimationFrame(() => { box[side] = ui.scrolled[key]; });
+  }
+  keepScroll(root, "board", "scrollLeft");
 
   function draggable(u: Unit): HTMLElement {
     const box = unitCard(ctx, u, () => selectCard(ctx, u.lead));
@@ -22,11 +38,14 @@ export function board(ctx: KanbanCtx, busy: () => boolean): { root: HTMLElement;
       if (!event.dataTransfer || busy() || !free) return event.preventDefault();
       event.dataTransfer.setData(CARD, u.lead.id);
       event.dataTransfer.effectAllowed = "move";
+      dragged = u;
+      slot.style.height = `${box.offsetHeight}px`;
       box.classList.add("flow-dragging");
     });
     box.addEventListener("dragend", () => {
+      dragged = null;
       box.classList.remove("flow-dragging");
-      root.querySelectorAll(".flow-drop-target").forEach((lane) => lane.classList.remove("flow-drop-target"));
+      leave();
     });
     return box;
   }
@@ -34,41 +53,45 @@ export function board(ctx: KanbanCtx, busy: () => boolean): { root: HTMLElement;
   function draw(): void {
     const all = units(flow);
     const visible = matchingUnits(ctx, all);
-    const widths: string[] = [];
-    root.replaceChildren(...LANES.map(([status, title]) => {
+    const lanes = LANES.filter(([status]) => status !== "terblokir" || all.some((u) => u.status === status));
+    root.style.setProperty("--lanes", String(lanes.length));
+    root.replaceChildren(...lanes.map(([status, title]) => {
       const column = el("section", "flow-lane");
       column.dataset.status = status;
+      const list = el("div", "flow-lane-cards");
+      keepScroll(list, status, "scrollTop");
       column.addEventListener("dragover", (event) => {
         if (busy() || !event.dataTransfer?.types.includes(CARD)) return;
         event.preventDefault();
         event.dataTransfer.dropEffect = "move";
+        if (column.classList.contains("flow-drop-target") || dragged?.status === status) return;
+        leave();
         column.classList.add("flow-drop-target");
+        list.append(slot);
+        slot.scrollIntoView({ block: "nearest" });
       });
       column.addEventListener("dragleave", (event) => {
-        if (!(event.relatedTarget instanceof Node) || !column.contains(event.relatedTarget)) column.classList.remove("flow-drop-target");
+        if (!(event.relatedTarget instanceof Node) || !column.contains(event.relatedTarget)) leave();
       });
       column.addEventListener("drop", (event) => {
         event.preventDefault();
-        column.classList.remove("flow-drop-target");
+        leave();
         const u = all.find((x) => x.lead.id === event.dataTransfer?.getData(CARD));
         if (u && !locked(u.lead) && !busy() && u.status !== status) moveUnit(ctx, u, status);
       });
       const items = visible.filter((u) => u.status === status);
       const heading = el("div", "flow-lane-head");
       heading.dataset.i18nCtx = "papan";
-      heading.append(el("span", "flow-status-dot"), el("b", "", title));
-      if (items.length) heading.append(el("span", "sp-dim", String(items.length)));
-      column.append(heading, ...items.map(draggable));
+      heading.append(el("span", "flow-status-dot"), el("b", "", title), el("span", "sp-dim", String(items.length)));
+      list.append(...items.map(draggable));
+      column.append(heading, list);
       const asked = status === "dikerjakan" && ui.asking ? flow.pipeline.cards.find((c) => c.id === ui.asking) : undefined;
       if (asked) {
         column.classList.add("flow-drop-target");
-        column.append(agentAsk(ctx, asked));
+        list.prepend(agentAsk(ctx, asked));
       }
-      // An empty lane is as wide as its name.
-      widths.push(items.length || asked ? "minmax(200px, 1fr)" : "minmax(76px, max-content)");
       return column;
     }));
-    root.style.gridTemplateColumns = widths.join(" ");
   }
   return { root, draw };
 }

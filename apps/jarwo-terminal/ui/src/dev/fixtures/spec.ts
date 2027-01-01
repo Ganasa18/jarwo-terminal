@@ -2,7 +2,7 @@
 // a question waiting, one finished with its documents. Answering moves the
 // interview on, as an agent would, and the last answer "writes" the rest.
 import type { IssueMetric, TestRun } from "@shared/api/metric-types";
-import { sampleCast, sampleHolds, samplePackages, samplePlan } from "./packages";
+import { sampleAlone, sampleCast, sampleHolds, samplePackages, samplePlan } from "./packages";
 import { sampleWaiting } from "./waiting-cards";
 import type { FlowCard, FlowOpened, FlowReview, FlowSettings, NewFlowCard, ReviewStage, ReviewVerdict, SpecOpened, SpecQuestion, SpecState } from "@shared/api/types";
 
@@ -262,6 +262,7 @@ export class SampleSpec {
       issue_running: tasks.issue_session !== "" && !tasks.cards.length,
       ready: this.ready(tasks.cards),
       packages: samplePackages(),
+      alone: sampleAlone(),
       holds: sampleHolds(),
       cast: sampleCast(tasks.cards),
       plan: samplePlan(tasks.cards),
