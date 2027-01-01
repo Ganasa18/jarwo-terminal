@@ -46,6 +46,7 @@ test("a card says what it waits for only when it does not go on by itself", () =
   assert.equal(say([card("B1", "backlog", { decision: true })]), "Butuh keputusanmu");
   assert.equal(say([card("B1", "dikerjakan")]), "Menunggu sesi kosong");
   assert.equal(say([card("B1", "dikerjakan", { session: "w", revisions: 1 })]), "Memperbaiki temuan review, 1 dari 2");
+  assert.equal(say([card("B1", "dikerjakan", { session: "w", revisions: 1, approved: true })]), "Sudah kamu setujui, bentroknya sedang digabung");
   assert.equal(say([card("B1", "review", { reviewer: "r" })]), "");
   assert.equal(say([card("B1", "review")]), "Menunggu persetujuanmu");
 });

@@ -251,7 +251,8 @@ pub(super) fn decide(root: &Path, p: &mut Pipeline, s: &Orchestration, id: &str,
         let mut fields = note.splitn(4, '|').map(str::trim);
         if !fields.next().is_some_and(|tag| tag.eq_ignore_ascii_case("IMPLEMENTATION"))
             || !(0..3).all(|_| fields.next().is_some_and(|field| !field.is_empty())) {
-            return block("Tidak ada strategi perbaikan dan pemeriksaan baru. Periksa penyebab hambatan.");
+            return block(if note.lines().any(permanent) { "Perlu keputusan atau perbaikan lingkungan dari pemilik." }
+                else { "Tidak ada strategi perbaikan dan pemeriksaan baru. Periksa penyebab hambatan." });
         }
         if !reserve_recovery(p, id) { return block("Batas pemulihan kartu tercapai."); }
     }

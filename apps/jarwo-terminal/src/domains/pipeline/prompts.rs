@@ -69,7 +69,7 @@ pub(super) fn card_prompt(root: &Path, here: &Path, p: &Pipeline, c: &Card, work
     let refs = references(p, &dir);
     if ui_language::agent_language().english() {
         let ui = if p.ui.status == "disetujui" { format!(" Use canvas design \"{}\" for the UI (kanvas_baca, or kanvas_ekspor with format react or html).", design_name(p)) } else { String::new() };
-        let extra = if extra.is_empty() { String::new() } else { format!(" {extra}") };
+        let extra = if extra.is_empty() { String::new() } else { format!(" {extra}") } + approval::rule(c, true);
         return format!(
             "Work on issue {} from the Kanban board for blueprint \"{}\" (Jarwo Terminal). First call kanban_lapor (blueprint \"{}\", kode \"{}\", worker \"{worker}\", status dikerjakan). Include the same worker in each report. Title: {}. Description: {}. Acceptance criteria: {}. Completed dependencies: {}. Read {refs}. Use kanban_baca for other issues.{ui}{}{extra} Work only on this issue, follow the existing code patterns. Finish with kanban_lapor status selesai and a short English summary, or status terblokir with the reason in English.",
             c.id, p.name, p.name, c.id, c.title, c.body, c.criteria.join("; "), c.deps.join(", "), work_rules(root, here, &s, p, c, true)
@@ -78,7 +78,7 @@ pub(super) fn card_prompt(root: &Path, here: &Path, p: &Pipeline, c: &Card, work
     let crit = if c.criteria.is_empty() { String::new() } else { format!(" Kriteria penerimaan: {}.", c.criteria.join("; ")) };
     let deps = if c.deps.is_empty() { String::new() } else { format!(" Sudah selesai sebelumnya: {}.", c.deps.join(", ")) };
     let ui = if p.ui.status == "disetujui" { format!(" Untuk UI pakai desain \"{}\" di kanvas (kanvas_baca, kanvas_ekspor format react atau html).", design_name(p)) } else { String::new() };
-    let extra = if extra.is_empty() { String::new() } else { format!(" {extra}") };
+    let extra = if extra.is_empty() { String::new() } else { format!(" {extra}") } + approval::rule(c, false);
     format!(
         "Kerjakan issue {} dari Kanban blueprint \"{}\" (Jarwo Terminal). Pertama panggil alat jarwo-terminal kanban_lapor (blueprint \"{}\", kode \"{}\", worker \"{worker}\", status dikerjakan); sertakan worker yang sama pada setiap laporan. \
 Judul: {}. Deskripsi: {}.{crit}{deps} Rujukan: {refs}; kanban_baca untuk issue lain.{ui}{}{extra} \

@@ -140,6 +140,7 @@ fn report_as(root: &Path, name: &str, session: &str, id: &str, status: &str, not
     s.tests_required &= !tested;
     let check = security::prepare(root, name, &s, id, status, Some(session));
     let mut tell = None;
+    let mut land = false;
     let reply = edit_if_changed(root, name, |pl| {
         if session.is_empty() || sessions::stopped_by_owner(session) {
             return Err("Sesi pelapor kosong atau dihentikan pemilik.".into());
@@ -175,9 +176,16 @@ fn report_as(root: &Path, name: &str, session: &str, id: &str, status: &str, not
                     return Ok((reply, true));
                 }
             }
+            if status == "terblokir" {
+                if let Some((line, reply)) = approval::hold_worker(root, &s, pl, c) {
+                    pl.cards.iter_mut().find(|c| c.id == id).unwrap().notes.push(line);
+                    return Ok((reply, true));
+                }
+            }
+            let approved = pl.cards.iter().any(|c| c.id == id && c.approved);
             // In a package with a card to go on with, the whole suite and the dev branch wait for its end.
             let on = sessions::get(session).filter(|w| w.alive && w.state != "ask");
-            if status == "selesai" && !tested && !chain::goes_on(root, pl, &s, id, note, on.as_ref()) {
+            if status == "selesai" && !tested && (approved || !chain::goes_on(root, pl, &s, id, note, on.as_ref())) {
                 let c = pl.cards.iter().find(|c| c.id == id).unwrap();
                 // Told now, while the worker is here and knows its change: found after
                 // the review, the same conflict costs a new session and a second review.
@@ -201,11 +209,15 @@ fn report_as(root: &Path, name: &str, session: &str, id: &str, status: &str, not
                     pl.event(id, "tests_run", &[], format!("{id} dilaporkan selesai → tes dijalankan Jarwo"));
                     return Ok((reply, true));
                 }
-                if let Some((line, reply)) = package::ask_all_tests(pl, &s, c, note) {
+                if let Some((line, reply)) = package::ask_all_tests(pl, &s, c, note).filter(|_| !approved) {
                     pl.cards.iter_mut().find(|c| c.id == id).unwrap().notes.push(line);
                     pl.log(format!("{id}: akhir paket, pekerja menjalankan seluruh tes"));
                     return Ok((reply, true));
                 }
+            }
+            if status == "selesai" && approval::merged(root, &s, pl, id, note) {
+                land = true;
+                return Ok(("Tercatat. Pemilik sudah menyetujui kartu ini; branch-nya digabung sekarang. Sesi ini boleh berhenti.".into(), true));
             }
         } else {
             if !matches!(status, "selesai" | "revisi" | "terblokir") || c.session == session {
@@ -305,6 +317,9 @@ fn report_as(root: &Path, name: &str, session: &str, id: &str, status: &str, not
     })?;
     if let Some(text) = tell {
         attention(root, name, &text);
+    }
+    if land {
+        approval::land(root, name, id);
     }
     Ok(reply)
 }

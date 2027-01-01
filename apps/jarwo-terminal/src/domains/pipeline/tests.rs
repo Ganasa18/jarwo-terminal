@@ -1,5 +1,6 @@
 use super::*;
 
+mod approval;
 mod chain;
 mod convergence;
 mod factory_speed;

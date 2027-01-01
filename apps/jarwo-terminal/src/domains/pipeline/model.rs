@@ -173,6 +173,9 @@ pub struct Card {
     pub security_head: Option<String>,
     #[serde(default)]
     pub merge_conflicts: u32,
+    /// The owner approved it; only a conflict with the dev branch is left (approval.rs).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub approved: bool,
     #[serde(default)]
     pub work_attempts: u32,
     #[serde(default)]

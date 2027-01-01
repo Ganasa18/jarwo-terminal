@@ -23,6 +23,7 @@ export const EN_CARDS: Record<string, string> = {
   "Perlu keputusan atau perbaikan lingkungan dari pemilik.{0}": "Needs a decision or a fix of the environment from the owner.{0}",
   "Memperbaiki temuan review, {0} dari {1}": "Fixing what the review found, {0} of {1}",
   "Dicoba lagi": "Trying again",
+  "Sudah kamu setujui, bentroknya sedang digabung": "You approved it, its conflict is being merged",
   "kerja": "work",
   "<1 menit": "<1 min",
   "{0} menit": "{0} min",

@@ -35,6 +35,11 @@ pub(super) fn waits_with<'a>(p: &'a Pipeline, c: &Card) -> Option<&'a Card> {
     p.cards.iter().filter(|x| x.chain.contains(&c.id)).max_by_key(|x| x.chain.len())
 }
 
+/// In Review, and something will happen to it: not when it waits for a card that is blocked.
+pub(super) fn in_review(p: &Pipeline, c: &Card) -> bool {
+    c.status == "review" && waits_with(p, c).is_none_or(|last| last.status != "terblokir")
+}
+
 /// What the owner reads when they decide on a card that waits in a chain.
 pub(super) fn refuse(p: &Pipeline, c: &Card) -> Result<(), String> {
     match waits_with(p, c) {

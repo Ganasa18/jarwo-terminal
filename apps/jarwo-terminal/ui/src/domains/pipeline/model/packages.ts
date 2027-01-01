@@ -112,6 +112,7 @@ export function note(flow: Board, u: Unit): Note | null {
   }
   if (status === "qa") return lead.tester ? null : say("Antre QA");
   if (status !== "dikerjakan") return null;
+  if (lead.approved) return say("Sudah kamu setujui, bentroknya sedang digabung");
   if (lead.qa_fails) return say(`Memperbaiki temuan QA, percobaan ${lead.qa_fails}`, "warn");
   if (lead.revisions) return say(`Memperbaiki temuan review, ${lead.revisions} dari ${sendBacks(lead)}`, "warn");
   return lead.retries ? say("Dicoba lagi", "warn") : null;

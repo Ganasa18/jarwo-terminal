@@ -49,6 +49,7 @@ mod issues;
 mod kanban;
 mod orchestrator;
 mod prompts;
+mod approval;
 mod chain;
 mod package;
 mod grouping;

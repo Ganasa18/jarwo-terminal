@@ -460,6 +460,8 @@ export interface FlowCard extends CardMerge {
   ai_waiting?: boolean;
   /** Cards done just before it in the same session, reviewed together with it. */
   chain?: string[];
+  /** The owner approved it: only a conflict with the dev branch is being resolved. */
+  approved?: boolean;
   /** The part of the product it changes: cards of one module are a package. */
   module?: string;
   /** The files it creates or changes, as the generator saw them. */

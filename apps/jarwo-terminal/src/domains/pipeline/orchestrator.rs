@@ -772,7 +772,7 @@ pub(super) fn tick(root: &Path, name: &str) -> Result<(), String> {
             None => tell.push("Semua issue selesai.".into()),
         }
         dirty = true;
-    } else if left("dikerjakan") == 0 && left("review") == 0 && left("qa") == 0 && ready(&p.cards).is_empty() && !held(&p) {
+    } else if left("dikerjakan") == 0 && !p.cards.iter().any(|c| chain::in_review(&p, c)) && left("qa") == 0 && ready(&p.cards).is_empty() && !held(&p) {
         p.orch.running = false;
         let stuck: Vec<String> = p.cards.iter().filter(|c| c.status == "terblokir").map(|c| c.id.clone()).collect();
         let line = format!("Berhenti: tidak ada issue yang bisa dijalankan (terblokir: {}). Pindahkan ke backlog untuk mencoba lagi.", if stuck.is_empty() { "-".into() } else { stuck.join(", ") });

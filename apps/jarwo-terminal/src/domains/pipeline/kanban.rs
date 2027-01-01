@@ -13,6 +13,7 @@ pub fn card_move(root: &Path, name: &str, id: &str, status: &str, agent: &str) -
     let mut approval = None;
     let mut to_qa = false;
     let mut watch_after = false;
+    let mut unblocked = false;
     let moved = edit_if_changed(root, name, |p| {
         let card = p.cards.iter().find(|c| c.id == id).ok_or("kartu tidak ditemukan")?;
         if card.status == status { return Ok((false, false)); }
@@ -45,7 +46,7 @@ pub fn card_move(root: &Path, name: &str, id: &str, status: &str, agent: &str) -
         let mut folder = String::new();
         let mut along = Vec::new();
         if matches!(status, "qa" | "selesai") && !matches!(card.status.as_str(), "qa" | "selesai") {
-            let card = card.clone();
+            let card = Card { approved: true, ..card.clone() };
             let dev = branches::dev_branch(p);
             let routes = chain::routes(root, &s, p, &card);
             match branches::merge(root, &s, p, &card, pinned.as_deref()) {
@@ -65,6 +66,7 @@ pub fn card_move(root: &Path, name: &str, id: &str, status: &str, agent: &str) -
                         .map_err(|e| format!("{id} bentrok dengan {dev} di {}; pekerja tidak bisa dijalankan: {e}", files.join(", ")))?;
                     let c = p.cards.iter_mut().find(|c| c.id == id).unwrap();
                     c.status = "dikerjakan".into();
+                    c.approved = true;
                     c.work_attempts = c.work_attempts.saturating_add(1);
                     c.merge_conflicts = c.merge_conflicts.saturating_add(1);
                     c.session = info.id.clone();
@@ -117,7 +119,9 @@ pub fn card_move(root: &Path, name: &str, id: &str, status: &str, agent: &str) -
         if !route.is_empty() {
             card.diagnostics.get_or_insert_with(Default::default).last_vm_route = Some(route.into());
         }
+        unblocked = card.status == "terblokir" && matches!(status, "selesai" | "backlog");
         card.status = status.into();
+        card.approved = false;
         card.updated = crate::helpers::time::now_ms();
         card.ai_waiting = ai_review;
         if ai_review {
@@ -198,7 +202,9 @@ pub fn card_move(root: &Path, name: &str, id: &str, status: &str, agent: &str) -
     }
     // The owner keeps the board going while the orchestrator stopped (a safety
     // stop): with auto start on, it runs again and takes the backlog up to the limit.
-    if status == "dikerjakan" && s.auto_start && s.mode != "manual" && load(root, name).is_ok_and(|p| !p.orch.running) {
+    // So it does once a blocked card that held the others up is out of the way.
+    if s.auto_start && s.mode != "manual" && (status == "dikerjakan" || unblocked)
+        && load(root, name).is_ok_and(|p| !p.orch.running && (status == "dikerjakan" || !(p.orch.paused || p.orch.halted))) {
         let _ = orchestrate(root, name, true, "", 0);
     }
     open(root, name)
@@ -234,6 +240,7 @@ pub fn card_revise(root: &Path, name: &str, id: &str, note: &str) -> Result<Valu
         };
         let c = p.cards.iter_mut().find(|c| c.id == id).unwrap();
         c.status = "dikerjakan".into();
+        c.approved = false;
         c.session = session;
         c.work_attempts = c.work_attempts.saturating_add(1);
         c.reviewer.clear();

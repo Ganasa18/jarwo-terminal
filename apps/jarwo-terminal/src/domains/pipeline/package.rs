@@ -264,11 +264,11 @@ pub(super) fn add_final_check(root: &Path, p: &mut Pipeline, s: &Orchestration) 
         id: id.clone(),
         title: say("Pemeriksaan akhir".into(), "Final check".into()),
         body: say(
-            format!("Semua issue sudah digabung di {dev}; folder ini dibuat darinya. Periksa hasil gabungannya sebelum masuk ke branch utama: jalankan seluruh tes proyek satu kali, termasuk yang lambat atau live, lalu coba alur yang melewati lebih dari satu bagian. Perbaiki di sini yang rusak. Bila tidak ada yang rusak, jangan ubah apa pun."),
-            format!("Every issue is merged into {dev}; this folder is made from it. Check the merged whole before it goes into the main branch: run the project's whole test suite once, the slow and live ones too, then try the flows that cross more than one part. Fix here what is broken. When nothing is broken, change nothing."),
+            format!("Semua issue sudah digabung di {dev}; folder ini dibuat darinya. Periksa hasil gabungannya sebelum masuk ke branch utama: jalankan seluruh tes proyek satu kali, termasuk yang lambat atau live, lalu coba alur yang melewati lebih dari satu bagian. Perbaiki di sini yang rusak. Yang tidak bisa dijalankan di PC ini (perangkat, akun, layanan berbayar, memori kurang) tidak menahan kartu ini: sebut di catatan sebagai tidak dijalankan, dengan alasannya. Bila tidak ada yang rusak, jangan ubah apa pun."),
+            format!("Every issue is merged into {dev}; this folder is made from it. Check the merged whole before it goes into the main branch: run the project's whole test suite once, the slow and live ones too, then try the flows that cross more than one part. Fix here what is broken. What cannot run on this PC (a device, an account, a paid service, too little memory) does not hold this card up: name it in the note as not run, with the reason. When nothing is broken, change nothing."),
         ),
         criteria: vec![
-            say("Seluruh tes proyek lulus pada gabungan semua issue.".into(), "The project's whole test suite passes on all issues together.".into()),
+            say("Seluruh tes proyek yang bisa dijalankan di PC ini lulus pada gabungan semua issue.".into(), "Every test of the project that can run on this PC passes on all issues together.".into()),
             say("Alur utama berjalan dari awal sampai akhir.".into(), "The main flows work from start to end.".into()),
         ],
         priority: "P0".into(),
