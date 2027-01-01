@@ -195,6 +195,12 @@ pub(super) fn busy(root: &Path, name: &str, id: &str) -> bool {
     ACTIVE.lock().unwrap().contains(&at) || with(|k| k.runs.get(&at).is_some_and(|r| r.state == "running"))
 }
 
+/// Since when the card's tests run, while they do.
+pub(super) fn since(root: &Path, name: &str, id: &str) -> Option<u64> {
+    let at = key(root, name, id);
+    with(|k| k.runs.get(&at).filter(|r| r.state == "running").map(|r| r.started))
+}
+
 /// The worker reported done: its tests start, and the report waits for them.
 /// None with the gate off.
 pub(super) fn begin(root: &Path, p: &Pipeline, s: &Orchestration, id: &str, session: &str, note: &str, qa: (&str, &str), told: &versions::Told) -> Result<Option<String>, String> {

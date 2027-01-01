@@ -241,7 +241,7 @@ pub(super) fn qa_rule_for(p: &Pipeline, c: &Card, english: bool) -> String {
     if c.qa_with.is_empty() {
         return String::new();
     }
-    let list = p.cards.iter().filter(|x| c.qa_with.contains(&x.id)).map(|x| format!("{}: {} — {}", x.id, x.title, x.criteria.join("; "))).collect::<Vec<_>>().join("\n");
+    let list = p.cards.iter().filter(|x| c.qa_with.contains(&x.id)).map(|x| format!("{}: {} — {}", x.id, x.title, x.wanted().join("; "))).collect::<Vec<_>>().join("\n");
     if english {
         format!(" These issues of the same package are tested in this run too; your one report (kode {}) counts for all of them. Start the location of each finding with the code of the issue it is about, so only that one goes back:\n{list}\n", c.id)
     } else {

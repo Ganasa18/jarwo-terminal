@@ -325,6 +325,7 @@ pub(super) fn report_as(root: &Path, name: &str, session: &str, id: &str, status
             }
             let independent = (tester || reviewer) && status == "selesai" && matches!(next, Next::Passed | Next::Status("selesai"));
             tell = advance(root, pl, &s, id, next, &evidence);
+            if (tester || reviewer) && status == "revisi" { asks::returned(pl, id, if tester { "qa" } else { "reviewer" }, note); }
             if independent {
                 let c = pl.cards.iter_mut().find(|c| c.id == id).unwrap();
                 history::record(c, tester, &evidence, first_new);

@@ -266,6 +266,7 @@ pub fn card_revise_from(root: &Path, name: &str, id: &str, note: &str, from: Opt
         c.updated = crate::helpers::time::now_ms();
         c.notes.push(format!("{}{note}", diagnostics::OWNER_RETURN));
         steps::add(c, "owner", "changes", note);
+        asks::add(c, "owner", &[note.to_string()]);
         p.orch.halted = false;
         p.event(id, "owner_returned", &[note], format!("{id} dikembalikan pemilik: {}", sessions::short(note, 80)));
         Ok(())

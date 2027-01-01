@@ -1,5 +1,7 @@
 # Inbox and tasks on the phone
 
+How far a task is, in stations and steps: [pipeline-road.md](pipeline-road.md).
+
 Capability: `work_inbox_v1` (in the `capabilities` of the `sessions` frame). The phone's Work tab lists every task of every project without opening a blueprint, tells what happened to it, and decides on it.
 
 ## Tasks in `pipeline_list`

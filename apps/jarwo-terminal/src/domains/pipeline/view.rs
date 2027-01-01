@@ -137,6 +137,7 @@ pub fn summary(root: &Path, name: &str) -> Value {
         "orchestrator_running": running,
         "issue_running": issue_running(&p),
         "cards": steps::board(&p),
+        "roads": road::roads(root, &p, &orchestration(root)),
     })
 }
 

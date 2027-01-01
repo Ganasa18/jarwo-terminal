@@ -185,6 +185,7 @@ pub fn tools() -> Value {
                     "kurang": { "type": "array", "items": { "type": "string" }, "description": "With selesai or revisi: a short line for each thing still open, also what cannot run on this PC. Empty when nothing is." },
                     "versi": { "type": "integer", "minimum": 0, "description": "As the reviewer, by the numbers in your prompt (0 is the first result): the version to use (selesai) or to go on from (revisi). Empty: the one you looked at." },
                     "alasan_versi": { "type": "string", "description": "As the reviewer: why that version, in one or two sentences the owner reads." },
+                    "diganti": { "type": "array", "items": { "type": "string" }, "description": "As the reviewer, only when your prompt asks: the old criteria that a change of the owner takes the place of, copied as they are." },
                 },
                 "required": ["blueprint", "kode", "status"],
                 "additionalProperties": false,

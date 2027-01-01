@@ -168,10 +168,10 @@ fn qa_prompt(root: &Path, here: &Path, p: &Pipeline, c: &Card, s: &Orchestration
     if ui_language::agent_language().english() {
         return format!(
             "Test issue {} from the Kanban board for blueprint \"{}\" (Jarwo Terminal) in QA VM {vm}: a Docker container apart from the owner's PC, with a browser on a {} screen. First decide from the issue and the code what has to be tried. A web page: open the app at {} (the PC as the VM sees it); if it is not running, {}, listening on 0.0.0.0 at that port. A desktop app: call qa_app with the command that builds it for Linux, and it opens on the VM's screen. No screen (a CLI, a library): run the project's tests and commands for the criteria instead. Do not change the code. See the screen with qa_layar and drive it with qa_aksi (click, type, key, scroll, open a URL): one step, then look again. Title: {}. Acceptance criteria: {}. Also follow the related flows in {dir}/USER_FLOW.md. Report with kanban_lapor (blueprint \"{}\", kode \"{}\", worker \"{tester}\"): status selesai when every criterion holds on screen, or status revisi with each finding on its own line (step, expected, what happened). When the app cannot be built, started or opened in the VM for a reason outside this issue, report terblokir with that reason, not revisi. The screen is recorded.",
-            c.id, p.name, q.screen, q.app_url, app_source(root, p, s, true), c.title, c.criteria.join("; "), p.name, c.id
+            c.id, p.name, q.screen, q.app_url, app_source(root, p, s, true), c.title, c.wanted().join("; "), p.name, c.id
         );
     }
-    let crit = if c.criteria.is_empty() { "-".to_string() } else { c.criteria.join("; ") };
+    let crit = if c.wanted().is_empty() { "-".to_string() } else { c.wanted().join("; ") };
     format!(
         "Uji issue {} dari Kanban blueprint \"{}\" (Jarwo Terminal) di VM QA {vm}: container Docker terpisah dari PC pemilik, dengan browser di layar {}. Tentukan dulu dari issue dan kodenya apa yang harus dicoba. Halaman web: buka app di {} (PC dilihat dari VM); bila belum jalan, {}, dengarkan di 0.0.0.0 pada port itu. App desktop: panggil qa_app dengan perintah yang membangunnya untuk Linux, lalu app terbuka di layar VM. Tanpa layar (CLI, library): jalankan tes dan perintah proyek untuk kriterianya. Jangan ubah kode. \
 Lihat layar dengan qa_layar dan kendalikan dengan qa_aksi (klik, ketik, tombol, gulir, buka URL): satu langkah, lalu lihat lagi. Judul: {}. Kriteria penerimaan: {crit}. Ikuti juga alur terkait di {dir}/USER_FLOW.md. \

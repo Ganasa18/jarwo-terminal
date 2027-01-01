@@ -133,6 +133,8 @@
 .flow-moved { margin-top: 5px; font-size: 12px; }
 .flow-path { font: 12px/1.7 var(--mono); overflow-wrap: anywhere; }
 .flow-drawer .flow-report { color: var(--text); }
+.flow-notes li > s, .flow-asked { display: block; }
+.flow-asked { color: var(--busy); font-size: 12.5px; }
 .flow-why h4 { color: var(--ask) !important; }
 .flow-drawer .flow-why p { color: var(--text); font-size: 13px; }
 .flow-drawer .sp-desc { box-sizing: border-box; flex: none; width: 100%; min-height: 84px; }

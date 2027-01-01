@@ -97,7 +97,11 @@ function working(): FlowCard[] {
         version(38, 4, 5, "", [say("QRIS tampil setelah 4 detik.", "QRIS shows after 4 seconds.")], { from: 0 }),
       ], cast: [cast("worker", OPUS, "s1", 18, { after: "usage_limit", from: "gpt-6.2-sol" })],
       body: say("Pembeli memindai QRIS di layar bayar; pesanan jadi lunas begitu bank mengonfirmasi.", "The buyer scans QRIS on the payment screen; the order is paid once the bank confirms."),
-      criteria: [say("QRIS tampil kurang dari 2 detik.", "QRIS shows in under 2 seconds."), say("Pembayaran kurang ditolak dengan pesan.", "An underpayment is refused with a message.")],
+      criteria: [say("QRIS tampil kurang dari 2 detik.", "QRIS shows in under 2 seconds."), say("Kode QRIS berlaku 15 menit.", "QRIS codes last 15 minutes.")],
+      asked: [
+        { round: 1, by: "reviewer", at: ago(70), text: say("Pembayaran kurang tetap diterima.", "An underpayment is still accepted.") },
+        { round: 2, by: "owner", at: ago(38), text: say("Kode QRIS berlaku 5 menit.", "QRIS codes last 5 minutes."), replaces: [1] },
+      ],
     }),
     part("ISS-015", say("Refund sebagian", "Partial refund"), pay, ["src/pay/refund.ts"], { deps: ["ISS-014"] }),
     part("ISS-016", say("Struk dan email", "Receipt and email"), pay, ["src/pay/receipt.ts"], { deps: ["ISS-014"] }),

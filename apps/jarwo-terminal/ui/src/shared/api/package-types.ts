@@ -93,6 +93,17 @@ export interface CardLeft {
   state: "" | "task" | "ok";
 }
 
+/** What a revision asked for, after the generator wrote the card (pipeline/asks.rs). */
+export interface CardAsk {
+  /** The revision that answers it, from 1. */
+  round: number;
+  by: "owner" | "reviewer" | "qa";
+  text: string;
+  at: number;
+  /** The criteria it takes the place of, by their position. */
+  replaces?: number[];
+}
+
 /** Every result of a card, and which one is used. */
 export interface CardResults {
   versions?: CardVersion[];
@@ -106,4 +117,5 @@ export interface CardResults {
   /** Its review is over: only a conflict with the dev branch is being resolved. */
   settled?: boolean;
   left?: CardLeft[];
+  asked?: CardAsk[];
 }

@@ -21,6 +21,8 @@ pub struct Told {
     pub met: Option<u32>,
     pub open: Vec<String>,
     pub why: String,
+    /// Criteria the owner's change takes the place of, by a reviewer (asks.rs).
+    pub replaced: Vec<String>,
 }
 
 const LINE: usize = 240;
@@ -34,6 +36,7 @@ impl Told {
             met: number("terpenuhi").map(|n| n.min(999) as u32),
             open,
             why: a["alasan_versi"].as_str().unwrap_or_default().trim().chars().take(600).collect(),
+            replaced: strings(&a["diganti"]),
         }
     }
 }
@@ -49,7 +52,7 @@ pub(super) fn alone(s: &Orchestration) -> bool {
 
 /// The criteria one review is about: the card's, and those of the cards before it in its chain.
 fn criteria(p: &Pipeline, c: &Card) -> u32 {
-    (c.criteria.len() + chain::earlier(p, c).map(|x| x.criteria.len()).sum::<usize>()) as u32
+    (c.wanted().len() + chain::earlier(p, c).map(|x| x.wanted().len()).sum::<usize>()) as u32
 }
 
 pub(super) fn name(i: usize, english: bool) -> String {
@@ -117,7 +120,7 @@ pub(super) fn refuse(c: &Card, status: &str, told: &Told) -> Result<(), String> 
 }
 
 /// The part of a finding a person reads: what is wrong.
-fn defects(note: &str) -> Vec<String> {
+pub(super) fn defects(note: &str) -> Vec<String> {
     note.lines().filter(|l| convergence::blocking(l)).filter_map(|l| {
         let parts: Vec<&str> = l.split('|').map(str::trim).collect();
         parts.get(2).or(parts.get(1)).map(|t| short(t)).filter(|t| !t.is_empty())
@@ -128,8 +131,9 @@ fn defects(note: &str) -> Vec<String> {
 pub(super) fn judged(p: &mut Pipeline, id: &str, status: &str, note: &str, told: &Told) {
     let Some(c) = p.cards.iter().find(|c| c.id == id) else { return };
     let Some(i) = c.versions.iter().position(|v| v.commit == c.review_revision).or(c.versions.len().checked_sub(1)) else { return };
-    let of = criteria(p, c);
     let found = defects(note);
+    if let Some(c) = p.cards.iter_mut().find(|c| c.id == id) { asks::replaced(c, &told.replaced); }
+    let of = criteria(p, p.cards.iter().find(|c| c.id == id).unwrap());
     let c = p.cards.iter_mut().find(|c| c.id == id).unwrap();
     let pick = told.version.filter(|n| *n < c.versions.len()).or((status == "selesai").then_some(i));
     let v = &mut c.versions[i];
@@ -242,6 +246,7 @@ pub(super) fn review_rule(p: &Pipeline, c: &Card, english: bool) -> String {
     } else {
         format!("\nIsi terpenuhi dengan berapa dari {of} kriteria yang dipenuhi versi ini, dan kurang dengan satu baris pendek untuk tiap hal yang belum beres. Yang tidak bisa dijalankan di PC ini (perangkat, akun, layanan berbayar) masuk kurang; itu bukan alasan revisi atau terblokir.")
     };
+    out += asks::review_rule(c, english);
     if last > 0 {
         out += if english { "\nThe versions of this work:" } else { "\nVersi pekerjaan ini:" };
         for (i, v) in c.versions.iter().enumerate() {
@@ -412,6 +417,7 @@ pub(super) fn forget(c: &mut Card) {
     (c.pick, c.used, c.base, c.settled) = (None, None, None, false);
     c.pick_why.clear();
     c.reasons.clear();
+    c.asked.clear();
 }
 
 // ── The owner's side ────────────────────────────────────────────────────────

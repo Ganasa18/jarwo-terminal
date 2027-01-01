@@ -12,7 +12,7 @@ const BAD: &str = "BLOCKING | src/login.ts | A wrong password gives no message |
 struct Desk { shop: Shop, dir: PathBuf }
 
 fn told(version: Option<usize>, met: Option<u32>, open: &[&str]) -> Told {
-    Told { version, met, open: open.iter().map(|t| t.to_string()).collect(), why: String::new() }
+    Told { version, met, open: open.iter().map(|t| t.to_string()).collect(), ..Default::default() }
 }
 
 impl Desk {
@@ -237,4 +237,17 @@ fn what_is_left_becomes_tasks_or_is_accepted() {
     let p = d.shop.state();
     assert_eq!(p.cards.iter().flat_map(|c| &c.left).map(|x| x.state.as_str()).collect::<Vec<_>>(), ["ok", "task", "ok"]);
     assert_eq!(p.cards.len(), 3);
+}
+
+/// No worker could start on what the reviewer asked for, so the best version was
+/// used: the card tells of no revision that never was.
+#[test]
+fn a_revision_that_never_began_is_not_told() {
+    let d = Desk::new("asked");
+    d.result("first", 4);
+    d.say("rev", "revisi", BAD, told(Some(0), Some(4), &[])).unwrap();
+    let c = d.card();
+    assert_eq!((c.status.as_str(), c.asked.len()), ("selesai", 0), "{:?}", c.notes);
+    let road = summary(&d.shop.0, "Rev")["roads"][0].clone();
+    assert_eq!((&road["round"], &road["used"], &road["stops"][1]["state"]), (&json!(0), &json!(0), &json!("done")), "{road}");
 }

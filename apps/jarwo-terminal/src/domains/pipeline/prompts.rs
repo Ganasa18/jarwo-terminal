@@ -73,10 +73,10 @@ pub(super) fn card_prompt(root: &Path, here: &Path, p: &Pipeline, c: &Card, work
         let extra = if extra.is_empty() { String::new() } else { format!(" {extra}") } + approval::rule(c, true);
         return format!(
             "Work on issue {} from the Kanban board for blueprint \"{}\" (Jarwo Terminal). First call kanban_lapor (blueprint \"{}\", kode \"{}\", worker \"{worker}\", status dikerjakan). Include the same worker in each report. Title: {}. Description: {}. Acceptance criteria: {}. Completed dependencies: {}. Read {refs}. Use kanban_baca for other issues.{ui}{}{extra} Work only on this issue, follow the existing code patterns. Finish with kanban_lapor status selesai and a short English summary, or status terblokir with the reason in English.",
-            c.id, p.name, p.name, c.id, c.title, c.body, c.criteria.join("; "), c.deps.join(", "), work_rules(root, here, &s, p, c, true)
+            c.id, p.name, p.name, c.id, c.title, c.body, c.wanted().join("; "), c.deps.join(", "), work_rules(root, here, &s, p, c, true)
         );
     }
-    let crit = if c.criteria.is_empty() { String::new() } else { format!(" Kriteria penerimaan: {}.", c.criteria.join("; ")) };
+    let crit = if c.wanted().is_empty() { String::new() } else { format!(" Kriteria penerimaan: {}.", c.wanted().join("; ")) };
     let deps = if c.deps.is_empty() { String::new() } else { format!(" Sudah selesai sebelumnya: {}.", c.deps.join(", ")) };
     let ui = if p.ui.status == "disetujui" { format!(" Untuk UI pakai desain \"{}\" di kanvas (kanvas_baca, kanvas_ekspor format react atau html).", design_name(p)) } else { String::new() };
     let extra = if extra.is_empty() { String::new() } else { format!(" {extra}") } + approval::rule(c, false);
@@ -116,7 +116,7 @@ pub(super) fn review_prompt(root: &Path, here: &Path, p: &Pipeline, c: &Card, re
         };
         return format!(
             "Review issue {} from the Kanban board for blueprint \"{}\" (Jarwo Terminal) before it counts as done. Title: {}. Acceptance criteria: {}.{more}{branch}{check} Do not change the code. Report with kanban_lapor (blueprint \"{}\", kode \"{}\", worker \"{reviewer}\"): status selesai when every criterion holds and the tests pass, or status revisi with each finding on its own line in catatan.{}",
-            c.id, p.name, c.title, c.criteria.join("; "), p.name, c.id, choose + &qa_rule(&s, true) + &crate::domains::knowledge::prompt_rule(here, crate::domains::knowledge::Role::Review, &c.id, true)
+            c.id, p.name, c.title, c.wanted().join("; "), p.name, c.id, choose + &qa_rule(&s, true) + &crate::domains::knowledge::prompt_rule(here, crate::domains::knowledge::Role::Review, &c.id, true)
         );
     }
     let check = if again {
@@ -134,7 +134,7 @@ pub(super) fn review_prompt(root: &Path, here: &Path, p: &Pipeline, c: &Card, re
     };
     format!(
         "Review issue {} dari Kanban blueprint \"{}\" (Jarwo Terminal) sebelum dianggap selesai. Judul: {}. Kriteria penerimaan: {}.{more}{branch}{check} Jangan mengubah kode. Laporkan dengan alat jarwo-terminal kanban_lapor (blueprint \"{}\", kode \"{}\", worker \"{reviewer}\"): status selesai bila semua kriteria terpenuhi dan tes lulus, atau status revisi dengan tiap temuan satu baris di catatan.{}",
-        c.id, p.name, c.title, c.criteria.join("; "), p.name, c.id, choose + &qa_rule(&s, false) + &crate::domains::knowledge::prompt_rule(here, crate::domains::knowledge::Role::Review, &c.id, false)
+        c.id, p.name, c.title, c.wanted().join("; "), p.name, c.id, choose + &qa_rule(&s, false) + &crate::domains::knowledge::prompt_rule(here, crate::domains::knowledge::Role::Review, &c.id, false)
     )
 }
 

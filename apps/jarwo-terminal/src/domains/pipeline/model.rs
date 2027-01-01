@@ -196,6 +196,9 @@ pub struct Card {
     /// Its version was chosen without the owner; only a conflict with the dev branch is left.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub settled: bool,
+    /// What its revisions asked for, after the generator wrote it (asks.rs).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub asked: Vec<super::asks::Ask>,
     /// What is still open in the version that is used.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub left: Vec<Left>,
