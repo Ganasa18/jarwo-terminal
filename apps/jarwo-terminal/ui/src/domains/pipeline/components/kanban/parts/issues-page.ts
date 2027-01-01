@@ -6,7 +6,8 @@ import { el } from "@shared/helpers/dom";
 import { tile } from "@shared/ui/molecules/tile/tile";
 import type { WorkPage } from "../../../model/stages";
 import type { KanbanCtx } from "../context";
-import { cardRow } from "./card";
+import { units } from "../../../model/packages";
+import { unitCard } from "./card";
 import { dropdown } from "./toolbar";
 
 export function missingMcp(ctx: KanbanCtx): HTMLElement {
@@ -43,19 +44,19 @@ export function issuesPage(ctx: KanbanCtx, openPage: (page: WorkPage) => void): 
   if (cards.length || flow.pipeline.existing) {
     if (flow.issue_running) {
       const actions = issueSession && store.session(issueSession) ? [ctx.button("Buka sesi generator", () => ctx.openSession(issueSession))] : [];
-      main.append(tile("Issue Generator berjalan", [el("p", "sp-dim", "Issue baru masuk ke Backlog setelah agen mengirimnya."), ...actions]));
+      main.append(tile("Issue Generator berjalan", [el("p", "sp-dim", "Issue baru masuk ke Antre setelah agen mengirimnya."), ...actions]));
     } else if (ctx.eligible.length) main.append(request(ctx, openPage));
     else main.append(missingMcp(ctx));
     if (!cards.length) return main;
   }
   if (cards.length) {
     main.append(tile(`${cards.length} tugas tercatat di Kanban`, [el("p", "sp-dim", `${flow.ready.length} tugas siap dijalankan.`), ctx.button("Buka Kanban", () => openPage("tasks"), true)]));
-    const summary = el("div", "flow-stack");
-    for (const card of cards) summary.append(cardRow(ctx, card, () => { ui.selected = card.id; openPage("tasks"); }));
+    const summary = el("div", "flow-cards");
+    for (const u of units(flow)) summary.append(unitCard(ctx, u, () => { ui.selected = u.lead.id; openPage("tasks"); }));
     main.append(tile("Tugas yang dihasilkan", [summary]));
   } else if (flow.issue_running) {
     const actions = issueSession && store.session(issueSession) ? [ctx.button("Buka sesi generator", () => ctx.openSession(issueSession))] : [];
-    main.append(tile("Issue Generator berjalan", [el("p", "sp-dim", "Issue masuk ke Backlog setelah agen mengirim daftar tugas."), ...actions]));
+    main.append(tile("Issue Generator berjalan", [el("p", "sp-dim", "Issue masuk ke Antre setelah agen mengirim daftar tugas."), ...actions]));
   } else if (ctx.eligible.length) {
     const agent = dropdown(ctx.eligible, ui.generator || ctx.orchestration?.generator || settings.generator);
     agent.addEventListener("change", () => { ui.generator = agent.value; });

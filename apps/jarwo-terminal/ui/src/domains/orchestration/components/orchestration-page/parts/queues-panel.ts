@@ -50,7 +50,7 @@ export function queuesPanel(ctx: OrchCtx): HTMLElement {
   for (const t of ["Antrean", "Sekarang", "Paralel maks", "Agen"]) head.append(el("span", "", t));
   rows.push(head);
   const labels = s.labels.filter((r) => r.label.trim()).length;
-  rows.push(queue("work", "Dikerjakan", "kartu dari Backlog, sesuai dependensi", slots(q.work, s.parallel),
+  rows.push(queue("work", "Dikerjakan", "kartu dari Antre, sesuai dependensi", slots(q.work, s.parallel),
     limit(s.parallel, "Paralel Dikerjakan", (n) => hook.change({ parallel: n })),
     agentPicker(ctx, s.executor, "Agen eksekutor utama", (agent) => hook.change({ executor: agent }), "Belum dipilih", true),
     labels ? `+ ${labels} aturan per label` : ""));

@@ -18,7 +18,7 @@ test("a card in Review says why it waits for the owner", () => {
   const changed = waitReason(review(START, "Done.", "PASS | cargo test | ok\nPeriksa alasan perubahan validasi di apps/jarwo-terminal/src/domains/production/plan/tests.rs sebelum menyetujui."));
   assert.deepEqual([changed?.short, changed?.file], ["Agen mengubah tes lama", "apps/jarwo-terminal/src/domains/production/plan/tests.rs"]);
   assert.equal(waitReason(review(START, "Hasil tes wajib belum dilaporkan. Periksa sebelum menyetujui.\nMerged."))?.short, "Hasil tes belum dilaporkan");
-  assert.equal(waitReason(review(START, "Done.", "AI reviewer tidak merespons.", "Pemilik memindahkan ke review."))?.short, "Kamu memindahkannya ke Review");
+  assert.equal(waitReason(review(START, "Done.", "AI reviewer tidak merespons.", "Pemilik memindahkan ke review."))?.short, "Kamu memindahkannya ke Tinjau");
   assert.equal(waitReason(review("PASS | a | b\nPeriksa alasan perubahan validasi di docs/spec/x/work_breakdown.md sebelum menyetujui."))?.short, "Agen mengubah aturan proyek");
 });
 

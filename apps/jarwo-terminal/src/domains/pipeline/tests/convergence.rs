@@ -140,6 +140,22 @@ fn passing_benchmark_cannot_override_a_blocking_business_failure() {
     assert_eq!(f.state().cards[0].status, "terblokir");
 }
 
+/// ISS-019: a finding without its evidence stopped the card for the owner.
+#[test]
+fn an_incomplete_report_is_completed_by_the_one_who_wrote_it() {
+    let f = Fixture::new("incomplete", reviewing());
+    assert!(f.send("rev", "revisi", "BLOCKING | checkout | negative price").contains("BLOCKING"));
+    let state = f.state();
+    assert_eq!((state.cards[0].status.as_str(), state.cards[0].reviewer.as_str(), state.orch.stuck[0].cause.as_str()), ("review", "rev", "incomplete_report"));
+    f.send("rev", "selesai", "Looks good");
+    assert_eq!(f.state().cards[0].status, "review");
+    // Asked twice already: the owner decides, as before.
+    f.send("rev", "revisi", "BLOCKING | checkout | negative price");
+    let c = &f.state().cards[0];
+    assert_eq!((c.status.as_str(), c.revisions), ("terblokir", 0));
+    assert!(c.notes.last().unwrap().contains("Temuan tidak lengkap"));
+}
+
 #[test]
 fn required_checks_cannot_be_replaced_by_an_empty_direct_pass() {
     let f = Fixture::new("missing-tests", working());

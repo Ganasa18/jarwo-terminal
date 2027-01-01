@@ -1,15 +1,4 @@
 /* Issue views, the card drawer and the Workflow graph. */
-.board-toolbar { align-items: center; }
-.flow-view-switch { display: flex; gap: 2px; padding: 2px; border: 1px solid var(--border); border-radius: 7px; }
-.flow-view-switch .btn { height: 27px; padding: 0 8px; color: var(--text-muted); background: transparent; box-shadow: none; border: 0; }
-.flow-view-switch .btn[aria-pressed="true"] { background: var(--card); color: var(--text); box-shadow: inset 0 0 0 1px var(--border); }
-
-.flow-board-workspace.wide { grid-template-columns: minmax(0, 1fr); }
-.flow-board-workspace:has(.flow-drawer) { grid-template-columns: minmax(0, 1fr) minmax(250px, 310px); }
-@container (max-width: 720px) {
-  .flow-board-workspace:has(.flow-drawer) { grid-template-columns: minmax(0, 1fr); }
-  .flow-board-aside { overflow: visible; }
-}
 
 .flow-list { align-self: start; overflow: hidden; border: 1px solid var(--border); border-radius: 8px; background: var(--side); }
 .flow-list-scroll { overflow-x: auto; }
@@ -24,7 +13,7 @@
 .flow-list-status { color: var(--text-muted); }
 .flow-list-status[data-status="dikerjakan"] { color: var(--busy); }
 .flow-list-status[data-status="selesai"] { color: var(--ok-text); }
-.flow-list-status[data-status="review"] { color: var(--ask); }
+.flow-list-status[data-status="review"] { color: var(--rev); }
 .flow-list-status[data-status="terblokir"] { color: var(--err-text); }
 .flow-timeline-label { margin: 0; padding: 12px; color: var(--text-muted); }
 .flow-time-cell, .timeline th:last-child { width: 52%; }
@@ -33,10 +22,10 @@
 .flow-timeline-bar { position: absolute; display: block; bottom: 2px; height: 23px; min-width: 2px; padding: 3px 0; border-radius: 4px; overflow: hidden; text-align: center; white-space: nowrap; font-size: 11px; color: var(--text); background: var(--surface-2); }
 .flow-timeline-bar[data-status="selesai"] { background: color-mix(in srgb, var(--ok) 29%, var(--side)); }
 .flow-timeline-bar[data-status="dikerjakan"] { background: color-mix(in srgb, var(--busy) 27%, var(--side)); }
-.flow-timeline-bar[data-status="review"] { background: color-mix(in srgb, var(--ask) 25%, var(--side)); }
+.flow-timeline-bar[data-status="review"] { background: color-mix(in srgb, var(--rev) 25%, var(--side)); }
 .flow-timeline-bar[data-status="terblokir"] { background: color-mix(in srgb, var(--err) 26%, var(--side)); }
 
-.flow-workflow { display: grid; gap: 24px; min-width: 0; padding: 12px 4px; }
+.flow-workflow { display: grid; gap: 22px; min-width: 0; }
 .flow-workflow :is(h2, h3, h4, p, dl, dd, pre) { margin: 0; }
 .flow-workflow :is(.btn, .vsel) { min-height: 36px; }
 .flow-workflow-hero { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px 24px; }
@@ -47,19 +36,7 @@
 .flow-workflow-hero { border-bottom: 1px solid var(--border); padding-bottom: 20px; }
 
 
-.flow-ai { display: flex; align-items: center; gap: 6px; padding: 5px 8px; border-radius: 6px; font-size: 11px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.flow-ai.busy { background: rgb(127 183 224 / .13); color: #7fb7e0; }
-.flow-ai.owner { background: rgb(169 155 224 / .14); color: #a99be0; }
-.flow-ai.err { background: color-mix(in srgb, var(--err) 16%, transparent); color: var(--err-text); }
-.flow-ai.warn { background: color-mix(in srgb, var(--warn) 14%, transparent); color: var(--warn); }
 
-/* The cards of one package on a lane (parts/board.ts). */
-.flow-pack { display: grid; gap: 8px; min-width: 0; padding: 8px; border: 1px solid var(--border); border-radius: 10px; }
-.flow-pack-h { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; padding: 0 2px; }
-.flow-pack-h b { min-width: 0; font-size: 12px; overflow-wrap: anywhere; }
-.flow-pack small { color: var(--text-muted); font-size: 11px; line-height: 1.4; }
-.flow-pack-h small { flex: none; font-variant-numeric: tabular-nums; }
-.flow-pack-note { padding: 0 2px; }
 
 .flow-ask { display: grid; gap: 10px; padding: 12px; border-radius: 8px; background: var(--card); border: 1px solid var(--border); box-shadow: 0 10px 30px rgb(0 0 0 / .35); }
 .flow-ask-h { font-size: 12.5px; }
@@ -71,31 +48,7 @@
 .flow-ask-acts { display: flex; gap: 8px; }
 .flow-ask-acts .btn.pri { flex: 1; justify-content: center; }
 
-.flow-drawer { display: flex; flex-direction: column; gap: 12px; padding: 14px 16px; border-radius: 10px; border: 1px solid var(--border); background: color-mix(in srgb, var(--card) 68%, var(--side)); min-width: 0; overflow: auto; }
-.flow-drawer h3 { margin: 0; font-size: 15px; line-height: 1.3; }
-.flow-drawer p { margin: 0; }
 .flow-report { color: var(--text-muted); font-size: 12px; line-height: 1.45; overflow-wrap: anywhere; }
-.flow-qa-why { display: grid; gap: 6px; justify-items: start; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--border); background: var(--card); }
-.flow-qa-why b { color: var(--text); font-size: 12px; }
-.flow-qa-why p { margin: 0; }
-.flow-facts { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-.flow-facts > div { display: grid; gap: 3px; padding: 8px 10px; border-radius: 6px; background: var(--card); min-width: 0; }
-.flow-facts small { color: var(--text-muted); font-size: 11px; }
-.flow-facts b { font-size: 12.5px; overflow-wrap: anywhere; }
-.flow-gate { margin-top: auto; }
-.flow-gate .btn.ok { flex: 1; justify-content: center; background: var(--ok); color: #0e1410; }
-/* Who works on a card: the model, then agent · level (parts/card.ts). */
-.flow-who { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 6px; min-width: 0; font-size: 11px; line-height: 1.35; color: var(--text-muted); font-weight: 500; }
-.flow-who b { color: var(--text); font-size: 11.5px; font-weight: 700; overflow-wrap: anywhere; }
-.flow-ai.flow-ai-col { flex-direction: column; align-items: flex-start; gap: 3px; white-space: normal; }
-.flow-ai-col .flow-who b { color: inherit; }
-/* Why a card waits: on the card (parts/card.ts) and in its drawer. */
-.flow-ai-why { color: var(--text); font-size: 11.5px; font-weight: 500; line-height: 1.4; overflow-wrap: anywhere; }
-.flow-why { display: grid; gap: 7px; padding: 12px 14px; border-radius: 10px; font-size: 12.5px; line-height: 1.5; background: rgb(169 155 224 / .12); border: 1px solid rgb(169 155 224 / .35); }
-.flow-why > b { color: #a99be0; }
-.flow-why > code { color: var(--text-muted); font-size: 11.5px; overflow-wrap: anywhere; }
-.flow-why.err { color: var(--text); background: color-mix(in srgb, var(--err) 12%, transparent); border-color: color-mix(in srgb, var(--err) 35%, transparent); }
-.flow-why.err > b { color: var(--err-text); }
 /* Issue Generator: the owner's bug or feature in plain words. */
 .flow-work-issues textarea { width: 100%; box-sizing: border-box; resize: vertical; }
 .flow-work-issues .flow-actions { align-items: center; }

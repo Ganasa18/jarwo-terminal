@@ -69,6 +69,9 @@ pub struct SessionInfo {
     pub model: String,
     #[serde(default)]
     pub level: String,
+    /// The effort that model runs with ("high").
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub effort: String,
 }
 
 pub struct Live {

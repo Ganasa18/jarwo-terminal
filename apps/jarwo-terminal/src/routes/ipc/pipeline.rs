@@ -10,7 +10,8 @@ use crate::helpers::params::arg;
 pub fn route(method: &str, p: &Value) -> Routed {
     match method {
         "flow_open" | "flow_review_start" | "flow_review_decide" | "flow_review_skip" | "flow_revise" | "flow_design_ui" | "flow_ui_link" | "flow_issues_start" | "flow_issues_request" | "flow_stages_set" | "flow_settings_save"
-        | "flow_card_add" | "flow_card_move" | "flow_card_revise" | "flow_cards_clear" | "flow_orchestrate" | "flow_stop_all" => Some(call(method, p)),
+        | "flow_card_add" | "flow_card_move" | "flow_card_revise" | "flow_cards_clear" | "flow_orchestrate" | "flow_stop_all"
+        | "flow_card_group" | "flow_plan_accept" | "flow_plan_again" | "flow_stuck" => Some(call(method, p)),
         "orchestration_open" => Some(root(p).map(|root| serde_json::to_value(pipeline::orchestration(&root)).unwrap_or_default())),
         "memory_list" => Some(root(p).and_then(|root| pipeline::memory_list(&root, &arg::<String>(p, "query").unwrap_or_default()))),
         "memory_forget" => Some(root(p).and_then(|root| pipeline::memory_forget(&root, &arg::<String>(p, "name")?, &arg::<String>(p, "id")?,
@@ -47,6 +48,10 @@ fn call(method: &str, p: &Value) -> Result<Value, String> {
         "flow_cards_clear" => pipeline::cards_clear(&root, &name),
         "flow_orchestrate" => pipeline::orchestrate(&root, &name, arg::<bool>(p, "run")?, &optional("agent"), arg::<u32>(p, "parallel").unwrap_or(1)),
         "flow_stop_all" => pipeline::stop_all(&root, &name),
+        "flow_card_group" => pipeline::card_group(&root, &name, &text("action")?, &text("id")?, &optional("with")),
+        "flow_plan_accept" => pipeline::plan_accept(&root, &name),
+        "flow_plan_again" => pipeline::plan_again(&root, &name),
+        "flow_stuck" => pipeline::stuck_log(&root, &name),
         _ => unreachable!("routed above"),
     }
 }

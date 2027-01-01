@@ -1,21 +1,40 @@
-// The board: a lane per status, cards dragged between them (a locked card
-// does not move), the agent question in Dikerjakan when it is open.
+// The board: a lane per status and the cards on it, with no frame around a
+// lane. A card is dragged between them (a locked one does not move); the agent
+// question is in Dikerjakan when it is open.
 import { el } from "@shared/helpers/dom";
-import { pill } from "@shared/ui/atoms/pill/pill";
-import type { FlowCard } from "@shared/api/types";
-import { goesWith, packed, places } from "../../../model/packages";
-import { LANES, locked, matchingCards, selectCard, type KanbanCtx } from "../context";
+import { units, type Unit } from "../../../model/packages";
+import { LANES, locked, matchingUnits, selectCard, type KanbanCtx } from "../context";
 import { agentAsk } from "./agent-ask";
-import { cardRow, moveCard } from "./card";
+import { moveUnit, unitCard } from "./card";
 
 const CARD = "application/x-jarwo-card";
 
 export function board(ctx: KanbanCtx, busy: () => boolean): { root: HTMLElement; draw(): void } {
   const { ui, flow } = ctx;
-  const cards = flow.pipeline.cards;
   const root = el("div", "flow-board");
-  const draw = () => {
-    const visible = matchingCards(ctx);
+
+  function draggable(u: Unit): HTMLElement {
+    const box = unitCard(ctx, u, () => selectCard(ctx, u.lead));
+    const free = !locked(u.lead);
+    box.draggable = !busy() && free;
+    box.title = free ? "Seret ke kolom lain atau klik untuk membuka detail" : "Terkunci selama agen mengerjakan tugas";
+    box.addEventListener("dragstart", (event) => {
+      if (!event.dataTransfer || busy() || !free) return event.preventDefault();
+      event.dataTransfer.setData(CARD, u.lead.id);
+      event.dataTransfer.effectAllowed = "move";
+      box.classList.add("flow-dragging");
+    });
+    box.addEventListener("dragend", () => {
+      box.classList.remove("flow-dragging");
+      root.querySelectorAll(".flow-drop-target").forEach((lane) => lane.classList.remove("flow-drop-target"));
+    });
+    return box;
+  }
+
+  function draw(): void {
+    const all = units(flow);
+    const visible = matchingUnits(ctx, all);
+    const widths: string[] = [];
     root.replaceChildren(...LANES.map(([status, title]) => {
       const column = el("section", "flow-lane");
       column.dataset.status = status;
@@ -31,52 +50,25 @@ export function board(ctx: KanbanCtx, busy: () => boolean): { root: HTMLElement;
       column.addEventListener("drop", (event) => {
         event.preventDefault();
         column.classList.remove("flow-drop-target");
-        const card = cards.find((entry) => entry.id === event.dataTransfer?.getData(CARD));
-        if (card && !locked(card) && !busy() && card.status !== status) moveCard(ctx, card, status);
+        const u = all.find((x) => x.lead.id === event.dataTransfer?.getData(CARD));
+        if (u && !locked(u.lead) && !busy() && u.status !== status) moveUnit(ctx, u, status);
       });
-      const items = visible.filter((card) => card.status === status);
-      const heading = el("div", "flow-line flow-lane-head");
-      heading.append(el("span", "flow-status-dot"), el("b", "", title), el("span", "sp-dim", String(items.length)));
-      const ready = items.filter((card) => flow.ready.includes(card.id) && !flow.holds?.[card.id]).length;
-      if (ready) heading.append(pill(`${ready} siap`, "ok"));
-      column.append(heading);
-      const draggable = (card: FlowCard) => {
-        const row = cardRow(ctx, card, () => selectCard(ctx, card));
-        row.draggable = !busy() && !locked(card);
-        row.title = locked(card) ? "Terkunci selama agen mengerjakan tugas" : "Seret ke kolom lain atau klik untuk membuka detail";
-        row.addEventListener("dragstart", (event) => {
-          if (!event.dataTransfer || busy() || locked(card)) return event.preventDefault();
-          event.dataTransfer.setData(CARD, card.id);
-          event.dataTransfer.effectAllowed = "move";
-          row.classList.add("flow-dragging");
-        });
-        row.addEventListener("dragend", () => {
-          row.classList.remove("flow-dragging");
-          root.querySelectorAll(".flow-drop-target").forEach((lane) => lane.classList.remove("flow-drop-target"));
-        });
-        return row;
-      };
-      for (const { pack, cards: group } of packed(items, flow.packages ?? [])) {
-        const rows = group.map(draggable);
-        if (!pack) {
-          column.append(...rows);
-          continue;
-        }
-        const box = el("div", "flow-pack");
-        const name = el("div", "flow-pack-h");
-        name.append(el("b", "no-i18n", pack.name), el("small", "no-i18n", places(pack, group)));
-        box.append(name, ...rows);
-        if (status === "review" && group.every((card) => goesWith(card, cards))) box.append(el("small", "flow-pack-note", "Direview sekaligus setelah kartu terakhir"));
-        column.append(box);
-      }
-      const asked = status === "dikerjakan" && ui.asking ? cards.find((c) => c.id === ui.asking) : undefined;
+      const items = visible.filter((u) => u.status === status);
+      const heading = el("div", "flow-lane-head");
+      heading.dataset.i18nCtx = "papan";
+      heading.append(el("span", "flow-status-dot"), el("b", "", title));
+      if (items.length) heading.append(el("span", "sp-dim", String(items.length)));
+      column.append(heading, ...items.map(draggable));
+      const asked = status === "dikerjakan" && ui.asking ? flow.pipeline.cards.find((c) => c.id === ui.asking) : undefined;
       if (asked) {
         column.classList.add("flow-drop-target");
         column.append(agentAsk(ctx, asked));
       }
-      if (!items.length && !asked) column.append(el("span", "flow-lane-empty", "Belum ada tugas"));
+      // An empty lane is as wide as its name.
+      widths.push(items.length || asked ? "minmax(200px, 1fr)" : "minmax(76px, max-content)");
       return column;
     }));
-  };
+    root.style.gridTemplateColumns = widths.join(" ");
+  }
   return { root, draw };
 }

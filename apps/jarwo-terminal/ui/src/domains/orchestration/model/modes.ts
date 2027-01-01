@@ -70,9 +70,9 @@ export function flowSteps(s: Orchestration): { text: string; who: "agent" | "you
   return [{ text: "Backlog", who: "" }, { text: "Dikerjakan · agen", who: "agent" }, ...tail];
 }
 
-export function flowNote(s: Orchestration): string {
-  const qa = s.qa?.enabled ? " Lulus review: yang mengubah tampilan app dites dulu di VM QA, sisanya langsung Selesai." : "";
-  return flowNoteBase(s) + qa;
+export function flowNote(s: Orchestration): string[] {
+  const qa = s.qa?.enabled ? ["Lulus review: yang mengubah tampilan app dites dulu di VM QA, sisanya langsung Selesai."] : [];
+  return [flowNoteBase(s), ...qa];
 }
 
 function flowNoteBase(s: Orchestration): string {

@@ -83,7 +83,7 @@ pub(super) fn run(p: &Value) -> Result<String, String> {
             if let Some(id) = a["kode"].as_str().filter(|s| !s.trim().is_empty()) {
                 let c = pl.cards.iter().find(|c| c.id.eq_ignore_ascii_case(id.trim())).ok_or("kartu tidak ditemukan")?;
                 // The steps are the owner's; the notes say the same to an agent.
-                let c = Card { steps: Vec::new(), ..c.clone() };
+                let c = Card { steps: Vec::new(), cast: Vec::new(), ..c.clone() };
                 return Ok(serde_json::to_string_pretty(&c).unwrap_or_default());
             }
             if let Some(q) = query {
@@ -219,6 +219,11 @@ fn report_as(root: &Path, name: &str, session: &str, id: &str, status: &str, not
                     tell = advance(root, pl, &s, id, Next::Status("terblokir"), &format!("{why}\n{note}"));
                     return Ok((format!("{why} Sesi ini boleh berhenti."), true));
                 }
+            }
+            if let Some((why, line, reply)) = convergence::ask_complete(c, session, status, note) {
+                pl.cards.iter_mut().find(|c| c.id == id).unwrap().notes.push(line);
+                pl.stuck(id, stuck::INCOMPLETE, why, session, crate::helpers::time::now_ms());
+                return Ok((reply, true));
             }
             if reviewer && status == "selesai" {
                 if let Some((line, reply)) = test_edits::hold_reviewer(&test_edits::of(root, &s, pl, c), c, note) {

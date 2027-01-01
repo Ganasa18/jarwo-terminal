@@ -6,13 +6,32 @@ import { pipelineProgress } from "../../../model/progress";
 import type { Page } from "../../../model/stages";
 import type { KanbanCtx } from "../context";
 import { executionActions } from "./orch-panel";
+import { copyLog, stuckPage } from "./stuck-page";
+import { tabs } from "./toolbar";
 import { activitySection } from "./workflow-activity";
 import { workflowDiagram } from "./workflow-diagram";
 import { workflowInspector } from "./workflow-inspector";
 
 const atWork = (card: FlowCard) => ["dikerjakan", "review", "qa", "terblokir"].includes(card.status);
 
+/** "Alur | Yang macet": the run as it is, or what held it up. */
 export function workflowPage(ctx: KanbanCtx, openPage: (page: Page) => void, openIssue: (card: FlowCard) => void): HTMLElement {
+  const page = el("div", "flow-workflow");
+  const bar = el("div", "board-toolbar");
+  const { ui } = ctx;
+  bar.append(tabs(ctx, "Tampilan workflow", [["flow", "Alur"], ["stuck", "Yang macet"]], ui.workflowView, (view) => { ui.workflowView = view; ctx.redraw(); }));
+  page.append(bar);
+  if (ui.workflowView === "flow") {
+    page.append(...running(ctx, openPage, openIssue));
+    return page;
+  }
+  const copy = ctx.button("Salin log", () => copyLog(ctx, copy));
+  bar.append(copy);
+  page.append(stuckPage(ctx, copy));
+  return page;
+}
+
+function running(ctx: KanbanCtx, openPage: (page: Page) => void, openIssue: (card: FlowCard) => void): HTMLElement[] {
   const { flow } = ctx;
   const { cards, orch } = flow.pipeline;
   const progress = pipelineProgress(flow);
@@ -27,7 +46,6 @@ export function workflowPage(ctx: KanbanCtx, openPage: (page: Page) => void, ope
     : blocked ? "Eksekusi terblokir"
     : "Antrean dijeda";
 
-  const page = el("div", "flow-workflow");
   const hero = el("header", "flow-workflow-hero");
   const summary = el("div", "flow-workflow-summary");
   summary.append(el("h2", "", title));
@@ -54,6 +72,5 @@ export function workflowPage(ctx: KanbanCtx, openPage: (page: Page) => void, ope
   head.append(el("h3", "", "Alur pengerjaan"), live);
   map.append(head, workflowDiagram(ctx, openPage, picked?.id));
   layout.append(map, workflowInspector(ctx, picked, openIssue));
-  page.append(hero, layout, activitySection(ctx));
-  return page;
+  return [hero, layout, activitySection(ctx)];
 }

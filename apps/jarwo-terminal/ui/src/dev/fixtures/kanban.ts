@@ -3,7 +3,9 @@
 // report after a moment, following the same rules as
 // domains/pipeline/orchestration.rs (Review, AI review, auto start, brakes).
 import type { TestGate } from "@shared/api/metric-types";
+import type { GroupAction } from "@shared/api/package-types";
 import { DEFAULT_ORCHESTRATION } from "@domains/orchestration";
+import { acceptPlan, group, samplePackages, sampleStuck } from "./packages";
 import type { CardStatus, FlowCard, FlowOpened, MemoryCard, MemoryList, Orchestration } from "@shared/api/types";
 
 /** Finished cards for Memori agen; refs are fixed so forgetting can be tried. */
@@ -74,7 +76,7 @@ export class SampleKanban {
     return this.testGateOpen(root);
   };
 
-  orchestrationOpen = async (root: string): Promise<Orchestration> => structuredClone(this.settings.get(root) ?? { ...DEFAULT_ORCHESTRATION, models: SAMPLE_MODELS });
+  orchestrationOpen = async (root: string): Promise<Orchestration> => structuredClone(this.settings.get(root) ?? { ...DEFAULT_ORCHESTRATION, models: SAMPLE_MODELS, ...(samplePackages().length ? { mode: "dark", after_done: "ai", reviewer: "claude", qa: { ...DEFAULT_ORCHESTRATION.qa, enabled: true } } as const : {}) });
 
   orchestrationSave = async (root: string, s: Orchestration): Promise<Orchestration> => {
     if (s.after_done === "ai" && !s.reviewer.trim()) throw new Error("Pilih AI reviewer kartu untuk mode dark factory.");
@@ -224,6 +226,17 @@ export class SampleKanban {
     else card.status = status;
     return this.host.open(root, name);
   };
+
+  flowCardGroup = async (root: string, name: string, action: GroupAction, id: string, other = "") => {
+    group(this.host.tasks(name).cards, action, id, other);
+    return this.host.open(root, name);
+  };
+  flowPlanAccept = async (root: string, name: string) => {
+    acceptPlan();
+    return this.host.open(root, name);
+  };
+  flowPlanAgain = async (root: string, name: string) => this.host.open(root, name);
+  flowStuck = async () => sampleStuck();
 
   flowCardRevise = async (root: string, name: string, id: string, notes: string) => {
     const card = this.host.tasks(name).cards.find((c) => c.id === id);

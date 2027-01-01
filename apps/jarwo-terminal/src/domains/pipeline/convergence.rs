@@ -77,6 +77,37 @@ fn evidence(line: &str) -> Option<(String, String)> {
         .then(|| (normalized(parts[1]), normalized(parts[3])))
 }
 
+/// A verifier is asked this often to complete a report; then the owner decides.
+const ASKS: usize = 2;
+
+/// What is missing in the form of a reviewer's or tester's report. What it
+/// found is not judged here.
+fn incomplete(status: &str, note: &str) -> Option<&'static str> {
+    let found = || note.lines().filter(|l| blocking(l));
+    match status {
+        "revisi" if found().next().is_none() => Some("Tidak ada baris BLOCKING"),
+        "revisi" if found().any(|l| evidence(l).is_none()) => Some("Baris BLOCKING tidak lengkap"),
+        // One that passes and blocks at once contradicts itself: that is the owner's (decide).
+        "selesai" if found().next().is_none() && !failed_check(note) && !passed_check(note) => Some("Tidak ada baris PASS"),
+        _ => None,
+    }
+}
+
+/// The verifier still knows what it saw: it is asked to complete its report in
+/// the same turn, instead of a stop for the owner. The rule, the line for the
+/// card and the answer to the report.
+pub(super) fn ask_complete(c: &Card, session: &str, status: &str, note: &str) -> Option<(&'static str, String, String)> {
+    let why = incomplete(status, note)?;
+    let line = format!("Laporan sesi {session} diminta dilengkapi: {why}.");
+    if c.notes.iter().filter(|n| n.starts_with(&format!("Laporan sesi {session} diminta dilengkapi"))).count() >= ASKS {
+        return None;
+    }
+    Some((why, line, kanban::say(
+        format!("Belum diterima: {why}. Jangan memeriksa ulang; lapor lagi sekarang dengan yang sudah kamu lihat. Untuk revisi, tiap hambatan satu baris dengan tujuh bagian: BLOCKING | lokasi | cacat | bukti | syarat | harapan | cara uji ulang. Untuk selesai: PASS | pemeriksaan | hasil pengamatan. Catatan yang bukan hambatan memakai NON_BLOCKING."),
+        format!("Not accepted yet: {why}. Do not check again; report again now with what you already saw. For revisi, one line per blocker with seven parts: BLOCKING | location | defect | evidence | requirement | expected | recheck. For selesai: PASS | check | observed result. Notes that block nothing use NON_BLOCKING."),
+    )))
+}
+
 pub(super) fn correction(c: &Card, s: &Orchestration, note: &str) -> Result<String, &'static str> {
     let mut actionable = Vec::new();
     let mut unique = HashSet::new();

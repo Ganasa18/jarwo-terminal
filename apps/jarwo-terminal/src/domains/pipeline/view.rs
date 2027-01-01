@@ -67,6 +67,7 @@ pub fn open(root: &Path, name: &str) -> Result<Value, String> {
     p.orch.running = p.orch.running && running;
     // The window's log is the sentences; the phone asks for the events (log.rs).
     p.orch.events.clear();
+    p.orch.worked.clear();
     // The logs are read in the background: new numbers show the next time.
     crate::domains::usage::sessions::kick(diagnostics::runs(&p));
     Ok(json!({
@@ -79,6 +80,9 @@ pub fn open(root: &Path, name: &str) -> Result<Value, String> {
         // Cards worked as one, and why a ready card waits for one (package.rs).
         "packages": packages(&p.cards, s.package_max),
         "holds": package::holds(&p, &s),
+        // Who would work on each card (cast.rs), and the new issues while the owner may still look at them.
+        "cast": cast::plans(&p, &s),
+        "plan": grouping::plan(&p).iter().map(|c| c.id.clone()).collect::<Vec<_>>(),
         "diagrams": flow_diagrams(root, &p.name),
         "design": design_name(&p),
           "platform": if p.ui.platform.is_empty() { spec::load_state(root, name).map(|state| state.platform).unwrap_or_default() } else { p.ui.platform.clone() },

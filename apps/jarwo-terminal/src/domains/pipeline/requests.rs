@@ -59,7 +59,7 @@ pub fn issues_request(root: &Path, name: &str, agent: &str, text: &str) -> Resul
 }
 
 /// `.jarwo/tasks/issues-<session>.md`, relative to the workspace.
-fn request_file(root: &Path, session: &str, text: &str) -> Result<String, String> {
+pub(super) fn request_file(root: &Path, session: &str, text: &str) -> Result<String, String> {
     let clean: String = session.chars().filter(|c| c.is_ascii_alphanumeric() || *c == '-').collect();
     let rel = format!("{TASKS}/issues-{clean}.md");
     let path = root.join(&rel);
@@ -67,6 +67,12 @@ fn request_file(root: &Path, session: &str, text: &str) -> Result<String, String
     ignore_tasks(root).map_err(|e| format!("folder tugas: {e}"))?;
     std::fs::write(&path, text).map_err(|e| format!("menulis tugas: {e}"))?;
     Ok(rel)
+}
+
+/// What the generator of `session` was asked, when it was in a file.
+pub(super) fn asked(root: &Path, session: &str) -> Option<String> {
+    let clean: String = session.chars().filter(|c| c.is_ascii_alphanumeric() || *c == '-').collect();
+    std::fs::read_to_string(root.join(format!("{TASKS}/issues-{clean}.md"))).ok()
 }
 
 pub(super) fn request_prompt(p: &Pipeline, dir: &str, text: &str, session: &str) -> String {

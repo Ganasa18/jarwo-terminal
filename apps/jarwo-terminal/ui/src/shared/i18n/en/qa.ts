@@ -8,7 +8,7 @@ export const EN_QA: Record<string, string> = {
   "Sekarang": "Now",
   "Paralel maks": "Max parallel",
   "Dikerjakan": "In progress",
-  "kartu dari Backlog, sesuai dependensi": "cards from Backlog, by dependency",
+  "kartu dari Antre, sesuai dependensi": "cards from Queue, by dependency",
   "Review oleh agen": "Agent review",
   "sebelum kartu dianggap lulus": "before a card counts as passed",
   "QA · VM Docker": "QA · Docker VM",

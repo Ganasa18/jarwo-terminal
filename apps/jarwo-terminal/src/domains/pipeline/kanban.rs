@@ -294,7 +294,7 @@ pub fn cards_clear(root: &Path, name: &str) -> Result<Value, String> {
             end_run(root, p, &id);
         }
         p.issue_session.clear();
-        p.issue_asked = false;
+        (p.issue_asked, p.issue_again, p.plan) = (false, false, None);
         p.cards.clear();
         p.event("", "cleared", &[], "Kanban dikosongkan pemilik");
         Ok(())

@@ -134,8 +134,7 @@ pub(super) fn start(root: &Path, here: &Path, agent: &str, card: &Card, title: &
         return Ok(info);
     }
     Ok(sessions::update(&info.id, |s| {
-        s.model = run.model.clone();
-        s.level = run.level.clone();
+        (s.model, s.effort, s.level) = (run.model.clone(), run.effort.clone(), run.level.clone());
     })
     .unwrap_or(info))
 }

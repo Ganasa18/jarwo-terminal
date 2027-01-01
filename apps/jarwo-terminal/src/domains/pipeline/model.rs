@@ -93,6 +93,12 @@ pub struct Card {
     /// The part of the product it changes: cards of one module are a package (package.rs).
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub module: String,
+    /// kecil · sedang · besar, by the generator; small ones are merged (grouping.rs).
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub size: String,
+    /// The owner's own choice of what it is worked with (grouping.rs).
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub group: String,
     /// The files it creates or changes, as the generator saw them ("src/pay/" for a folder).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub files: Vec<String>,
@@ -113,6 +119,9 @@ pub struct Card {
     pub session: String,
     #[serde(default)]
     pub notes: Vec<String>,
+    /// The agent, model and effort of each session it had (cast.rs).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub cast: Vec<super::cast::Cast>,
     /// Who did what and when, for the owner (steps.rs).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub steps: Vec<super::steps::Step>,
@@ -269,6 +278,12 @@ pub struct Orchestrator {
     /// The same with date and values, for the phone (log.rs).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub events: Vec<super::log::Event>,
+    /// What stands still now, and why (stuck.rs).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub stuck: Vec<super::stuck::Stuck>,
+    /// When an agent worked on some card: from, to (0: still), the last two days.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub worked: Vec<(u64, u64)>,
     /// The change under way was asked for on the phone.
     #[serde(skip)]
     pub by_phone: bool,
@@ -314,6 +329,12 @@ pub struct Pipeline {
     /// generator adds to the cards already there (issues.rs).
     #[serde(default)]
     pub issue_asked: bool,
+    /// The generator divides the issues of the plan again: its answer replaces them (grouping.rs).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub issue_again: bool,
+    /// The batch of issues the owner may still look at before it starts (grouping.rs).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub plan: Option<u32>,
     /// A blueprint for a project that already exists (spec.json decides):
     /// PROJECT.md stands for the PRD, flow and design are optional stages.
     #[serde(default)]

@@ -8,7 +8,8 @@ import { toggle } from "@shared/ui/atoms/toggle/toggle";
 import { tile } from "@shared/ui/molecules/tile/tile";
 import { optionRow, type OrchCtx } from "../context";
 
-const SIZES = [[2, "2"], [3, "3"], [4, "4"], [6, "6"]] as const;
+/** At most four issues in a card, or six. */
+const SIZES = [[4, "Sedang"], [6, "Besar"]] as const;
 
 /** The test command is in Lanjutan › Workspace kerja: opened and brought into view. */
 function toTestCommand(ctx: OrchCtx): void {
@@ -19,13 +20,13 @@ function toTestCommand(ctx: OrchCtx): void {
 export function packagePanel(ctx: OrchCtx): HTMLElement {
   const s = ctx.s.settings!;
   const { gate } = ctx.s;
-  const rows: HTMLElement[] = [el("p", "orch-note", "Kartu yang mengubah bagian yang sama dikerjakan berurutan oleh satu agen di satu branch. Review dan QA sekali per paket.")];
-  if (!s.branch_per_issue) rows.push(el("p", "orch-note orch-warn", "Satu branch per issue sedang mati, jadi paket belum berlaku."));
-  const size = segment(SIZES, s.package_max as 2 | 3 | 4 | 6, "Kartu per paket", (n) => ctx.hook.change({ package_max: n }));
-  rows.push(optionRow("Kartu per paket", "Paling banyak. Modul yang lebih besar dibagi menjadi beberapa paket.", size));
-  if (gate?.on) rows.push(optionRow("Tes lengkap di akhir paket", "Dijalankan Jarwo sendiri. Tiap kartu hanya menjalankan tes cepat untuk bagiannya.", el("code", "orch-cmd no-i18n", gate.command)));
+  const rows: HTMLElement[] = [el("p", "orch-note", "Issue di bagian yang sama menjadi satu kartu, dikerjakan berurutan oleh satu agen di satu branch. Review dan QA sekali per kartu.")];
+  if (!s.branch_per_issue) rows.push(el("p", "orch-note orch-warn", "Satu branch per issue sedang mati, jadi issue belum digabung."));
+  const size = segment(SIZES, s.package_max > 4 ? 6 : 4, "Ukuran kartu", (n) => ctx.hook.change({ package_max: n }));
+  rows.push(optionRow("Ukuran kartu", "Issue kecil di bagian yang sama digabung menjadi satu kartu: sampai 4 issue, atau 6 bila Besar.", size));
+  if (gate?.on) rows.push(optionRow("Tes lengkap di akhir kartu", "Dijalankan Jarwo sendiri. Tiap issue hanya menjalankan tes cepat untuk bagiannya.", el("code", "orch-cmd no-i18n", gate.command)));
   else {
-    const row = optionRow("Tes lengkap di akhir paket", "Tiap kartu hanya menjalankan tes cepat untuk bagiannya.", button("Isi perintah tes", () => toTestCommand(ctx)));
+    const row = optionRow("Tes lengkap di akhir kartu", "Tiap issue hanya menjalankan tes cepat untuk bagiannya.", button("Isi perintah tes", () => toTestCommand(ctx)));
     row.firstElementChild!.append(el("small", "orch-warn", "Perintah tes belum diisi, jadi agen yang menjalankannya."));
     rows.push(row);
   }
