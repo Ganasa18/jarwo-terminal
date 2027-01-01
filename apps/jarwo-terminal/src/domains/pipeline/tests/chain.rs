@@ -66,7 +66,7 @@ impl Shop {
     }
 
     /// An AI reviewer on the card, as `start_reviewer` leaves it.
-    fn under_review(&self, id: &str) {
+    pub(super) fn under_review(&self, id: &str) {
         let c = self.card(id);
         let (head, tree) = branches::snapshot(&self.folder(id)).unwrap();
         edit(&self.0, "Rev", |p| {
@@ -168,7 +168,9 @@ fn a_changed_criterion_of_an_earlier_card_voids_the_review() {
     b.under_review("ISS-002");
     edit(&b.0, "Rev", |p| { p.cards[0].criteria.push("with tax".into()); Ok(()) }).unwrap();
     b.send("rev", "ISS-002", "selesai", "PASS | both issues | seen working");
-    assert_eq!((b.card("ISS-002").status.as_str(), b.card("ISS-001").status.as_str()), ("terblokir", "review"));
+    assert_eq!((b.card("ISS-002").status.as_str(), b.card("ISS-001").status.as_str()), ("review", "review"));
+    let c = b.card("ISS-002");
+    assert!(c.ai_waiting && c.reviewer.is_empty(), "looked at again by a new reviewer");
 }
 
 #[test]
@@ -253,18 +255,34 @@ fn an_edited_test_passes_with_the_reviewers_reason() {
     b.send("rev", "ISS-001", "selesai", PASS);
     b.send("rev", "ISS-001", "selesai", PASS);
     let c = b.card("ISS-001");
-    assert_eq!((c.status.as_str(), c.reviewer.as_str()), ("review", ""));
-    assert!(c.notes.last().unwrap().contains("Periksa alasan perubahan validasi di src/pay/tests.rs"));
+    // Back to the worker to put it back; there is no agent here, so the card stops. Never merged.
+    assert_eq!((c.status.as_str(), c.reviewer.as_str()), ("terblokir", ""));
+    assert!(!in_dev(&b));
 }
 
+fn in_dev(b: &Shop) -> bool {
+    run(&b.0, &["show", "dev/rev:src/pay/tests.rs"]).replace("\r\n", "\n") != TESTS
+}
+
+/// With the owner in Review it is theirs. In dark factory the reviewer's reason
+/// counts, and the owner reads on the done card that a test went.
 #[test]
-fn a_test_that_is_gone_or_switched_off_stays_the_owners() {
+fn a_test_that_is_gone_or_switched_off_is_never_passed_in_silence() {
     let gone = "#[test]\nfn pays() { assert_eq!(1, 1); }\n#[test]\nfn something_new() {}\n".to_string();
     let off = TESTS.replace("#[test]\nfn refunds", "#[test]\n#[ignore]\nfn refunds");
     for (tag, tests) in [("gone-test", gone), ("off-test", off.replace("1, 1", "1, 1 "))] {
+        let why = format!("{PASS}\nTEST_CHANGE | src/pay/tests.rs | it was not needed any more");
         let b = reviewed(tag, &tests);
-        b.send("rev", "ISS-001", "selesai", &format!("{PASS}\nTEST_CHANGE | src/pay/tests.rs | it was not needed any more"));
+        let s = orchestration(&b.0);
+        orchestration_save(&b.0, Orchestration { after_done: "review".into(), ..s }).unwrap();
+        b.send("rev", "ISS-001", "selesai", &why);
         assert_eq!((b.card("ISS-001").status.as_str(), b.card("ISS-001").reviewer.as_str()), ("review", ""), "{tag}");
+        let b = reviewed(&format!("{tag}-dark"), &tests);
+        edit(&b.0, "Rev", |p| { p.cards[0].notes.push("TEST_CHANGE | src/pay/tests.rs | the worker says so itself".into()); Ok(()) }).unwrap();
+        b.send("rev", "ISS-001", "selesai", PASS);
+        assert_eq!(b.card("ISS-001").status, "review", "asked for the reason");
+        b.send("rev", "ISS-001", "selesai", &why);
+        assert_eq!(b.card("ISS-001").status, "selesai", "{tag}");
     }
     // Moved to another file it still runs.
     let b = Shop::new("moved-test", vec![first()]);

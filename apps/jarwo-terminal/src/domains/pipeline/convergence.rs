@@ -27,7 +27,7 @@ fn normalized(s: &str) -> String {
     s.split_whitespace().collect::<Vec<_>>().join(" ").to_lowercase()
 }
 
-fn blocking(line: &str) -> bool {
+pub(super) fn blocking(line: &str) -> bool {
     line.trim_start_matches([' ', '\t', '-', '*', '[']).split(['|', ':', ' ', ']']).next().is_some_and(|s| s.eq_ignore_ascii_case("BLOCKING"))
 }
 
@@ -193,12 +193,35 @@ pub(super) fn rejected(c: &Card, tree: &str) -> bool {
     !tree.is_empty() && c.rejections.iter().any(|r| !r.resolved && r.tree == tree)
 }
 
+/// The reviewer's findings go to the worker: every blocker, or the whole report when none is written as one.
+fn send_back(p: &mut Pipeline, id: &str, next: Next, note: &str) -> (Next, String) {
+    if !reserve_recovery(p, id) {
+        return (Next::Status("terblokir"), format!("Batas pemulihan kartu tercapai.\n{note}"));
+    }
+    let c = p.cards.iter_mut().find(|c| c.id == id).unwrap();
+    c.rejections.push(Rejection { source: c.status.clone(), note: c.notes.len(), tree: c.verification_tree.clone(), resolved: false });
+    c.notes.push(note.into());
+    let lines: Vec<&str> = note.lines().filter(|l| blocking(l)).collect();
+    (next, if lines.is_empty() { note.into() } else { lines.join("\n") })
+}
+
 /// Called under store::LOCK after role checks, before any new session or merge.
 pub(super) fn decide(root: &Path, p: &mut Pipeline, s: &Orchestration, id: &str, next: Next, status: &str, note: &str) -> (Next, String) {
     let c = p.cards.iter().find(|c| c.id == id).unwrap();
     let verifier = matches!(c.status.as_str(), "qa" | "review");
     let block = |why: &str| (Next::Status("terblokir"), format!("{why}\n{note}"));
+    // No card waits for the owner: what would stop it is worked on, as often as
+    // is allowed, and then its best result is used (versions.rs).
+    let alone = versions::alone(s) && !c.approved && !c.settled;
     if status == "selesai" {
+        let failed = failed_check(note) || note.lines().any(blocking);
+        if alone && failed && verifier && c.status == "review" && c.revisions < revisions_allowed(c) {
+            return send_back(p, id, Next::Revise, note);
+        }
+        if alone && failed && !verifier && c.retries < MAX_RETRIES && reserve_recovery(p, id) {
+            return (Next::Retry, note.into());
+        }
+        let c = p.cards.iter().find(|c| c.id == id).unwrap();
         if note.lines().any(blocking) {
             return block("Laporan selesai masih memuat BLOCKING.");
         }
@@ -208,10 +231,11 @@ pub(super) fn decide(root: &Path, p: &mut Pipeline, s: &Orchestration, id: &str,
         if verifier && !passed_check(note) {
             return block("Hasil verifikasi belum lengkap. Periksa bukti.");
         }
-        if !verifier && matches!(next, Next::Passed | Next::AiReview) && s.tests_required && !passed_check(note) {
+        // The worker was asked once; the reviewer runs the tests then.
+        if !verifier && matches!(next, Next::Passed | Next::AiReview) && s.tests_required && !passed_check(note) && !alone {
             return (Next::Status("review"), format!("Hasil tes wajib belum dilaporkan. Periksa sebelum menyetujui.\n{note}"));
         }
-        if !verifier && c.rejections.iter().any(|r| !r.resolved && !r.tree.is_empty()) {
+        if !verifier && !alone && c.rejections.iter().any(|r| !r.resolved && !r.tree.is_empty()) {
             match branches::current(root, s, p, c, false) {
                 Ok((_, tree)) if rejected(c, &tree) => return block("Isi pekerjaan sama dengan versi yang ditolak. Periksa temuan."),
                 Ok((_, tree)) if !tree.is_empty() => {}
@@ -234,6 +258,7 @@ pub(super) fn decide(root: &Path, p: &mut Pipeline, s: &Orchestration, id: &str,
         if !matches!(next, Next::Revise | Next::QaFail) {
             return block("Batas revisi atau QA tercapai. Periksa temuan.");
         }
+        if alone && next == Next::Revise { return send_back(p, id, next, note); }
         let extra = match correction(c, s, note) {
             Ok(extra) => extra,
             Err(why) => return block(why),
@@ -244,7 +269,9 @@ pub(super) fn decide(root: &Path, p: &mut Pipeline, s: &Orchestration, id: &str,
         c.notes.push(note.into());
         return (next, extra);
     }
-    if next == Next::Retry {
+    if next == Next::Retry && alone {
+        if !reserve_recovery(p, id) { return block("Batas pemulihan kartu tercapai."); }
+    } else if next == Next::Retry {
         if permanent(note) {
             return block("Perlu keputusan atau perbaikan lingkungan dari pemilik.");
         }

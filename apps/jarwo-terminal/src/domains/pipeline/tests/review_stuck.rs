@@ -93,17 +93,18 @@ fn unblocking_into_review_queues_an_ai_review_only_in_dark_factory() {
     }
 }
 
-/// The board reads the reason from the notes (ui model/wait-reason.ts).
+/// Nobody waits for the owner here: it is tried again later.
 #[test]
-fn a_reviewer_that_cannot_start_is_written_on_the_card() {
+fn a_reviewer_that_cannot_start_is_written_on_the_card_and_tried_again() {
     let f = Fixture::new("no-reviewer", working());
     let s = preset("dark", Orchestration { reviewer: "no-such-agent".into(), ..Default::default() });
     let mut p = f.state();
-    let tell = advance(&f.0, &mut p, &s, ID, Next::AiReview, "PASS | cargo test | ok").unwrap();
-    let c = &p.cards[0];
-    assert_eq!((c.status.as_str(), c.reviewer.as_str(), c.ai_waiting), ("review", "", false));
-    assert!(tell.starts_with("AI reviewer tidak bisa dijalankan ("), "{tell}");
-    assert_eq!(c.notes.last(), Some(&tell));
+    for n in 1..=2 {
+        advance(&f.0, &mut p, &s, ID, Next::AiReview, "PASS | cargo test | ok");
+        let c = &p.cards[0];
+        assert_eq!((c.status.as_str(), c.reviewer.as_str(), c.ai_waiting, c.review_tries), ("review", "", true, n));
+        assert!(qa_held(c) && c.notes.iter().any(|x| x.starts_with("AI reviewer tidak bisa dijalankan (")), "{:?}", c.notes);
+    }
 }
 
 #[test]

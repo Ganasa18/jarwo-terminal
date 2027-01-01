@@ -176,6 +176,32 @@ pub struct Card {
     /// The owner approved it; only a conflict with the dev branch is left (approval.rs).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub approved: bool,
+    /// The results of its worker, each a commit of its branch (versions.rs).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub versions: Vec<Version>,
+    /// The version the review chose, and why in a sentence or two.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pick: Option<usize>,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub pick_why: String,
+    /// The version its worker goes on from now.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub base: Option<usize>,
+    /// The version that is in the dev branch.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub used: Option<usize>,
+    /// Why its reviewers let a changed test or rule pass (test_edits.rs). Never a worker's words.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub reasons: Vec<String>,
+    /// Its version was chosen without the owner; only a conflict with the dev branch is left.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub settled: bool,
+    /// What is still open in the version that is used.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub left: Vec<Left>,
+    /// Its best result is being merged instead of a stop: a second stop is one.
+    #[serde(skip)]
+    pub landing: bool,
     #[serde(default)]
     pub work_attempts: u32,
     #[serde(default)]
@@ -242,6 +268,35 @@ pub struct Card {
     /// the orchestrator before this time (ms).
     #[serde(default)]
     pub hold_until: u64,
+}
+
+/// One result of a card (versions.rs).
+#[derive(Serialize, Deserialize, Clone, Default, Debug, PartialEq)]
+#[serde(default)]
+pub struct Version {
+    pub commit: String,
+    pub at: u64,
+    /// Its worker's own line about it.
+    pub text: String,
+    /// Criteria met, when somebody counted, of how many.
+    pub met: Option<u32>,
+    pub of: u32,
+    /// "passed" · "failed" · "" (nobody said)
+    pub tests: String,
+    /// The version it went on from.
+    pub from: Option<usize>,
+    pub open: Vec<String>,
+    /// A reviewer looked at it.
+    pub reviewed: bool,
+}
+
+/// Something still open on a done card.
+#[derive(Serialize, Deserialize, Clone, Default, Debug, PartialEq)]
+#[serde(default)]
+pub struct Left {
+    pub text: String,
+    /// "" · task (made into one) · ok (accepted as it is)
+    pub state: String,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug)]

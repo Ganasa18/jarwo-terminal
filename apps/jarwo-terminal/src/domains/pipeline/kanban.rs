@@ -67,6 +67,7 @@ pub fn card_move(root: &Path, name: &str, id: &str, status: &str, agent: &str) -
                     let c = p.cards.iter_mut().find(|c| c.id == id).unwrap();
                     c.status = "dikerjakan".into();
                     c.approved = true;
+                    c.pick = c.pick.or(c.versions.len().checked_sub(1));
                     c.work_attempts = c.work_attempts.saturating_add(1);
                     c.merge_conflicts = c.merge_conflicts.saturating_add(1);
                     c.session = info.id.clone();
@@ -138,6 +139,9 @@ pub fn card_move(root: &Path, name: &str, id: &str, status: &str, agent: &str) -
             }
             to_qa = true;
         }
+        card.settled = false;
+        // Done and begun again: what is merged is where it starts.
+        if status == "backlog" && card.used.is_some() { versions::forget(card); }
         if status == "backlog" {
             card.session.clear();
             card.reviewer.clear();
@@ -183,6 +187,7 @@ pub fn card_move(root: &Path, name: &str, id: &str, status: &str, agent: &str) -
         if approved { p.event(id, "approved", &[status], line) } else { p.event(id, "moved", &[status, if waits { &wait_for } else { "" }], line) }
         if !merged.is_empty() {
             p.merged(id, &merged);
+            versions::landed(p.cards.iter_mut().find(|c| c.id == id).unwrap(), Vec::new());
         }
         if !along.is_empty() {
             to_qa |= along.iter().any(|r| r.1 == "qa");
@@ -216,6 +221,11 @@ pub const NO_AGENT: &str = "Pilih agen eksekutor di halaman Orkestrasi agen dulu
 /// The owner sends a card in Review (or blocked) back with what to change:
 /// typed into its worker when that session still runs, else a new session.
 pub fn card_revise(root: &Path, name: &str, id: &str, note: &str) -> Result<Value, String> {
+    card_revise_from(root, name, id, note, None)
+}
+
+/// `from`: the version it goes on from, when that is not the last (versions.rs).
+pub fn card_revise_from(root: &Path, name: &str, id: &str, note: &str, from: Option<usize>) -> Result<Value, String> {
     let note = note.trim();
     if note.is_empty() {
         return Err("Tulis apa yang perlu diubah.".into());
@@ -227,7 +237,15 @@ pub fn card_revise(root: &Path, name: &str, id: &str, note: &str) -> Result<Valu
             return Err("Hanya tugas di Review atau Terblokir yang bisa diminta revisi.".into());
         }
         chain::refuse(p, &card)?;
-        let ask = say(format!("Pemilik meminta revisi untuk {id}: {note}. Setelah selesai lapor lagi dengan kanban_lapor status selesai."), format!("The owner asks for changes to {id}: {note}. When done, report again with kanban_lapor status selesai."));
+        let card = match from {
+            Some(version) => {
+                versions::start_from(root, p, &s, id, version)?;
+                p.cards.iter().find(|c| c.id == id).cloned().unwrap()
+            }
+            None => card,
+        };
+        let ask = say(format!("Pemilik meminta revisi untuk {id}: {note}. Setelah selesai lapor lagi dengan kanban_lapor status selesai."), format!("The owner asks for changes to {id}: {note}. When done, report again with kanban_lapor status selesai."))
+            + &versions::base_rule(&card, ui_language::agent_language().english());
         let alive = sessions::get(&card.session).is_some_and(|x| x.alive && x.state != "ask") && chain::with_card(root, &s, p, &card);
         let session = if alive && launch::send_prompt(&card.session, &ask, "orchestration").is_ok() {
             card.session.clone()
@@ -240,7 +258,7 @@ pub fn card_revise(root: &Path, name: &str, id: &str, note: &str) -> Result<Valu
         };
         let c = p.cards.iter_mut().find(|c| c.id == id).unwrap();
         c.status = "dikerjakan".into();
-        c.approved = false;
+        (c.approved, c.settled) = (false, false);
         c.session = session;
         c.work_attempts = c.work_attempts.saturating_add(1);
         c.reviewer.clear();

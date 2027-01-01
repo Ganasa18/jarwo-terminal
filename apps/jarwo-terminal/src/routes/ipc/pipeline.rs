@@ -11,7 +11,8 @@ pub fn route(method: &str, p: &Value) -> Routed {
     match method {
         "flow_open" | "flow_review_start" | "flow_review_decide" | "flow_review_skip" | "flow_revise" | "flow_design_ui" | "flow_ui_link" | "flow_issues_start" | "flow_issues_request" | "flow_stages_set" | "flow_settings_save"
         | "flow_card_add" | "flow_card_move" | "flow_card_revise" | "flow_cards_clear" | "flow_orchestrate" | "flow_stop_all"
-        | "flow_card_group" | "flow_plan_accept" | "flow_plan_again" | "flow_stuck" => Some(call(method, p)),
+        | "flow_card_group" | "flow_plan_accept" | "flow_plan_again" | "flow_stuck"
+        | "flow_card_use" | "flow_version_diff" | "flow_left" => Some(call(method, p)),
         "orchestration_open" => Some(root(p).map(|root| serde_json::to_value(pipeline::orchestration(&root)).unwrap_or_default())),
         "memory_list" => Some(root(p).and_then(|root| pipeline::memory_list(&root, &arg::<String>(p, "query").unwrap_or_default()))),
         "memory_forget" => Some(root(p).and_then(|root| pipeline::memory_forget(&root, &arg::<String>(p, "name")?, &arg::<String>(p, "id")?,
@@ -44,7 +45,10 @@ fn call(method: &str, p: &Value) -> Result<Value, String> {
         "flow_settings_save" => pipeline::settings_save(&root, &name, arg(p, "settings")?),
         "flow_card_add" => pipeline::card_add(&root, &name, &arg::<Value>(p, "issue")?),
         "flow_card_move" => pipeline::card_move(&root, &name, &text("id")?, &text("status")?, &optional("agent")),
-        "flow_card_revise" => pipeline::card_revise(&root, &name, &text("id")?, &text("notes")?),
+        "flow_card_revise" => pipeline::card_revise_from(&root, &name, &text("id")?, &text("notes")?, arg::<usize>(p, "from").ok()),
+        "flow_card_use" => pipeline::card_use(&root, &name, &text("id")?, arg::<usize>(p, "version")?),
+        "flow_version_diff" => pipeline::version_diff(&root, &name, &text("id")?, arg::<usize>(p, "version")?),
+        "flow_left" => pipeline::left(&root, &name, &text("action")?, &optional("id"), arg::<usize>(p, "at").unwrap_or(0)),
         "flow_cards_clear" => pipeline::cards_clear(&root, &name),
         "flow_orchestrate" => pipeline::orchestrate(&root, &name, arg::<bool>(p, "run")?, &optional("agent"), arg::<u32>(p, "parallel").unwrap_or(1)),
         "flow_stop_all" => pipeline::stop_all(&root, &name),

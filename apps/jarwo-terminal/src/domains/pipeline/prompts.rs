@@ -18,7 +18,8 @@ pub(super) fn work_rules(root: &Path, here: &Path, s: &Orchestration, p: &Pipeli
     if s.tests_required {
         out += package::test_rule(p, s, c, test_gate::on(root), english);
     }
-    out += package::decision_rule(c, english);
+    out += package::decision_rule(s, c, english);
+    out += &versions::work_rule(s, english);
     out += &(test_gate::rule(root, package::in_package(p, s, &c.id), english) + convergence::stay(english));
     out += if english {
         " On a block, prefix the cause REQUIREMENT (ask one question), ENVIRONMENT, TRANSIENT or IMPLEMENTATION | failure | different fix | recheck. Do not weaken tests, delegate or repeat a failed approach. Leave docs/spec and the CI files as they are, unless the issue asks for it: this work is judged by them."
@@ -96,7 +97,8 @@ pub(super) fn review_prompt(root: &Path, here: &Path, p: &Pipeline, c: &Card, re
     let again = !c.findings.trim().is_empty();
     let english = ui_language::agent_language().english();
     let tests = test_gate::proof(root, p, &s, c, english);
-    let more = chain::review_rule(p, c, english) + &test_edits::review_rule(&test_edits::of(root, &s, p, c), english);
+    let more = chain::review_rule(p, c, english) + &test_edits::review_rule(&test_edits::of(root, &s, p, c), versions::alone(&s), english);
+    let choose = versions::review_rule(p, c, english);
     if ui_language::agent_language().english() {
         // A re-review checks the last findings in what changed since, not the whole issue again.
         let check = if again {
@@ -114,7 +116,7 @@ pub(super) fn review_prompt(root: &Path, here: &Path, p: &Pipeline, c: &Card, re
         };
         return format!(
             "Review issue {} from the Kanban board for blueprint \"{}\" (Jarwo Terminal) before it counts as done. Title: {}. Acceptance criteria: {}.{more}{branch}{check} Do not change the code. Report with kanban_lapor (blueprint \"{}\", kode \"{}\", worker \"{reviewer}\"): status selesai when every criterion holds and the tests pass, or status revisi with each finding on its own line in catatan.{}",
-            c.id, p.name, c.title, c.criteria.join("; "), p.name, c.id, qa_rule(&s, true) + &crate::domains::knowledge::prompt_rule(here, crate::domains::knowledge::Role::Review, &c.id, true)
+            c.id, p.name, c.title, c.criteria.join("; "), p.name, c.id, choose + &qa_rule(&s, true) + &crate::domains::knowledge::prompt_rule(here, crate::domains::knowledge::Role::Review, &c.id, true)
         );
     }
     let check = if again {
@@ -132,7 +134,7 @@ pub(super) fn review_prompt(root: &Path, here: &Path, p: &Pipeline, c: &Card, re
     };
     format!(
         "Review issue {} dari Kanban blueprint \"{}\" (Jarwo Terminal) sebelum dianggap selesai. Judul: {}. Kriteria penerimaan: {}.{more}{branch}{check} Jangan mengubah kode. Laporkan dengan alat jarwo-terminal kanban_lapor (blueprint \"{}\", kode \"{}\", worker \"{reviewer}\"): status selesai bila semua kriteria terpenuhi dan tes lulus, atau status revisi dengan tiap temuan satu baris di catatan.{}",
-        c.id, p.name, c.title, c.criteria.join("; "), p.name, c.id, qa_rule(&s, false) + &crate::domains::knowledge::prompt_rule(here, crate::domains::knowledge::Role::Review, &c.id, false)
+        c.id, p.name, c.title, c.criteria.join("; "), p.name, c.id, choose + &qa_rule(&s, false) + &crate::domains::knowledge::prompt_rule(here, crate::domains::knowledge::Role::Review, &c.id, false)
     )
 }
 

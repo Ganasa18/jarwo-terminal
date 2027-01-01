@@ -214,7 +214,7 @@ pub(super) fn cancel_stopped(root: &Path, p: &mut Pipeline, s: &Orchestration, t
     }).collect();
     for id in &ids {
         end_run(root, p, id);
-        tell.extend(advance(root, p, s, id, Next::Status("terblokir"), "Sesi dihentikan pemilik. Pindahkan ke backlog untuk melanjutkan."));
+        tell.extend(advance(root, p, s, id, Next::Halt, "Sesi dihentikan pemilik. Pindahkan ke backlog untuk melanjutkan."));
     }
     !ids.is_empty()
 }
@@ -245,7 +245,7 @@ pub(super) fn recover_ended(root: &Path, p: &mut Pipeline, s: &Orchestration, te
     let moved = cancelled || uncertain || !pending.is_empty();
     for (id, session, reviewer, stall) in pending {
         if sessions::stopped_by_owner(&session) {
-            tell.extend(advance(root, p, s, &id, Next::Status("terblokir"), "Sesi dihentikan pemilik. Pindahkan ke backlog untuk melanjutkan."));
+            tell.extend(advance(root, p, s, &id, Next::Halt, "Sesi dihentikan pemilik. Pindahkan ke backlog untuk melanjutkan."));
         } else if reviewer {
             let limit = stall.unwrap_or_else(|| limited(&session));
             let why = if limit { LIMIT_WHY } else if stall.is_some() { "AI reviewer tidak merespons" } else { "AI reviewer berakhir tanpa laporan" };
@@ -299,4 +299,43 @@ pub(super) fn close_spent(p: &Pipeline) {
             sessions::stop(&id);
         }
     }
+}
+
+/// "Hentikan semua": the orchestrator stops and so does every session on a
+/// card. Nothing is lost: a worker's changes stay in its folder and its card
+/// goes back to the backlog, a review or QA run starts again from its queue
+/// when the owner starts the orchestrator.
+pub fn stop_all(root: &Path, name: &str) -> Result<Value, String> {
+    let ended = edit(root, name, |p| {
+        p.orch.running = false;
+        (p.orch.paused, p.orch.halted) = (true, true);
+        let mut ended = Vec::new();
+        for id in p.cards.iter().map(|c| c.id.clone()).collect::<Vec<_>>() {
+            let c = p.cards.iter_mut().find(|c| c.id == id).unwrap();
+            match c.status.as_str() {
+                "dikerjakan" => {
+                    ended.push(c.session.clone());
+                    to_backlog(p, &id, 0, "Dihentikan pemilik; pekerjaannya tetap di foldernya");
+                }
+                "review" if !c.reviewer.is_empty() => {
+                    ended.push(std::mem::take(&mut c.reviewer));
+                    c.ai_waiting = true;
+                    c.notes.push("AI review dihentikan pemilik; diulang saat eksekusi dimulai lagi.".into());
+                }
+                "qa" if !c.tester.is_empty() => {
+                    ended.push(c.tester.clone());
+                    c.notes.push("QA dihentikan pemilik; diulang saat eksekusi dimulai lagi.".into());
+                    end_run(root, p, &id);
+                }
+                _ => {}
+            }
+        }
+        p.event("", "stopped", &[], format!("Semua proses dihentikan pemilik ({} sesi)", ended.iter().filter(|x| !x.is_empty()).count()));
+        Ok(ended)
+    })?;
+    // Their cards no longer name them: a last report is refused, and nobody takes over.
+    for session in ended.iter().filter(|x| !x.is_empty()) {
+        sessions::stop_by_owner(session);
+    }
+    open(root, name)
 }

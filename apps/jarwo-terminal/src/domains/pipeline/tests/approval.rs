@@ -68,6 +68,9 @@ fn a_merge_that_fails_its_tests_is_not_taken_for_done() {
 fn a_blocked_card_says_when_it_needs_the_owner() {
     let (b, _) = conflicted("why-blocked");
     edit(&b.0, "Rev", |p| { p.cards[1].approved = false; Ok(()) }).unwrap();
+    // With the owner in Review a question is theirs; in dark factory it is not asked (versions.rs).
+    let s = orchestration(&b.0);
+    orchestration_save(&b.0, Orchestration { after_done: "review".into(), ..s }).unwrap();
     b.send("worker", "ISS-002", "terblokir", OPEN);
     assert!(b.card("ISS-002").notes.iter().any(|n| n.starts_with("Perlu keputusan atau perbaikan lingkungan dari pemilik.")));
 }

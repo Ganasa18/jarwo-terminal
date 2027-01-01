@@ -50,6 +50,9 @@ pub struct Run {
     note: String,
     qa: String,
     qa_why: String,
+    told: versions::Told,
+    /// Commits of the card its tests passed on: an older version may be used (versions.rs).
+    passed: Vec<String>,
 }
 
 #[derive(Serialize, Deserialize, Default)]
@@ -194,7 +197,7 @@ pub(super) fn busy(root: &Path, name: &str, id: &str) -> bool {
 
 /// The worker reported done: its tests start, and the report waits for them.
 /// None with the gate off.
-pub(super) fn begin(root: &Path, p: &Pipeline, s: &Orchestration, id: &str, session: &str, note: &str, qa: (&str, &str)) -> Result<Option<String>, String> {
+pub(super) fn begin(root: &Path, p: &Pipeline, s: &Orchestration, id: &str, session: &str, note: &str, qa: (&str, &str), told: &versions::Told) -> Result<Option<String>, String> {
     let g = gate(root);
     if !g.on {
         return Ok(None);
@@ -205,7 +208,8 @@ pub(super) fn begin(root: &Path, p: &Pipeline, s: &Orchestration, id: &str, sess
     let run = Run {
         state: "running".into(), command: g.command, commit, tree, attempt: card.work_attempts, started: now_ms(),
         session: session.into(), note: note.into(), qa: qa.0.into(), qa_why: qa.1.into(),
-        fails: with(|k| k.runs.get(&at).map_or(0, |r| r.fails)), ..Default::default()
+        told: told.clone(),
+        fails: with(|k| k.runs.get(&at).map_or(0, |r| r.fails)), passed: with(|k| k.runs.get(&at).map_or(Vec::new(), |r| r.passed.clone())), ..Default::default()
     };
     change(|k| k.runs.insert(at, run))?;
     start(root, &p.name, id);
@@ -278,13 +282,16 @@ fn execute(root: &Path, name: &str, id: &str, run: Run) -> Run {
 fn settle(root: &Path, name: &str, id: &str, at: &str, mut run: Run) {
     let failed = matches!(run.state.as_str(), "failed" | "timeout");
     run.fails += u32::from(failed);
+    if run.state == "passed" && !run.commit.is_empty() && !run.passed.contains(&run.commit) {
+        run.passed.push(run.commit.clone());
+    }
     if let Err(e) = change(|k| k.runs.insert(at.into(), run.clone())) {
         tracing::warn!(%e, "test gate: result not kept");
     }
     let told = match run.state.as_str() {
         "passed" | "changed" => {
             let note = if run.state == "passed" { run.note.clone() } else { format!("{}\nPekerjaan berubah saat tes berjalan, jadi hasil tes tidak dihitung.", run.note) };
-            tool::report_tested(root, name, &run.session, id, &note, (&run.qa, &run.qa_why)).map(|_| None)
+            tool::report_tested(root, name, &run.session, id, &note, (&run.qa, &run.qa_why), &run.told).map(|_| None)
         }
         _ => {
             let s = orchestration(root);
@@ -331,13 +338,22 @@ pub(super) fn holds(root: &Path, p: &Pipeline, s: &Orchestration, c: &Card) -> R
     if !gate(root).on {
         return Ok(());
     }
+    let (commit, tree) = branches::current(root, s, p, c, false)?;
+    // The same commit passed before: a version that is used after a later one was tried.
+    if branches::active(root, s) && passed(root, &p.name, &c.id, &commit) {
+        return Ok(());
+    }
     let run = with(|k| k.runs.get(&key(root, &p.name, &c.id)).cloned()).filter(|r| r.state == "passed" && r.attempt == c.work_attempts)
         .ok_or("Belum ada tes Jarwo yang lulus untuk pekerjaan ini.")?;
-    let (commit, tree) = branches::current(root, s, p, c, false)?;
     if commit != run.commit || (!branches::active(root, s) && tree != run.tree) {
         return Err("Pekerjaan berubah setelah tes Jarwo lulus.".into());
     }
     Ok(())
+}
+
+/// Jarwo's tests passed on this commit of the card.
+pub(super) fn passed(root: &Path, name: &str, id: &str, commit: &str) -> bool {
+    !commit.is_empty() && with(|k| k.runs.get(&key(root, name, id)).is_some_and(|r| r.command == k.gates.get(&place(root)).map_or("", |g| g.command.as_str()) && r.passed.iter().any(|c| c == commit)))
 }
 
 /// What the reviewer is told about the tests: a run that is known is not

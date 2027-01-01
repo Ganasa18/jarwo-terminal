@@ -3,6 +3,7 @@
 // card waits, the last report, approve or send back with what to change.
 import { el } from "@shared/helpers/dom";
 import type { CardStatus, FlowCard } from "@shared/api/types";
+import { versionName } from "../../../model/versions";
 import { waitReason } from "../../../model/wait-reason";
 import { dependents, LANES, locked, type KanbanCtx } from "../context";
 import { moveCard } from "./card";
@@ -44,12 +45,12 @@ export function revision(ctx: KanbanCtx, card: FlowCard, label: string): HTMLEle
   note.setAttribute("aria-label", note.placeholder);
   note.value = ui.revision;
   note.addEventListener("input", () => { ui.revision = note.value; send.disabled = !note.value.trim(); });
-  const send = ctx.button(label, () => void ctx.run(() => ctx.store.backend.flowCardRevise(ctx.root, ctx.name, card.id, ui.revision)).then((ok) => {
-    if (ok) Object.assign(ui, { revising: false, revision: "" });
+  const send = ctx.button(label, () => void ctx.run(() => ctx.store.backend.flowCardRevise(ctx.root, ctx.name, card.id, ui.revision, ui.from)).then((ok) => {
+    if (ok) Object.assign(ui, { revising: false, revision: "", from: null });
   }), true);
   send.disabled = !ui.revision.trim();
   window.setTimeout(() => note.focus());
-  return [note, send];
+  return [...(ui.from == null ? [] : [el("p", "sp-dim", `Lanjut dari ${versionName(ui.from).toLowerCase()}`)]), note, send];
 }
 
 /** What the owner reads before they decide: the last report, and what goes on after it. */

@@ -44,45 +44,6 @@ pub fn orchestrate(root: &Path, name: &str, run: bool, agent: &str, parallel: u3
     open(root, name)
 }
 
-/// "Hentikan semua": the orchestrator stops and so does every session on a
-/// card. Nothing is lost: a worker's changes stay in its folder and its card
-/// goes back to the backlog, a review or QA run starts again from its queue
-/// when the owner starts the orchestrator.
-pub fn stop_all(root: &Path, name: &str) -> Result<Value, String> {
-    let ended = edit(root, name, |p| {
-        p.orch.running = false;
-        (p.orch.paused, p.orch.halted) = (true, true);
-        let mut ended = Vec::new();
-        for id in p.cards.iter().map(|c| c.id.clone()).collect::<Vec<_>>() {
-            let c = p.cards.iter_mut().find(|c| c.id == id).unwrap();
-            match c.status.as_str() {
-                "dikerjakan" => {
-                    ended.push(c.session.clone());
-                    to_backlog(p, &id, 0, "Dihentikan pemilik; pekerjaannya tetap di foldernya");
-                }
-                "review" if !c.reviewer.is_empty() => {
-                    ended.push(std::mem::take(&mut c.reviewer));
-                    c.ai_waiting = true;
-                    c.notes.push("AI review dihentikan pemilik; diulang saat eksekusi dimulai lagi.".into());
-                }
-                "qa" if !c.tester.is_empty() => {
-                    ended.push(c.tester.clone());
-                    c.notes.push("QA dihentikan pemilik; diulang saat eksekusi dimulai lagi.".into());
-                    end_run(root, p, &id);
-                }
-                _ => {}
-            }
-        }
-        p.event("", "stopped", &[], format!("Semua proses dihentikan pemilik ({} sesi)", ended.iter().filter(|x| !x.is_empty()).count()));
-        Ok(ended)
-    })?;
-    // Their cards no longer name them: a last report is refused, and nobody takes over.
-    for session in ended.iter().filter(|x| !x.is_empty()) {
-        sessions::stop_by_owner(session);
-    }
-    open(root, name)
-}
-
 /// The ticker serves this blueprint (its orchestrator runs, or a card waits in QA).
 pub(super) fn watch(root: &Path, name: &str) {
     let key = (root.to_path_buf(), name.trim().to_string());
@@ -91,6 +52,10 @@ pub(super) fn watch(root: &Path, name: &str) {
         if !running.contains(&key) {
             running.push(key);
         }
+    }
+    // Tests call `tick` themselves: one from the side would find their made-up sessions ended.
+    if cfg!(test) {
+        return;
     }
     TICKER.call_once(|| {
         let _ = std::thread::Builder::new().name("pipeline-orchestrator".into()).spawn(|| loop {
@@ -191,8 +156,21 @@ fn start_reviewer(root: &Path, p: &Pipeline, card: &mut Card, agent: &str) -> Re
 /// reviewer or a new worker started, blocks in a row counted. Returns what
 /// the owner should hear, if anything.
 pub(super) fn advance(root: &Path, p: &mut Pipeline, s: &Orchestration, id: &str, next: Next, note: &str) -> Option<String> {
+    let alone = versions::alone(s);
+    let next = match next {
+        Next::Halt => Next::Status("terblokir"),
+        Next::Status("terblokir") => match versions::instead(root, p, s, id, note) {
+            Some(told) => return told,
+            None => next,
+        },
+        Next::Revise => { versions::go_on_from(root, p, s, id); next }
+        Next::AiReview => { versions::ensure(root, p, s, id); next }
+        _ => next,
+    };
     let mut card = p.cards.iter().find(|c| c.id == id)?.clone();
     let mut tell = None;
+    let mut changed_rules = Vec::new();
+    let mut unstarted = false;
     let mut climbed = String::new();
     let mut waiting = false;
     let (mut qa_failed, mut tests_failed) = (false, false);
@@ -210,16 +188,23 @@ pub(super) fn advance(root: &Path, p: &mut Pipeline, s: &Orchestration, id: &str
     }
     let (status, session, reviewer, revised, retried) = match next {
         Next::Status(status) => (status, card.session.clone(), String::new(), false, false),
+        Next::Halt => unreachable!("a status above"),
         // Passed: its branch goes into the blueprint's dev branch first (branches.rs).
         Next::Passed => {
             via_review = true;
+            // Not to be merged like this: the owner looks, or with none waiting another version is used.
+            let refused = if alone { "terblokir" } else { "review" };
             if let Err(why) = test_gate::holds(root, p, s, &card) {
-                return advance(root, p, s, id, Next::Status("review"), &format!("{note}\n{why}"));
+                return advance(root, p, s, id, Next::Status(refused), &format!("{note}\n{why}"));
             }
             let approved = match branches::checked_change(root, s, p, &card, note) {
                 Ok(commit) => commit,
-                Err(why) => return advance(root, p, s, id, Next::Status("review"), &format!("{note}\n{why}")),
+                Err(why) => return match versions::take_back(root, p, s, id, &card) {
+                    Some(findings) => advance(root, p, s, id, Next::Revise, &findings),
+                    None => advance(root, p, s, id, Next::Status(refused), &format!("{note}\n{why}")),
+                },
             };
+            if alone { changed_rules = test_edits::noted(&test_edits::of(root, s, p, &card)); }
             let (status, why, disposition) = passed(root, s, p, &card);
             let routes = chain::routes(root, s, p, &card);
             match branches::merge(root, s, p, &card, approved.as_deref()) {
@@ -234,10 +219,12 @@ pub(super) fn advance(root: &Path, p: &mut Pipeline, s: &Orchestration, id: &str
                     (status, card.session.clone(), String::new(), false, false)
                 }
                 Err(branches::Unmerged::Conflict(files)) => {
-                    if card.merge_conflicts >= revisions_allowed(&card) || convergence::rework_spent(&card, s) || !reserve_recovery(p, id) {
-                        return advance(root, p, s, id, Next::Status("terblokir"), "Konflik integrasi berulang. Periksa cabang issue dan dev.");
+                    let often = if alone { card.merge_conflicts >= approval::MAX_MERGES } else { card.merge_conflicts >= revisions_allowed(&card) || convergence::rework_spent(&card, s) };
+                    if often || !reserve_recovery(p, id) {
+                        return advance(root, p, s, id, Next::Halt, "Konflik integrasi berulang. Periksa cabang issue dan dev.");
                     }
                     conflict = true;
+                    card.settled = alone;
                     let agent = agent_for(s, p, &card, "");
                     match start_card(root, p, &card, &agent, &branches::conflict_note(p, &card, &files)) {
                         Ok(info) => ("dikerjakan", info.id, String::new(), false, false),
@@ -261,6 +248,14 @@ pub(super) fn advance(root: &Path, p: &mut Pipeline, s: &Orchestration, id: &str
         }
         Next::AiReview => match start_reviewer(root, p, &mut card, &s.reviewer) {
             Ok(info) => ("review", card.session.clone(), info.id, false, false),
+            Err(e) if alone => {
+                if card.review_tries >= MAX_LIMIT_TRIES {
+                    return advance(root, p, s, id, Next::Status("terblokir"), &format!("AI reviewer tidak bisa dijalankan ({e})."));
+                }
+                card.notes.push(format!("AI reviewer tidak bisa dijalankan ({e}); dicoba lagi setelah {} menit.", HOLD_MS / 60_000));
+                (waiting, unstarted) = (true, true);
+                ("review", card.session.clone(), String::new(), false, false)
+            }
             Err(e) => {
                 tell = Some(format!("AI reviewer tidak bisa dijalankan ({e}); {id} menunggu review kamu."));
                 ("review", card.session.clone(), String::new(), false, false)
@@ -285,6 +280,7 @@ pub(super) fn advance(root: &Path, p: &mut Pipeline, s: &Orchestration, id: &str
                 card.findings = note.to_string();
                 card.reviewed = branches::head(root, s, &card);
             }
+            let extra = extra + &versions::base_rule(&card, ui_language::agent_language().english());
             let agent = agent_for(s, p, &card, "");
             let up = levels::higher(s, &card, &agent);
             // A first send-back goes to the worker that did the work while its
@@ -304,6 +300,7 @@ pub(super) fn advance(root: &Path, p: &mut Pipeline, s: &Orchestration, id: &str
                 }
                 match start_card(root, p, &card, &agent, &extra) {
                     Ok(info) => ("dikerjakan", info.id, String::new(), revise, !revise && !tests_failed),
+                    Err(e) if alone => return advance(root, p, s, id, Next::Status("terblokir"), &format!("{id} tidak bisa dijalankan lagi: {e}")),
                     Err(e) => {
                         tell = Some(format!("{id} tidak bisa dijalankan lagi: {e}"));
                         ("terblokir", card.session.clone(), String::new(), false, false)
@@ -341,7 +338,15 @@ pub(super) fn advance(root: &Path, p: &mut Pipeline, s: &Orchestration, id: &str
     if card.status != "review" || status != "review" {
         c.review_tried.clear();
     }
-    c.review_tries = if card.status == "review" { c.review_tries } else { 0 };
+    c.review_tries = if card.status == "review" { c.review_tries } else { 0 } + u32::from(unstarted);
+    if unstarted {
+        c.hold_until = now + HOLD_MS;
+        c.notes.extend(card.notes.last().cloned());
+    }
+    c.settled = card.settled && conflict;
+    if via_review && !conflict && matches!(status, "selesai" | "qa") {
+        versions::landed(c, changed_rules);
+    }
     c.level = card.level.clone();
     c.level_why = card.level_why.clone();
     c.findings = card.findings.clone();

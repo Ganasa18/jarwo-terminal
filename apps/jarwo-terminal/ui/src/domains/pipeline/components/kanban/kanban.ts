@@ -6,10 +6,13 @@ import { el } from "@shared/helpers/dom";
 import type { Store } from "@app/state/store";
 import type { FlowOpened, McpStatus, Orchestration } from "@shared/api/types";
 import type { Page, WorkPage } from "../../model/stages";
-import type { BoardUi, Button, KanbanCtx } from "./context";
+import { units } from "../../model/packages";
+import { atTheEnd } from "../../model/versions";
+import { DRAWER, type BoardUi, type Button, type KanbanCtx } from "./context";
 import { agentAsk } from "./parts/agent-ask";
 import { board } from "./parts/board";
 import { cardDrawer } from "./parts/card-drawer";
+import { endPage } from "./parts/end-page";
 import { issuesPage } from "./parts/issues-page";
 import { metricsView } from "./parts/metrics";
 import { planPage } from "./parts/plan-page";
@@ -40,7 +43,7 @@ export interface WorkDraw {
 }
 
 export function pipelineWork(store: Store, button: Button, field: (label: string, input: HTMLElement) => HTMLElement, links: WorkLinks) {
-  const fresh = (): BoardUi => ({ selected: "", issue: "", merging: false, filtering: false, workflowView: "flow", stuck: null, stuckOpen: "", adding: false, request: "", query: "", priority: "", assignee: "", status: "", view: "kanban", workflowIssue: "", workflowNode: "", workflowTone: "", workflowFollow: true, generator: "", asking: "", askAgent: "", askSave: true, revising: false, revision: "", scrolled: {} });
+  const fresh = (): BoardUi => ({ selected: "", ...DRAWER, endSeen: false, filtering: false, workflowView: "flow", stuck: null, stuckOpen: "", adding: false, request: "", query: "", priority: "", assignee: "", status: "", view: "kanban", workflowIssue: "", workflowNode: "", workflowTone: "", workflowFollow: true, generator: "", asking: "", askAgent: "", askSave: true, scrolled: {} });
   const ui = fresh();
   let draft = emptyDraft();
   const reset = () => {
@@ -57,13 +60,18 @@ export function pipelineWork(store: Store, button: Button, field: (label: string
     };
     if (d.page === "issues") return issuesPage(ctx, links.openPage);
     if (d.page === "workflow") return workflowPage(ctx, links.openPage, (card) => {
-      Object.assign(ui, { selected: card.id, issue: card.id, merging: false, revising: false, revision: "" });
+      Object.assign(ui, { selected: card.id, ...DRAWER, issue: card.id });
       links.openPage("tasks");
     });
 
     const main = el("div", "flow-stack flow-work flow-work-tasks");
     if (d.flow.plan?.length && !ui.adding) {
       main.append(planPage(ctx));
+      return main;
+    }
+    const open = ui.adding || ui.endSeen ? [] : atTheEnd(units(d.flow));
+    if (open.length) {
+      main.append(endPage(ctx, open));
       return main;
     }
     const current = ui.view === "kanban" ? board(ctx, () => tools.add.disabled) : ui.view === "metrics" ? metricsView(ctx) : workList(ctx);

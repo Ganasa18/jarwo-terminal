@@ -104,6 +104,29 @@
 .flow-inside-open span { overflow-wrap: anywhere; }
 .flow-inside-open code { color: var(--text-muted); font: 11px/1.5 var(--mono); }
 .flow-inside .on .flow-inside-open span { font-weight: 620; }
+.flow-versions { display: grid; gap: 2px; }
+.flow-version { margin: 0 -12px; border-radius: 9px; }
+.flow-version.used { background: color-mix(in srgb, var(--ok) 13%, transparent); }
+.flow-version.open { background: color-mix(in srgb, var(--text) 6%, transparent); }
+.flow-version > .btn { display: grid; grid-template-columns: 14px minmax(0, 1fr) auto; gap: 2px 10px; align-items: baseline; justify-items: start; width: 100%; height: auto; padding: 9px 12px; border-radius: 9px; background: none; color: var(--text); font-size: 13px; font-weight: 400; line-height: 1.5; text-align: left; white-space: normal; }
+.flow-version:not(.used, .open) > .btn:hover { background: color-mix(in srgb, var(--text) 4%, transparent); }
+.flow-version i { color: var(--ok); font-size: 11px; font-style: normal; }
+.flow-version b { font-size: 13.5px; font-weight: 620; }
+.flow-version small { color: var(--text-muted); font-size: 12px; }
+.flow-version.used small { color: var(--ok-text); }
+.flow-drawer .flow-version p { grid-column: 2 / -1; color: var(--text-muted); font-size: 12.5px; }
+.flow-version-acts { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; padding: 0 12px 12px 36px; }
+.flow-version-acts .btn:not(.flow-link) { min-height: 32px; padding: 0 13px; font-size: 12.5px; }
+.flow-left { display: grid; justify-items: start; gap: 3px; }
+.flow-left + .flow-left { margin-top: 8px; }
+.flow-drawer.wide { width: min(880px, 100%); }
+.flow-diff h4 { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: baseline; }
+.flow-diff h4 code { color: var(--text); font: 600 12.5px/1.5 var(--mono); overflow-wrap: anywhere; }
+.flow-diff h4 span { font: 12px/1.5 var(--mono); }
+.flow-diff > div { font: 12px/1.6 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; }
+.flow-diff .add { background: color-mix(in srgb, var(--ok) 13%, transparent); }
+.flow-diff .del { background: color-mix(in srgb, var(--err) 13%, transparent); }
+.flow-diff .gap { color: var(--text-muted); }
 .flow-models { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 9px 22px; align-items: center; }
 .flow-models > small, .flow-models .flow-model { font-size: 13px; }
 .flow-models > small, .flow-moved { color: var(--text-muted); }
@@ -121,7 +144,7 @@
 .flow-merge-with small { flex: none; color: var(--text-muted); font-size: 12px; font-weight: 400; }
 .flow-move { display: flex; align-items: flex-end; gap: 10px; }
 .flow-move .sp-field { flex: 1; }
-.flow-drawer-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 18px; margin-top: auto; }
+.flow-drawer-foot { position: sticky; z-index: 1; bottom: -24px; display: flex; flex-wrap: wrap; align-items: center; gap: 10px 18px; margin: auto 0 -24px; padding: 12px 0 24px; background: var(--side); }
 .flow-drawer-foot .btn:not(.flow-link) { min-height: 36px; padding: 0 14px; font-size: 12.5px; }
 .flow-drawer-foot .flow-link { font-size: 13px; }
 /* Time, tests and tokens of an issue: plain sections here. */
@@ -139,6 +162,7 @@
 .flow-plan-row b { font-size: 14px; font-weight: 620; overflow-wrap: anywhere; }
 .flow-plan-row > span { color: var(--text-muted); overflow-wrap: anywhere; }
 .flow-plan-row small { color: var(--text-muted); font-size: 12px; text-align: right; }
+.flow-end .flow-plan-row { grid-template-columns: 180px minmax(0, 1fr) auto; }
 .flow-plan-row .flow-link { justify-self: end; }
 .flow-plan-size { display: flex; flex-wrap: wrap; align-items: baseline; gap: 10px 24px; font-size: 13.5px; }
 .flow-plan-size .flow-tabs { margin: 0; }

@@ -137,9 +137,11 @@ pub(super) fn ask_all_tests(p: &Pipeline, s: &Orchestration, c: &Card, note: &st
 }
 
 /// What a worker is told about a card that needs the owner.
-pub(super) fn decision_rule(c: &Card, english: bool) -> &'static str {
+pub(super) fn decision_rule(s: &Orchestration, c: &Card, english: bool) -> &'static str {
     match (c.decision, english) {
         (false, _) => "",
+        (true, true) if versions::alone(s) => " This issue needs a choice the owner has not made. Make it yourself: take the option that fits the blueprint best, build it so it is easy to change later, and write in kurang, in one line, what you chose and that the owner has not seen it.",
+        (true, false) if versions::alone(s) => " Issue ini butuh pilihan yang belum dibuat pemilik. Pilih sendiri: ambil yang paling cocok dengan blueprint, buat supaya mudah diganti nanti, dan tulis di kurang, satu baris, apa yang kamu pilih dan bahwa pemilik belum melihatnya.",
         (true, true) => " This issue needs a decision of the owner. Prepare it (the options, your advice, pictures when it is about looks), commit it, and report terblokir with REQUIREMENT | your question. Do not decide for them and do not wait in this session: their answer comes to you.",
         (true, false) => " Issue ini butuh keputusan pemilik. Siapkan bahannya (pilihan, saranmu, gambar bila soal tampilan), commit, lalu lapor terblokir dengan REQUIREMENT | pertanyaanmu. Jangan memutuskan sendiri dan jangan menunggu di sesi ini: jawabannya dikirim kepadamu.",
     }

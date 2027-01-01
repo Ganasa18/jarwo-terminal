@@ -7,11 +7,15 @@ use super::*;
 
 /// Merges tried by themselves for one approval: each needs another card that
 /// went into the dev branch meanwhile.
-const MAX_MERGES: u32 = 4;
+pub(super) const MAX_MERGES: u32 = 4;
 
 /// What the worker is told besides the conflict.
 pub(super) fn rule(c: &Card, english: bool) -> &'static str {
-    if !c.approved {
+    if c.settled && english {
+        " The review is over: this version was chosen as it is, also where a criterion is not met. Only bring its branch and the dev branch together: do not judge the criteria again and do not work on what is still open. Report selesai when the merge is committed and the tests of the merged files pass. Report terblokir only when the merge itself cannot be finished."
+    } else if c.settled {
+        " Review-nya sudah selesai: versi ini sudah dipilih apa adanya, juga bila ada kriteria yang belum terpenuhi. Cukup satukan branch-nya dengan branch dev: jangan menilai ulang kriterianya dan jangan mengerjakan yang masih kurang. Lapor selesai bila hasil gabungan sudah di-commit dan tes untuk file yang digabung lulus. Lapor terblokir hanya bila penggabungannya sendiri tidak bisa diselesaikan."
+    } else if !c.approved {
         ""
     } else if english {
         " The owner has approved this issue as it is, also where a criterion is not met. Only bring its branch and the dev branch together: do not judge the criteria again and do not work on what is still open. Report selesai when the merge is committed and the tests of the merged files pass, and name what is still open in the note. Report terblokir only when the merge itself cannot be finished."
@@ -30,7 +34,7 @@ fn settled(root: &Path, s: &Orchestration, p: &Pipeline, c: &Card) -> bool {
 /// once what the report is about. The line for the card, and the answer.
 pub(super) fn hold_worker(root: &Path, s: &Orchestration, p: &Pipeline, c: &Card) -> Option<(String, String)> {
     const LINE: &str = "Laporan terblokir dikembalikan: pemilik sudah menyetujui kartu ini dan gabungannya sudah bersih.";
-    if !c.approved || c.notes.iter().any(|n| n == LINE) || !settled(root, s, p, c) {
+    if !(c.approved || c.settled) || c.notes.iter().any(|n| n == LINE) || !settled(root, s, p, c) {
         return None;
     }
     let english = ui_language::agent_language().english();

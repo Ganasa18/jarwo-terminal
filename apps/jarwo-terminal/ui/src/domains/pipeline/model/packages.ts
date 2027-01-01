@@ -3,6 +3,7 @@
 // or an issue on its own. No DOM.
 import type { CastAgent, CastEntry } from "@shared/api/package-types";
 import type { CardStatus, FlowCard, FlowOpened, FlowPackage, Session } from "@shared/api/types";
+import { revising, several } from "./versions";
 import { reviewRetry, waitReason } from "./wait-reason";
 
 export interface Unit {
@@ -15,7 +16,7 @@ export interface Unit {
   lead: FlowCard;
 }
 
-type Board = Pick<FlowOpened, "packages" | "holds" | "cast"> & { pipeline: { cards: FlowCard[] } };
+type Board = Pick<FlowOpened, "packages" | "holds" | "cast" | "alone"> & { pipeline: { cards: FlowCard[] } };
 
 /** The later card this one is reviewed together with, or whose QA run tests it too. */
 export function goesWith(card: FlowCard, cards: FlowCard[]): FlowCard | undefined {
@@ -79,12 +80,9 @@ export function moved(u: Unit, status: CardStatus): FlowCard[] {
 export interface Note {
   text: string;
   /** Names in it are the owner's: `text` is a pattern of the dictionary. */
-  tone: "" | "ask" | "err" | "warn";
+  tone: "" | "ask" | "err" | "warn" | "busy" | "rev";
   why?: string;
 }
-
-/** Send-backs before the owner decides (orchestration.rs, revisions_allowed). */
-const sendBacks = (card: FlowCard): number => 2 + (card.chain?.length ?? 0);
 
 /** What the card waits for, only when it does not go on by itself. */
 export function note(flow: Board, u: Unit): Note | null {
@@ -92,7 +90,7 @@ export function note(flow: Board, u: Unit): Note | null {
   const all = flow.pipeline.cards;
   const say = (text: string, tone: Note["tone"] = "", why = ""): Note => ({ text, tone, ...(why ? { why } : {}) });
   if (status === "backlog" || (status === "dikerjakan" && !lead.session)) {
-    if (lead.decision && status === "backlog") return say("Butuh keputusanmu", "ask");
+    if (lead.decision && status === "backlog" && !flow.alone) return say("Butuh keputusanmu", "ask");
     const own = (id: string) => u.cards.some((c) => c.id === id);
     const open = lead.deps.filter((d) => !own(d) && !all.some((c) => c.id === d && c.status === "selesai"));
     const list = units(flow);
@@ -103,18 +101,20 @@ export function note(flow: Board, u: Unit): Note | null {
       names.push(list.find((x) => pack && x.cards.some((c) => pack.cards.includes(c.id)))?.name ?? hold.package);
     }
     if (names.length) return say(`Menunggu ${names.join(", ")}`);
-    return status === "dikerjakan" ? say("Menunggu sesi kosong") : null;
+    if (status === "dikerjakan") return say("Menunggu sesi kosong");
+    return lead.decision ? say("Agen memilih dulu, bisa kamu ganti") : null;
   }
   if (status === "terblokir") return say("Butuh keputusanmu", "ask", waitReason(lead)?.short);
   if (status === "review") {
-    if (lead.reviewer) return null;
-    return lead.ai_waiting ? say("Antre review AI", "", reviewRetry(lead)) : say("Menunggu persetujuanmu", "ask", waitReason(lead)?.short);
+    if (lead.reviewer) return several(lead) ? say(`Membandingkan ${lead.versions!.length} versi`, "rev") : null;
+    return lead.ai_waiting ? say("Antre review AI", "", reviewRetry(lead)) : say(several(lead) ? "Pilih versi yang dipakai" : "Menunggu persetujuanmu", "ask", waitReason(lead)?.short);
   }
   if (status === "qa") return lead.tester ? null : say("Antre QA");
   if (status !== "dikerjakan") return null;
   if (lead.approved) return say("Sudah kamu setujui, bentroknya sedang digabung");
+  if (lead.settled) return say("Versi terpilih sedang digabung", "busy");
   if (lead.qa_fails) return say(`Memperbaiki temuan QA, percobaan ${lead.qa_fails}`, "warn");
-  if (lead.revisions) return say(`Memperbaiki temuan review, ${lead.revisions} dari ${sendBacks(lead)}`, "warn");
+  if (lead.revisions) return say(revising(lead), "busy");
   return lead.retries ? say("Dicoba lagi", "warn") : null;
 }
 

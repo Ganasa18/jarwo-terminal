@@ -5,7 +5,7 @@
 import type { TestGate } from "@shared/api/metric-types";
 import type { GroupAction } from "@shared/api/package-types";
 import { DEFAULT_ORCHESTRATION } from "@domains/orchestration";
-import { acceptPlan, group, samplePackages, sampleStuck } from "./packages";
+import { acceptPlan, group, sampleAlone, sampleDiff, samplePackages, sampleStuck } from "./packages";
 import type { CardStatus, FlowCard, FlowOpened, MemoryCard, MemoryList, Orchestration } from "@shared/api/types";
 
 /** Finished cards for Memori agen; refs are fixed so forgetting can be tried. */
@@ -76,7 +76,7 @@ export class SampleKanban {
     return this.testGateOpen(root);
   };
 
-  orchestrationOpen = async (root: string): Promise<Orchestration> => structuredClone(this.settings.get(root) ?? { ...DEFAULT_ORCHESTRATION, models: SAMPLE_MODELS, ...(samplePackages().length ? { mode: "dark", after_done: "ai", reviewer: "claude", qa: { ...DEFAULT_ORCHESTRATION.qa, enabled: true } } as const : {}) });
+  orchestrationOpen = async (root: string): Promise<Orchestration> => structuredClone(this.settings.get(root) ?? { ...DEFAULT_ORCHESTRATION, models: SAMPLE_MODELS, ...(samplePackages().length ? { ...(sampleAlone() ? { mode: "dark", after_done: "ai" } : { mode: "semi", after_done: "review" }), reviewer: "claude", qa: { ...DEFAULT_ORCHESTRATION.qa, enabled: true } } as const : {}) });
 
   orchestrationSave = async (root: string, s: Orchestration): Promise<Orchestration> => {
     if (s.after_done === "ai" && !s.reviewer.trim()) throw new Error("Pilih AI reviewer kartu untuk mode dark factory.");
@@ -247,6 +247,28 @@ export class SampleKanban {
     card.notes = [...card.notes, `Pemilik meminta revisi: ${notes.trim()}`];
     this.work(root, name, card);
     this.log(name, `${card.id} dikembalikan pemilik`);
+    return this.host.open(root, name);
+  };
+
+  flowCardUse = async (root: string, name: string, id: string, version: number) => {
+    const card = this.host.tasks(name).cards.find((c) => c.id === id);
+    if (!card?.versions?.[version]) throw new Error("Versi itu tidak ada.");
+    Object.assign(card, { used: version, reviewer: "" });
+    for (const c of this.host.tasks(name).cards) if (card.chain?.includes(c.id)) c.status = "selesai";
+    this.done(root, name, card);
+    return this.host.open(root, name);
+  };
+  flowVersionDiff = async () => ({ text: sampleDiff(), cut: false });
+  flowLeft = async (root: string, name: string, action: "task" | "accept", id = "", at = 0) => {
+    const { cards } = this.host.tasks(name);
+    for (const card of [...cards]) {
+      if (id && card.id !== id) continue;
+      for (const [i, x] of (card.left ?? []).entries()) {
+        if (x.state || (id && i !== at)) continue;
+        x.state = action === "task" ? "task" : "ok";
+        if (action === "task") cards.push({ id: `ISS-0${28 + cards.filter((c) => c.priority === "P2").length}`, title: x.text, body: "", criteria: [x.text], priority: "P2", deps: [], labels: [], estimate: "", status: "backlog", session: "", notes: [], module: "" });
+      }
+    }
     return this.host.open(root, name);
   };
 

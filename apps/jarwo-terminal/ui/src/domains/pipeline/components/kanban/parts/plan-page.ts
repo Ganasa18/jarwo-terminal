@@ -13,7 +13,7 @@ function row(ctx: KanbanCtx, u: Unit): HTMLElement {
   const { lead, cards } = u;
   const group = (action: "split" | "restore") => () => void ctx.run(() => backend.flowCardGroup(ctx.root, ctx.name, action, lead.id));
   const line = el("div", "flow-plan-row");
-  const what = lead.decision ? el("span", "c-ask", "Berdiri sendiri karena butuh pilihanmu")
+  const what = lead.decision ? (ctx.flow.alone ? el("span", "", "Agen memilih dulu, bisa kamu ganti") : el("span", "c-ask", "Berdiri sendiri karena butuh pilihanmu"))
     : el("span", "no-i18n", cards.length > 1 ? cards.map((c) => c.title).join(", ") : lead.id);
   line.append(el("b", "no-i18n", u.name), what, el("small", "", `${cards.length} issue`));
   if (cards.length > 1) line.append(link(ctx, "Pisahkan", group("split")));

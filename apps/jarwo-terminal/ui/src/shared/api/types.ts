@@ -2,7 +2,7 @@
 // (domains/agent/scan.rs Profile, domains/session/sessions.rs SessionInfo, domains/workspace/projects.rs); dev/fixtures/sample.ts fills
 // them when the page runs outside Buddy (a preview in a browser).
 import type { FlowRecords } from "./metric-types";
-import type { CardMerge, FlowMerge } from "./package-types";
+import type { CardMerge, CardResults, FlowMerge } from "./package-types";
 import type { OrchestrationModels } from "./model-types";
 
 /** A CLI found on this PC. "known" ones have an adapter (status, login,
@@ -434,7 +434,7 @@ export interface FlowReview {
 export type CardStatus = "backlog" | "dikerjakan" | "review" | "qa" | "terblokir" | "selesai";
 export type CardPriority = "P0" | "P1" | "P2" | "P3";
 
-export interface FlowCard extends CardMerge {
+export interface FlowCard extends CardMerge, CardResults {
   work_attempts?: number;
   review_attempts?: number;
   qa_attempts?: number;
@@ -573,6 +573,8 @@ export interface FlowOpened extends FlowRecords, FlowMerge {
   gates: Record<ReviewStage | "issues", string | null>;
   ready: string[];
   packages?: FlowPackage[];
+  /** No card waits for the owner: the agents decide, and note what is open. */
+  alone?: boolean;
   /** Ready cards that wait: the package at work, and the file both change ("" for their own package). */
   holds?: Record<string, { package: string; file: string }>;
   issue_running: boolean;
