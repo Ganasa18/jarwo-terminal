@@ -26,6 +26,8 @@
 .flow-nav { display: flex; align-items: stretch; flex: none; min-height: 42px; gap: 20px; border-bottom: 1px solid var(--border); margin: 0 -20px; padding: 0 20px; overflow-x: auto; }
 .flow-nav .btn { flex: none; height: auto; padding: 0 0 9px; border-radius: 0; border: 0; border-bottom: 2px solid transparent; box-shadow: none; background: transparent; color: var(--text-muted); font-weight: 500; }
 .flow-nav .btn:hover { color: var(--text); }
+/* The row scrolls sideways, so a ring around a tab would be cut off. */
+.flow-nav .btn:focus-visible { outline: none; color: var(--text); border-bottom-color: var(--focus); }
 .flow-nav .btn[aria-current="page"] { border-bottom-color: var(--ok); color: var(--text); font-weight: 650; }
 .flow-overview, .flow-workflow { flex: none; }
 .flow-page .flow-overview-progress { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; min-height: 28px; color: var(--text-muted); }

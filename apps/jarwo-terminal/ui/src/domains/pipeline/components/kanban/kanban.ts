@@ -40,7 +40,7 @@ export interface WorkDraw {
 }
 
 export function pipelineWork(store: Store, button: Button, field: (label: string, input: HTMLElement) => HTMLElement, links: WorkLinks) {
-  const fresh = (): BoardUi => ({ selected: "", issue: "", merging: false, filtering: false, workflowView: "flow", stuck: null, stuckOpen: "", adding: false, request: "", query: "", priority: "", assignee: "", status: "", view: "kanban", workflowIssue: "", workflowNode: "", workflowTone: "", workflowFollow: true, generator: "", asking: "", askAgent: "", askSave: true, revising: false, revision: "" });
+  const fresh = (): BoardUi => ({ selected: "", issue: "", merging: false, filtering: false, workflowView: "flow", stuck: null, stuckOpen: "", adding: false, request: "", query: "", priority: "", assignee: "", status: "", view: "kanban", workflowIssue: "", workflowNode: "", workflowTone: "", workflowFollow: true, generator: "", asking: "", askAgent: "", askSave: true, revising: false, revision: "", scrolled: {} });
   const ui = fresh();
   let draft = emptyDraft();
   const reset = () => {

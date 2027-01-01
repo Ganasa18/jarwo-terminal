@@ -1,9 +1,9 @@
 /* The board and its cards, the card's drawer, how new issues are merged, and
    what got stuck (parts/{board,card,who,card-drawer,plan-page,stuck-page}.ts).
    One surface per thing: a card has no frame and nothing inside it has one. */
-:root { --rev: #6a58b8; }
-@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --rev: #b4a1e4; } }
-:root[data-theme="dark"] { --rev: #b4a1e4; }
+:root { --rev: #6a58b8; --lane: #efeff3; --lane-card: #fff; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --rev: #b4a1e4; --lane: #17171c; --lane-card: #26262e; } }
+:root[data-theme="dark"] { --rev: #b4a1e4; --lane: #17171c; --lane-card: #26262e; }
 .pipeline-root :is(.c-ask, .c-ask small) { color: var(--ask); }
 .pipeline-root .c-warn { color: var(--warn); }
 .pipeline-root .c-busy { color: var(--busy); }
@@ -29,29 +29,34 @@
 
 /* Board */
 .flow-board-workspace { display: grid; grid-template-columns: minmax(0, 1fr); flex: 1; min-height: 0; }
-.flow-board { display: grid; gap: 24px; overflow: auto; min-height: 420px; padding-bottom: 8px; }
-.flow-lane { min-width: 0; display: flex; flex-direction: column; gap: 12px; border-radius: 10px; }
-.flow-lane-head { display: flex; align-items: center; gap: 8px; padding: 4px 0; font-size: 13px; white-space: nowrap; }
+.flow-board-workspace:has(> .flow-board) { grid-template-rows: minmax(0, 1fr); }
+.flow-board { display: grid; grid-template-columns: repeat(var(--lanes, 5), minmax(200px, 1fr)); grid-template-rows: minmax(0, 1fr); gap: 10px; overflow: auto hidden; min-height: 420px; }
+.flow-lane { min-width: 0; min-height: 0; display: flex; flex-direction: column; border-radius: 12px; background: var(--lane); }
+.flow-lane-head { flex: none; display: flex; align-items: center; gap: 8px; padding: 12px 14px 8px; font-size: 13px; white-space: nowrap; }
+.flow-lane-head .sp-dim { margin-left: auto; font-variant-numeric: tabular-nums; }
+.flow-lane-cards { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 8px; padding: 2px 8px 10px; overflow: hidden auto; border-radius: 0 0 12px 12px; }
+.flow-lane-cards > * { flex: none; }
 .flow-lane-head b { font-weight: 620; }
 .flow-status-dot { flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--text-muted); }
 .flow-lane[data-status="dikerjakan"] .flow-status-dot { background: var(--busy); }
 .flow-lane[data-status="selesai"] .flow-status-dot { background: var(--ok); }
 .flow-lane[data-status="review"] .flow-status-dot { background: var(--rev); }
 .flow-lane[data-status="terblokir"] .flow-status-dot { background: var(--err-text); }
-.flow-lane.flow-drop-target { background: color-mix(in srgb, var(--busy) 9%, transparent); box-shadow: 0 0 0 6px color-mix(in srgb, var(--busy) 9%, transparent); }
+.flow-lane.flow-drop-target { background: color-mix(in srgb, var(--busy) 13%, var(--lane)); }
+.flow-drop-slot { min-height: 60px; border-radius: 9px; background: color-mix(in srgb, var(--busy) 20%, transparent); pointer-events: none; }
 
 /* Card */
-.flow-card.btn { display: grid; align-items: stretch; justify-items: stretch; gap: 13px; width: 100%; min-width: 0; height: auto; padding: 14px; border-radius: 10px; background: var(--card); color: var(--text); text-align: left; white-space: normal; font-size: 13px; font-weight: 400; line-height: 1.45; }
-.flow-card.btn:hover, .flow-card.btn.chosen { background: color-mix(in srgb, var(--card) 94%, var(--text)); }
+.flow-card.btn { display: grid; align-items: stretch; justify-items: stretch; gap: 11px; width: 100%; min-width: 0; height: auto; padding: 12px; border-radius: 9px; box-shadow: 0 1px 2px rgb(0 0 0 / .14); background: var(--lane-card); color: var(--text); text-align: left; white-space: normal; font-size: 13px; font-weight: 400; line-height: 1.45; }
+.flow-card.btn:hover, .flow-card.btn.chosen { background: color-mix(in srgb, var(--lane-card) 94%, var(--text)); }
 .flow-card[draggable="true"] { cursor: grab; }
 .flow-card[draggable="true"]:active { cursor: grabbing; }
 .flow-card.flow-dragging { opacity: .35; }
 .flow-card small { color: var(--text-muted); font-size: 12px; }
 .flow-card-h { display: grid; gap: 2px; min-width: 0; }
-.flow-card-h b { font-size: 14px; font-weight: 620; overflow-wrap: anywhere; }
+.flow-card-h b { font-size: 13.5px; font-weight: 620; overflow-wrap: anywhere; }
 .flow-card-list { display: grid; gap: 7px; }
-.flow-card-list > div { display: grid; grid-template-columns: 24px minmax(0, 1fr) 12px; gap: 8px; align-items: baseline; }
-.flow-card-list > small { padding-left: 32px; }
+.flow-card-list > div { display: grid; grid-template-columns: 22px minmax(0, 1fr) 10px; gap: 6px; align-items: baseline; font-size: 12.5px; }
+.flow-card-list > small { padding-left: 28px; }
 .flow-card-list code { color: var(--text-muted); font: 11px var(--mono); }
 .flow-card-list span { overflow-wrap: anywhere; }
 .flow-card-list .ok span { color: var(--text-muted); }

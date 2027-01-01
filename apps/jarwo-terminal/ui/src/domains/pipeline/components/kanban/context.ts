@@ -46,6 +46,8 @@ export interface BoardUi {
   /** The owner is writing what to change on the selected card. */
   revising: boolean;
   revision: string;
+  /** How far each column, and the board itself, is scrolled. */
+  scrolled: Record<string, number>;
 }
 
 export type Button = (text: string, run: () => void, primary?: boolean) => HTMLButtonElement;
