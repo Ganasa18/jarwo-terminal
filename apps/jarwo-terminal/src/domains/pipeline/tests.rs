@@ -7,6 +7,7 @@ mod convergence;
 mod factory_speed;
 mod package;
 mod review_stuck;
+mod security_review;
 mod test_gate;
 
 #[test]

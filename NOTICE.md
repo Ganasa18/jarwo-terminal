@@ -3,6 +3,7 @@
 ## Code
 
 - **Coucou** (https://github.com/Louis-CFM/coucou), Copyright (c) 2026 Louis Raillé, MIT License. The hook relay (`apps/jarwo-terminal-hook`) and the app's pipe server (`apps/jarwo-terminal/src/infra/hook_pipe`) and hook installer (`apps/jarwo-terminal/src/domains/agent/hooks`) are adapted from it. See `apps/jarwo-terminal-hook/LICENSE-COUCOU` and `apps/jarwo-terminal-hook/NOTICE.md`. Coucou's names, characters and artwork are not used.
+- **claude-code-security-review** (https://github.com/anthropics/claude-code-security-review), Copyright (c) 2025 Anthropic, MIT License. The security part of a card's AI review (`apps/jarwo-terminal/src/domains/pipeline/security_review.rs`) is condensed from its review prompt and its filter for false alarms. Its GitHub Action is not used.
 
 ## Libraries
 

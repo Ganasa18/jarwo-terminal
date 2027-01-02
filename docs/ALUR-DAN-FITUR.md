@@ -74,7 +74,7 @@ Di **Orkestrasi**, pilih agen pelaksana, pengulas, dan penguji sesuai kebutuhan.
 | Semi otomatis, bawaan | Orkestrator | Pemilik |
 | Dark Factory | Orkestrator | Agen pengulas |
 
-Aturan setelah pekerjaan selesai juga dapat diatur untuk langsung melanjutkan tanpa review kartu. Review kartu memeriksa hasil implementasi dan terpisah dari review dokumen pada bagian 5.
+Aturan setelah pekerjaan selesai juga dapat diatur untuk langsung melanjutkan tanpa review kartu. Review kartu memeriksa hasil implementasi dan terpisah dari review dokumen pada bagian 5. Bila AI yang meninjau, ia juga mencari celah keamanan yang ditambahkan perubahan itu. Celah yang benar-benar bisa dipakai dikembalikan ke pekerja; dugaan yang lemah hanya dicatat dan tidak menahan kartu.
 
 1. Orkestrator mencari kartu yang seluruh prasyaratnya sudah selesai, mendahulukan P0 lalu P1 hingga P3, dan mengikuti batas paralel. Antrean pelaksana, pengulas AI, dan penguji memiliki batas masing-masing serta berbagi batas total sesi.
 2. Jika memakai konfigurasi model bertingkat, Jev dapat memilih tingkat model per issue. Setiap tingkat berisi pilihan agen, model, dan tingkat upaya. Sistem memilih agen pertama dengan kuota tersedia pada tingkat tersebut.

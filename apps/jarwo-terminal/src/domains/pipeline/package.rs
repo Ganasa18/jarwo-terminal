@@ -113,6 +113,11 @@ pub(super) fn lift(s: &Orchestration, p: &mut Pipeline, id: &str) {
 
 /// What the worker is told about testing its card.
 pub(super) fn test_rule(p: &Pipeline, s: &Orchestration, c: &Card, jarwo_tests: bool, english: bool) -> &'static str {
+    // Which tests the final check runs stands in its own text.
+    if c.last_check {
+        return if english { " Report selesai only if the tests this issue asks for pass, with PASS | command | result in your note." }
+            else { " Lapor selesai hanya bila tes yang diminta issue ini lulus, dengan catatan PASS | perintah | hasil." };
+    }
     match (in_package(p, s, &c.id), jarwo_tests, english) {
         (true, false, true) => " Run only the quick tests for what you change, not the whole suite and nothing slow or live: Jarwo asks for the whole suite once, at the end of this package. Report selesai only if they pass, with PASS | command | result in your note.",
         (true, false, false) => " Jalankan hanya tes cepat untuk yang kamu ubah, bukan seluruh tes dan bukan yang lambat atau live: Jarwo meminta seluruh tes satu kali, di akhir paket ini. Lapor selesai hanya bila lulus dengan catatan PASS | perintah | hasil.",
@@ -266,11 +271,11 @@ pub(super) fn add_final_check(root: &Path, p: &mut Pipeline, s: &Orchestration) 
         id: id.clone(),
         title: say("Pemeriksaan akhir".into(), "Final check".into()),
         body: say(
-            format!("Semua issue sudah digabung di {dev}; folder ini dibuat darinya. Periksa hasil gabungannya sebelum masuk ke branch utama: jalankan seluruh tes proyek satu kali, termasuk yang lambat atau live, lalu coba alur yang melewati lebih dari satu bagian. Perbaiki di sini yang rusak. Yang tidak bisa dijalankan di PC ini (perangkat, akun, layanan berbayar, memori kurang) tidak menahan kartu ini: sebut di catatan sebagai tidak dijalankan, dengan alasannya. Bila tidak ada yang rusak, jangan ubah apa pun."),
-            format!("Every issue is merged into {dev}; this folder is made from it. Check the merged whole before it goes into the main branch: run the project's whole test suite once, the slow and live ones too, then try the flows that cross more than one part. Fix here what is broken. What cannot run on this PC (a device, an account, a paid service, too little memory) does not hold this card up: name it in the note as not run, with the reason. When nothing is broken, change nothing."),
+            format!("Semua issue sudah digabung di {dev}; folder ini dibuat darinya. Periksa hasil gabungannya sebelum masuk ke branch utama: jalankan tes proyek yang biasa (cepat) seluruhnya satu kali, lalu coba alur yang melewati lebih dari satu bagian. Tes yang lambat atau live (lebih dari beberapa menit) sudah dijalankan di kartu masing-masing: ulangi hanya yang melewati beberapa bagian sekaligus dan yang kodenya berubah sesudahnya, paling lama sekitar 30 menit seluruhnya. Sisanya sebut di catatan sebagai tidak diulang. Perbaiki di sini yang rusak; sesudah perbaikan ulangi hanya tes untuk kode yang berubah. Yang tidak bisa dijalankan di PC ini (perangkat, akun, layanan berbayar, memori kurang) tidak menahan kartu ini: sebut di catatan sebagai tidak dijalankan, dengan alasannya. Bila tidak ada yang rusak, jangan ubah apa pun."),
+            format!("Every issue is merged into {dev}; this folder is made from it. Check the merged whole before it goes into the main branch: run the project's ordinary (quick) tests all once, then try the flows that cross more than one part. Slow or live tests (more than a few minutes) already ran on their own cards: repeat only those that cross several parts at once and those whose code changed afterwards, about 30 minutes in all. Name the others in the note as not repeated. Fix here what is broken; after a fix repeat only the tests for the code that changed. What cannot run on this PC (a device, an account, a paid service, too little memory) does not hold this card up: name it in the note as not run, with the reason. When nothing is broken, change nothing."),
         ),
         criteria: vec![
-            say("Seluruh tes proyek yang bisa dijalankan di PC ini lulus pada gabungan semua issue.".into(), "Every test of the project that can run on this PC passes on all issues together.".into()),
+            say("Tes proyek yang biasa lulus pada gabungan semua issue; tes lambat yang tidak diulang disebut di catatan.".into(), "The project's ordinary tests pass on all issues together; slow tests that were not repeated are named in the note.".into()),
             say("Alur utama berjalan dari awal sampai akhir.".into(), "The main flows work from start to end.".into()),
         ],
         priority: "P0".into(),

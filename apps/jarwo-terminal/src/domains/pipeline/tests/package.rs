@@ -178,6 +178,13 @@ fn a_finished_board_gets_one_check_of_everything_together() {
     let add = || edit(&b.0, "Rev", |p| Ok(pack::add_final_check(&b.0, p, &s))).unwrap();
     assert_eq!(add().as_deref(), Some("ISS-003"));
     assert_eq!(add(), None, "once");
+    // Hours of slow tests the cards already ran are not asked for again, in its text nor by the rule for other cards.
+    let last = b.card("ISS-003");
+    assert!(last.body.contains("30") && !last.body.contains("whole test suite") && !last.body.contains("seluruh tes proyek"), "{}", last.body);
+    for english in [true, false] {
+        let rule = pack::test_rule(&b.state(), &s, &last, false, english);
+        assert!(rule.contains("PASS |") && !rule.contains("whole") && !rule.contains("seluruh"), "{rule}");
+    }
     // Nothing broken, nothing changed: there is nothing to review.
     b.folder("ISS-003");
     edit(&b.0, "Rev", |p| { p.cards[2].status = "dikerjakan".into(); p.cards[2].session = "worker".into(); Ok(()) }).unwrap();

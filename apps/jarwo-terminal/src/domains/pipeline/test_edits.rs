@@ -26,7 +26,7 @@ fn rule_file(path: &str, scanned: bool) -> bool {
             Some(".safe-anything-ignore" | ".safe-anything-baseline.json" | ".gitignore")))
 }
 
-fn test_file(path: &str) -> bool {
+pub(super) fn test_file(path: &str) -> bool {
     path.split('/').any(|s| matches!(s, "test" | "tests" | "__tests__" | "spec")
         || s.starts_with("test_") || s.contains(".test.") || s.contains(".spec.")
         || s.contains("_test.") || s == "tests.rs")
