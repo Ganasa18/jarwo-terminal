@@ -80,7 +80,8 @@ fn the_best_version_is_used_also_when_a_later_one_was_tried() {
     assert_eq!(c.versions[1].from, Some(0));
     assert!(d.say("rev", "selesai", PASS, told(Some(9), None, &[])).unwrap_err().contains("0 sampai 2"));
     let why = Told { why: "Revision 2 breaks the photo.".into(), ..told(Some(1), Some(5), &["Photo takes 3 seconds"]) };
-    d.say("rev", "selesai", PASS, why).unwrap();
+    d.say("rev", "selesai", &format!("{PASS}
+PASS | security review | nothing new comes in"), why).unwrap();
     let c = d.card();
     assert_eq!((c.status.as_str(), c.used, c.pick_why.as_str()), ("selesai", Some(1), "Revision 2 breaks the photo."), "{:?}", c.notes);
     assert_eq!(d.merged().as_deref().map(str::trim), Some("one"));
@@ -243,7 +244,7 @@ fn what_is_left_becomes_tasks_or_is_accepted() {
 /// used: the card tells of no revision that never was.
 #[test]
 fn a_revision_that_never_began_is_not_told() {
-    let d = Desk::new("asked");
+    let d = Desk::new("never-began");
     d.result("first", 4);
     d.say("rev", "revisi", BAD, told(Some(0), Some(4), &[])).unwrap();
     let c = d.card();

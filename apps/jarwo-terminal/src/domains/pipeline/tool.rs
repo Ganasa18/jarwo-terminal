@@ -141,6 +141,7 @@ pub(super) fn report_as(root: &Path, name: &str, session: &str, id: &str, status
     // Jarwo's own run says more than the agent's line about its tests.
     s.tests_required &= !tested;
     let check = security::prepare(root, name, &s, id, status, Some(session));
+    let settled = security_review::settle(note);
     let mut tell = None;
     let mut land = false;
     let reply = edit_if_changed(root, name, |pl| {
@@ -150,6 +151,8 @@ pub(super) fn report_as(root: &Path, name: &str, session: &str, id: &str, status
         let c = pl.cards.iter().find(|c| c.id == id).ok_or_else(|| format!("kartu {id} tidak ditemukan"))?;
         let tester = c.tester == session && c.status == "qa";
         let reviewer = c.reviewer == session && c.status == "review";
+        // A security finding that does not hold a card is a note from here on.
+        let note = if reviewer { settled.as_str() } else { note };
         if !tester && !reviewer {
             if c.session != session { return Err("Sesi ini tidak ditugaskan ke kartu tersebut.".into()); }
             if c.status == "review" && status == "selesai" {
@@ -242,6 +245,11 @@ pub(super) fn report_as(root: &Path, name: &str, session: &str, id: &str, status
             }
             if reviewer { versions::refuse(c, status, told)?; }
             if let Some((line, reply)) = versions::hold_reviewer(&s, c, status, note).filter(|_| reviewer) {
+                pl.cards.iter_mut().find(|c| c.id == id).unwrap().notes.push(line);
+                return Ok((reply, true));
+            }
+            let secure = reviewer.then(|| security_review::hold_reviewer(&security_review::files(root, &s, pl, c), c, status, note)).flatten();
+            if let Some((line, reply)) = secure {
                 pl.cards.iter_mut().find(|c| c.id == id).unwrap().notes.push(line);
                 return Ok((reply, true));
             }

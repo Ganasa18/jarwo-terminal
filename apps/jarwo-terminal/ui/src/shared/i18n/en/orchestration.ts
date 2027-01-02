@@ -291,7 +291,7 @@ export const EN_ORCHESTRATION: Record<string, string> = {
   "Perintah tes belum diisi, jadi agen yang menjalankannya.": "No test command set yet, so the agent runs them.",
   "Isi perintah tes": "Set the test command",
   "Pemeriksaan akhir": "Final check",
-  "Semua kartu selesai: tes lengkap sekali lagi pada gabungannya, dan QA bila menyala, sebelum masuk ke main.": "Every card done: full tests once more on all of them together, and QA when it is on, before they go into main.",
+  "Semua kartu selesai: tes biasa sekali lagi pada gabungannya, dan QA bila menyala, sebelum masuk ke main.": "Every card done: the ordinary tests once more on all of them together, and QA when it is on, before they go into main.",
   "Butuh keputusanmu": "Needs your decision",
   "Modul · {0}": "Module · {0}",
   "File yang diubah": "Files it changes",

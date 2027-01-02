@@ -68,6 +68,7 @@ mod diagnostics;
 mod recovery;
 mod history;
 mod security;
+mod security_review;
 mod test_gate;
 pub mod levels;
 mod qa_flow;

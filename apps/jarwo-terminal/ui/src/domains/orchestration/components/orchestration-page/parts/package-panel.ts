@@ -30,7 +30,7 @@ export function packagePanel(ctx: OrchCtx): HTMLElement {
     row.firstElementChild!.append(el("small", "orch-warn", "Perintah tes belum diisi, jadi agen yang menjalankannya."));
     rows.push(row);
   }
-  rows.push(optionRow("Pemeriksaan akhir", "Semua kartu selesai: tes lengkap sekali lagi pada gabungannya, dan QA bila menyala, sebelum masuk ke main.", toggle(s.final_check, "Pemeriksaan akhir", (on) => ctx.hook.change({ final_check: on }))));
+  rows.push(optionRow("Pemeriksaan akhir", "Semua kartu selesai: tes biasa sekali lagi pada gabungannya, dan QA bila menyala, sebelum masuk ke main.", toggle(s.final_check, "Pemeriksaan akhir", (on) => ctx.hook.change({ final_check: on }))));
   const t = tile("Cara mengerjakan kartu", rows);
   t.classList.add("orch-packs");
   return t;
