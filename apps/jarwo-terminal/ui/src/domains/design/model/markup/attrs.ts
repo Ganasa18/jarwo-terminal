@@ -11,6 +11,7 @@ import { BRUSHES, parseBrush, parseDynamic, parseGlass, parseShader, parseNoise,
 import { FONTS } from "../../render/fonts";
 import { ART_KINDS, BLENDS, parsePaints, parseStrokes } from "../../render/paint";
 import { ROLES, safePath, type DrawNode, type Effect, type Gradient, type Layout, type Sizing } from "../document";
+import { parseFree, parseKind } from "../boxes";
 import { number, oneOf } from "./tags";
 
 export function padding(v: string): [number, number, number, number] {
@@ -45,9 +46,16 @@ export function gradientOf(v: string): Gradient {
     at = [number("gradient", parts.shift() ?? ""), number("gradient", parts.shift() ?? "")];
   }
   if (parts.length < 2) throw new Error(`gradient="${v}": needs at least 2 colours`);
-  const stops = parts.map((p, i) => {
+  // CSS habit: "#a 40%" is "#a@40". Anything else that is no colour painted nothing, without a word.
+  const joined = parts.reduce<string[]>((all, p) => {
+    if (/^[\d.]+%$/.test(p) && all.length) all[all.length - 1] += `@${p.slice(0, -1)}`;
+    else all.push(p);
+    return all;
+  }, []);
+  const stops = joined.map((p, i) => {
     const [color, pos] = p.split("@");
-    return { color, at: pos !== undefined ? number("gradient", pos) : Math.round((i * 100) / (parts.length - 1)) };
+    if (!/^(#[0-9a-f]{3,8}|\$[\w-]+|[a-z]+|rgba?\(.+\)|hsla?\(.+\))$/i.test(color)) throw new Error(`gradient="${v}": "${color}" is no colour; a place goes after its colour: "linear 180 #0f56b8 #5d9be2@62"`);
+    return { color, at: pos !== undefined ? number("gradient", pos) : Math.round((i * 100) / (joined.length - 1)) };
   });
   return { kind, angle, ...(at ? { at } : {}), stops };
 }
@@ -189,6 +197,9 @@ export function setAttr(n: DrawNode, key: string, v: string): boolean {
       break;
     }
     case "role": n.role = v === "none" ? undefined : oneOf(key, v, ROLES); break;
+    case "box": n.box = v === "none" ? undefined : { ...n.box, kind: parseKind(v) }; break;
+    case "rank": n.box = { ...n.box, rank: Math.max(1, Math.round(number(key, v))) }; break;
+    case "free": n.box = { ...n.box, free: parseFree(v) }; break;
     case "plays": (n.motion ??= { name: "" }).plays = oneOf(key, v, ["loop", "once"] as const); break;
     case "start": (n.motion ??= { name: "" }).start = oneOf(key, v, ["load", "view", "scroll"] as const) as MotionStart; break;
     case "export": {
@@ -314,4 +325,4 @@ export function shadowOf(v: string): Effect {
   return { type: "shadow", x, y, blur, spread, color };
 }
 
-export const ATTRS = "name x y w h absolute path viewBox fill fills gradient image src art focus fit texture noise shader adjust brush dynamic profile join reverse blend smooth mask glass layoutGrid strokes stroke strokeW strokeSides strokeStyle dash ends light animate motion delay plays start role sprite onPath link transition stagger hover press export strokeAlign radius opacity rotation hidden clip mode shadow blur bgblur sides minW maxW minH maxH constraints dir cols gap pad align justify wrap size weight color textAlign lineHeight letterSpacing family italic underline strike case textStyle";
+export const ATTRS = "name x y w h absolute path viewBox fill fills gradient image src art focus fit texture noise shader adjust brush dynamic profile join reverse blend smooth mask glass layoutGrid strokes stroke strokeW strokeSides strokeStyle dash ends light animate motion delay plays start role box rank free sprite onPath link transition stagger hover press export strokeAlign radius opacity rotation hidden clip mode shadow blur bgblur sides minW maxW minH maxH constraints dir cols gap pad align justify wrap size weight color textAlign lineHeight letterSpacing family italic underline strike case textStyle";

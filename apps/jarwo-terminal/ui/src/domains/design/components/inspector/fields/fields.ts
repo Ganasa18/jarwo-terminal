@@ -4,7 +4,7 @@ import { el } from "@shared/helpers/dom";
 import { icon } from "../../menus/menus";
 
 /** Sections open at first; the rest show one line until opened. Remembered. */
-const OPEN_FIRST = ["Component", "Properties", "Position", "Layout", "Typography", "Appearance", "Align", "Page", "Variables", "Frame", "Reference", "Design", "Keyframe", "Carousel helper"];
+const OPEN_FIRST = ["Box", "May leave the grid", "Size and place", "Component", "Properties", "Position", "Layout", "Typography", "Appearance", "Align", "Page", "Variables", "Frame", "Reference", "Design", "Keyframe", "Carousel helper"];
 const FOLD_KEY = "jarwo.terminal.draw-folds";
 let redraw = () => {};
 /** The Inspector draws itself again: set by DrawProps. */

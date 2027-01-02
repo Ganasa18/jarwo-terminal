@@ -62,6 +62,8 @@ Pemilik bisa meninjau sendiri atau meminta 2–5 sesi agen independen memberikan
 
 Fitur pendukung yang tersedia saat meninjau materi meliputi **Diagram** untuk mengubah alur secara langsung atau lewat chat agen dan membuat diagram urutan, serta **Desain** untuk mengelola referensi, mengedit tampilan, mengambil tangkapan halaman, dan mengekspor HTML atau React.
 
+Layar baru di **Desain** dimulai dari tata letak. Agen menaruh kotak bernama lebih dulu, tanpa warna dan isi, lalu berhenti sampai pemilik menekan **Setujui tata letak** di atas kanvas (atau menyetujuinya di chat). Langkah **Kotak**, **Warna**, **Isi**, dan **Hasil** bisa dilihat kapan saja. Kotak yang ditandai **Boleh keluar** boleh miring, menumpuk, atau keluar dari tepi layar tanpa dianggap salah oleh pemeriksa; kotak lain tetap rapi. Isi tidak pernah menggeser tata letak: tulisan yang terlalu panjang dipendekkan atau kotaknya dibesarkan. Di dark factory dan saat blueprint meminta desain, agen melanjutkan sendiri dan pemilik menilai hasilnya di Review UI. Sebelum membuat kotak, agen membaca satu dari enam contoh jadi (struk, kopi, kereta, cuaca, lirik, kursi) untuk meniru cara kerjanya, bukan tampilannya.
+
 Issue Generator membaca dokumen yang relevan dan kode proyek, lalu mengirim pekerjaan melalui `issue_tulis`. Setiap issue memuat ID, judul, rincian teknis, kriteria penerimaan yang bisa diuji, prioritas P0–P3, dependensi, label, dan estimasi. Jarwo memeriksa dependensi sebelum memasukkan kartu ke Kanban. Pemilik juga bisa menambahkan dan memindahkan kartu secara manual.
 
 ## 6. Dari Kanban ke implementasi

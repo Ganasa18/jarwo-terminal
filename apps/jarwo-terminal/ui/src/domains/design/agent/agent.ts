@@ -6,6 +6,7 @@
 import { motionsSummary } from "../model/motion/motion";
 import { resolveAssets } from "../references/assets";
 import { tidyText } from "../model/side-groups";
+import { exampleText } from "./examples";
 import { toPresentationPage, toPrototypePage, toScreenPage, toSinglePage, toReact, type ExportFile } from "../export/export";
 import { MAX_REWRITES, SCREEN_MAX, SCREEN_NOTE, WRITE_MAX, review, reviewCount, reviewsSoFar, rewriteCount, rewritesSoFar, writeCount, writesSoFar } from "../review/review";
 import { jevAnswer, referencesAnswer } from "./agent-refs";
@@ -20,6 +21,9 @@ import { applyOps, opOf, type Applied, type Op } from "../model/ops";
 import { innerNode, propValues, usage } from "../model/components";
 import { fixedColours, growScreens, lintScreens, newOverflows, overflowText } from "../review/lint";
 import { patternText, recipeText } from "./patterns";
+import { boxLine, hasBoxes, isStiff, layoutFaults, STIFF, waitText } from "../model/boxes";
+import { shownAt } from "../render/box-view";
+import { getLang } from "@shared/i18n/index";
 import type { Store } from "@app/state/store";
 
 /** Screens measured after a component changed. */
@@ -31,6 +35,8 @@ export interface DrawRequest {
   session: string;
   tool: string;
   args: Record<string, unknown>;
+  /** Nobody is there to approve a layout: a pipeline's design stage, or Dark factory. */
+  alone?: boolean;
 }
 
 export interface DrawAnswer {
@@ -75,7 +81,7 @@ export function summary(doc: DrawDoc, name: string): string {
   const lines = [`Design "${name}": ${doc.screens.length} screens, ${doc.components?.length ?? 0} components.`, "", "Screens:"];
   for (const page of doc.pages?.length ? doc.pages : ["Page 1"]) {
     if ((doc.pages?.length ?? 0) > 1) lines.push(`Page ${page}:`);
-    for (const s of doc.screens) if (pageOf(doc, s) === page) lines.push(`- ${s.name} (id ${s.id}) ${s.w}×${s.h}${intentLine(s)}`);
+    for (const s of doc.screens) if (pageOf(doc, s) === page) lines.push(`- ${s.name} (id ${s.id}) ${s.w}×${s.h}${intentLine(s)}`, ...[boxLine(s)].filter(Boolean));
   }
   if (doc.sections?.length) lines.push(`Sections: ${doc.sections.map((s) => s.name).join(", ")}`);
   const refs = referenceNodes(doc);
@@ -145,6 +151,7 @@ export function bindDrawAgent(store: Store, open: OpenDesign): void {
         await put(r, name, doc);
         return { text };
       }
+      if (a.contoh !== undefined) return { text: exampleText(a.contoh ? String(a.contoh) : undefined) };
       if (a.pola !== undefined) return { text: patternText(a.pola ? String(a.pola) : undefined, a.arketipe ? String(a.arketipe) : undefined) };
       if (a.gaya !== undefined) return { text: namedStylesText(a.gaya ? String(a.gaya) : undefined, a.produk ? String(a.produk) : undefined) };
       if (a.produk !== undefined) return { text: recipeText(a.produk ? String(a.produk) : undefined) };
@@ -169,7 +176,9 @@ export function bindDrawAgent(store: Store, open: OpenDesign): void {
         if (!Array.isArray(a.ops) || !a.ops.length) throw new Error("ops is empty");
         // The first screen of a design waits for kanvas_referensi: agents skipped it and designed with no reference (2026-11-06).
         const base = existing ?? emptyDoc();
-        const newScreen = (a.ops as Op[]).some((o) => opOf(o) === "screen" && !base.screens.some((x) => x.name === o.name));
+        const isNew = (wanted?: string) => !base.screens.some((x) => x.name === wanted || x.id === wanted);
+        const drawn = (a.ops as Op[]).some((o) => opOf(o) === "screen" && isNew(o.name));
+        const newScreen = drawn || (a.ops as Op[]).some((o) => opOf(o) === "layout" && isNew(o.screen ?? o.name));
         // A screen written again whole, again and again, is a polishing loop: past MAX_REWRITES
         // the agent fixes the flagged layers by id instead (2026-11-07 bench: Struk 3 times).
         const again = (a.ops as Op[]).filter((o) => opOf(o) === "screen" && base.screens.some((x) => x.name === o.name)).map((o) => o.name as string);
@@ -184,16 +193,19 @@ export function bindDrawAgent(store: Store, open: OpenDesign): void {
         if (newScreen && !designScreens(base).length && !base.refsChecked && !base.brief) throw new Error("call kanvas_referensi first for this new design (with produk, platform, mood), then write op brief if it gives pictures; nothing was changed");
         // Objects and photos named in the markup, fetched first (domains/design/references/assets.ts).
         const credits = await resolveAssets(backend, a.ops as unknown[]);
-        const applied = applyOps(existing ?? emptyDoc(), a.ops as Op[]);
+        const applied = applyOps(existing ?? emptyDoc(), a.ops as Op[], r.alone === true);
         // A new design's first screen also waits for a concept (picked in this batch or before):
         // without one every design fell back on the same light, neutral recipe (2026-11-10).
         if (newScreen && !designScreens(base).length && base.conceptOffer && !applied.doc.concept) throw new Error(`pick a concept first: {"op":"concept","pick":"${base.conceptOffer.suggested}","why":"…"} from the cards kanvas_referensi gave (${base.conceptOffer.cards.map((c) => `${c.card} ${c.name}`).join("; ")}); kanvas_gaya with desain and konsep deals others; nothing was changed`);
+        // A design that started from a concept is laid out first: content written at once falls into
+        // one column of cards (owner, 2027-01-02). A design that already has screens without boxes goes on as it is.
+        if (drawn && applied.doc.concept && designScreens(base).every(hasBoxes)) throw new Error('lay the screen out first: {"op":"layout","screen":"<name>","w":390,"h":844,"intent":{…},"boxes":[{"name":"Total","x":24,"y":104,"w":342,"h":120,"kind":"number","rank":1},{"name":"Cup","x":170,"y":250,"w":280,"h":300,"kind":"picture","free":"tilt overlap edge","rotate":-8}, …]}, then content with op fill (after the owner approved the boxes); nothing was changed');
         // A screen that used its budget is done: the others keep theirs (owner, 2026-11-10).
         const screenKey = (id: string) => `${r.root}|${name}|screen|${id}`;
         const spent = applied.screens.find((id) => writesSoFar(screenKey(id)) >= SCREEN_MAX);
         if (spent) throw new Error(`"${applied.doc.screens.find((s) => s.id === spent)?.name}" has had ${SCREEN_MAX} writes in this run: it is done; stop changing it, go on with the other screens or report; nothing was changed`);
         // Content past a screen's bottom makes it taller (it scrolls) before anything is saved.
-        applied.notes.push(...(await growScreens(applied.doc, applied.screens.map((id) => applied.doc.screens.find((s) => s.id === id)).filter((s): s is DrawNode => !!s))));
+        applied.notes.push(...(await growScreens(applied.doc, applied.screens.map((id) => applied.doc.screens.find((s) => s.id === id)).filter((s): s is DrawNode => !!s && !hasBoxes(s)))));
         for (const n of again) rewriteCount(`${r.root}|${name}|${n}`);
         writeCount(`${r.root}|${name}`);
         const lastWrites = applied.screens.filter((id) => writeCount(screenKey(id)) >= SCREEN_NOTE).map((id) => applied.doc.screens.find((s) => s.id === id)?.name);
@@ -209,7 +221,7 @@ export function bindDrawAgent(store: Store, open: OpenDesign): void {
         // Only what this batch caused: an old problem elsewhere is no reason to go there.
         const before = existing ? await lintScreens(existing, measured.map((s) => existing.screens.find((o) => o.id === s.id)).filter((s): s is DrawNode => !!s)) : [];
         const overflow = overflowText(newOverflows(before, await lintScreens(applied.doc, measured)));
-        return { text: [`Saved: ${applied.fresh.length} new layers, ${applied.changed.length} changed.`, credits.length ? `Photo credits (put them where the owner can see them, e.g. a footer or an about page): ${credits.join("; ")}.` : "", made.length ? `Screens: ${made.map((s) => `${s.name} (${s.id})`).join(", ")}.` : "", ...applied.notes, made.length ? "Check only these with kanvas_lihat." : "", lastWrites.length ? `${lastWrites.join(", ")}: near ${SCREEN_MAX} writes; finish it in one batch, run kanvas_nilai once, then move on.` : ""].filter(Boolean).join(" ") + overflow };
+        return { text: [`Saved: ${applied.fresh.length} new layers, ${applied.changed.length} changed.`, credits.length ? `Photo credits (put them where the owner can see them, e.g. a footer or an about page): ${credits.join("; ")}.` : "", made.length ? `Screens: ${made.map((s) => `${s.name} (${s.id})`).join(", ")}.` : "", ...applied.notes, made.some((s) => !s.waiting) ? "Check only these with kanvas_lihat." : "", lastWrites.length ? `${lastWrites.join(", ")}: near ${SCREEN_MAX} writes; finish it in one batch, run kanvas_nilai once, then move on.` : ""].filter(Boolean).join(" ") + overflow };
       }
       case "kanvas_lihat": {
         if (!existing) throw new Error(`design "${name}" does not exist yet`);
@@ -218,12 +230,13 @@ export function bindDrawAgent(store: Store, open: OpenDesign): void {
         const dark = a.tema === "gelap" && hasDark(existing);
         // The file beside the picture must exist for the page server.
         await backend.designDocSave(r.root, name, existing);
-        return { text: `# ${s.name} ${s.w}×${s.h}\n\n${toMarkup(existing, s, 3)}${overflowText(await lintScreens(existing, [s]))}${fixedNote(existing, s)}`, html: toScreenPage(existing, dark ? { ...s, mode: "dark" } : s), design: name, screen: s.name, width: Math.round(s.w), dark };
+        return { text: `# ${s.name} ${s.w}×${s.h}\n\n${toMarkup(existing, s, 3)}${overflowText(await lintScreens(existing, [s]))}${fixedNote(existing, s)}`, html: toScreenPage(existing, shownAt(dark ? { ...s, mode: "dark" } : s, "result", getLang())), design: name, screen: s.name, width: Math.round(s.w), dark };
       }
       case "kanvas_nilai": {
         if (!existing) throw new Error(`design "${name}" does not exist yet`);
         const s = screenIn(existing, a.layar);
         if (isReferenceScreen(existing, s)) throw new Error(`"${s.name}" is a reference the owner marked, not part of the design`);
+        if (s.waiting) return { text: [`# Boxes of ${s.name}`, boxLine(s), ...layoutFaults(s).map((f) => `FIX  ${f}`), ...(isStiff(s) ? [`FIX  ${STIFF}`] : []), waitText(s)].join("\n") };
         return { text: await review(existing, s, reviewCount(`${r.root}|${name}|${s.id}`)) };
       }
       case "kanvas_referensi": {

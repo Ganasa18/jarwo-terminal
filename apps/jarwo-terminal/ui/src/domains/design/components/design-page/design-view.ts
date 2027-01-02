@@ -37,6 +37,7 @@ import { commentCard } from "./parts/comment-card";
 import { acceptDrops, pickImage, useReference } from "./parts/drop-paste";
 import { exportLayer } from "./parts/layer-export";
 import { chatLabel, wrapMessage } from "./parts/message-context";
+import { stepBar } from "./parts/step-bar";
 import { toolBar } from "./parts/tool-bar";
 import { exportAll, pageChrome } from "./parts/chrome";
 
@@ -77,6 +78,7 @@ export function drawView(store: Store, requests: Requests): View {
     changed: (commit) => {
       if (commit && files.state.value.name) files.save();
       drawTop();
+      steps.draw();
       if (commit) drawSide();
       if (commit && timeline?.isOpen) {
         timeline.hold();
@@ -87,6 +89,7 @@ export function drawView(store: Store, requests: Requests): View {
       props.paint();
       drawSide();
       drawBar();
+      steps.draw();
       // The chat's chip names what goes with the next message.
       panel.refresh();
     },
@@ -158,7 +161,8 @@ export function drawView(store: Store, requests: Requests): View {
     const p = picker();
     return p.disabled ? "" : p.value;
   });
-  host.append(canvas.root, timeline.root, bar);
+  const steps = stepBar(ctx);
+  host.append(canvas.root, timeline.root, steps.root, bar);
   top.classList.add("dw-top");
   top.dataset.drag = "";
   stage.append(host);
@@ -210,6 +214,7 @@ export function drawView(store: Store, requests: Requests): View {
     drawSide();
     drawTop();
     drawBar();
+    steps.draw();
     props.paint();
     canvas.render();
   }
@@ -228,7 +233,7 @@ export function drawView(store: Store, requests: Requests): View {
     e.stopImmediatePropagation();
     openCommands(host, () => commands(ctx));
   }, true);
-  syncAgents(ctx, root, () => shownNow);
+  syncAgents(ctx, root, () => shownNow, steps.writer);
 
   store.subscribe(() => {
     if (!shownNow) return;

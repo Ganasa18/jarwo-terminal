@@ -28,6 +28,8 @@ interface ScreensHost {
   playing(): string[];
   waiting(id: string): boolean;
   build(n: DrawNode, parent: DrawNode | null): HTMLElement;
+  /** The screen as the canvas shows it now: its boxes only, or whole (domains/design/render/box-view.ts). */
+  seen(s: DrawNode): DrawNode;
   drawn(): void;
 }
 
@@ -98,7 +100,7 @@ export class ScreenLayer {
       const key = near.has(s.id) ? `${this.sharedVersion}|${JSON.stringify(s)}` : `far|${s.x},${s.y},${s.w},${s.h},${s.fill},${this.pictures.get(s.id)?.url.length ?? 0}`;
       let d = this.drawn.get(s.id);
       if (d?.key !== key) {
-        const node = near.has(s.id) ? this.host.build(s, null) : this.farOf(s);
+        const node = near.has(s.id) ? this.host.build(this.host.seen(s), null) : this.farOf(s);
         const label = d?.label ?? el("div", "dw-label");
         label.dataset.screen = s.id;
         const device = PRESETS.find((p) => p.w === s.w);
@@ -149,7 +151,7 @@ export class ScreenLayer {
     if (!next) return;
     this.picturing = true;
     const wanted = key(next);
-    void pictureOf(this.host.doc(), next).then(
+    void pictureOf(this.host.doc(), this.host.seen(next)).then(
       (url) => this.pictures.set(next.id, { key: wanted, url }),
       () => this.pictures.set(next.id, { key: wanted, url: this.pictures.get(next.id)?.url ?? "" }),
     ).finally(() => {

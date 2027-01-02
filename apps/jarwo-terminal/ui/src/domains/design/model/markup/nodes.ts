@@ -57,9 +57,14 @@ export function textLayers(n: DrawNode): string[] {
   return [...(n.type === "text" ? [n.name] : []), ...(n.children ?? []).flatMap(textLayers)];
 }
 
+/** A meant line break while the markup's own white space is taken out (a private character: \s does not match it). */
+const BREAK = String.fromCharCode(0xe000);
+
 /** Text, or a <Span> in a <Text>; spaces around a span are kept as one. */
 export function runOf(kid: Tag | string): TextRun {
-  if (typeof kid === "string") return { text: kid };
+  // A line that ends here: <br/>, or \n written out. The line breaks of the markup itself are only spaces.
+  if (typeof kid === "string") return { text: kid.replace(/\s*\\n\s*/g, BREAK) };
+  if (kid.name.toLowerCase() === "br") return { text: BREAK };
   if (kid.name.toLowerCase() !== "span") throw new Error(`<${kid.name}> cannot be inside <Text>: use <Span>`);
   const run: TextRun = { text: kid.kids.filter((k): k is string => typeof k === "string").join("").replace(/\s+/g, " ") };
   for (const [k, v] of Object.entries(kid.attrs)) {
@@ -73,6 +78,8 @@ export function runOf(kid: Tag | string): TextRun {
   }
   return run;
 }
+
+const lines = (t: string) => t.replace(new RegExp(` *${BREAK} *`, "g"), "\n");
 
 /** <Repeat> → a frame of copies of its one child (domains/design/model/motion/repeat.ts). */
 export function repeatOf(doc: DrawDoc, tag: Tag): DrawNode {
@@ -161,11 +168,12 @@ export function nodeOf(doc: DrawDoc, tag: Tag): DrawNode {
       }
       const styled = runs.some((r) => Object.keys(r).length > 1);
       n.text = styled ? runs.map((r) => r.text).join("") : runs.map((r) => r.text).join("").replace(/\s+/g, " ").trim();
-      if (styled) n.runs = runs.filter((r) => r.text !== "");
+      if (styled) n.runs = runs.filter((r) => r.text !== "").map((r) => ({ ...r, text: lines(r.text) }));
+      n.text = lines(n.text);
     } else if (tag.attrs.text === undefined) n.text = "";
     n.text ??= "";
     if (!n.text.trim() && !Object.keys(tag.attrs).some((k) => k.startsWith("$"))) throw new Error(`<${tag.name}${tag.attrs.name ? ` name="${tag.attrs.name}"` : ""}> is empty: put the words inside, <Text size="14">Kasir pagi</Text>`);
-    if (tag.attrs.name === undefined) n.name = n.text.slice(0, 32) || "Text";
+    if (tag.attrs.name === undefined) n.name = n.text.replace(/\n/g, " ").slice(0, 32) || "Text";
   } else {
     const kids = (tag.kids.filter((k) => typeof k !== "string") as Tag[]).filter((k) => !takeMotion(doc, k));
     if (tag.kids.some((k) => typeof k === "string")) throw new Error(`<${tag.name}> cannot hold text: use <Text>`);

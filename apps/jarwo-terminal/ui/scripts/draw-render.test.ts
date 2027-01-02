@@ -7,7 +7,7 @@ import { toSinglePage, toReact, toScreenPage } from "../src/domains/design/expor
 import { parseMarkup, toMarkup } from "../src/domains/design/model/markup/markup.ts";
 import { group } from "../src/domains/design/model/arrange.ts";
 import { css, emptyDoc, overHtml, textHtml, shape, shapeHtml, vectorHtml } from "../src/domains/design/model/document.ts";
-import { fontsUrl } from "../src/domains/design/render/fonts.ts";
+import { FONTS, fontsUrl } from "../src/domains/design/render/fonts.ts";
 import { sliceView } from "../src/domains/design/render/picture.ts";
 import { resmooth } from "../src/domains/design/components/canvas/tools/pencil.ts";
 import { families, mergeComponents, screenGroups, tidyText, words } from "../src/domains/design/model/side-groups.ts";
@@ -130,10 +130,30 @@ test("a custom dash spreads evenly round a closed shape and draws in SVG, not a 
 
 test("display fonts ask Google only for what they have; a gradient written as fill is taken as one", () => {
   const url = fontsUrl(["Cinzel", "Bebas Neue", "DM Serif Display", "Cormorant Garamond"]);
-  assert.match(url, /family=Cinzel:wght@400;500;600;700&family=Bebas\+Neue&family=DM\+Serif\+Display:ital@0;1&family=Cormorant\+Garamond:ital,wght@/);
+  assert.match(url, /family=Cinzel:wght@400;500;600;700;800;900&family=Bebas\+Neue&family=DM\+Serif\+Display:ital@0;1&family=Cormorant\+Garamond:ital,wght@/);
   const doc = emptyDoc();
   assert.equal(parseMarkup(doc, `<Rect w="10" h="10" fill="radial at 50 50 #fff #fff0"/>`)[0].gradient?.kind, "radial");
   assert.throws(() => parseMarkup(doc, `<Rect w="10" h="10" fill="pattern grid #000"/>`), /fills= for a pattern/);
+  // Each family is in the table of what Google has, or its request would ask for nothing but the plain weight.
+  for (const f of FONTS) assert.ok(fontsUrl([f]).includes(f.replace(/ /g, "+")), f);
+  // A place written as in CSS; a word that is no colour painted nothing.
+  assert.deepEqual(parseMarkup(doc, `<Rect w="10" h="10" gradient="linear 180 #000 #fff 62% #f00"/>`)[0].gradient?.stops.map((s) => s.at), [0, 62, 100]);
+  assert.throws(() => parseMarkup(doc, `<Rect w="10" h="10" gradient="linear 180 #000 62 #fff"/>`), /"62" is no colour/);
+});
+
+test("a drawing takes a gradient and can be a mask; a line takes custom dashes; text keeps its meant line breaks", () => {
+  const doc = emptyDoc();
+  const [v] = parseMarkup(doc, `<Vector w="40" h="20" viewBox="40 20" path="M0 0H40V20Z" gradient="linear 180 #a993ff #a993ff00"/>`);
+  assert.match(vectorHtml(v), /<linearGradient id="g-[\w-]+".*fill="url\(#g-/);
+  const [f] = parseMarkup(doc, `<Frame w="100" h="100"><Vector mask="true" x="10" y="0" w="80" h="90" viewBox="80 90" path="M0 0H80V80Q40 100 0 80Z" fill="#000"/><Rect x="0" y="0" w="100" h="100" fill="#f00"/></Frame>`);
+  assert.match(css(f.children![1], f).mask, /^url\("data:image\/svg\+xml.*"\) 10px 0px \/ 80px 90px no-repeat$/);
+  const [l] = parseMarkup(doc, `<Line w="100" h="0" stroke="#000000" strokeW="2" dash="6 4"/>`);
+  assert.match(css(l, null).background, /repeating-linear-gradient\(90deg,#000000 0 6px,transparent 0 10px\)/);
+  const [t] = parseMarkup(doc, `<Text size="20">Perahu <br/>
+    ke  bulan</Text>`);
+  assert.equal(t.text, "Perahu\nke bulan");
+  assert.match(toMarkup(doc, t), /Perahu<br\/>ke bulan/);
+  assert.equal(parseMarkup(doc, `<Text>satu\\ndua</Text>`)[0].text, "satu\ndua");
 });
 
 test("a pattern fill made from a group of the design, also painted into text", () => {
@@ -279,7 +299,7 @@ test("hover and press go to exported pages and React as data attributes with one
 test("an operation without op but with markup and a size is a screen; otherwise the error lists the ops", () => {
   const { doc } = applyOps(emptyDoc(), [{ name: "Kasir", w: 390, h: 844, markup: `<Col fill="#fff"><Text size="14">Kasir</Text></Col>` } as unknown as Op]);
   assert.equal(doc.screens[0].name, "Kasir");
-  assert.throws(() => applyOps(emptyDoc(), [{ name: "x" } as unknown as Op]), /each operation needs "op": screen, component/);
+  assert.throws(() => applyOps(emptyDoc(), [{ name: "x" } as unknown as Op]), /each operation needs "op": layout, fill, approve, screen, component/);
 });
 
 test("op pencil: points become a few smooth curves in the parent, like the pencil tool", () => {

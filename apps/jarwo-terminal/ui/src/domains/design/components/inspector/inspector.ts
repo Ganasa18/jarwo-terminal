@@ -19,6 +19,8 @@ import { closePicker, colorField, type ColorHost } from "./fields/color-field";
 import { num, onRedraw, section, type Binding } from "./fields/fields";
 import { headRow } from "./head";
 import { arrangeSection } from "./sections/arrange";
+import { hasBoxes } from "../../model/boxes";
+import { boxSections, makeBoxSection } from "./sections/box";
 import { canvasSections } from "./sections/canvas-empty";
 import { instanceSection, mainComponentSection, makeComponentSection } from "./sections/component";
 import { effectsSection } from "./sections/effect-list";
@@ -219,6 +221,11 @@ export class DrawProps {
     const stored = target && cell ? changeTarget(target, cell.values) : null;
     const kind = stored ? `Saved on variant ${stored.prop} = ${stored.value}` : instance ? `${componentOf(doc, n)?.name ?? "Missing component"} · instance` : inner ? "Layer · on this instance only" : !parent && !this.canvas.scope ? "Screen" : this.canvas.scope && !parent ? "Main component" : TYPE[n.type];
     out.push(headRow(ctx, n, n.slice ? "Slice" : kind, instance || inner || !!stored));
+    // A box of the layout: what it is for first; while only the boxes are shown, nothing else counts.
+    if (n.box && parent && !inner) {
+      out.push(...boxSections(ctx, n, parent));
+      if (parent.waiting || this.canvas.step === "boxes") return out;
+    } else if (parent && !inner && n.type === "frame" && !this.canvas.parentOf(parent.id) && hasBoxes(parent)) out.push(makeBoxSection(ctx, n));
     // What the screen is for, or what the layer is for (docs/buddy/PERANCANGAN-UX.md).
     if (!parent && !this.canvas.scope) out.push(intentSection({ change: (run) => this.change(run) }, n));
     else if (!inner) out.push(roleRow({ change: (run) => this.change(run) }, n));
@@ -226,8 +233,8 @@ export class DrawProps {
     else if (this.canvas.scope && !isCell(id)) out.push(mainComponentSection(ctx, n, inner));
     else if (parent && !inner && n.type === "frame") out.push(makeComponentSection(ctx, n));
     // A layer inside an instance: only how big it is, on this instance.
-    if (!inner) out.push(positionSection(ctx, n, shown, flow));
-    out.push(sizeSection(ctx, n, shown, !inner && !!parent, flow || inner));
+    if (!inner && !n.box) out.push(positionSection(ctx, n, shown, flow));
+    if (!n.box) out.push(sizeSection(ctx, n, shown, !inner && !!parent, flow || inner));
     // A slice is only an area to export: its size above, its picture here.
     if (n.slice) {
       out.push(sliceSection(this.paintHost, n));

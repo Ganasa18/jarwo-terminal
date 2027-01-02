@@ -290,6 +290,20 @@ fn blueprint_with_prd(tag: &str) -> PathBuf {
 }
 
 #[test]
+fn a_layout_waits_for_the_owner_except_in_a_dark_factory_or_a_design_stage() {
+    let root = blueprint_with_prd("alone");
+    assert!(!design_alone(&root, "Kedai"), "a design of its own: the owner is in the chat");
+    edit(&root, "Rev", |p| { p.ui.target = "Kedai".into(); Ok(()) }).unwrap();
+    assert!(design_alone(&root, "Kedai"));
+    assert!(!design_alone(&root, "Lain"));
+    edit(&root, "Rev", |p| { p.ui.status = "disetujui".into(); Ok(()) }).unwrap();
+    assert!(!design_alone(&root, "Kedai"), "approved: a change after it is asked for by the owner");
+    orchestration_save(&root, preset("dark", Orchestration { executor: "test".into(), reviewer: "test".into(), ..Default::default() })).unwrap();
+    assert!(design_alone(&root, "Lain"));
+    let _ = std::fs::remove_dir_all(root);
+}
+
+#[test]
 fn every_change_raises_the_revision_and_stale_decisions_are_refused() {
     let root = blueprint_with_prd("revision");
     assert_eq!(open(&root, "Rev").unwrap()["revision"], 1, "a pipeline without a file starts at 1");

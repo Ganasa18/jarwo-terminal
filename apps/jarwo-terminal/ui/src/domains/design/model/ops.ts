@@ -11,13 +11,15 @@ import { sectionAround } from "../components/canvas/sections";
 import { direction } from "../agent/styles";
 import { parseScale, scaleTokens } from "./scale";
 import { hasReferences, parseBrief, protectedIds, referenceNodes, thumbFor } from "../references/refs";
+import { approveLayout, fillBox, fillBoxes, layOut, type BoxSpec } from "./layout-ops";
+import { hasBoxes, screenHolding, waitText } from "./boxes";
 import { applyConcept } from "../agent/concepts";
 import { tokensFromPalette } from "../references/ref-palette";
 import { find, hasDark, newId, pageOf, walk, type CompProp, type Component, type DrawDoc, type DrawNode, type ScreenIntent, type TextStyle } from "./document";
 import { PATTERNS, guessType } from "../agent/patterns";
 
 export interface Op {
-  op: "screen" | "component" | "add" | "set" | "replace" | "remove" | "tokens" | "make_component" | "detach" | "comment" | "resolve" | "section" | "copy" | "brief" | "concept" | "pencil" | "motion" | "intent" | "states";
+  op: "screen" | "component" | "add" | "set" | "replace" | "remove" | "tokens" | "make_component" | "detach" | "comment" | "resolve" | "section" | "copy" | "brief" | "concept" | "pencil" | "motion" | "intent" | "states" | "layout" | "fill" | "approve";
   /** pencil: the stroke's points in its parent, [[x, y], …]; stroke colour, width, smoothing 0..100. */
   points?: [number, number][];
   stroke?: string;
@@ -67,6 +69,13 @@ export interface Op {
   type?: string;
   /** states: the states of a screen to make as copies ("empty", "error"…). */
   make?: string[];
+  /** layout: the screen's boxes; fill: markup by box name (domains/design/model/layout-ops.ts). */
+  boxes?: BoxSpec[] | Record<string, string>;
+  /** layout: the screen's colour and its guides ("columns 4 14 24"). */
+  fill?: string;
+  grid?: string;
+  /** approve: the owner's own words. */
+  said?: string;
   /** brief: what is taken from each reference, what is not, and the product's own idea; main is the
    *  one followed strongly. tokens: from is a reference's name, its measured palette becomes the tokens. */
   from?: { ref: string; take: string }[] | string;
@@ -122,9 +131,10 @@ export function opOf(o: Partial<Op>): string | undefined {
   return o.op ?? (o.markup && o.w !== undefined && o.h !== undefined ? "screen" : undefined);
 }
 
-const OP_NAMES = ["screen", "component", "concept", "tokens", "brief", "set", "add", "replace", "remove", "copy", "make_component", "detach", "section", "comment", "resolve", "pencil", "motion", "intent", "states"];
+const OP_NAMES = ["layout", "fill", "approve", "screen", "component", "concept", "tokens", "brief", "set", "add", "replace", "remove", "copy", "make_component", "detach", "section", "comment", "resolve", "pencil", "motion", "intent", "states"];
 
-export function applyOps(source: DrawDoc, ops: Op[]): Applied {
+/** `alone`: nobody is there to approve a layout (a pipeline's design stage, Dark factory). */
+export function applyOps(source: DrawDoc, ops: Op[], alone = false): Applied {
   const doc: DrawDoc = JSON.parse(JSON.stringify(source));
   doc.components ??= [];
   doc.tokens ??= {};
@@ -148,6 +158,20 @@ export function applyOps(source: DrawDoc, ops: Op[]): Applied {
   const guard = (id: string | undefined) => {
     if (id && kept.has(id.split("/")[0])) throw new Error(`"${id}" is a reference the owner marked: take from it, do not change it`);
   };
+  // Boxes the owner has not approved: no content yet.
+  const settled = (id: string) => {
+    const s = screenHolding(doc, id.split("/")[0]);
+    if (s?.waiting) throw new Error(waitText(s));
+  };
+  const needBrief = () => {
+    if (!doc.brief && (doc.needsBrief || hasReferences(doc))) throw new Error("this design has references: write op brief first (from: [{ref, take}] for each, skip, own), then the screens");
+  };
+  /** The page a screen goes on, made if new. */
+  const pageFor = (wanted: string | undefined, old: DrawNode | undefined) => {
+    const page = wanted ?? (old ? pageOf(doc, old) : doc.pages?.[0] ?? "Page 1");
+    if (!(doc.pages ??= ["Page 1"]).includes(page)) doc.pages.push(page);
+    return page;
+  };
   // An intent or states written before its screen in the same batch waits for it (agents put it first).
   const late = (o: Op) => opOf(o) === "intent" || opOf(o) === "states";
   const order = [...ops.keys()].sort((a, b) => Number(late(ops[a])) - Number(late(ops[b])));
@@ -167,12 +191,12 @@ export function applyOps(source: DrawDoc, ops: Op[]): Applied {
           // A screen is only ever replaced on its own page; a version elsewhere is a copy.
           if (old && o.page && o.page !== pageOf(doc, old)) throw new Error(`screen "${o.name}" is on page "${pageOf(doc, old)}"; for a new version on page "${o.page}" use {op:"copy",name:"${o.name}",as:"<new name>",page:"${o.page}"} and change the copy, or give this screen a new name`);
           if (old) out.notes.push(`Screen ${o.name} was replaced in place (the owner can undo). To fix what a check flags, change those layers by id with set or replace instead of writing the screen again.`);
-          if (!old && !doc.brief && (doc.needsBrief || hasReferences(doc))) throw new Error("this design has references: write op brief first (from: [{ref, take}] for each, skip, own), then the screens");
+          if (old && hasBoxes(old)) throw new Error(old.waiting ? waitText(old) : `"${o.name}" is laid out in boxes: put content in them with {"op":"fill","screen":"${o.name}","boxes":{"<box>":"<markup>"}}, and move or add boxes with op layout`);
+          if (!old) needBrief();
           // One tag with auto layout: it is the screen. Otherwise they are put in it.
           const only = body.length === 1 && body[0].type === "frame" ? body[0] : null;
           const base = only ?? { id: newId(), type: "frame" as const, name: o.name, x: 0, y: 0, w, h, fill: "#ffffff", children: body };
-          const page = o.page ?? (old ? pageOf(doc, old) : doc.pages?.[0] ?? "Page 1");
-          if (!(doc.pages ??= ["Page 1"]).includes(page)) doc.pages.push(page);
+          const page = pageFor(o.page, old);
           const at = old ? { x: old.x, y: old.y } : { x: o.x ?? nextPlace(doc, page).x, y: o.y ?? nextPlace(doc, page).y };
           const s: DrawNode = { ...base, id: old?.id ?? base.id, name: o.name, page, ...at, w, h, sizeW: undefined, sizeH: undefined, clip: base.clip ?? true, fill: base.fill ?? "#ffffff", mode: o.mode ?? base.mode };
           s.intent = o.intent ? intentOf(o.intent, old?.intent ?? base.intent) : old?.intent ?? base.intent ?? { type: guessType(o.name), guessed: true };
@@ -184,6 +208,42 @@ export function applyOps(source: DrawDoc, ops: Op[]): Applied {
           else doc.screens.push(s);
           touch(s.id);
           out.fresh.push(...ids(s.children ?? []));
+          break;
+        }
+        case "layout": {
+          const name = o.screen ?? o.name;
+          if (!name) throw new Error("layout needs screen: its name");
+          const old = doc.screens.find((s) => s.name === name);
+          guard(old?.id);
+          if (!old) needBrief();
+          const r = layOut(doc, { ...o, screen: name }, old, alone);
+          if (!old) {
+            const page = pageFor(o.page, undefined);
+            const at = nextPlace(doc, page);
+            Object.assign(r.screen, { page, x: o.x ?? at.x, y: o.y ?? at.y });
+            doc.screens.push(r.screen);
+          }
+          if (o.intent || !r.screen.intent) r.screen.intent = o.intent ? intentOf(o.intent, old?.intent) : { type: guessType(name), guessed: true };
+          touch(r.screen.id);
+          out.fresh.push(...r.fresh);
+          out.notes.push(...r.notes);
+          break;
+        }
+        case "fill": {
+          const name = o.screen ?? o.name;
+          const s = doc.screens.find((x) => x.name === name || x.id === name);
+          if (!s) throw new Error(`fill needs screen: the name of a screen. There are: ${doc.screens.map((x) => x.name).slice(0, 12).join(", ") || "none yet"}`);
+          guard(s.id);
+          const r = fillBoxes(doc, s, o);
+          touch(s.id);
+          out.fresh.push(...r.fresh);
+          out.notes.push(...r.notes);
+          break;
+        }
+        case "approve": {
+          const r = approveLayout(doc, o);
+          r.ids.forEach(touch);
+          out.notes.push(r.note);
           break;
         }
         case "component": {
@@ -202,7 +262,7 @@ export function applyOps(source: DrawDoc, ops: Op[]): Applied {
           break;
         }
         case "add": {
-          const parent = o.parent ? find(doc, o.parent)?.node : doc.screens.find((s) => s.name === o.name);
+          const parent = o.parent ? find(doc, o.parent)?.node ?? doc.screens.find((s) => s.name === o.parent) : doc.screens.find((s) => s.name === o.name);
           // Not found: the frames there are, so the next try hits (agents guess names).
           if (!parent) {
             const frames: string[] = [];
@@ -213,6 +273,7 @@ export function applyOps(source: DrawDoc, ops: Op[]): Applied {
           }
           if (parent.type !== "frame") throw new Error(`parent "${parent.name}" is not a frame`);
           guard(parent.id);
+          settled(parent.id);
           const nodes = parseMarkup(doc, o.markup ?? "");
           parent.children ??= [];
           parent.children.splice(o.index ?? parent.children.length, 0, ...nodes);
@@ -223,9 +284,10 @@ export function applyOps(source: DrawDoc, ops: Op[]): Applied {
         }
         case "pencil": {
           // A hand-drawn line (an arrow to a button, an underline, a doodle): the same as the pencil tool.
-          const parent = o.parent ? find(doc, o.parent)?.node : doc.screens.find((x) => x.name === o.name);
+          const parent = o.parent ? find(doc, o.parent)?.node ?? doc.screens.find((s) => s.name === o.parent) : doc.screens.find((x) => x.name === o.name);
           if (!parent || parent.type !== "frame") throw new Error(`pencil needs parent: a frame or screen id (or name: a screen's name), got "${o.parent ?? o.name}"`);
           guard(parent.id);
+          settled(parent.id);
           const pts = (o.points ?? []).filter((p) => Array.isArray(p) && p.length >= 2 && p.every(Number.isFinite)).map(([x, y]) => ({ x, y }));
           if (pts.length < 2) throw new Error('pencil needs points: [[x, y], …], at least 2, in the parent\'s own coordinates');
           const n = vectorFrom(smoothStroke(pts, o.smooth ?? PENCIL_SMOOTHING), false, { x: 0, y: 0 }, o.stroke ?? "#1d1f27");
@@ -243,6 +305,13 @@ export function applyOps(source: DrawDoc, ops: Op[]): Applied {
           const f = o.id ? find(doc, o.id) : null;
           if (!f) throw new Error(`"${o.id}" does not exist`);
           guard(o.id);
+          settled(f.node.id);
+          if (f.node.box) {
+            // A box keeps its place, size and mark: only what is in it is new.
+            out.fresh.push(...fillBox(doc, f.node, o.markup ?? ""));
+            touch(screenOfNode(f.node.id)!.id);
+            break;
+          }
           // A whole screen replaced here lost the owner's design (2026-11-06): screens change by name, versions are copies.
           if (doc.screens.includes(f.node)) throw new Error(`"${f.node.name}" is a whole screen: replace its layers, or use op screen with its name to redo it, or {op:"copy",name:"${f.node.name}",as:"<new name>",page:"<page>"} for another version beside it`);
           const n = single(doc, o.markup, "replace");

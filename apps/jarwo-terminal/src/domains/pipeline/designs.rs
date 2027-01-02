@@ -14,6 +14,16 @@ pub(super) fn design_name(p: &Pipeline) -> String {
     if p.ui.target.trim().is_empty() { p.name.clone() } else { p.ui.target.clone() }
 }
 
+/// Nobody is there to approve this design's layout: the workspace runs as a dark
+/// factory, or a blueprint is having it designed (the owner judges it in the UI review).
+pub fn design_alone(root: &Path, design: &str) -> bool {
+    let design = design.trim();
+    if design.is_empty() { return false; }
+    orchestration(root).mode == "dark"
+        || spec::list(root).iter().filter_map(|b| b["name"].as_str()).filter_map(|name| load(root, name).ok())
+            .any(|p| p.ui.target.trim() == design && !matches!(p.ui.status.as_str(), "disetujui" | "dilewati"))
+}
+
 pub(super) fn require_design(root: &Path, p: &Pipeline, stage: &str) -> Result<(), String> {
     if stage != "ui" { return Ok(()); }
     let name = design_name(p);

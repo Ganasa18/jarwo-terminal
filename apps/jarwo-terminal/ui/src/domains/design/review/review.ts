@@ -6,7 +6,8 @@
 // meets a bar. Numbers, not opinions. A design with a concept (domains/design/agent/concepts.ts) is also
 // held to it: a bold concept needs a bold screen (domains/design/review/bold.ts).
 import { resolved } from "../model/components";
-import { lintScreens, measured, overflowText } from "./lint";
+import { hasBoxes, isStiff, layoutFaults, STIFF } from "../model/boxes";
+import { freeBoxes, lintScreens, measured, overflowText } from "./lint";
 import { walk, type DrawDoc, type DrawNode } from "../model/document";
 import { FIBONACCI, onScale, scaleSizes } from "../model/scale";
 import { consistency, usability, type UxLine } from "./ux";
@@ -14,6 +15,8 @@ import { slopLines } from "./slop";
 import { boldLines, boldness } from "./bold";
 
 const MAX_SIZES = 6;
+/** A screen laid out in boxes sets one big word, a number and small print on purpose. */
+const MAX_SIZES_LAID = 8;
 const TAP = 44;
 const SMALL_TAP = 36;
 const MAX_EDGES = 5;
@@ -30,6 +33,8 @@ const MAX_FIXES = 5;
 /** The headline at least this many times the most used text size: one thing stands out. */
 const HIERARCHY = 1.8;
 const MAX_FAMILIES = 2;
+/** …and may have a poster face and a hand-written note beside its text face. */
+const MAX_FAMILIES_LAID = 3;
 /** Pictures, charts and drawings covering at least this share of the screen: something to look at. */
 const VISUAL_SHARE = 0.08;
 /** An element this big (share of the screen), or one running off its edge, breaks the grid. */
@@ -40,6 +45,8 @@ const OVERSIZED_TYPE = 4;
 /** `idea`: advice, shown but not counted (a settings list may rightly be plain). */
 interface Line { ok: boolean; text: string; idea?: boolean }
 
+/** <StatusBar/> (kit/kit.ts). */
+const isStatusBar = (n: DrawNode) => /^status ?bar$/i.test(n.name);
 const isColour = (c: string | undefined) => !!c && c !== "transparent" && c !== "none";
 
 const reviews = new Map<string, { count: number; at: number }>();
@@ -97,7 +104,7 @@ export async function review(doc: DrawDoc, s: DrawNode, round = 1): Promise<stri
   let colours = 0;
   let tokens = 0;
   const fixed = new Map<string, number>();
-  walk([tree], (n) => {
+  walk([{ ...tree, children: tree.children?.filter((c) => !isStatusBar(c)) }], (n) => {
     if (n.layout) spacing.push(n.layout.gap, ...n.layout.pad);
     for (const c of [n.fill, n.stroke, n.color]) {
       if (!isColour(c)) continue;
@@ -145,8 +152,12 @@ export async function review(doc: DrawDoc, s: DrawNode, round = 1): Promise<stri
     let visual = 0;
     let bold = false;
     const screenArea = root.width * root.height;
+    // A box that may leave the grid is off on purpose: not held to the edges of the others.
+    const loose = freeBoxes(pairs);
+    // The phone's own bar is not part of the design's type.
+    const bars = pairs.filter((p) => isStatusBar(p.n)).map((p) => p.e);
     for (const { n, e } of pairs) {
-      if (n.hidden) continue;
+      if (n.hidden || bars.some((b) => b.contains(e))) continue;
       const r = e.getBoundingClientRect();
       if (n.type === "text" && n.text?.trim()) {
         const st = getComputedStyle(e);
@@ -169,7 +180,7 @@ export async function review(doc: DrawDoc, s: DrawNode, round = 1): Promise<stri
       // Siblings, unrotated (a tilted card is off on purpose), not text runs.
       // Parts big enough to line up (not the icons inside a status bar), unrotated (a tilted card
       // is off on purpose), not text runs. In an auto layout the layout places them: only their widths tell.
-      if (!n.rotation && n.type !== "text" && e.parentElement && r.width >= NEAR_MIN && r.height >= NEAR_MIN) {
+      if (!n.rotation && !loose(e) && n.type !== "text" && n.type !== "vector" && e.parentElement && r.width >= NEAR_MIN && r.height >= NEAR_MIN) {
         const list = boxes.get(e.parentElement) ?? [];
         list.push({ name: n.name, r, placed: !getComputedStyle(e.parentElement).display.includes("flex") && getComputedStyle(e.parentElement).display !== "grid" || getComputedStyle(e).position === "absolute" });
         boxes.set(e.parentElement, list);
@@ -182,7 +193,7 @@ export async function review(doc: DrawDoc, s: DrawNode, round = 1): Promise<stri
         const up = e.parentElement ? getComputedStyle(e.parentElement) : null;
         const left = Math.round(r.left - root.left);
         const leftAligned = (st.textAlign === "left" || st.textAlign === "start") && up?.alignItems !== "center" && up?.justifyContent !== "center";
-        if (leftAligned && left < root.width * 0.4) edges.set(left, (edges.get(left) ?? 0) + 1);
+        if (leftAligned && !loose(e) && left < root.width * 0.4) edges.set(left, (edges.get(left) ?? 0) + 1);
       }
       // Something that looks pressable: a filled or outlined shape holding a label or an icon.
       const kids = n.children ?? [];
@@ -220,12 +231,13 @@ export async function review(doc: DrawDoc, s: DrawNode, round = 1): Promise<stri
     }
     return { sizes, edges, small, near: [...near], weights: [...weights], families: [...families], visual: screenArea ? visual / screenArea : 0, bold, chars, ragged: [...new Set(ragged)] };
   });
+  const [maxSizes, maxFamilies] = hasBoxes(s) ? [MAX_SIZES_LAID, MAX_FAMILIES_LAID] : [MAX_SIZES, MAX_FAMILIES];
   const sizeList = [...laid.sizes.keys()].sort((a, b) => b - a);
   if (doc.scale) {
     const offScale = sizeList.filter((v) => !onScale(doc, v));
     lines.push({ ok: !offScale.length, text: offScale.length ? `Type on the golden scale: off ${offScale.join(", ")}; use ${scaleSizes(doc.scale).join(", ")} (text styles meta, body, subtitle, title, headline, display)` : `Type on the golden scale (${scaleSizes(doc.scale).join(", ")})` });
   }
-  lines.push({ ok: sizeList.length <= MAX_SIZES, text: `Type sizes: ${sizeList.length} (${sizeList.join(", ")})${sizeList.length > MAX_SIZES ? `; keep ${MAX_SIZES} or fewer: display, title, body, label, meta` : ""}` });
+  lines.push({ ok: sizeList.length <= maxSizes, text: `Type sizes: ${sizeList.length} (${sizeList.join(", ")})${sizeList.length > maxSizes ? `; keep ${maxSizes} or fewer: display, title, body, label, meta` : ""}` });
   // The six notes on boring designs (owner 2026-11-07): hierarchy, contrast and type are measured;
   // a visual and a broken pattern are ideas, shown but not counted.
   const texts = [...laid.sizes.values()].reduce((a, b) => a + b, 0);
@@ -240,18 +252,22 @@ export async function review(doc: DrawDoc, s: DrawNode, round = 1): Promise<stri
     const heavy = laid.weights.some((w) => w >= 600), light = laid.weights.some((w) => w <= 500);
     lines.push({ ok: heavy && light, text: heavy && light ? `Contrast in weight: ${laid.weights.sort().join(", ")}` : `Contrast in weight: every text is ${laid.weights.join("/")}; pair a bold headline (600-800) with regular body text (400)` });
   }
-  lines.push({ ok: laid.families.length <= MAX_FAMILIES, text: `Typefaces: ${laid.families.length} (${laid.families.join(", ")})${laid.families.length > MAX_FAMILIES ? `; one strong typeface (two at most), varied by weight, size and letter spacing` : ""}` });
+  lines.push({ ok: laid.families.length <= maxFamilies, text: `Typefaces: ${laid.families.length} (${laid.families.join(", ")})${laid.families.length > maxFamilies ? `; one strong typeface (${maxFamilies} at most), varied by weight, size and letter spacing` : ""}` });
   const seen = Math.round(laid.visual * 100);
   lines.push({ ok: laid.visual >= VISUAL_SHARE, idea: true, text: laid.visual >= VISUAL_SHARE ? `Visual: ${seen}% of the screen is picture, chart or graphic` : `Visual: only text and boxes (${seen}%); give people something to look at: src="photo:<words>" for a real photo, <CategoryTile object="pizza" label="Pizza"/> for categories, src="object:<thing>" for a 3D object (empty states, promos), a chart, or a graphic` });
   // Type set far above the body is an oversized element too.
   const bigType = texts >= 2 && sizeList[0] >= OVERSIZED_TYPE * ([...laid.chars.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ?? sizeList[0]);
   lines.push({ ok: laid.bold || bigType, idea: true, text: laid.bold || bigType ? "Pattern: an oversized, cropped or breakout element breaks the grid" : "Pattern: everything sits inside the grid at a modest size; one oversized element, an unexpected crop off the edge or an asymmetric layout keeps it from feeling predictable" });
+  if (hasBoxes(s)) {
+    const faults = [...layoutFaults(s), ...(isStiff(s) ? [STIFF] : [])];
+    lines.push({ ok: !faults.length, text: faults.length ? `Boxes: ${faults.slice(0, 3).join("; ")}` : "Boxes: tidy where they should be, free only where marked" });
+  }
   const edgeList = [...laid.edges.keys()].sort((a, b) => a - b);
   lines.push({ ok: edgeList.length <= MAX_EDGES, text: `Left edges of text on the left half: ${edgeList.length} (at x ${edgeList.slice(0, 10).join(", ")})${edgeList.length > MAX_EDGES ? `; line text up on ${MAX_EDGES} or fewer` : ""}` });
   lines.push({ ok: !laid.ragged.length, text: laid.ragged.length ? `Ragged right: ${laid.ragged.slice(0, 4).join("; ")} of where the rest reaches (give it w="fill")` : "Widths: parts reach the same right edge" });
   lines.push({ ok: !laid.near.length, text: laid.near.length ? `Almost aligned: ${laid.near.slice(0, 5).join(", ")} (line them up exactly or set them clearly apart; equal widths for parts side by side)` : "Alignment: no edges a few px off" });
   lines.push({ ok: !laid.small.length, text: laid.small.length ? `Tap targets under ${TAP}px tall: ${laid.small.slice(0, 6).join(", ")} (make buttons at least ${TAP} tall, or give them a bigger hit area)` : `Tap targets: none under ${SMALL_TAP}px` });
-  const looks = (await lintScreens(doc, [s])).filter((o) => o.kind === "contrast" || o.kind === "hidden" || o.kind === "edge" || o.kind === "broken" || o.kind === "touching" || o.kind === "overlap" || !o.kind);
+  const looks = (await lintScreens(doc, [s])).filter((o) => o.kind === "contrast" || o.kind === "hidden" || o.kind === "edge" || o.kind === "broken" || o.kind === "touching" || o.kind === "cut" || o.kind === "overlap" || !o.kind);
   lines.push({ ok: !looks.length, text: looks.length ? `Lint: ${looks.length} problems${overflowText(looks)}` : "Lint: no overflow, overlap or contrast problems" });
   // The concept the design picked comes first in Look: a bold concept carried out timidly is a FIX
   // that must not wait behind spacing notes (domains/design/review/bold.ts).

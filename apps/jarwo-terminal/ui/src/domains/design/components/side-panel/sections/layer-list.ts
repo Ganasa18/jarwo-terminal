@@ -8,6 +8,7 @@ import { screenGroups } from "../../../model/side-groups";
 import { referenceNodes } from "../../../references/refs";
 import { selectReferences } from "../../references/refs-panel";
 import type { SideCtx } from "../context";
+import { boxesOf, hasBoxes, isFree, isRound } from "../../../model/boxes";
 import { chips, refFlag, searchBox } from "./controls";
 
 const LIST_MAX = 300;
@@ -38,7 +39,10 @@ export function layerList(ctx: SideCtx): HTMLElement[] {
   const screens = c.doc.screens.filter((s) => pageOf(c.doc, s) === c.page);
   const word = ui.filter.toLowerCase();
   const found = screens.filter((s) => s.name.toLowerCase().includes(word));
-  const out: HTMLElement[] = [sideSection(c.scope ? "Component layers" : "Layers")];
+  // Only the boxes are shown: the boxes of every screen, to compare them.
+  const laid = c.scope ? [] : screens.filter((s) => hasBoxes(s) && (s.waiting || c.step === "boxes"));
+  const boxesOnly = laid.length > 0 && laid.length === screens.length;
+  const out: HTMLElement[] = [sideSection(c.scope ? "Component layers" : boxesOnly ? "Boxes on each screen" : "Layers")];
   if (c.scope) {
     const comp = c.doc.components?.find((x) => x.id === c.scope)?.root;
     return comp ? [...out, layerTree(ctx, comp, 0)] : out;
@@ -74,10 +78,10 @@ export function layerList(ctx: SideCtx): HTMLElement[] {
     if (shown >= LIST_MAX) break;
     // Copies only: just the copies, to delete or keep.
     if (ui.screenView === "all") out.push(row(g.screen, false));
-    if (ui.screenView === "all" && g.screen.id === current?.id) out.push(layerTree(ctx, g.screen, 1));
+    if (ui.screenView === "all" && (g.screen.id === current?.id || laid.includes(g.screen))) out.push(layerTree(ctx, g.screen, 1, laid.includes(g.screen)));
     for (const k of g.copies) {
       out.push(row(k, true));
-      if (k.id === current?.id) out.push(layerTree(ctx, k, 2));
+      if (k.id === current?.id || laid.includes(k)) out.push(layerTree(ctx, k, 2, laid.includes(k)));
     }
   }
   if (found.length > LIST_MAX) out.push(el("p", "none", `${found.length - LIST_MAX} more: search for the name.`));
@@ -85,10 +89,11 @@ export function layerList(ctx: SideCtx): HTMLElement[] {
   return out;
 }
 
-/** A frame with layers in it folds (its arrow); what holds the selected layer stays open. `depth`: where its rows start. */
-function layerTree(ctx: SideCtx, root: DrawNode, depth: number): HTMLElement {
+/** A frame with layers in it folds (its arrow); what holds the selected layer stays open. `depth`: where its rows start;
+ *  `boxes`: the layout only, not what is in it. */
+function layerTree(ctx: SideCtx, root: DrawNode, depth: number, boxes = false): HTMLElement {
   const c = ctx.canvas;
-  const folding = (n: DrawNode) => (n.children?.length ?? 0) > 0;
+  const folding = (n: DrawNode) => !boxes && (n.children?.length ?? 0) > 0;
   const open = new Set<string>();
   const mark = (list: DrawNode[], path: string[]): boolean => list.some((n) => (n.id === c.selected ? (path.forEach((id) => open.add(id)), true) : mark(n.children ?? [], [...path, n.id])));
   mark(root.children ?? [], []);
@@ -112,15 +117,16 @@ function layerTree(ctx: SideCtx, root: DrawNode, depth: number): HTMLElement {
       const pickBtn = el("button", "dws-lay-name");
       pickBtn.type = "button";
       if (n.ref) pickBtn.append(refFlag(ctx, n));
-      pickBtn.append(el("span", "l", `${glyph(n)} ${n.name}`));
+      if (n.box) pickBtn.append(el("i", `dws-box${isFree(n) ? " free" : ""}${isRound(n) ? " round" : ""}`));
+      pickBtn.append(el("span", "l", n.box ? n.name : `${glyph(n)} ${n.name}`));
       if (closed) pickBtn.append(el("span", "r", String(n.children!.length)));
       pickBtn.addEventListener("click", () => c.select(n.id));
-      r.append(arrow, pickBtn);
+      r.append(...(boxes ? [] : [arrow]), pickBtn);
       tree.append(r);
-      if (!closed && n.children?.length) add(n.children, depth + 1);
+      if (!boxes && !closed && n.children?.length) add(n.children, depth + 1);
     }
   };
-  add(root.children ?? [], depth);
+  add(boxes ? boxesOf(root) : root.children ?? [], depth);
   return tree;
 }
 

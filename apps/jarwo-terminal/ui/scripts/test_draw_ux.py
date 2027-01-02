@@ -59,8 +59,11 @@ def main():
         page.evaluate(GUARD, CSP)
         page.evaluate(SETUP)
         ask = lambda tool, a: page.evaluate("([t, a]) => window.ask(t, a).catch((e) => ({ error: String(e.message || e) }))", [tool, a])
-        ask("kanvas_referensi", {"desain": "ux", "produk": "food", "platform": "phone", "mood": "warm"})
-        ops = [{"op": "brief", "from": [], "skip": "-", "own": "-"}, {"op": "concept", "pick": "A"}, {"op": "screen", "name": "Lacak", "w": 390, "h": 844, "markup": '<Col w="390" h="844"><Text size="14">Lacak</Text></Col>'}]
+        # No concept: these screens are written whole (one that starts from a concept is laid out in
+        # boxes first, scripts/test_draw_layout.py).
+        r = ask("kanvas_tulis", {"desain": "ux", "ops": [{"op": "brief", "from": [], "skip": "-", "own": "-"}]})
+        assert "error" not in r, r
+        ops = [{"op": "screen", "name": "Lacak", "w": 390, "h": 844, "markup": '<Col w="390" h="844"><Text size="14">Lacak</Text></Col>'}]
         ops += [screen(n, b, i) for n, b, _, i in CASES]
         r = ask("kanvas_tulis", {"desain": "ux", "ops": ops})
         assert "error" not in r, r

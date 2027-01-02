@@ -6,6 +6,7 @@
 // standard: a calm concept is asked nothing, a bold one that came out neutral gets a FIX.
 import { SIGNATURE, type Concept } from "../agent/concepts";
 import { colourOf, measured, type Rgb } from "./lint";
+import { isFree } from "../model/boxes";
 import type { DrawDoc, DrawNode } from "../model/document";
 
 export interface Boldness {
@@ -98,7 +99,7 @@ export async function boldness(doc: DrawDoc, s: DrawNode): Promise<Boldness> {
       const out = (b: DOMRect) => r.left < b.left - 2 || r.right > b.right + 2 || r.top < b.top - 2 || r.bottom > b.bottom + 2;
       const leaves = (up && p.up !== page && out(up)) || r.left < root.left - 2 || r.right > root.right + 2;
       // Placed by hand over a sibling that is not its backdrop: an overlap on purpose.
-      const over = !!p.n.absolute && shown.some((q) => q !== p && q.up === p.up && q.n.type !== "text" && (() => {
+      const over = (!!p.n.absolute || isFree(p.n, "overlap")) && shown.some((q) => q !== p && q.up === p.up && q.n.type !== "text" && (() => {
         const o = q.e.getBoundingClientRect();
         const w = Math.min(r.right, o.right) - Math.max(r.left, o.left), h = Math.min(r.bottom, o.bottom) - Math.max(r.top, o.top);
         const shared = w > 0 && h > 0 ? w * h : 0;
