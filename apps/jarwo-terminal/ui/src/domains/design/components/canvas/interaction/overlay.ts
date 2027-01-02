@@ -43,6 +43,9 @@ function place(e: HTMLElement, r: Rect): void {
   Object.assign(e.style, { left: `${r.x}px`, top: `${r.y}px`, width: `${r.w}px`, height: `${r.h}px` });
 }
 
+/** Turned, with a size of its own (not hugging or filling). */
+export const isTurned = (n: DrawNode): boolean => !!n.rotation && (n.sizeW ?? "fixed") === "fixed" && (n.sizeH ?? "fixed") === "fixed";
+
 export class CanvasOverlay {
   paint(o: OverlayState): HTMLElement[] {
     const parts: HTMLElement[] = [];
@@ -55,14 +58,18 @@ export class CanvasOverlay {
     const pt = (p: P) => ({ x: o.view.x + p.x * o.view.s, y: o.view.y + p.y * o.view.s });
     for (const b of o.boxes) {
       const sel = el("div", "dw-sel");
-      place(sel, o.toScreen(b));
+      // A turned layer is outlined as it stands, not by the bigger box around it.
+      const n = o.single && o.boxes.length === 1 && isTurned(o.single) ? o.single : null;
+      const size = n ? { w: n.w, h: n.h } : b;
+      place(sel, o.toScreen({ x: b.x + (b.w - size.w) / 2, y: b.y + (b.h - size.h) / 2, ...size }));
+      if (n) sel.style.transform = `rotate(${n.rotation}deg)`;
       if (o.single && o.boxes.length === 1) {
         if (o.resizable) for (const c of ["nw", "ne", "sw", "se"]) {
           const h = el("i", `dw-h dw-${c}`);
           h.dataset.resize = c;
           sel.append(h);
         }
-        sel.append(el("span", "dw-size", `${Math.round(b.w)} × ${Math.round(b.h)}`));
+        sel.append(el("span", "dw-size", `${Math.round(size.w)} × ${Math.round(size.h)}`));
       }
       parts.push(sel);
     }

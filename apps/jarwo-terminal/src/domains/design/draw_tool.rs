@@ -103,8 +103,10 @@ async fn ask(app: &AppHandle, root: &Path, session: &str, tool: &Value, args: Va
     };
     let (tx, rx) = oneshot::channel();
     PENDING.lock().unwrap().get_or_insert_with(HashMap::new).insert(id, tx);
+    // With nobody there to approve, the boxes of a screen do not wait for the owner.
+    let alone = tool == "kanvas_tulis" && crate::domains::pipeline::design_alone(root, args["desain"].as_str().unwrap_or_default());
     let sent = app.emit_to(crate::infra::events::WINDOW, "draw-request", json!({
-        "id": id, "root": project_files::plain_path(&root.display().to_string()), "session": session, "tool": tool, "args": args,
+        "id": id, "root": project_files::plain_path(&root.display().to_string()), "session": session, "tool": tool, "args": args, "alone": alone,
     }));
     let got = if sent.is_ok() { tokio::time::timeout(BUDGET, rx).await.ok().and_then(Result::ok) } else { None };
     PENDING.lock().unwrap().as_mut().map(|m| m.remove(&id));

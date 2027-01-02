@@ -85,8 +85,9 @@ export function nextScreen(tool: string, args: Record<string, unknown>, doc: { s
   if (tool === "kanvas_referensi" || tool === "kanvas_gaya") return doc.screens.length ? null : "";
   if (tool !== "kanvas_tulis" || !Array.isArray(args.ops)) return null;
   const ops = args.ops as Partial<Op>[];
-  const fresh = ops.find((o) => o && opOf(o) === "screen" && typeof o.name === "string" && !doc.screens.some((s) => s.name === o.name));
-  if (fresh) return fresh.name as string;
+  const named = ops.filter((o) => o && (opOf(o) === "screen" || o.op === "layout")).map((o) => (o.op === "layout" ? o.screen ?? o.name : o.name));
+  const fresh = named.find((name) => typeof name === "string" && !doc.screens.some((s) => s.name === name));
+  if (fresh) return fresh;
   return doc.screens.length ? null : "";
 }
 

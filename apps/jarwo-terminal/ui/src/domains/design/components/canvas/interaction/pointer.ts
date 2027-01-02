@@ -5,6 +5,9 @@ import { snapBox } from "../../../model/arrange";
 import type { DrawCanvas, Drag } from "../canvas";
 import { find, resizeLayer, screen, shape, type DrawType } from "../../../model/document";
 import { finishPencil, penDown } from "../tools/pen";
+import { editText } from "../tools/text-edit";
+import { isTurned } from "./overlay";
+import { hasBoxes } from "../../../model/boxes";
 import { pathOf, refit } from "../../../model/path";
 import { isCell } from "../../../model/variants";
 
@@ -53,7 +56,9 @@ export function pointerDown(c: DrawCanvas, e: PointerEvent): void {
     const n = c.node()!;
     const b = c.box(n.id)!;
     c.remember();
-    c.drag = { kind: "resize", id: n.id, corner: t.dataset.resize, start: at, box: { x: n.x, y: n.y, w: b.w, h: b.h } };
+    // A turned layer's outline on screen is bigger than the layer itself.
+    const turned = isTurned(n);
+    c.drag = { kind: "resize", id: n.id, corner: t.dataset.resize, start: at, box: { x: n.x, y: n.y, w: turned ? n.w : b.w, h: turned ? n.h : b.h } };
     return;
   }
   // A slice is drawn like a frame, on a screen; text on a path like text, on an arc.
@@ -156,16 +161,27 @@ export function pointerMove(c: DrawCanvas, e: PointerEvent): void {
     }
   } else {
     const n = c.node(d.id)!;
-    const dx = at.x - d.start.x;
-    const dy = at.y - d.start.y;
+    // Along the layer's own sides: a turned one grows the way its handle points.
+    const turn = isTurned(n) ? ((n.rotation ?? 0) * Math.PI) / 180 : 0;
+    const [cos, sin] = [Math.cos(turn), Math.sin(turn)];
+    const [mx, my] = [at.x - d.start.x, at.y - d.start.y];
+    const dx = mx * cos + my * sin;
+    const dy = my * cos - mx * sin;
     const west = d.corner.includes("w");
     const north = d.corner.includes("n");
     resizeLayer(n, Math.max(1, Math.round(d.box.w + (west ? -dx : dx))), n.type === "line" ? n.h : Math.max(1, Math.round(d.box.h + (north ? -dy : dy))));
-    if (west) n.x = Math.round(d.box.x + d.box.w - n.w);
-    if (north && n.type !== "line") n.y = Math.round(d.box.y + d.box.h - n.h);
+    if (turn) {
+      // The corner across stays where it is: the middle moves half the growth, turned.
+      const gx = ((n.w - d.box.w) / 2) * (west ? -1 : 1), gy = ((n.h - d.box.h) / 2) * (north ? -1 : 1);
+      n.x = Math.round(d.box.x + d.box.w / 2 + gx * cos - gy * sin - n.w / 2);
+      n.y = Math.round(d.box.y + d.box.h / 2 + gx * sin + gy * cos - n.h / 2);
+    } else if (west) n.x = Math.round(d.box.x + d.box.w - n.w);
+    if (!turn && north && n.type !== "line") n.y = Math.round(d.box.y + d.box.h - n.h);
     n.sizeW = "fixed";
     if (n.type !== "line") n.sizeH = "fixed";
   }
+  // The guides of a screen laid out in boxes show while something is dragged to them.
+  c.root.classList.add("dw-dragging");
   c.render();
 }
 
@@ -207,6 +223,7 @@ function boxPick(c: DrawCanvas, d: Extract<Drag, { kind: "box" }>): void {
 export function pointerUp(c: DrawCanvas): void {
   const d = c.drag;
   c.drag = null;
+  c.root.classList.remove("dw-dragging");
   if (c.pen?.dragging) c.pen.dragging = false;
   if (!d) return;
   if (d.kind === "pan") return c.hooks.changed(false);
@@ -261,6 +278,8 @@ export function pointerUp(c: DrawCanvas): void {
     c.doc.screens.push(holder);
   } else {
     c.remember();
+    // Drawn while the boxes are shown: a box of that screen's layout too.
+    if (d.tool === "frame" && !d.as && d.parent && !c.parentOf(d.parent.id) && hasBoxes(d.parent) && (d.parent.waiting || c.step === "boxes")) Object.assign(n, { name: "Box", fill: undefined, box: {} });
     c.insert(n, d.parent);
     if (!d.parent) n.name = "Screen";
   }
@@ -268,7 +287,7 @@ export function pointerUp(c: DrawCanvas): void {
   c.extra.clear();
   c.setTool("select");
   c.commit();
-  if (n.type === "text" && !n.onPath) window.setTimeout(() => c.editText(n.id), 0);
+  if (n.type === "text" && !n.onPath) window.setTimeout(() => editText(c, n.id), 0);
 }
 
 /** A double click goes into an instance; on text, writes it. */
@@ -278,7 +297,7 @@ export function doubleClick(c: DrawCanvas, e: MouseEvent): void {
   if (!id) return;
   if (id.includes("/") && id !== c.selected) c.select(id);
   const n = c.node(id);
-  if (n?.type === "text") c.editText(id);
+  if (n?.type === "text") editText(c, id);
   else if (n?.type === "vector" && n.points) {
     c.select(id);
     c.anchors = id;

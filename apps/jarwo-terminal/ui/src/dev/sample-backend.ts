@@ -22,6 +22,7 @@ import { SampleQa } from "./fixtures/qa";
 import { SampleWorktrees } from "./fixtures/worktrees";
 import { SampleSpec } from "./fixtures/spec";
 import { SAMPLE_FILES, SAMPLE_HEAD } from "./fixtures/files";
+import { sampleLayout } from "./fixtures/layout";
 import { SAMPLE_DIAGRAM, SAMPLE_DRAW, SAMPLE_GRAPH } from "./fixtures/design";
 import { sampleDiagramCalls } from "./fixtures/diagram-agent";
 import { pendingScreen, SAMPLE_CHANGES, SAMPLE_CHAT, SAMPLE_SPEC_DOCS, SAMPLE_TAILNET, SAMPLE_TREE, sampleState } from "./fixtures/sample";
@@ -347,7 +348,7 @@ export class SampleBackend implements Backend {
   }
   diagramReply = async (id: number, answer: DiagramAnswer) => void this.diagramAnswers.set(id, answer);
   importGraph = async () => SAMPLE_GRAPH;
-  private drawStore = new Map<string, DrawDoc>([["aplikasi", SAMPLE_DRAW]]);
+  private drawStore = new Map<string, DrawDoc>([["aplikasi", SAMPLE_DRAW], ["kedai", sampleLayout()]]);
   designs = async () => [...this.drawStore.keys()].map((name) => ({ name, modified_ms: Date.now() }));
   designDocLoad = async (_root: string, name: string) => structuredClone(this.drawStore.get(name) ?? { version: 1 as const, screens: [] });
   designDocSave = async (_root: string, name: string, doc: DrawDoc) => void this.drawStore.set(name, structuredClone(doc));

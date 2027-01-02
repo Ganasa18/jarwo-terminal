@@ -11,6 +11,7 @@ import { motionOf, tracksFor } from "../model/motion/motion";
 import { textPathHtml } from "../render/textpath";
 import { resolved } from "../model/components";
 import { fontsReady, fontsUsed } from "../render/fonts";
+import { isFree } from "../model/boxes";
 import { css, walk, shapeHtml, outlineOverlay, styleText, tokenVars, type DrawDoc, type DrawNode } from "../model/document";
 
 const TOLERANCE = 1;
@@ -18,9 +19,14 @@ const MAX_REPORTED = 12;
 const FONT_WAIT_MS = 3000;
 /** Text this much covered is hidden, not merely close. */
 const COVERED = 0.15;
+/** Display text this big still reads under a cup that stands on it, where its box lets things overlap. */
+const BIG_TEXT = 40;
+const BIG_COVERED = 0.35;
 /** WCAG AA: normal text, and large text (18px, or 14px bold). */
 const AA = 4.5;
 const AA_LARGE = 3;
+/** From a circle's box to the square inside it, each side. */
+const ROUND_IN = 0.146;
 /** A shape this much smaller than its parent is meant to be seen on it. */
 const SHOWN_AREA = 0.8;
 /** An edge effect is the point of its layer: at least this against what is around it. */
@@ -30,7 +36,7 @@ const EDGE_KINDS = ["stamp", "torn", "wrinkled", "rough", "brush"];
 interface Overflow {
   /** "overlap": `layer` is text, covered by `parent`, which is painted over it.
    *  "contrast": text too faint on `parent`; "hidden": `layer` has the colour of `parent`. */
-  kind?: "overlap" | "contrast" | "hidden" | "edge" | "broken" | "touching";
+  kind?: "overlap" | "contrast" | "hidden" | "edge" | "broken" | "touching" | "cut";
   /** Edge: what the edge is ("stamp edge", "dashes"). */
   what?: string;
   /** Contrast: the ratio, and the mode it was found in. */
@@ -42,17 +48,23 @@ interface Overflow {
   /** How far, in px, and on which sides. */
   by: number;
   side: string;
+  /** Out of a box of the layout, which does not move for its content. */
+  box?: boolean;
 }
+
+/** A box may be tilted: its content is judged as if it stood straight (a turned outline is
+ *  bigger than the layer, so everything in it would seem to stick out). */
+const straight = (n: DrawNode) => (n.box && n.rotation ? { ...n, rotation: undefined } : n);
 
 function build(doc: DrawDoc, n: DrawNode, parent: DrawNode | null, pairs: { n: DrawNode; parent: DrawNode; e: HTMLElement; up: HTMLElement }[], mode = "light"): HTMLElement {
   const e = document.createElement("div");
   const vars = !parent || n.mode ? tokenVars(doc, n.mode ?? mode) : {};
   // Measured at the end state: an entering layer would still be faded or moved.
-  e.setAttribute("style", styleText({ ...vars, ...css(n, parent, doc), ...(parent ? {} : { left: "0", top: "0" }), animation: "none" }));
+  e.setAttribute("style", styleText({ ...vars, ...css(straight(n), parent, doc), ...(parent ? {} : { left: "0", top: "0" }), animation: "none" }));
   if (n.type === "text" && n.onPath) e.innerHTML = textPathHtml(n);
   else if (n.type === "text") e.textContent = n.text ?? "";
-  // Drawn outlines too: the edge rule reads the dashes' colour from them.
-  else if (outlineOverlay(n)) e.innerHTML = shapeHtml(n);
+  // Drawn outlines and drawings too: the edge rule reads the dashes' colour, and text can lie on a drawing.
+  else if (outlineOverlay(n) || n.type === "vector") e.innerHTML = shapeHtml(n);
   for (const k of n.type === "text" ? [] : (n.children ?? []).filter((c) => !c.slice)) {
     const child = build(doc, k, n, pairs, mode);
     pairs.push({ n: k, parent: n, e: child, up: e });
@@ -88,10 +100,34 @@ function visible(e: HTMLElement): { left: number; top: number; right: number; bo
   return { left, top, right, bottom };
 }
 
+/** The box of the layout an element is in (or is), when that box may leave the grid. */
+export function freeBoxes(pairs: { n: DrawNode; e: HTMLElement }[]): (e: HTMLElement) => DrawNode | undefined {
+  const free = new Map<HTMLElement, DrawNode>(pairs.filter((p) => isFree(p.n)).map((p) => [p.e, p.n]));
+  return (e) => {
+    if (!free.size) return undefined;
+    for (let up: HTMLElement | null = e; up; up = up.parentElement) if (free.has(up)) return free.get(up);
+    return undefined;
+  };
+}
+
+/** Small text and buttons a screen's edge cuts, in a box that may run off it: the picture may, they may not. */
+function cutOff(screen: DrawNode, page: HTMLElement, pairs: { n: DrawNode; e: HTMLElement }[]): Overflow[] {
+  const boxOfLayout = freeBoxes(pairs);
+  const p = page.getBoundingClientRect();
+  return pairs.flatMap(({ n, e }): Overflow[] => {
+    const words = n.type === "text" && !!n.text?.trim() && parseFloat(getComputedStyle(e).fontSize) < BIG_TEXT;
+    if (n.hidden || !(words || n.link || n.role === "primary" || n.role === "secondary") || !boxOfLayout(e)?.box?.free?.includes("edge")) return [];
+    const c = boxOf(e);
+    const over = ([["left", p.left - c.left], ["right", c.right - p.right], ["top", p.top - c.top], ["bottom", c.bottom - p.bottom]] as [string, number][]).filter(([, v]) => v > TOLERANCE);
+    return over.length && c.width ? [{ kind: "cut", screen: screen.name, layer: n.name, parent: screen.name, by: Math.round(Math.max(...over.map(([, v]) => v))), side: over.map(([k]) => k).join(", ") }] : [];
+  });
+}
+
 /** Text with something opaque or more text painted over it. */
 function overlaps(screen: string, pairs: { n: DrawNode; e: HTMLElement }[]): Overflow[] {
   const out: Overflow[] = [];
-  const shown = pairs.filter(({ n }) => !n.hidden && !n.rotation);
+  const shown = pairs.filter(({ n }) => !n.hidden && (!n.rotation || n.box));
+  const boxOfLayout = freeBoxes(pairs);
   const over = shown.filter(({ n }) => n.type === "text" || !!n.fill || !!n.gradient || !!n.image);
   for (const t of shown) {
     if (t.n.type !== "text") continue;
@@ -99,12 +135,17 @@ function overlaps(screen: string, pairs: { n: DrawNode; e: HTMLElement }[]): Ove
     if (!a.width || !a.height) continue;
     for (const o of over) {
       if (o === t || !(t.e.compareDocumentPosition(o.e) & Node.DOCUMENT_POSITION_FOLLOWING) || o.e.contains(t.e) || t.e.contains(o.e)) continue;
-      const b = visible(o.e);
+      const whole = visible(o.e);
+      // A round thing (an ellipse, a 3D object with empty corners) covers the middle of its box.
+      const round = o.n.type === "ellipse" || !!(o.n.image && photos.get(o.n.image)?.cutout);
+      const [dx, dy] = round ? [(whole.right - whole.left) * ROUND_IN, (whole.bottom - whole.top) * ROUND_IN] : [0, 0];
+      const b = { left: whole.left + dx, right: whole.right - dx, top: whole.top + dy, bottom: whole.bottom - dy };
       const w = Math.min(a.right, b.right) - Math.max(a.left, b.left);
       const h = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top);
       // Text over text: measured against the smaller one (a caption over a big title).
       const area = o.n.type === "text" ? Math.min(a.width * a.height, (b.right - b.left) * (b.bottom - b.top)) : a.width * a.height;
-      if (w <= 0 || h <= 0 || (w * h) / area < COVERED) continue;
+      const meant = [t.e, o.e].some((x) => boxOfLayout(x)?.box?.free?.includes("overlap")) && parseFloat(getComputedStyle(t.e).fontSize) >= BIG_TEXT;
+      if (w <= 0 || h <= 0 || (w * h) / area < (meant ? BIG_COVERED : COVERED)) continue;
       out.push({ kind: "overlap", screen, layer: t.n.name, parent: o.n.name, by: Math.round(h), side: "" });
       break;
     }
@@ -134,12 +175,35 @@ const ratioOf = (a: Rgb, b: Rgb) => {
 /** The colours a background paints, when they can be known: a gradient's stops (an art
  *  stand-in is gradients too) over its colour; grain and textures (SVG data) are left aside.
  *  A photo: unknown. */
-/** A photo's tones (its darker quarter, middle and lighter quarter), measured before a lint
- *  runs: text laid on a busy photo was unreadable and passed (2026-11-08). */
-const photoTones = new Map<string, Rgb[]>();
+/** A photo made small, read before a lint runs: text laid on a busy photo was unreadable and
+ *  passed (2026-11-08). `cutout`: its corners are empty (a 3D object), so its box is not all picture. */
+interface Photo { w: number; h: number; px: Uint8ClampedArray; full: [number, number]; cutout: boolean }
+const photos = new Map<string, Photo>();
+
+/** A photo's tones under a part of its layer (the darker quarter, middle and lighter quarter of it):
+ *  dark letters on a bright sky are fine whatever the ground below looks like. */
+function tonesAt(photo: Photo, layer: DOMRect, size: string, place: string, r: DOMRect): Rgb[] | null {
+  const [iw, ih] = photo.full;
+  const cover = Math.max(layer.width / iw, layer.height / ih), contain = Math.min(layer.width / iw, layer.height / ih);
+  const wide = /^([\d.]+)%/.exec(size);
+  const k = size === "contain" ? contain : wide ? (layer.width * Number(wide[1])) / 100 / iw : cover;
+  const at = place.split(/\s+/).map((v) => (v.endsWith("%") ? parseFloat(v) / 100 : 0.5));
+  const left = layer.left + (layer.width - iw * k) * (at[0] ?? 0.5), top = layer.top + (layer.height - ih * k) * (at[1] ?? 0.5);
+  const col = (x: number) => Math.max(0, Math.min(photo.w - 1, Math.floor(((x - left) / (iw * k)) * photo.w)));
+  const line = (y: number) => Math.max(0, Math.min(photo.h - 1, Math.floor(((y - top) / (ih * k)) * photo.h)));
+  const list: Rgb[] = [];
+  for (let y = line(Math.max(r.top, layer.top)); y <= line(Math.min(r.bottom, layer.bottom)); y++)
+    for (let x = col(Math.max(r.left, layer.left)); x <= col(Math.min(r.right, layer.right)); x++) {
+      const i = (y * photo.w + x) * 4;
+      if (photo.px[i + 3] > 127) list.push([photo.px[i], photo.px[i + 1], photo.px[i + 2], 1]);
+    }
+  if (!list.length) return null;
+  list.sort((a, b) => luminance(a) - luminance(b));
+  return [0.25, 0.5, 0.75].map((q) => list[Math.min(list.length - 1, Math.floor(q * list.length))]);
+}
 
 async function measurePhoto(url: string): Promise<void> {
-  if (photoTones.has(url)) return;
+  if (photos.has(url)) return;
   try {
     const img = new Image();
     img.src = url;
@@ -152,11 +216,8 @@ async function measurePhoto(url: string): Promise<void> {
     if (!g) return;
     g.drawImage(img, 0, 0, c.width, c.height);
     const px = g.getImageData(0, 0, c.width, c.height).data;
-    const list: Rgb[] = [];
-    for (let i = 0; i < px.length; i += 4) list.push([px[i], px[i + 1], px[i + 2], 1]);
-    list.sort((a, b) => luminance(a) - luminance(b));
-    const at = (q: number) => list[Math.min(list.length - 1, Math.floor(q * list.length))];
-    if (list.length) photoTones.set(url, [at(0.25), at(0.5), at(0.75)]);
+    const empty = (x: number, y: number) => px[(y * c.width + x) * 4 + 3] < 32;
+    photos.set(url, { w: c.width, h: c.height, px, full: [img.width, img.height], cutout: [[0, 0], [c.width - 1, 0], [0, c.height - 1], [c.width - 1, c.height - 1]].every(([x, y]) => empty(x, y)) });
   } catch {
     // Unreadable: the text over it is not judged.
   }
@@ -171,16 +232,40 @@ async function measurePhotos(screens: DrawNode[]): Promise<void> {
   await Promise.all([...urls].map(measurePhoto));
 }
 
-function paintedColours(st: CSSStyleDeclaration): Rgb[] | null {
+function paintedColours(st: CSSStyleDeclaration, layer: DOMRect, r: DOMRect): Rgb[] | null {
   const img = st.backgroundImage;
   // A photo with no gradient over it in the same layer: its tones, if measured.
   const photo = /url\("?(data:image\/(?:png|jpe?g|webp)[^")]*)"?\)/.exec(img);
-  if (photo && !/gradient\(/.test(img)) return photoTones.get(photo[1]) ?? null;
+  const read = photo && photos.get(photo[1]);
+  if (photo && !/gradient\(/.test(img)) return read ? tonesAt(read, layer, st.backgroundSize, st.backgroundPosition, r) : null;
   if (/url\((?!"?data:image\/svg)/.test(img) && !/gradient\(/.test(img)) return null;
   const all = [...img.matchAll(/rgba?\([^)]*\)/g)].map((m) => rgbOf(m[0])).filter((c): c is Rgb => !!c && c[3] >= 0.5);
   const bg = rgbOf(st.backgroundColor);
   if (bg && bg[3] === 1) all.push(bg);
   return all.length ? all : null;
+}
+
+/** What a Vector draws in its box: its path, and the colours it is filled with. */
+const drawnPath = (el: HTMLElement): SVGPathElement | null => el.querySelector(":scope > svg > path");
+function pathColours(p: SVGPathElement): Rgb[] | null {
+  const fill = getComputedStyle(p).fill;
+  if (fill.startsWith("url(")) return [...(p.parentElement?.querySelectorAll("stop") ?? [])].map((s) => rgbOf(getComputedStyle(s).stopColor)).filter((c): c is Rgb => !!c && c[3] >= 0.5);
+  const c = rgbOf(fill);
+  return c && c[3] >= 0.5 ? [c] : null;
+}
+
+/** Whether a layer shows at a point: a round one not in its corners, a drawing only inside its line. */
+function showsAt(o: HTMLElement, x: number, y: number): boolean {
+  const b = visible(o);
+  if (x < b.left || x > b.right || y < b.top || y > b.bottom) return false;
+  const path = drawnPath(o);
+  if (path) {
+    const m = path.getScreenCTM();
+    return !!m && getComputedStyle(path).fill !== "none" && path.isPointInFill(new DOMPoint(x, y).matrixTransform(m.inverse()));
+  }
+  if (getComputedStyle(o).borderTopLeftRadius !== "50%") return true;
+  const r = o.getBoundingClientRect();
+  return ((x - r.left - r.width / 2) / (r.width / 2)) ** 2 + ((y - r.top - r.height / 2) / (r.height / 2)) ** 2 <= 1;
 }
 
 function behind(e: HTMLElement, names: Map<HTMLElement, string>, painted: HTMLElement[], base = false, stops = false): { rgb: Rgb; name: string; all?: Rgb[] } | null {
@@ -189,11 +274,16 @@ function behind(e: HTMLElement, names: Map<HTMLElement, string>, painted: HTMLEl
   const y = r.top + r.height / 2;
   const before = painted.filter((o) => o !== e && !o.contains(e) && !e.contains(o) && o.compareDocumentPosition(e) & Node.DOCUMENT_POSITION_FOLLOWING);
   const colourOf = (el: HTMLElement): { rgb: Rgb; name: string; all?: Rgb[] } | null | undefined => {
+    const path = drawnPath(el);
+    if (path) {
+      const all = pathColours(path);
+      return all?.length ? { rgb: all[0], name: names.get(el) ?? "", all } : undefined;
+    }
     const st = getComputedStyle(el);
     const rgb = rgbOf(st.backgroundColor);
     // `stops`: text over a gradient or an art stand-in is judged against its worst colour.
     if (st.backgroundImage !== "none" && stops) {
-      const all = paintedColours(st);
+      const all = paintedColours(st, el.getBoundingClientRect(), r);
       return all ? { rgb: all[0], name: names.get(el) ?? "", all } : null;
     }
     // `base`: a pattern or grain over a solid colour counts as that colour (near enough for an edge).
@@ -203,10 +293,7 @@ function behind(e: HTMLElement, names: Map<HTMLElement, string>, painted: HTMLEl
   };
   for (let up = e.parentElement; up; up = up.parentElement) {
     // The last thing painted inside this parent under the middle of the element.
-    const under = before.filter((o) => up!.contains(o) && (() => {
-      const b = visible(o);
-      return x >= b.left && x <= b.right && y >= b.top && y <= b.bottom;
-    })());
+    const under = before.filter((o) => up!.contains(o) && showsAt(o, x, y));
     for (let i = under.length - 1; i >= 0; i--) {
       const c = colourOf(under[i]);
       if (c !== undefined) return c;
@@ -335,10 +422,10 @@ export async function lintScreens(doc: DrawDoc, screens: DrawNode[]): Promise<Ov
     const page = build(doc, resolved(doc, s), null, pairs);
     holder.replaceChildren(page);
     for (const { n, parent, e, up } of pairs) {
-      if (n.hidden || n.rotation) continue;
+      if (n.hidden || (n.rotation && !n.box) || isFree(n, "edge")) continue;
       // Placed by hand without text (a portrait breaking out of its card, a paper behind it): a
       // decoration, out on purpose, cut or not. Text placed out of its frame is still told.
-      if ((!parent.layout || n.absolute) && !hasText(n)) continue;
+      if ((!parent.layout || n.absolute) && !hasText(n) && !n.box) continue;
       const c = boxOf(e);
       const p = up.getBoundingClientRect();
       if (!c.width && !c.height) continue;
@@ -350,8 +437,9 @@ export async function lintScreens(doc: DrawDoc, screens: DrawNode[]): Promise<Ov
       const over = sides.filter(([k, v]) => v > TOLERANCE && !carousel.includes(k) && !moving.includes(k));
       if (!over.length) continue;
       // The deepest one tells: a parent's own overflow is reported for itself.
-      out.push({ screen: s.name, layer: n.name, parent: parent.name, by: Math.round(Math.max(...over.map(([, v]) => v))), side: over.map(([k]) => k).join(", ") });
+      out.push({ screen: s.name, layer: n.name, parent: parent.name, by: Math.round(Math.max(...over.map(([, v]) => v))), side: over.map(([k]) => k).join(", "), ...(parent.box ? { box: true } : {}) });
     }
+    out.push(...cutOff(s, page, pairs));
     out.push(...overlaps(s.name, pairs));
     out.push(...looks(s.name, page, s.name, pairs, "light"), ...touching(s.name, pairs, "light"));
     // Dark too, when the colours have a dark value: the same text can fail there.
@@ -402,6 +490,8 @@ export function overflowText(list: Overflow[]): string {
     if (o.kind === "broken") return `- ${o.screen}: text "${o.layer}" breaks the word "${o.what}" across lines${o.parent ? ` in "${o.parent}"` : ""}: give it room (w="hug" on the text and its parent, shorter words, or a smaller size)`;
     if (o.kind === "edge") return `- ${o.screen}: the ${o.what} of "${o.layer}" is barely visible on "${o.parent}"${where}: contrast ${o.ratio}:1, needs ${EDGE}:1 (a lighter or darker fill or stroke, or a darker table under it)`;
     if (o.kind === "hidden") return `- ${o.screen}: "${o.layer}" has the same colour as "${o.parent}" behind it${where}, so it does not show`;
+    if (o.kind === "cut") return `- ${o.screen}: "${o.layer}" is cut by the screen's edge by ${o.by}px (${o.side}): a picture may run off the edge, small text and buttons may not; move them inside`;
+    if (o.box) return `- ${o.screen}: "${o.layer}" does not fit its box "${o.parent}" by ${o.by}px (${o.side}): shorten the text or make the box bigger with op layout; the other boxes do not move`;
     return `- ${o.screen}: "${o.layer}" sticks out of "${o.parent}" by ${o.by}px (${o.side})`;
   };
   const lines = list.slice(0, MAX_REPORTED).map(line);

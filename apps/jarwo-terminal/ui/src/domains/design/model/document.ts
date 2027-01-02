@@ -9,6 +9,7 @@
 // screens as instances (domains/design/model/components.ts), colour tokens with a light and
 // a dark value, effects. An agent writes here too (domains/design/model/ops.ts).
 
+import type { BoxMark } from "./boxes";
 import { uniqueId } from "@shared/helpers/id";
 import { type Ends, endsClip, endsOutline } from "../render/ends";
 import { type Light, lightHtml } from "../render/light";
@@ -22,7 +23,7 @@ import type { Concept, ConceptOffer } from "../agent/concepts";
 import { effectCss, profileMask } from "../render/effects";
 import type { Scale } from "./scale";
 import { adjustFilter, type Adjust } from "./adjust";
-import { backgroundCss, maskCss, ringShadows, smoothCss, type Art, type Paint, type StrokeLayer } from "../render/paint";
+import { backgroundCss, maskCss, ringShadows, smoothCss, svgGradient, type Art, type Paint, type StrokeLayer } from "../render/paint";
 
 export type DrawType = "frame" | "rect" | "ellipse" | "text" | "line" | "instance" | "star" | "polygon" | "arrow" | "vector";
 export type Sizing = "fixed" | "fill" | "hug";
@@ -80,6 +81,9 @@ export interface DrawNode {
   role?: Role;
   /** A screen's purpose: who, what for, its main action and what must be seen first (domains/design/review/ux.ts). */
   intent?: ScreenIntent;
+  /** A box of the screen's layout, and a screen whose boxes wait for the owner (domains/design/model/boxes.ts). */
+  box?: BoxMark;
+  waiting?: boolean;
   /** Who made a photo and its licence, from an outside source (domains/design/references/assets.ts). */
   credit?: string;
   /** A pencil stroke: its samples (in the vector's own box when drawn) and smoothing 0..100,
@@ -577,7 +581,9 @@ export function css(source: DrawNode, parent: DrawNode | null, doc?: DrawDoc): R
     Object.assign(s, { height: px(n.strokeW ?? 2), background: paint(n.stroke ?? "#1d1f27"), "border-radius": px((n.strokeW ?? 2) / 2) });
   } else if (n.type === "line") {
     s.height = "0";
-    s["border-top"] = `${n.strokeW ?? 1}px ${n.strokeStyle ?? "solid"} ${paint(n.stroke ?? "#1d1f27")}`;
+    // Custom dashes: a border has only its own, so they are painted.
+    if (n.strokeDash) Object.assign(s, { height: px(n.strokeW ?? 1), background: `repeating-linear-gradient(90deg,${paint(n.stroke ?? "#1d1f27")} 0 ${px(Math.max(n.strokeDash.dash, n.strokeW ?? 1))},transparent 0 ${px(Math.max(n.strokeDash.dash, n.strokeW ?? 1) + n.strokeDash.gap)})` });
+    else s["border-top"] = `${n.strokeW ?? 1}px ${n.strokeStyle ?? "solid"} ${paint(n.stroke ?? "#1d1f27")}`;
   } else {
     if (n.type === "star" || n.type === "polygon") s["clip-path"] = shapeClip(n);
     if (n.type === "arrow") s["clip-path"] = ARROW_CLIP;
@@ -724,7 +730,7 @@ export const outlineOverlay = (n: DrawNode) => dashOverlay(n) || (!!n.ends && !!
 export function vectorHtml(n: DrawNode): string {
   const [w, h] = n.vb ?? [n.w, n.h];
   const stroke = n.stroke ? ` stroke="${paint(n.stroke)}" stroke-width="${n.strokeW ?? 1}" stroke-linecap="${n.strokeDash?.cap ?? (n.strokeDash ? "butt" : "round")}" stroke-linejoin="${n.strokeJoin ?? "round"}" vector-effect="non-scaling-stroke"${n.strokeDash ? ` stroke-dasharray="${dashArray(n.strokeDash)}"` : n.strokeStyle === "dashed" ? ' stroke-dasharray="6 4"' : n.strokeStyle === "dotted" ? ' stroke-dasharray="1 3"' : ""}` : "";
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" style="display:block;width:100%;height:100%;overflow:visible"><path d="${safePath(n.path)}" fill="${n.fill ? paint(n.fill) : "none"}" fill-rule="evenodd"${stroke}/></svg>`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" style="display:block;width:100%;height:100%;overflow:visible">${n.gradient ? svgGradient(`g-${n.id.replace(/[^\w-]/g, "_")}`, n.gradient, paint) : ""}<path d="${safePath(n.path)}" fill="${n.gradient ? `url(#g-${n.id.replace(/[^\w-]/g, "_")})` : n.fill ? paint(n.fill) : "none"}" fill-rule="evenodd"${stroke}/></svg>`;
 }
 
 const escapeText = (t: string) => t.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");

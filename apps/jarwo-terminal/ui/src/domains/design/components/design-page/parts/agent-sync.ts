@@ -11,7 +11,7 @@ const samePath = (a: string, b: string) => {
   return norm(a) === norm(b);
 };
 
-export function syncAgents(ctx: PageCtx, root: HTMLElement, shown: () => boolean): void {
+export function syncAgents(ctx: PageCtx, root: HTMLElement, shown: () => boolean, laidOut: (session: string) => void): void {
   const { store, canvas, files } = ctx;
   const sameDesign = (dir: string, n: string) => samePath(dir, ctx.s.workspace) && n === ctx.s.name;
   const notice = agentNotice(root);
@@ -22,6 +22,7 @@ export function syncAgents(ctx: PageCtx, root: HTMLElement, shown: () => boolean
       if (!sameDesign(dir, n)) return;
       const agent = agentOf(session);
       canvas.preparing(null);
+      if (a.screens.some((id) => a.doc.screens.find((s) => s.id === id)?.waiting)) laidOut(session);
       canvas.applyAgent(a, agent?.name ?? "Agent", agent?.color ?? "#e08a5f");
       ctx.drawSide();
       // Where it works, said where the owner looks: a screen on another page is otherwise invisible.

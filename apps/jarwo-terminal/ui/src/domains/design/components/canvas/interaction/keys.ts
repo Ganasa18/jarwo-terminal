@@ -2,6 +2,7 @@
 import { groupSelected, makeComponentOf, ungroupSelected } from "../../design-page/actions";
 import type { DrawCanvas, Tool } from "../canvas";
 import { finishPen } from "../tools/pen";
+import { editText } from "../tools/text-edit";
 import { toggleReference } from "../../references/refs-panel";
 
 /** Ctrl+V waits this long for a picture on the clipboard before pasting layers. */
@@ -78,7 +79,7 @@ export function keyDown(c: DrawCanvas, e: KeyboardEvent): void {
     c.anchors = "";
     c.paintOverlay();
   } else if (k === "escape") c.select(c.selected.includes("/") ? c.selected.split("/")[0] : c.parentOf()?.id ?? "");
-  else if (k === "enter" && c.node()?.type === "text") c.editText(c.selected);
+  else if (k === "enter" && c.node()?.type === "text") editText(c, c.selected);
   else if (k.startsWith("arrow") && c.free().length) {
     c.remember();
     const step = e.shiftKey ? 10 : 1;

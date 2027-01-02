@@ -53,6 +53,14 @@ function gradientCss(g: Gradient, colour: Colour, opacity?: number): string {
   return `linear-gradient(${g.angle}deg,${stops})`;
 }
 
+/** The same gradient for a drawing (a Vector's fill), over its own box. Turning colours (angular)
+ *  do not exist in SVG: those go across it. */
+export function svgGradient(id: string, g: Gradient, colour: Colour): string {
+  const stops = g.stops.map((x) => `<stop offset="${x.at}%" style="stop-color:${colour(x.color)}"/>`).join("");
+  if (g.kind === "radial") return `<defs><radialGradient id="${id}" cx="${g.at?.[0] ?? 50}%" cy="${g.at?.[1] ?? 50}%" r="71%">${stops}</radialGradient></defs>`;
+  return `<defs><linearGradient id="${id}" x1="0" y1="1" x2="0" y2="0" gradientTransform="rotate(${g.angle} .5 .5)">${stops}</linearGradient></defs>`;
+}
+
 /** Film grain as a picture: an SVG noise at this opacity. */
 function noiseUrl(opacity: number): string {
   const a = Math.max(0.02, Math.min(1, opacity)).toFixed(2);
@@ -262,6 +270,13 @@ export function maskCss(n: DrawNode, parent: DrawNode | null): Css {
     break;
   }
   if (!m || n.rotation) return {};
+  // A drawn shape (a curved screen, a torn edge): its path as the mask, where the shape stands.
+  if (m.type === "vector" && m.path && /^[\d\s,.eE+\-a-zA-Z]+$/.test(m.path)) {
+    const [w, h] = m.vb ?? [m.w, m.h];
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${h}" width="${m.w}" height="${m.h}" preserveAspectRatio="none"><path d="${m.path}" fill-rule="evenodd"/></svg>`;
+    const mask = `url("data:image/svg+xml,${encodeURIComponent(svg)}") ${px(m.x - n.x)} ${px(m.y - n.y)} / ${px(m.w)} ${px(m.h)} no-repeat`;
+    return { mask, "-webkit-mask": mask };
+  }
   if (m.type === "ellipse") return { "clip-path": `ellipse(${px(m.w / 2)} ${px(m.h / 2)} at ${px(m.x - n.x + m.w / 2)} ${px(m.y - n.y + m.h / 2)})` };
   const top = m.y - n.y;
   const left = m.x - n.x;

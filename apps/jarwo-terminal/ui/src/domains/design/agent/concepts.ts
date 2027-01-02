@@ -9,6 +9,8 @@ import { ARCHETYPES, archetype, type Archetype } from "./archetypes";
 import { hasDark, type DrawDoc } from "../model/document";
 import { strategyOf, tokensFromPalette, type Palette } from "../references/ref-palette";
 import { DIRECTIONS, direction, type Direction } from "./styles";
+import { HAND_FONTS, POSTER_FONTS } from "../render/fonts";
+import { exampleHint } from "./examples";
 
 export const COLOUR = {
   "neutral-accent": "a neutral ground with one accent",
@@ -240,7 +242,10 @@ export function applyConcept(doc: DrawDoc, o: { pick?: unknown; card?: unknown; 
   return [
     `Concept ${c.card}: ${c.name}. Tokens applied (${Object.keys(d.tokens).map((k) => `$${k}`).join(", ")}${palette ? `, colours from "${c.ref}"` : ""}), text styles ${Object.keys(d.styles).join(", ")}, fonts ${d.fonts.display} + ${d.fonts.body}. One value per colour (no dark mode unless the owner asks for one): fill each screen with $bg.`,
     `Detail: ${d.notes}`,
-    layout ? `Layout for the ${c.kind}: ${layout.label}. ${layout.notes.join(" ")} Skeleton: ${layout.skeleton}` : "",
+    layout ? `Layout for the ${c.kind}: ${layout.label}. ${layout.notes.join(" ")} Its parts: ${layout.skeleton}` : "",
+    `Next: op layout for the first screen. Turn these parts into named boxes placed by hand (not one column of cards), and take one idea from the product's own subject as the main object or scene: that box may leave the grid (free: tilt, overlap, edge), the others stay tidy.`,
+    `The one big word, price or number may have a poster face of its own (${POSTER_FONTS.slice(0, 8).join(", ")}…), a short note a hand (${HAND_FONTS.slice(0, 3).join(", ")}…); small text stays in ${d.fonts.body}.`,
+    exampleHint(doc.product),
     demandsText(c),
   ].filter(Boolean);
 }

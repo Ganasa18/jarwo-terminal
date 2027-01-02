@@ -5,6 +5,13 @@
 import type { DrawDoc } from "../model/document";
 
 export const DEFAULT_FONT = "DM Sans";
+/** Poster faces for one big word (a title, a price, "Paid"). */
+export const POSTER_FONTS = [
+  "Bowlby One", "Shrikhand", "Anton", "Dela Gothic One", "Bagel Fat One", "Abril Fatface", "Bungee", "Limelight", "Archivo Black", "Alfa Slab One",
+  "Lilita One", "Righteous", "Rubik Mono One", "Titan One",
+];
+/** Written by hand: a note, a label. */
+export const HAND_FONTS = ["Caveat", "Permanent Marker", "Gochi Hand", "Kalam", "Covered By Your Grace", "Pacifico"];
 export const FONTS = [
   "DM Sans", "Inter", "Roboto", "Open Sans", "Poppins", "Montserrat", "Lato", "Nunito", "Plus Jakarta Sans", "Work Sans", "Source Sans 3", "Manrope", "Space Grotesk", "Outfit",
   // Sans with more character than the defaults above: what a design skill or a
@@ -17,28 +24,54 @@ export const FONTS = [
   // Book, fantasy and game type: classic serifs, an engraved capital face, display faces.
   "Cormorant Garamond", "EB Garamond", "Crimson Pro", "Spectral", "Fraunces", "Cinzel", "DM Serif Display", "Bebas Neue",
   "JetBrains Mono", "IBM Plex Mono", "Geist Mono", "DM Mono", "Space Mono",
+  // Condensed, for signs and tickets; pixel type for games.
+  "Barlow", "Barlow Condensed", "Oswald", "Big Shoulders Display", "Pixelify Sans", "VT323",
+  ...POSTER_FONTS, ...HAND_FONTS,
 ];
-const AXES = "ital,wght@0,400;0,500;0,600;0,700;1,400;1,700";
-/** Families without every weight or an italic: only what they have (else Google refuses the whole request). */
-const OWN_AXES: Record<string, string> = {
-  Cinzel: "wght@400;500;600;700",
-  "DM Serif Display": "ital@0;1",
-  "Bebas Neue": "",
-  "Instrument Serif": "ital@0;1",
-  "Young Serif": "",
-  Gloock: "",
-  "Funnel Display": "wght@400;500;600;700",
-  Unbounded: "wght@400;500;600;700",
-  Syne: "wght@400;500;600;700",
-  Sora: "wght@400;500;600;700",
-  Onest: "wght@400;500;600;700",
-  Geist: "wght@400;500;600;700",
-  "Geist Mono": "wght@400;500;600;700",
-  "Bricolage Grotesque": "wght@400;500;600;700",
-  Lexend: "wght@400;500;600;700",
-  "DM Mono": "ital,wght@0,400;0,500;1,400",
-  "Space Mono": "ital,wght@0,400;0,700;1,400;1,700",
+/** The weights and styles each family has (asked of Google Fonts on 2027-01-02): a family it does not have them for would fail the whole request. */
+const AXES: Record<string, string[]> = {
+  "ital,wght@0,400;0,500;0,600;0,700;0,800;0,900;1,400;1,700": [
+    "DM Sans", "Inter", "Roboto", "Poppins", "Montserrat", "Nunito", "Work Sans", "Source Sans 3", "Geist", "Figtree", "Public Sans", "Archivo",
+    "Hanken Grotesk", "Schibsted Grotesk", "Albert Sans", "Libre Franklin", "Rubik", "Red Hat Display", "Epilogue", "Be Vietnam Pro",
+    "Playfair Display", "Merriweather", "Source Serif 4", "Crimson Pro", "Fraunces", "Geist Mono", "Barlow", "Barlow Condensed",
+  ],
+  "": [
+    "Young Serif", "Gloock", "Bebas Neue", "Anton", "Archivo Black", "Abril Fatface", "Alfa Slab One", "Bagel Fat One", "Bowlby One", "Bungee",
+    "Dela Gothic One", "Lilita One", "Limelight", "Righteous", "Rubik Mono One", "Shrikhand", "Titan One", "Covered By Your Grace", "Gochi Hand",
+    "Pacifico", "Permanent Marker", "VT323",
+  ],
+  "ital,wght@0,400;0,500;0,600;0,700;0,800;1,400;1,700": [
+    "Open Sans", "Plus Jakarta Sans", "Karla", "Newsreader", "EB Garamond", "Spectral", "JetBrains Mono",
+  ],
+  "ital,wght@0,400;0,500;0,600;0,700;1,400;1,700": [
+    "IBM Plex Sans", "Instrument Sans", "Familjen Grotesk", "Lora", "IBM Plex Serif", "Cormorant Garamond", "IBM Plex Mono",
+  ],
+  "wght@400;500;600;700;800;900": [
+    "Outfit", "Onest", "Lexend", "Unbounded", "Cinzel", "Big Shoulders Display",
+  ],
+  "wght@400;500;600;700;800": [
+    "Manrope", "Sora", "Bricolage Grotesque", "Funnel Display", "Syne",
+  ],
+  "wght@400;500;600;700": [
+    "Space Grotesk", "Oswald", "Caveat", "Pixelify Sans",
+  ],
+  "ital@0;1": [
+    "Instrument Serif", "DM Serif Display",
+  ],
+  "ital,wght@0,400;0,700;0,900;1,400;1,700": [
+    "Lato",
+  ],
+  "ital,wght@0,400;0,500;1,400": [
+    "DM Mono",
+  ],
+  "ital,wght@0,400;0,700;1,400;1,700": [
+    "Space Mono",
+  ],
+  "wght@400;700": [
+    "Kalam",
+  ],
 };
+const axesOf = (family: string) => Object.keys(AXES).find((a) => AXES[a].includes(family)) ?? "";
 
 export const fontStack = (family: string) => `"${family}",system-ui,sans-serif`;
 
@@ -60,7 +93,7 @@ export function fontsUsed(doc: DrawDoc): string[] {
 
 export function fontsUrl(families: string[]): string {
   return `https://fonts.googleapis.com/css2?${families.map((f) => {
-    const axes = OWN_AXES[f] ?? AXES;
+    const axes = axesOf(f);
     return `family=${f.replace(/ /g, "+")}${axes ? `:${axes}` : ""}`;
   }).join("&")}&display=swap`;
 }

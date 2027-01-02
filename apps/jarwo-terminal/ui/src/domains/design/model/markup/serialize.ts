@@ -71,6 +71,9 @@ export function toMarkup(doc: DrawDoc, n: DrawNode, depth = 12, indent = ""): st
   if (n.animate) keep("animate", animText(n.animate));
   if (n.sprite) keep("sprite", spriteText(n.sprite));
   if (n.motion) for (const [k, v] of useAttrs(n.motion)) keep(k, v);
+  if (n.box?.kind) keep("box", n.box.kind);
+  keep("rank", n.box?.rank);
+  keep("free", n.box ? n.box.free?.join(" ") ?? "none" : undefined);
   keep("role", n.role);
   if (n.onPath) keep("onPath", n.onPath);
   if (n.slice) keep("export", `${n.slice.format} ${n.slice.scale}`);
@@ -135,9 +138,10 @@ export function toMarkup(doc: DrawDoc, n: DrawNode, depth = 12, indent = ""): st
     const body = n.runs?.length
       ? n.runs.map((r) => {
           const a = [r.bold ? ' bold="true"' : "", r.italic ? ' italic="true"' : "", r.color ? ` color="${escape(r.color)}"` : "", r.size ? ` size="${r.size}"` : "", r.family ? ` family="${escape(r.family)}"` : ""].join("");
-          return a ? `<Span${a}>${escape(r.text)}</Span>` : escape(r.text);
+          const text = escape(r.text).replace(/\n/g, "<br/>");
+          return a ? `<Span${a}>${text}</Span>` : text;
         }).join("")
-      : escape(n.text ?? "");
+      : escape(n.text ?? "").replace(/\n/g, "<br/>");
     return `${open}>${body}</${name}>`;
   }
   if (!n.children?.length) return `${open}/>`;

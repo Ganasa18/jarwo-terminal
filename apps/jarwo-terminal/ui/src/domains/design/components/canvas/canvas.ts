@@ -23,7 +23,9 @@ import { ScreenLayer } from "./screens";
 import { Minimap } from "./minimap/minimap";
 import { Precision } from "./precision/precision";
 import { SectionLayer } from "./sections";
-import { richRuns } from "./tools/text-edit";
+import { hasBoxes } from "../../model/boxes";
+import { shownAt, type BoxStep } from "../../render/box-view";
+import { getLang } from "@shared/i18n/index";
 import { AgentTurns } from "./turns";
 import { combinations, isCell, variantBoards, variantNode, variantProps } from "../../model/variants";
 
@@ -105,6 +107,8 @@ export class DrawCanvas {
   touched = 0;
   private cullFrame = 0;
   private settleTimer = 0;
+  /** Boxes, colour, content or the result (domains/design/render/box-view.ts). */
+  step: BoxStep = "result";
   /** The pen's path while it is drawn, and the frame it goes in. */
   pen: PenState | null = null;
   /** How much a pencil stroke is smoothed, 0..100 (domains/design/components/canvas/tools/pencil.ts). */
@@ -166,6 +170,7 @@ export class DrawCanvas {
       playing: () => this.turns.playing(),
       waiting: (id) => this.turns.isWaiting(id),
       build: (n, parent) => this.build(n, parent),
+      seen: (s) => shownAt(s, this.step, getLang()),
       drawn: () => this.paintOverlay(),
     });
     this.turns = new AgentTurns({
@@ -353,6 +358,15 @@ export class DrawCanvas {
     // What it shows may have changed under it (a field being typed in keeps its text).
     if (!this.selected) this.hooks.selection();
     this.turns.next();
+  }
+
+  /** Another step of the layout on the canvas; what is stored does not change. */
+  showStep(step: BoxStep): void {
+    this.step = step;
+    this.root.dataset.step = step;
+    this.screens.reset();
+    this.render();
+    this.hooks.selection();
   }
 
   /** The camera to one screen, unless the owner is using the canvas. */
@@ -644,6 +658,8 @@ export class DrawCanvas {
     }
     const grid = this.precision.gridOf(shown);
     if (grid) d.append(grid);
+    if (!parent && hasBoxes(this.node(shown.id) ?? shown)) d.classList.add("dw-laid");
+    if (shown.box) d.classList.add("dw-box", ...(shown.box.free?.length ? ["dw-free"] : []));
     return d;
   }
 
@@ -727,49 +743,6 @@ export class DrawCanvas {
     const frameEl = hits.find((e) => e.dataset.id && !e.dataset.id.includes("/") && this.node(e.dataset.id)?.type === "frame");
     return { node, frame: frameEl ? this.node(frameEl.dataset.id!) : null };
   }
-
-
-  /** Writing in place: the text node itself becomes editable. */
-  editText(id: string): void {
-    const elm = this.world.querySelector<HTMLElement>(`[data-id="${CSS.escape(id)}"]`);
-    const n = this.node(id);
-    if (!elm || !n) return;
-    this.editing = id;
-    this.select(id);
-    elm.contentEditable = "true";
-    elm.classList.add("dw-editing");
-    elm.focus();
-    document.getSelection()?.selectAllChildren(elm);
-    const done = (keep: boolean) => {
-      elm.removeEventListener("blur", onBlur);
-      elm.removeEventListener("keydown", onKey);
-      this.editing = "";
-      const text = elm.innerText.replace(/\n$/, "");
-      const runs = richRuns(elm);
-      const rich = runs.some((r) => r.bold || r.italic);
-      if (keep && (text !== n.text || rich || n.runs)) {
-        this.remember();
-        n.text = text;
-        n.runs = rich ? runs : undefined;
-      }
-      this.commit();
-      this.root.focus();
-    };
-    const onBlur = () => done(true);
-    const onKey = (ev: KeyboardEvent) => {
-      ev.stopPropagation();
-      if (ev.key === "Escape") done(false);
-      else if (ev.key === "Enter" && (ev.ctrlKey || ev.metaKey)) elm.blur();
-      // Part of the text: Ctrl+B / Ctrl+I.
-      else if ((ev.ctrlKey || ev.metaKey) && (ev.key.toLowerCase() === "b" || ev.key.toLowerCase() === "i")) {
-        ev.preventDefault();
-        document.execCommand(ev.key.toLowerCase() === "b" ? "bold" : "italic");
-      }
-    };
-    elm.addEventListener("blur", onBlur);
-    elm.addEventListener("keydown", onKey);
-  }
-
 
   unionBox(ids: string[]): Box | null {
     const list = this.boxes(ids);
